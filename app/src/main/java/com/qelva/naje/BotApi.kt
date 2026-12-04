@@ -47,6 +47,13 @@ sealed class BotApiResult<out T> {
     data class ComingSoon(
         val messageAr: String = "ميزة ناجي بوت قريباً على حسابك.",
         val messageEn: String = "Naje Bot is coming soon to your account.",
+        /**
+         * True only when the HTTP status proves the route itself is not mounted (404/405/501).
+         * A disabled/unavailable feature is also [ComingSoon] but with `routeMissing=false`, and
+         * write fallbacks (cancel/accept/link/vault/…) must only run when the route is missing —
+         * never as a second attempt at a different action after a real failure.
+         */
+        val routeMissing: Boolean = false,
     ) : BotApiResult<Nothing>()
     data class Error(
         val error: BotArabicError,
@@ -72,6 +79,13 @@ sealed class BotStreamSignal {
  */
 object BotFeatureFlags {
     private const val CACHE_TTL_MS = 30_000L
+    /**
+     * Maximum age of served flags after a failed refresh before failing closed (empty = all OFF).
+     * A server-side disable must take effect even when the client is offline; without this bound
+     * a single successful fetch would be trusted forever.
+     */
+    internal const val MAX_STALE_MS = 5 * 60_000L
+    @Volatile private var authWatchBound = false
 
     var flags by mutableStateOf<Map<String, Boolean>>(emptyMap())
         private set
@@ -414,26 +428,95 @@ object BotFeatureFlags {
         return out
     }
 
+    /**
+     * Pure cache-freshness check: same signed-in uid, previously loaded, and inside the TTL.
+     * Takes state as parameters so unit tests never depend on the global singleton's state.
+     */
+    internal fun isCacheEntryFresh(
+        nowMs: Long,
+        fetchedAtMs: Long,
+        loaded: Boolean,
+        entryUid: String?,
+        uid: String?,
+        force: Boolean,
+    ): Boolean =
+        !force && !uid.isNullOrBlank() && loaded && entryUid == uid && (nowMs - fetchedAtMs) < CACHE_TTL_MS
+
+    /**
+     * Pure staleness check: cached flags older than [MAX_STALE_MS] must no longer be trusted,
+     * so a server-side disable takes effect even when refreshes keep failing.
+     */
+    internal fun isStaleBeyondGrace(nowMs: Long, fetchedAtMs: Long): Boolean =
+        (nowMs - fetchedAtMs) > MAX_STALE_MS
+
+    /**
+     * Clears cached flags immediately whenever the Firebase user changes, without waiting for
+     * the next [refresh]. Registered once; safe no-op when auth is unavailable (unit tests).
+     */
+    private fun bindAuthChanges() {
+        if (authWatchBound) return
+        val auth = try {
+            Backend.auth
+        } catch (_: Exception) {
+            null
+        } ?: return
+        try {
+            synchronized(this) {
+                if (authWatchBound) return
+                auth.addAuthStateListener { firebaseAuth ->
+                    val currentUid = firebaseAuth.currentUser?.uid
+                    if (currentUid != forUid) {
+                        flags = emptyMap()
+                        loaded = false
+                        forUid = currentUid
+                        fetchedAtMs = 0L
+                    }
+                }
+                authWatchBound = true
+            }
+        } catch (_: Exception) {
+            // Auth listener unavailable: refresh() still re-keys on uid before any network await.
+        }
+    }
+
     /** Refreshes `NAJE_BOT_*` flags from the server (cached for 30s per uid; safe no-op when signed out or offline). */
     suspend fun refresh(force: Boolean = false) {
-        val uid = Backend.uid
-        if (uid.isNullOrBlank()) {
+        bindAuthChanges()
+        // Key off the same Firebase session the token is minted from, read before any network await.
+        val startUid = Backend.auth?.currentUser?.uid
+        if (startUid.isNullOrBlank()) {
             clear()
             return
         }
+        if (forUid != startUid) {
+            // Account switched (or first load): drop the previous user's flags immediately.
+            flags = emptyMap()
+            loaded = false
+            forUid = startUid
+            fetchedAtMs = 0L
+        }
         val now = System.currentTimeMillis()
-        if (!force && forUid == uid && loaded && (now - fetchedAtMs) < CACHE_TTL_MS) return
+        if (isCacheEntryFresh(now, fetchedAtMs, loaded, forUid, startUid, force)) return
 
         val fetched = runCatching { BotApi.fetchBotFlags() }.getOrNull()
+        // The account may have switched mid-fetch: never attribute another user's flags.
+        val endUid = Backend.auth?.currentUser?.uid
+        if (endUid != startUid) {
+            flags = emptyMap()
+            loaded = false
+            forUid = endUid?.takeIf { !it.isBlank() }
+            fetchedAtMs = 0L
+            return
+        }
         if (fetched != null) {
             flags = fetched
-            forUid = uid
+            forUid = startUid
             fetchedAtMs = System.currentTimeMillis()
             loaded = true
-        } else if (forUid != uid) {
-            // Different user and fetch failed: fail closed (hidden) until verified.
+        } else if (isStaleBeyondGrace(System.currentTimeMillis(), fetchedAtMs)) {
+            // Refresh failed and the cache is older than the grace window: fail closed (all OFF)
+            // so a server-side disable takes effect instead of trusting stale flags forever.
             flags = emptyMap()
-            forUid = uid
             loaded = false
         }
     }
@@ -494,9 +577,15 @@ object BotApi {
             Backend.idToken()?.takeIf { it.isNotBlank() }?.let { return it }
         }
         val user = Backend.auth?.currentUser ?: return null
-        return runCatching {
+        // Never swallow coroutine cancellation as "unauthenticated": rethrow it so structured
+        // concurrency (screen/ViewModel teardown, SLA timeouts) keeps working.
+        return try {
             withTimeout(15_000L) { user.getIdToken(forceRefresh).await()?.token }
-        }.getOrNull()?.takeIf { it.isNotBlank() }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            null
+        }?.takeIf { it.isNotBlank() }
     }
 
     private fun buildUrl(path: String, query: Map<String, String?> = emptyMap()): String {
@@ -526,29 +615,100 @@ object BotApi {
         return norm in NOT_ENABLED_TOKENS
     }
 
+    /**
+     * True when the response proves the bot route is not enabled for this caller.
+     * Only 404/405/501 (route not mounted) and exact `not_enabled`-family codes in a JSON error
+     * body count. Plain-text substring matching is deliberately NOT used: a real 403/400/503 whose
+     * message merely mentions a token (e.g. "feature_disabled for this action") is a permission,
+     * validation, or overload failure and must surface as an error — never as "coming soon".
+     */
     internal fun isMissingEndpoint(code: Int, body: String): Boolean {
         if (code in MISSING_CODES) return true
-        if (code in setOf(400, 403, 503)) {
-            val trimmed = body.trim()
-            if (trimmed.startsWith("{")) {
-                val obj = runCatching { JSONObject(trimmed) }.getOrNull()
-                if (obj != null) {
-                    val errObj = obj.optJSONObject("error")
-                    val candidates = listOf(
-                        obj.optString("error"),
-                        obj.optString("code"),
-                        obj.optString("status"),
-                        errObj?.optString("code"),
-                        errObj?.optString("type"),
-                    )
-                    if (candidates.any { isNotEnabledCode(it) }) return true
-                }
-            }
-            val lower = body.lowercase()
-            if (NOT_ENABLED_TOKENS.any { lower.contains(it) }) return true
+        if (code == 400 || code == 403 || code == 503) {
+            return hasExplicitNotEnabledCode(body)
         }
         return false
     }
+
+    /** Exact JSON-code match only (`error`/`code`/`status` or nested `error.code`/`error.type`). */
+    internal fun hasExplicitNotEnabledCode(body: String): Boolean {
+        val trimmed = body.trim()
+        if (!trimmed.startsWith("{")) return false
+        val obj = runCatching { JSONObject(trimmed) }.getOrNull() ?: return false
+        val errObj = obj.optJSONObject("error")
+        val candidates = listOf(
+            obj.optString("error"),
+            obj.optString("code"),
+            obj.optString("status"),
+            errObj?.optString("code"),
+            errObj?.optString("type"),
+        )
+        return candidates.any { isNotEnabledCode(it) }
+    }
+
+    /**
+     * True only when the HTTP status proves the route itself is not mounted (404/405/501).
+     * Write fallbacks (cancel/accept/link/vault/…) may only run in this case — never when the
+     * first route answered ComingSoon because the feature is disabled, or with a real error.
+     */
+    internal fun isRouteMissingHttp(code: Int): Boolean = code in MISSING_CODES
+
+    internal const val ERROR_BODY_CAP_CHARS = 64 * 1024L
+    internal const val SUCCESS_BODY_CAP_CHARS = 1024 * 1024L
+
+    /** Bounded body read so a huge error page can never blow up memory (callers pass a cap). */
+    internal fun readBodyCapped(body: okhttp3.ResponseBody?, maxChars: Long): String {
+        if (body == null) return ""
+        return try {
+            val src: okio.BufferedSource = body.source()
+            val buf = okio.Buffer()
+            while (buf.size < maxChars) {
+                val n = src.read(buf, maxChars - buf.size)
+                if (n == -1L) break
+            }
+            buf.readUtf8()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    /**
+     * Decodes a successful HTTP body into the JSON the `parse` lambdas consume.
+     * Returns null when the body cannot be a real resource payload: blank (except 204 No Content),
+     * non-JSON (HTML error page, captive portal, proxy text), or malformed. Callers turn null
+     * into `invalid_response` instead of parsing `{}` into fake-success defaults.
+     */
+    internal fun decodeSuccessBody(rawBody: String, httpCode: Int): JSONObject? {
+        val t = rawBody.trim()
+        if (t.isEmpty()) return if (httpCode == 204) JSONObject() else null
+        if (t.startsWith("{")) return runCatching { JSONObject(t) }.getOrNull()
+        if (t.startsWith("[")) {
+            return runCatching { JSONObject().put("items", JSONArray(t)) }.getOrNull()
+        }
+        return null
+    }
+
+    internal const val SSE_STABLE_MS = 30_000L
+    internal const val SSE_IDLE_TIMEOUT_MS = 90_000L
+    internal const val SSE_IDLE_CHECK_MS = 15_000L
+
+    /**
+     * True when a just-dropped SSE connection counts as stable (lived long enough or delivered
+     * at least one event), in which case the reconnect backoff resets. Short-lived connections
+     * keep the running [reconnectAttempt] counter so [streamEvents] cannot loop forever against
+     * a server that accepts then immediately closes the socket.
+     */
+    internal fun shouldResetSseBackoff(connectedAtMs: Long, droppedAtMs: Long, eventsReceived: Int): Boolean =
+        eventsReceived > 0 || (droppedAtMs - connectedAtMs) >= SSE_STABLE_MS
+
+    /**
+     * True when an alternate-route fallback may be attempted instead of returning this result:
+     * only a [BotApiResult.ComingSoon] whose HTTP status proves the route is not mounted
+     * (404/405/501). A disabled feature, an error, or a success must be returned as-is — falling
+     * back for writes would execute a second, different action and mask the real failure.
+     */
+    internal fun BotApiResult<*>.isRouteMissingFallback(): Boolean =
+        this is BotApiResult.ComingSoon && this.routeMissing
 
     internal fun isPayloadNotEnabled(json: JSONObject): Boolean {
         if (json.optBoolean("notEnabled", false) || json.optBoolean("not_enabled", false)) return true
@@ -569,6 +729,7 @@ object BotApi {
         comingSoonEn: String = "Naje Bot is coming soon to your account.",
         client: OkHttpClient = http,
         acceptErrorJsonWhen: ((Int, JSONObject) -> Boolean)? = null,
+        headers: Map<String, String> = emptyMap(),
         parse: (JSONObject) -> T,
     ): BotApiResult<T> = withContext(Dispatchers.IO) {
         var force = false
@@ -580,6 +741,9 @@ object BotApi {
             }
             val rb = Request.Builder().url(url).header("Accept", "application/json")
             tok?.let { rb.header("Authorization", "Bearer $it") }
+            for ((hk, hv) in headers) {
+                if (hk.isNotBlank() && hv.isNotBlank()) rb.header(hk, hv)
+            }
             when (method.uppercase()) {
                 "GET" -> rb.get()
                 "POST" -> rb.post((body ?: JSONObject()).toString().toRequestBody(JSON_MEDIA))
@@ -616,14 +780,18 @@ object BotApi {
             }
 
             response.use { r ->
-                val rawBody = r.body?.string().orEmpty()
+                val rawBody = readBodyCapped(r.body, SUCCESS_BODY_CAP_CHARS)
                 if (r.code == 401 && !force && Backend.auth?.currentUser != null && attempt == 0) {
                     force = true
                     return@use
                 }
                 if (isMissingEndpoint(r.code, rawBody)) {
                     logDebug("ComingSoon HTTP ${r.code} $method $url")
-                    return@withContext BotApiResult.ComingSoon(comingSoonAr, comingSoonEn)
+                    return@withContext BotApiResult.ComingSoon(
+                        comingSoonAr,
+                        comingSoonEn,
+                        routeMissing = isRouteMissingHttp(r.code),
+                    )
                 }
                 if (!r.isSuccessful) {
                     val errJson = runCatching { JSONObject(rawBody) }.getOrNull()
@@ -659,14 +827,16 @@ object BotApi {
                     )
                 }
 
-                val json = runCatching {
-                    val t = rawBody.trim()
-                    when {
-                        t.startsWith("{") -> JSONObject(t)
-                        t.startsWith("[") -> JSONObject().put("items", JSONArray(t))
-                        else -> JSONObject()
-                    }
-                }.getOrDefault(JSONObject())
+                // A 200 with an empty/non-JSON body (proxy HTML, captive portal, blank) is
+                // NOT success: surface invalid_response instead of parsing {} into defaults.
+                val json = decodeSuccessBody(rawBody, r.code)
+                if (json == null) {
+                    logDebug("Invalid success body HTTP ${r.code} $method $url")
+                    return@withContext BotApiResult.Error(
+                        BotArabicErrors.resolve(code = "invalid_response", httpCode = r.code),
+                        r.code,
+                    )
+                }
 
                 if (isPayloadNotEnabled(json)) {
                     logDebug("ComingSoon payload not_enabled $method $url")
@@ -677,7 +847,7 @@ object BotApi {
                     BotApiResult.Success(parse(json))
                 } catch (e: Exception) {
                     logDebug("Parse error $method $url: ${e.javaClass.simpleName}")
-                    BotApiResult.Error(BotArabicErrors.resolve(code = "unknown", rawMessage = e.message), r.code)
+                    BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_response", rawMessage = e.message, httpCode = r.code), r.code)
                 }
             }
         }
@@ -791,7 +961,14 @@ object BotApi {
      *
      * - Sends `Accept: text/event-stream`, `Cache-Control: no-cache`, `Authorization: Bearer <token>`,
      *   and `Last-Event-ID: <id>` on reconnect.
-     * - Emits [BotStreamSignal.ComingSoon] and stops cleanly when the server responds 404/405/501/503.
+     * - Emits [BotStreamSignal.ComingSoon] and stops cleanly when the route is not mounted
+     *   (404/405/501) or the server explicitly reports a not-enabled code. A bare 503 is treated
+     *   as transient overload and retried with backoff instead.
+     * - Backoff is only reset after a *stable* connection (see [shouldResetSseBackoff]); a server
+     *   that accepts then immediately drops the socket counts as consecutive short-lived
+     *   connections, so [maxReconnects] actually bounds the loop.
+     * - An idle watchdog recycles the socket when no line arrives within [SSE_IDLE_TIMEOUT_MS],
+     *   because `readTimeout(0)` alone would hang forever on a silently dead stream.
      * - Deduplicates replayed events via [BotEventDeduper].
      * - Cancels the active HTTP socket immediately when the collector coroutine is cancelled.
      */
@@ -850,7 +1027,7 @@ object BotApi {
                                 return@use
                             }
                             if (!r.isSuccessful) {
-                                val errBody = runCatching { r.body?.string().orEmpty() }.getOrDefault("")
+                                val errBody = readBodyCapped(r.body, ERROR_BODY_CAP_CHARS)
                                 if (isMissingEndpoint(r.code, errBody)) {
                                     emit(BotStreamSignal.ComingSoon())
                                     return@use
@@ -865,52 +1042,95 @@ object BotApi {
                                 return@use
                             }
 
+                            // A 200 that is not an event stream (proxy/captive-portal HTML page)
+                            // must never be parsed as SSE lines.
+                            val contentType = r.header("Content-Type").orEmpty().lowercase()
+                            if (contentType.contains("html")) {
+                                logDebug("SSE non-stream content-type: $contentType")
+                                failError = BotArabicErrors.resolve(code = "invalid_response", httpCode = r.code)
+                                shouldReconnect = true
+                                return@use
+                            }
+
                             // Connected!
                             forceTokenRefresh = false
                             val reconnected = hasConnectedOnce
                             hasConnectedOnce = true
-                            reconnectAttempt = 0
+                            val connectedAtMs = System.currentTimeMillis()
+                            var lastRxMs = connectedAtMs
+                            var eventsThisConnection = 0
                             emit(BotStreamSignal.Connected(reconnected = reconnected, lastEventId = deduper.lastEventId))
+
+                            // Idle watchdog: readTimeout(0) keeps the socket open forever, so recycle
+                            // it when the server goes silent (no lines, not even heartbeats).
+                            val idleWatchdog = launch {
+                                while (true) {
+                                    delay(SSE_IDLE_CHECK_MS)
+                                    if (System.currentTimeMillis() - lastRxMs > SSE_IDLE_TIMEOUT_MS) {
+                                        logDebug("SSE idle watchdog: recycling silent socket")
+                                        try {
+                                            call.cancel()
+                                        } catch (_: Exception) {
+                                        }
+                                        break
+                                    }
+                                }
+                            }
 
                             val parser = BotSseParser()
                             val src = r.body?.source()
                             if (src == null) {
+                                idleWatchdog.cancel()
                                 shouldReconnect = true
                                 return@use
                             }
 
                             var doneReceived = false
-                            while (!src.exhausted()) {
-                                currentCoroutineContext().ensureActive()
-                                val line = src.readUtf8Line() ?: break
-                                val frame = parser.feedLine(line) ?: continue
-                                frame.retryMs?.let { serverRetryMs = it.coerceIn(500L, 30_000L) }
-                                if (frame.data.trim() == "[DONE]") {
-                                    doneReceived = true
-                                    break
-                                }
-                                val event = parseBotEvent(frame) ?: continue
-                                if (deduper.accept(event)) {
-                                    emit(BotStreamSignal.Event(event))
-                                }
-                            }
-                            if (!doneReceived) {
-                                parser.flush()?.let { tail ->
-                                    if (tail.data.trim() != "[DONE]") {
-                                        val event = parseBotEvent(tail)
-                                        if (event != null && deduper.accept(event)) {
-                                            emit(BotStreamSignal.Event(event))
-                                        }
-                                    } else {
+                            try {
+                                while (!src.exhausted()) {
+                                    currentCoroutineContext().ensureActive()
+                                    val line = src.readUtf8Line() ?: break
+                                    lastRxMs = System.currentTimeMillis()
+                                    val frame = parser.feedLine(line) ?: continue
+                                    frame.retryMs?.let { serverRetryMs = it.coerceIn(500L, 30_000L) }
+                                    if (frame.data.trim() == "[DONE]") {
                                         doneReceived = true
+                                        break
+                                    }
+                                    val event = parseBotEvent(frame) ?: continue
+                                    eventsThisConnection++
+                                    if (deduper.accept(event)) {
+                                        emit(BotStreamSignal.Event(event))
                                     }
                                 }
+                                if (!doneReceived) {
+                                    parser.flush()?.let { tail ->
+                                        if (tail.data.trim() != "[DONE]") {
+                                            val event = parseBotEvent(tail)
+                                            if (event != null) {
+                                                eventsThisConnection++
+                                                if (deduper.accept(event)) {
+                                                    emit(BotStreamSignal.Event(event))
+                                                }
+                                            }
+                                        } else {
+                                            doneReceived = true
+                                        }
+                                    }
+                                }
+                            } finally {
+                                idleWatchdog.cancel()
                             }
 
                             if (doneReceived) {
                                 emit(BotStreamSignal.Closed("done"))
                             } else {
-                                // Clean EOF without [DONE] -> reconnect with Last-Event-ID
+                                // Clean EOF without [DONE] -> reconnect with Last-Event-ID, but only
+                                // reset the backoff after a stable connection. Consecutive
+                                // short-lived connections keep counting toward maxReconnects.
+                                if (shouldResetSseBackoff(connectedAtMs, System.currentTimeMillis(), eventsThisConnection)) {
+                                    reconnectAttempt = 0
+                                }
                                 shouldReconnect = true
                             }
                         }
@@ -964,7 +1184,10 @@ object BotApi {
                 comingSoonEn = "Naje Computer status is coming soon.",
                 acceptErrorJsonWhen = acceptQueued,
             ) { parseBotComputerStatus(it) }
-            if (byId is BotApiResult.Success) byId
+            // A general-status fallback must never mask a real failure (401/403/500/timeout/parse):
+            // only a missing route (404/405/501) falls through to the unscoped status endpoint,
+            // so a caller can never mistake another session's state for the requested one.
+            if (byId is BotApiResult.Success || !byId.isRouteMissingFallback()) byId
             else executeJson(
                 method = "GET",
                 url = buildUrl("/api/computer/status"),
@@ -1007,6 +1230,44 @@ object BotApi {
         ) { parseBotComputerStatus(it, defaultWaking = true) }
     }
 
+    /**
+     * Reads an explicit screen-hold bit or null when the server did not report one.
+     * A missing `held` field is "unknown" — never defaulted to false, which would present an
+     * unverified control state as fact.
+     */
+    internal fun optHoldState(json: JSONObject): Boolean? {
+        for (key in arrayOf("held", "screenHeld", "screen_held")) {
+            if (json.has(key) && !json.isNull(key)) {
+                val v = json.opt(key)
+                when (v) {
+                    is Boolean -> return v
+                    is Number -> return v.toInt() == 1
+                    is String -> {
+                        val t = v.trim().lowercase()
+                        if (t == "true" || t == "1") return true
+                        if (t == "false" || t == "0") return false
+                        return null
+                    }
+                    else -> return null
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * Strict voice-memo result parsing: a bare `{}`/`{"ok":true}` with no memo fields is an
+     * invalid response, not a saved memo with a fabricated `vm_<timestamp>` id.
+     */
+    internal fun parseBotVoiceMemoResultStrict(json: JSONObject): BotVoiceMemoResult {
+        val hasMemo = json.has("memo") || json.has("result") || json.has("memoId") ||
+            json.has("memo_id") || json.has("id") || json.has("transcript") ||
+            json.has("text") || json.has("transcription") || json.has("taskId") ||
+            json.has("task_id") || json.has("status")
+        if (!hasMemo) error("invalid_response")
+        return parseBotVoiceMemoResult(json)
+    }
+
     /** `GET /api/bots/computer` — reads current user screen hold state (`held`). */
     suspend fun getComputerHoldState(): BotApiResult<Boolean> =
         executeJson(
@@ -1014,7 +1275,7 @@ object BotApi {
             url = buildUrl("/api/bots/computer"),
             comingSoonAr = "التحكّم بالشاشة قريباً على حسابك.",
             comingSoonEn = "Screen hold control is coming soon.",
-        ) { json -> json.optBoolean("held", false) }
+        ) { json -> optHoldState(json) ?: error("invalid_hold_payload") }
 
     /**
      * `POST /api/bots/computer/hold` — toggles user screen control (`P02-08`: «أنا بتحكم» / «رجّع السيطرة»).
@@ -1034,12 +1295,15 @@ object BotApi {
             comingSoonAr = "تبديل السيطرة على الشاشة قريباً على حسابك.",
             comingSoonEn = "Screen hold toggle is coming soon.",
         ) { json ->
-            val nextHeld = json.optBoolean("held", held)
+            // The server must confirm the resulting hold state: echoing the request on `{}` would
+            // fake a lock takeover that never happened. `lock` is read only when present.
+            val nextHeld = optHoldState(json) ?: error("invalid_hold_payload")
             val msgAr = sanitizeBotCopy(json.optString("messageAr").ifBlank { json.optString("message") })
                 .ifBlank { null }
+            val confirmedLock = json.optString("lock").trim().takeIf { it.isNotEmpty() }
             BotComputerHoldResult(
                 held = nextHeld,
-                lock = json.optString("lock").ifBlank { if (nextHeld) "user" else "agent" },
+                lock = confirmedLock ?: if (nextHeld) "user" else "agent",
                 messageAr = msgAr,
             )
         }
@@ -1159,6 +1423,9 @@ object BotApi {
         val startedAt = System.currentTimeMillis()
         val boundedDeadline = deadlineMs.coerceIn(1_000L, BOT_SUBAGENT_CANCEL_DEADLINE_MS)
 
+        // One stable idempotency key per subagent: a timed-out first attempt that actually
+        // reached the server must not cancel twice if the user retries.
+        val idempotencyHeaders = mapOf("Idempotency-Key" to "bot-cancel-$cleanId")
         val result = withTimeoutOrNull(boundedDeadline) {
             val primary = executeJson(
                 method = "POST",
@@ -1167,6 +1434,7 @@ object BotApi {
                 comingSoonAr = "إيقاف المساعد الفرعي قريباً على حسابك.",
                 comingSoonEn = "Sub-assistant cancel is coming soon.",
                 client = httpFastCancel,
+                headers = idempotencyHeaders,
             ) { json ->
                 val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
                 val updated = (json.optJSONObject("subagent") ?: json.optJSONObject("task") ?: json)
@@ -1180,7 +1448,10 @@ object BotApi {
                 )
             }
 
-            if (primary !is BotApiResult.ComingSoon) {
+            // Fall back only when the dedicated route is not mounted. A disabled feature or a
+            // real error must be returned as-is: the alternate endpoint is a different cancel
+            // action and must never run blindly after one.
+            if (!primary.isRouteMissingFallback()) {
                 return@withTimeoutOrNull primary
             }
 
@@ -1192,6 +1463,7 @@ object BotApi {
                 comingSoonAr = "إيقاف المساعد الفرعي قريباً على حسابك.",
                 comingSoonEn = "Sub-assistant cancel is coming soon.",
                 client = httpFastCancel,
+                headers = idempotencyHeaders,
             ) { json ->
                 val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
                 val taskObj = json.optJSONObject("task") ?: json
@@ -1211,9 +1483,9 @@ object BotApi {
             BotArabicError(
                 code = "timeout",
                 messageAr = "تأخر تأكيد الإيقاف عن ٥ ثوانٍ.",
-                nextStepAr = "اضغط «إيقاف» مرة ثانية أو حدّث القائمة للتحقق.",
+                nextStepAr = "الحالة غير مؤكدة — حدّث القائمة للتحقق قبل إعادة المحاولة.",
                 messageEn = "Cancel confirmation took longer than 5 seconds.",
-                nextStepEn = "Tap Cancel again or refresh to check status.",
+                nextStepEn = "Status is unconfirmed — refresh to check before retrying.",
                 retryable = true,
             ),
             408,
@@ -1335,15 +1607,10 @@ object BotApi {
             comingSoonAr = "حفظ الذاكرة المصنّفة قريباً على حسابك.",
             comingSoonEn = "Saving structured memory is coming soon.",
         ) { json ->
+            // Never invent a local record on an incomplete payload: the UI would display (and
+            // let the user edit/delete) an id the server never stored.
             val obj = json.optJSONObject("item") ?: json.optJSONObject("memory") ?: json
-            parseBotMemoryItem(obj) ?: BotMemoryItem(
-                id = obj.optString("id").ifBlank { "mem_${System.currentTimeMillis()}" },
-                type = type,
-                text = sanitizeBotCopy(cleanText),
-                source = source,
-                createdAt = System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis(),
-            )
+            parseBotMemoryItem(obj) ?: error("invalid_response")
         }
     }
 
@@ -1374,13 +1641,7 @@ object BotApi {
             comingSoonEn = "Memory editing is coming soon.",
         ) { json ->
             val obj = json.optJSONObject("item") ?: json.optJSONObject("memory") ?: json
-            parseBotMemoryItem(obj) ?: BotMemoryItem(
-                id = cleanId,
-                type = type ?: BotMemoryType.PROFILE,
-                text = sanitizeBotCopy(cleanText),
-                source = "manual",
-                updatedAt = System.currentTimeMillis(),
-            )
+            parseBotMemoryItem(obj) ?: error("invalid_response")
         }
     }
 
@@ -1506,16 +1767,9 @@ object BotApi {
             comingSoonEn = "Accepting memory suggestions is coming soon.",
         ) { json ->
             val obj = json.optJSONObject("item") ?: json.optJSONObject("memory") ?: json
-            parseBotMemoryItem(obj) ?: BotMemoryItem(
-                id = obj.optString("id").ifBlank { "mem_${suggestion.id}" },
-                type = suggestion.type,
-                text = sanitizeBotCopy(suggestion.text),
-                source = "extracted",
-                createdAt = System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis(),
-            )
+            parseBotMemoryItem(obj) ?: error("invalid_response")
         }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        if (!primary.isRouteMissingFallback()) return primary
 
         return createMemory(
             type = suggestion.type,
@@ -1682,7 +1936,7 @@ object BotApi {
             comingSoonAr = "تفعيل وتعطيل المهارات قريباً على حسابك.",
             comingSoonEn = "Enabling or disabling skills is coming soon.",
         ) { json -> json.optBoolean("enabled", enabled) }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        if (!primary.isRouteMissingFallback()) return primary
 
         val toggleRoute = executeJson(
             method = "POST",
@@ -1691,7 +1945,7 @@ object BotApi {
             comingSoonAr = "تفعيل وتعطيل المهارات قريباً على حسابك.",
             comingSoonEn = "Enabling or disabling skills is coming soon.",
         ) { json -> json.optBoolean("enabled", enabled) }
-        if (toggleRoute !is BotApiResult.ComingSoon) return toggleRoute
+        if (!toggleRoute.isRouteMissingFallback()) return toggleRoute
 
         if (source == BotSkillSource.USER || cleanId.startsWith("us_")) {
             return executeJson(
@@ -1802,7 +2056,7 @@ object BotApi {
             comingSoonAr = "استرجاع نسخ المهارة قريباً على حسابك.",
             comingSoonEn = "Skill version rollback is coming soon.",
         ) { json -> json.optJSONObject("skill") ?: json }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        if (!primary.isRouteMissingFallback()) return primary
 
         val secondary = executeJson(
             method = "POST",
@@ -1811,7 +2065,7 @@ object BotApi {
             comingSoonAr = "استرجاع نسخ المهارة قريباً على حسابك.",
             comingSoonEn = "Skill version rollback is coming soon.",
         ) { json -> json.optJSONObject("skill") ?: json }
-        if (secondary !is BotApiResult.ComingSoon) return secondary
+        if (!secondary.isRouteMissingFallback()) return secondary
 
         if (fallbackSnapshot != null && fallbackSnapshot.body.isNotBlank() && fallbackSnapshot.whenText.isNotBlank()) {
             val patchBody = JSONObject()
@@ -1919,10 +2173,7 @@ object BotApi {
             comingSoonEn = "Creating routines is coming soon.",
         ) { json ->
             val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
-            parseBotRoutineRecord(obj) ?: draft.toFallbackRecord(
-                id = obj.optString("id").ifBlank { "rt_${System.currentTimeMillis()}" },
-                botId = botId.orEmpty(),
-            )
+            parseBotRoutineRecord(obj) ?: error("invalid_response")
         }
     }
 
@@ -1960,9 +2211,9 @@ object BotApi {
             comingSoonEn = "Editing routines is coming soon.",
         ) { json ->
             val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
-            parseBotRoutineRecord(obj) ?: draft.toFallbackRecord(id = cleanId, botId = botId.orEmpty())
+            parseBotRoutineRecord(obj) ?: error("invalid_response")
         }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        if (!primary.isRouteMissingFallback()) return primary
 
         return executeJson(
             method = "PUT",
@@ -1972,7 +2223,7 @@ object BotApi {
             comingSoonEn = "Editing routines is coming soon.",
         ) { json ->
             val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
-            parseBotRoutineRecord(obj) ?: draft.toFallbackRecord(id = cleanId, botId = botId.orEmpty())
+            parseBotRoutineRecord(obj) ?: error("invalid_response")
         }
     }
 
@@ -1993,7 +2244,7 @@ object BotApi {
             val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
             parseBotRoutineRecord(obj)
         }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        if (!primary.isRouteMissingFallback()) return primary
 
         return executeJson(
             method = "PATCH",
@@ -2024,7 +2275,7 @@ object BotApi {
             val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
             parseBotRoutineRecord(obj)
         }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        if (!primary.isRouteMissingFallback()) return primary
 
         return executeJson(
             method = "PATCH",
@@ -2132,12 +2383,12 @@ object BotApi {
             comingSoonAr = "حفظ العناصر في الخزنة قريباً على حسابك.",
             comingSoonEn = "Saving items to Naje Vault is coming soon.",
         ) { json ->
+            // Vault items must never be fabricated client-side: showing a secret as "saved"
+            // when the server never stored it is the worst possible fake success.
             val obj = json.optJSONObject("item") ?: json.optJSONObject("vaultItem") ?: json
-            parseBotVaultItem(obj) ?: draft.toMaskedFallbackItem(
-                id = obj.optString("id").ifBlank { "vt_${System.currentTimeMillis()}" },
-            )
+            parseBotVaultItem(obj) ?: error("invalid_response")
         }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        if (!primary.isRouteMissingFallback()) return primary
 
         return executeJson(
             method = "POST",
@@ -2147,9 +2398,7 @@ object BotApi {
             comingSoonEn = "Saving items to Naje Vault is coming soon.",
         ) { json ->
             val obj = json.optJSONObject("item") ?: json.optJSONObject("vaultItem") ?: json
-            parseBotVaultItem(obj) ?: draft.toMaskedFallbackItem(
-                id = obj.optString("id").ifBlank { "vt_${System.currentTimeMillis()}" },
-            )
+            parseBotVaultItem(obj) ?: error("invalid_response")
         }
     }
 
@@ -2166,7 +2415,7 @@ object BotApi {
             comingSoonAr = "حذف عناصر الخزنة قريباً على حسابك.",
             comingSoonEn = "Deleting vault items is coming soon.",
         ) { json -> json.optBoolean("deleted", json.optBoolean("ok", true)) }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        if (!primary.isRouteMissingFallback()) return primary
 
         return executeJson(
             method = "DELETE",
@@ -2225,7 +2474,7 @@ object BotApi {
             comingSoonAr = "النماذج الآمنة قريباً على حسابك.",
             comingSoonEn = "Secure forms are coming soon to your account.",
         ) { json -> json.optBoolean("ok", true) }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        if (!primary.isRouteMissingFallback()) return primary
 
         return executeJson(
             method = "POST",
@@ -2360,14 +2609,18 @@ object BotApi {
             }
 
             response.use { r ->
-                val rawBody = r.body?.string().orEmpty()
+                val rawBody = readBodyCapped(r.body, SUCCESS_BODY_CAP_CHARS)
                 if (r.code == 401 && !force && Backend.auth?.currentUser != null && attempt == 0) {
                     force = true
                     return@use
                 }
                 if (isMissingEndpoint(r.code, rawBody)) {
                     logDebug("ComingSoon HTTP ${r.code} MULTIPART $url")
-                    return@withContext BotApiResult.ComingSoon(comingSoonAr, comingSoonEn)
+                    return@withContext BotApiResult.ComingSoon(
+                        comingSoonAr,
+                        comingSoonEn,
+                        routeMissing = isRouteMissingHttp(r.code),
+                    )
                 }
                 if (!r.isSuccessful) {
                     val errJson = runCatching { JSONObject(rawBody) }.getOrNull()
@@ -2395,10 +2648,14 @@ object BotApi {
                     )
                 }
 
-                val json = runCatching {
-                    val t = rawBody.trim()
-                    if (t.startsWith("{")) JSONObject(t) else JSONObject()
-                }.getOrDefault(JSONObject())
+                val json = decodeSuccessBody(rawBody, r.code)
+                if (json == null) {
+                    logDebug("Invalid success body MULTIPART $url")
+                    return@withContext BotApiResult.Error(
+                        BotArabicErrors.resolve(code = "invalid_response", httpCode = r.code),
+                        r.code,
+                    )
+                }
 
                 if (isPayloadNotEnabled(json)) {
                     return@withContext BotApiResult.ComingSoon(comingSoonAr, comingSoonEn)
@@ -2408,7 +2665,7 @@ object BotApi {
                     BotApiResult.Success(parse(json))
                 } catch (e: Exception) {
                     logDebug("Parse error MULTIPART $url: ${e.javaClass.simpleName}")
-                    BotApiResult.Error(BotArabicErrors.resolve(code = "unknown", rawMessage = e.message), r.code)
+                    BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_response", rawMessage = e.message, httpCode = r.code), r.code)
                 }
             }
         }
@@ -2450,7 +2707,7 @@ object BotApi {
             comingSoonAr = "ربط بوت تيليجرام قريباً على حسابك.",
             comingSoonEn = "Telegram bot linking is coming soon to your account.",
         ) { json -> parseBotTelegramLinkResult(json, fallbackBotId = draft.botId) }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        if (!primary.isRouteMissingFallback()) return primary
 
         return executeJson(
             method = "POST",
@@ -2479,7 +2736,7 @@ object BotApi {
             comingSoonAr = "كود ربط الهوية قريباً على حسابك.",
             comingSoonEn = "Identity linking code is coming soon to your account.",
         ) { json -> parseBotIdentityLinkCode(json, fallbackChannel = channel) ?: error("invalid_link_code") }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        if (!primary.isRouteMissingFallback()) return primary
 
         val safeCh = URLEncoder.encode(channel.wire, "UTF-8")
         return executeJson(
@@ -2508,7 +2765,7 @@ object BotApi {
             comingSoonAr = "فصل القناة قريباً على حسابك.",
             comingSoonEn = "Disconnecting channels is coming soon.",
         ) { json -> json.optBoolean("disconnected", json.optBoolean("ok", true)) }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        if (!primary.isRouteMissingFallback()) return primary
 
         val body = JSONObject().apply {
             channelId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("id", it) }
@@ -2543,7 +2800,7 @@ object BotApi {
             comingSoonAr = "مزامنة إعدادات الإشعارات الذكية مع السيرفر قريباً.",
             comingSoonEn = "Server sync for smart notification settings is coming soon.",
         ) { json -> parseBotNotificationSettings(json, fallback = settings) }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        if (!primary.isRouteMissingFallback()) return primary
 
         return executeJson(
             method = "POST",
@@ -2602,8 +2859,8 @@ object BotApi {
             },
             comingSoonAr = "المذكرات الصوتية للبوت قريباً على حسابك.",
             comingSoonEn = "Bot voice memos are coming soon to your account.",
-        ) { json -> parseBotVoiceMemoResult(json) }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        ) { json -> parseBotVoiceMemoResultStrict(json) }
+        if (!primary.isRouteMissingFallback()) return primary
 
         val encoded = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
         val jsonBody = JSONObject()
@@ -2623,7 +2880,7 @@ object BotApi {
             body = jsonBody,
             comingSoonAr = "المذكرات الصوتية للبوت قريباً على حسابك.",
             comingSoonEn = "Bot voice memos are coming soon to your account.",
-        ) { json -> parseBotVoiceMemoResult(json) }
+        ) { json -> parseBotVoiceMemoResultStrict(json) }
     }
 
     // ── Pages & Artifacts API (P10-01, P10-02) ───────────────────────────────
@@ -2681,7 +2938,7 @@ object BotApi {
             comingSoonAr = "إلغاء رابط مشاركة الصفحة قريباً على حسابك.",
             comingSoonEn = "Revoking page share links is coming soon to your account.",
         ) { json -> parseBotPageShareState(json).copy(shared = false, shareId = null, shareUrl = null) }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        if (!primary.isRouteMissingFallback()) return primary
 
         return executeJson(
             method = "POST",
@@ -2825,7 +3082,7 @@ object BotApi {
             comingSoonAr = "إلغاء الانتظار في الدور قريباً على حسابك.",
             comingSoonEn = "Leaving the computer queue is coming soon.",
         ) { json -> json.optBoolean("ok", true) }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        if (!primary.isRouteMissingFallback()) return primary
 
         val body = JSONObject().apply {
             ticketId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("ticketId", it) }

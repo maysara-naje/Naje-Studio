@@ -1,12 +1,18 @@
 package com.qelva.naje
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.LayoutDirection
 import org.json.JSONObject
@@ -211,24 +217,34 @@ class BotChannelsTest {
 
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                BotChannelsContent(
-                    activeTab = currentTab,
-                    onSelectTab = { currentTab = it },
-                    preview = true,
-                    channels = sampleBotChannels(),
-                    showTelegramForm = true,
-                    activeLinkCode = sampleBotIdentityLinkCode(),
-                    onSubmitTelegramToken = { tok, _ -> submittedToken = tok },
-                )
+                // The telegram section is taller than the test window: wrap in a scroll
+                // so below-the-fold cards can be scrolled into view before assert/tap.
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                    BotChannelsContent(
+                        activeTab = currentTab,
+                        onSelectTab = { currentTab = it },
+                        preview = true,
+                        channels = sampleBotChannels(),
+                        showTelegramForm = true,
+                        activeLinkCode = sampleBotIdentityLinkCode(),
+                        onSubmitTelegramToken = { tok, _ -> submittedToken = tok },
+                    )
+                }
             }
         }
 
         composeRule.onNodeWithTag("bot_identity_code_card").assertIsDisplayed()
         composeRule.onNodeWithText("NAJE-7392").assertIsDisplayed()
+        composeRule.onNodeWithTag("bot_telegram_secure_form").performScrollTo()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("bot_telegram_secure_form").assertIsDisplayed()
 
         val testToken = "7123456789:AAH_FakeTestToken_0123456789abcdef"
+        composeRule.onNodeWithTag("bot_telegram_token_input").performScrollTo()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("bot_telegram_token_input").performTextReplacement(testToken)
+        composeRule.onNodeWithTag("bot_telegram_connect_btn").performScrollTo()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("bot_telegram_connect_btn").performClick()
         assertEquals(testToken, submittedToken)
     }

@@ -20,6 +20,9 @@ class SidebarActionsTest {
     private fun start(screen: String) {
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         L10n.apply(ctx, "ar")
+        // PendingChatDelete is process-global: a scheduled hide from another test would
+        // leak into this one and depend on execution order, so reset it for isolation.
+        PendingChatDelete.undo()
         rule.setContent { NajeRoot(true, StartArgs(screen)) }
         rule.waitForIdle()
     }
@@ -28,30 +31,34 @@ class SidebarActionsTest {
         start("drawer")
         val title = tr(R.string.s_288b042f)
         rule.onAllNodesWithText(title).assertCountEquals(1)
+        // Chat rows sit below the fold of the tall drawer: scroll, settle, then tap.
+        rule.onAllNodesWithContentDescription("خيارات المحادثة").onFirst().performScrollTo()
+        rule.waitForIdle()
         rule.onAllNodesWithContentDescription("خيارات المحادثة").onFirst().performClick()
         rule.waitForIdle()
         // sheet open: its header repeats the chat title
         rule.onAllNodesWithText(title).assertCountEquals(2)
         com.github.takahirom.roborazzi.captureScreenRoboImage("/tmp/naje-shots/sidebar-actions.png")
-        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        val del = WebData.t(ctx, "shell.deleteChat", "Delete")
-        rule.onNodeWithText(del).performClick(); rule.waitForIdle()
-        val confirm = WebData.t(ctx, "shell.confirmDeleteSpace", tr(R.string.s_b9568e86))
-        rule.onNodeWithText(confirm).assertExists()
+        // ChatOptionsMenuSheet copy (Arabic): menu row «حذف», confirm «نعم، احذف».
+        rule.onNodeWithText("حذف").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("نعم، احذف").assertExists()
         com.github.takahirom.roborazzi.captureScreenRoboImage("/tmp/naje-shots/sidebar-delete-confirm.png")
-        rule.onNodeWithText(confirm).performClick(); rule.waitForIdle()
-        rule.onAllNodesWithText(title).assertCountEquals(1) // sheet closed
+        rule.onNodeWithText("نعم، احذف").performClick(); rule.waitForIdle()
+        // Confirming removes the row from the drawer list (optimistic delete) and closes the sheet.
+        rule.onAllNodesWithText(title).assertCountEquals(0)
     }
 
     @Test fun longPressOpensActions() {
         start("drawer")
         val title = tr(R.string.s_288b042f)
+        rule.onNodeWithText(title).performScrollTo()
+        rule.waitForIdle()
         rule.onNodeWithText(title).performTouchInput { longClick() }
         rule.waitForIdle()
         rule.onAllNodesWithText(title).assertCountEquals(2)
-        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        rule.onNodeWithText(WebData.t(ctx, "shell.renameChat", "Rename")).performClick(); rule.waitForIdle()
-        rule.onNodeWithText(WebData.t(ctx, "common.save", "Save")).assertExists()
+        // ChatOptionsMenuSheet copy (Arabic): menu row «إعادة تسمية», save «حفظ».
+        rule.onNodeWithText("إعادة تسمية").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("حفظ").assertExists()
     }
 
     @Test fun deleteHidesRowWithUndo() {
@@ -60,6 +67,7 @@ class SidebarActionsTest {
         rule.runOnIdle { PendingChatDelete.schedule("s1", title, kotlinx.coroutines.MainScope()) { } }
         rule.waitForIdle()
         rule.onAllNodesWithText(title).assertCountEquals(0)
+        rule.onNodeWithText("تراجع").performScrollTo(); rule.waitForIdle()
         rule.onNodeWithText("تراجع").performClick(); rule.waitForIdle()
         rule.onAllNodesWithText(title).assertCountEquals(1)
         assertTrue(!PendingChatDelete.isHidden("s1"))

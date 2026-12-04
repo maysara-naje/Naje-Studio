@@ -4,7 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+/** Runs under Robolectric so android.util-backed org.json works, like every other JSON-touching test class. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class ChatPolishTest {
     @Test fun quotePrefixMarksEveryLine() {
         assertEquals("> first\n> second\n\n", quotePrefix("first\nsecond"))

@@ -24,8 +24,10 @@ import androidx.compose.ui.unit.sp
 /** First unread assistant message while the reader is scrolled away. -1 means no divider. */
 fun nextUnreadAnchor(scrolledAway: Boolean, previousCount: Int, newCount: Int, currentAnchor: Int): Int {
     if (!scrolledAway) return -1
+    // No growth since the last render means nothing is unread anymore: a sticky anchor must clear.
+    if (newCount <= previousCount) return -1
     if (currentAnchor >= 0) return currentAnchor
-    return if (newCount > previousCount && previousCount > 0) previousCount else -1
+    return if (previousCount > 0) previousCount else -1
 }
 
 /** Thin «جديد» divider above the first message that arrived while the reader was away. */

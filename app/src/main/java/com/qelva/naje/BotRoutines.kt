@@ -170,7 +170,8 @@ enum class BotRoutineRunStatus(
     FAILED("failed", "فشلت", "Failed"),
     RUNNING("running", "قيد التنفيذ", "Running"),
     BUDGET_EXCEEDED("budget_exceeded", "تجاوز السقف", "Budget cap"),
-    CANCELLED("cancelled", "أُلغيت", "Cancelled");
+    CANCELLED("cancelled", "أُلغيت", "Cancelled"),
+    UNKNOWN("unknown", "غير معروف", "Unknown");
 
     fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
 
@@ -181,6 +182,7 @@ enum class BotRoutineRunStatus(
         RUNNING -> W.live
         BUDGET_EXCEEDED -> W.amber
         CANCELLED -> W.muted
+        UNKNOWN -> W.muted
     }
 
     fun icon(): ImageVector = when (this) {
@@ -189,6 +191,7 @@ enum class BotRoutineRunStatus(
         RUNNING -> Icons.Outlined.Sync
         BUDGET_EXCEEDED -> Icons.Outlined.Savings
         CANCELLED -> Icons.Outlined.Cancel
+        UNKNOWN -> Icons.Outlined.HelpOutline
     }
 
     companion object {
@@ -198,7 +201,9 @@ enum class BotRoutineRunStatus(
             "running", "queued", "started", "in_progress", "pending" -> RUNNING
             "budget_exceeded", "skipped_budget", "budget_paused", "cap_exceeded" -> BUDGET_EXCEEDED
             "cancelled", "canceled", "skipped", "aborted" -> CANCELLED
-            else -> SUCCEEDED
+            // Unknown/missing statuses must never read as success: they stay
+            // uncounted by summarizeRoutineRuns and unlisted by the SUCCEEDED/FAILED filters.
+            else -> UNKNOWN
         }
     }
 }
@@ -252,7 +257,7 @@ data class BotRoutineBudget(
 data class BotRoutineRunRecord(
     val id: String,
     val routineId: String = "",
-    val status: BotRoutineRunStatus = BotRoutineRunStatus.SUCCEEDED,
+    val status: BotRoutineRunStatus = BotRoutineRunStatus.UNKNOWN,
     val startedAt: Long = 0L,
     val finishedAt: Long = 0L,
     val durationMs: Long = 0L,
@@ -1238,6 +1243,7 @@ fun BotRoutinesScreenSheet(
         containerColor = Bar,
     ) {
         BotRoutinesContent(
+            preview = preview,
             routines = routines,
             filter = filter,
             query = query,
@@ -1446,6 +1452,32 @@ fun BotRoutinesScreenSheet(
 // ── Pure Compose-Testable Routines Content ───────────────────────────────────
 
 @Composable
+private fun BotRoutinesPreviewBanner() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(W.amber.copy(alpha = if (IsDark) 0.16f else 0.10f))
+            .border(1.dp, W.amber.copy(alpha = 0.40f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("bot_routines_preview_banner"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Visibility, contentDescription = null, tint = W.amber, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = br(
+                "وضع معاينة — البيانات تجريبية والتغييرات محلية فقط ولا تُحفظ.",
+                "Preview mode — sample data; changes are local only and are not saved.",
+            ),
+            color = Ink,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+        )
+    }
+}
+
+@Composable
 fun BotRoutinesContent(
     routines: List<BotRoutineRecord>,
     filter: BotRoutineFilter,
@@ -1466,6 +1498,7 @@ fun BotRoutinesContent(
     copiedWebhookId: String? = null,
     onCopyWebhook: (BotRoutineRecord, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
+    preview: Boolean = false,
 ) {
     val counts = remember(routines) { countBotRoutinesByFilter(routines) }
     val visible = remember(routines, filter, query) { filterBotRoutines(routines, filter, query) }
@@ -1479,6 +1512,11 @@ fun BotRoutinesContent(
             .testTag("bot_routines_content"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Preview mode shows sample routines with local-only CRUD: always label it
+        // so sample data is never mistaken for real server state.
+        if (preview) {
+            BotRoutinesPreviewBanner()
+        }
         // ── Header ──
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -2095,12 +2133,13 @@ fun BotRoutineEditorSheet(
 
             // ── Webhook Info / Copy Box in Editor (P06-06) ──
             if (triggerType == BotRoutineTriggerType.WEBHOOK) {
-                val existingUrl = initial?.resolvedWebhookUrl()
-                if (existingUrl != null) {
+                val existing = initial
+                val existingUrl = existing?.resolvedWebhookUrl()
+                if (existingUrl != null && existing != null) {
                     BotRoutineWebhookUrlBox(
                         url = existingUrl,
-                        signatureHeader = initial.webhookHeader,
-                        routineId = "${initial.id}_editor",
+                        signatureHeader = existing.webhookHeader,
+                        routineId = "${existing.id}_editor",
                         copied = editorWebhookCopied,
                         onCopy = {
                             if (copyRoutineWebhookUrl(ctx, existingUrl)) {

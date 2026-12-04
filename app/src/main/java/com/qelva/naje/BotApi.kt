@@ -2567,6 +2567,7 @@ object BotApi {
         language: String = if (Lang.en) "en-US" else "ar-PS",
         wantAudioReply: Boolean = false,
         conversationId: String? = null,
+        clientMemoId: String? = null,
     ): BotApiResult<BotVoiceMemoResult> {
         val validation = validateBotVoiceMemo(audioBytes.size, durationMs)
         if (!validation.valid) {
@@ -2597,6 +2598,7 @@ object BotApi {
                     .apply {
                         botId?.trim()?.takeIf { it.isNotEmpty() }?.let { addFormDataPart("botId", it) }
                         conversationId?.trim()?.takeIf { it.isNotEmpty() }?.let { addFormDataPart("conversationId", it) }
+                        clientMemoId?.trim()?.takeIf { it.isNotEmpty() }?.let { addFormDataPart("clientMemoId", it) }
                     }
                     .build()
             },
@@ -2616,6 +2618,7 @@ object BotApi {
             .apply {
                 botId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("botId", it) }
                 conversationId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("conversationId", it) }
+                clientMemoId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("clientMemoId", it) }
             }
         return executeJson(
             method = "POST",

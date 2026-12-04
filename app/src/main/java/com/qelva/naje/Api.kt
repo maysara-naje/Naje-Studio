@@ -574,6 +574,34 @@ object Backend {
         if (st.optBoolean("refunded", false) && st.isNull("newBalance")) warmScope.launch { LiveBalance.refresh() }
     }
     fun videoDownloadUrl(op: String) = BuildConfig.API_BASE + "/api/creatively/video-download?operationName=" + java.net.URLEncoder.encode(op, "UTF-8")
+    /** Authenticated media download for sharing: same Firebase Bearer header as [raw], with connect/read
+     *  timeouts from the shared client and a hard [maxBytes] cap so a huge file never OOMs the share flow. */
+    suspend fun downloadToFile(url: String, dest: java.io.File, maxBytes: Long = 200L * 1024 * 1024): java.io.File {
+        val req = okhttp3.Request.Builder().url(url).apply {
+            runCatching { token(force = false) }.getOrNull()?.let { header("Authorization", "Bearer $it") }
+        }.build()
+        return exec(req, CALL_CAP_S) { r ->
+            if (!r.isSuccessful) {
+                val m = runCatching { JSONObject(brand(r.body?.string().orEmpty())).optString("error").takeIf { it.isNotBlank() } }.getOrNull()
+                throw ApiError(m ?: when (r.code) { 401, 403 -> tr(R.string.s_b0f5ce91); 402 -> tr(R.string.s_65c0c18e); else -> tr(R.string.s_a6cc0bd9, r.code) }, r.code)
+            }
+            val body = r.body ?: throw ApiError(tr(R.string.s_a6cc0bd9, r.code))
+            var total = 0L
+            body.byteStream().use { inp ->
+                dest.outputStream().use { out ->
+                    val buf = ByteArray(32 * 1024)
+                    while (true) {
+                        val n = inp.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > maxBytes) throw ApiError(if (Lang.en) "File is too large to share." else "الملف كبير وما بينفع مشاركته.")
+                        out.write(buf, 0, n)
+                    }
+                }
+            }
+            dest
+        }
+    }
     /** Web Profile handleDeleteAccount: DELETE /api/user (server erases data + auth user). */
     suspend fun deleteAccount() = raw(BuildConfig.API_BASE + "/api/user", JSONObject(), "DELETE")
     /** GC-061: POST /api/redeem-code returns `{ addedPoints, newBalance }`. Mirrors `addedPoints` into `points` for UI callers and syncs `LiveBalance`. */

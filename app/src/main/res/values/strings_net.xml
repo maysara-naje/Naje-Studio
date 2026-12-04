@@ -6,4 +6,5 @@
     <string name="ct_retry_btn">إعادة المحاولة</string>
     <string name="ct_net_timeout">انتهت مهلة الاتصال بالخادم. جرّب كمان مرة.</string>
     <string name="ct_net_error">تعذّر الاتصال. تأكد من الإنترنت وجرّب كمان مرة.</string>
+    <string name="ct_sse_stalled">انقطع الاتصال أثناء الانتظار. عم نتحقق من النتيجة قبل ما نعيد المحاولة.</string>
 </resources>

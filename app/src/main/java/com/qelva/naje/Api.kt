@@ -18,12 +18,82 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 class ApiError(msg: String, val code: Int = 0, val errorCode: String? = null, val retryAfterSec: Int = 0, val insufficient: Insufficient? = null, val refunded: Boolean = false) : Exception(brand(msg))
 
 /** DEBUG-only: exact URL + status for connection diagnosis (never invent tokens). */
 private fun apiLog(msg: String) { if (BuildConfig.DEBUG) android.util.Log.w("NajeApi", msg) }
+
+/**
+ * Billing safety: a 502/503/504 from the proxy often means the server already
+ * executed the request (points deducted) while the response was lost. Retrying
+ * such a request blindly double-charges. Only requests that are provably safe
+ * to replay may be retried: idempotent verbs, or a body carrying the client's
+ * idempotencyKey (the server dedupes on it).
+ */
+internal fun Request.isIdempotentRetryable(): Boolean {
+    if (method == "GET" || method == "DELETE") return true
+    val b = body ?: return false
+    return try {
+        // Never buffer huge upload bodies just to classify: unknown ⇒ not retryable.
+        val len = b.contentLength()
+        if (len < 0 || len > 512_000) return false
+        val buf = okio.Buffer()
+        b.writeTo(buf)
+        JSONObject(buf.readUtf8()).has("idempotencyKey")
+    } catch (_: Exception) { false }
+}
+
+/** Explicit-parens form of the transient-connect classifier (never silently match more than this). */
+internal fun isRetryableConnectError(e: java.io.IOException): Boolean =
+    (e is java.net.ConnectException || e is java.net.UnknownHostException ||
+        (e is java.net.SocketTimeoutException && e.message?.contains("connect", ignoreCase = true) == true))
+
+/** Outcome of a single pollJob fetch failure: fail fast on auth/billing, keep waiting on transient noise. */
+internal enum class PollFetchAction { RETHROW, IGNORE_TRANSIENT }
+internal fun classifyPollFetchError(e: Throwable): PollFetchAction = when {
+    e is kotlinx.coroutines.CancellationException -> PollFetchAction.RETHROW
+    e is ApiError && (e.code == 401 || e.code == 402 || e.code == 403) -> PollFetchAction.RETHROW
+    else -> PollFetchAction.IGNORE_TRANSIENT
+}
+
+/**
+ * SSE sniffing for askNaje: only a body whose first non-blank content — or any
+ * new line — opens a `data:` frame is SSE. A JSON string merely mentioning
+ * "data:" (URL, code sample) must NOT take the SSE path.
+ */
+internal fun isSsePayload(raw: String): Boolean {
+    val t = raw.trimStart().removePrefix("\uFEFF").trimStart()
+    return t.startsWith("data:") || t.contains("\ndata:")
+}
+
+/** `data:` payloads of an SSE body (trims, drops empties and [DONE]); non-frame lines never reach the parser. */
+internal fun askSseDataPayloads(raw: String): List<String> =
+    raw.lineSequence().map { it.trim().removePrefix("\uFEFF") }.filter { it.startsWith("data:") }
+        .map { it.removePrefix("data:").trim() }.filter { it.isNotEmpty() && it != "[DONE]" }.toList()
+
+/** Owner recorded on a Firestore doc (chats/messages use ownerId, messages also carry userId). */
+internal fun docOwnerId(doc: JSONObject): String =
+    doc.optString("ownerId").ifBlank { doc.optString("userId") }
+
+/**
+ * Client-side ownership gate (defense in depth — Firestore rules stay the real
+ * barrier). Blank owner = legacy doc without the field: allowed here so old
+ * chats keep working; the server rules still decide.
+ */
+internal fun isOwnedBy(doc: JSONObject, uid: String?): Boolean {
+    if (uid == null) return true
+    val owner = docOwnerId(doc)
+    return owner.isBlank() || owner == uid
+}
+
+/** Stamps a paid POST body with the per-user-intent idempotency key (keeps an existing one). */
+internal fun ensureIdempotencyKey(body: JSONObject): JSONObject {
+    if (!body.has("idempotencyKey")) body.put("idempotencyKey", UUID.randomUUID().toString())
+    return body
+}
 
 /** Same Firebase project + live server the web app uses. */
 object Backend {
@@ -33,12 +103,17 @@ object Backend {
         // Every request to the Naje API says it comes from the Android app (server gates app-only plan limits on it).
         .addInterceptor { ch -> val r = ch.request(); val api = runCatching { java.net.URI(BuildConfig.API_BASE).host }.getOrNull()
             ch.proceed(if (api == null || r.url.host == api) r.newBuilder().header("X-Naje-Client", "android").header("X-Naje-Client-Version", BuildConfig.VERSION_CODE.toString()).build() else r) }
-        .retryOnConnectionFailure(true).build()
-    // Owner 11-20 E2E: /api/generate (text/ui) on the live server sends no heartbeat while it composes a long stage, so a
-    // 75s idle read killed healthy replies ("انتهت مهلة الاتصال" then in_flight on retry). Streams are bounded by the 300s stream cap (and the chat watchdog) instead.
-    private val httpSse by lazy { http.newBuilder().readTimeout(SSE_CAP_S, TimeUnit.SECONDS).build() }
+        // No silent OkHttp replays: POST bodies here are billed (double-charge on retry). All retries are explicit below.
+        .retryOnConnectionFailure(false).build()
+    // Streams carry their own total bound via call.timeout(capS), so no per-read cap: a healthy stream with
+    // heartbeats must survive past any single idle window; a dead one is caught by the app-level frame watchdog in sse().
+    private val httpSse by lazy { http.newBuilder().readTimeout(0, TimeUnit.SECONDS).build() }
     const val CALL_CAP_S = 300L; const val SSE_CAP_S = 300L
-    /** Executes a blocking OkHttp call so coroutine cancellation (Stop, withTimeout) cancels the socket. Retries once on transient connect errors / 502-504 before any byte was consumed. */
+    /** Idle gap with zero stream bytes before sse() treats the socket as half-open (server heartbeats every ~25s). */
+    const val SSE_IDLE_TIMEOUT_S = 120L
+    /** Consecutive transient pollJob fetch failures before giving up with a network error instead of waiting the full window. */
+    const val POLL_MAX_NET_ERRORS = 5
+    /** Executes a blocking OkHttp call so coroutine cancellation (Stop, withTimeout) cancels the socket. Retries once on transient connect errors, and once on 502-504 only for idempotent requests (GET/DELETE/body with idempotencyKey). */
     private suspend fun <T> exec(req: Request, capS: Long, stream: Boolean = false, block: suspend (okhttp3.Response) -> T): T = withContext(Dispatchers.IO) {
         var attempt = 0
         while (true) {
@@ -49,9 +124,11 @@ object Backend {
                     val w = launch { try { kotlinx.coroutines.awaitCancellation() } finally { if (!handedOff.get()) call.cancel() } }
                     try { call.execute() } finally { handedOff.set(true); w.cancel() } } }
                 catch (e: java.io.IOException) { ensureActive()
-                    if (attempt++ == 0 && (e is java.net.ConnectException || e is java.net.UnknownHostException || e is java.net.SocketTimeoutException && e.message?.contains("connect", true) == true)) { kotlinx.coroutines.delay(1200); continue }
+                    if (attempt++ == 0 && isRetryableConnectError(e)) { kotlinx.coroutines.delay(1200); continue }
                     apiLog("IO ${req.method} ${req.url} → ${e.javaClass.simpleName}: ${e.message}"); throw ApiError(if (e is java.net.SocketTimeoutException || e is java.io.InterruptedIOException) tr(R.string.ct_net_timeout) else tr(R.string.ct_net_error), -1) }
-            if (r.code in 502..504 && attempt++ == 0) { r.close(); kotlinx.coroutines.delay(1500); continue }
+            // 502/503/504 often means the server already ran the (billed) request and only the reply was lost:
+            // replay solely when the request is idempotent, so one tap can never deduct twice.
+            if (r.code in 502..504 && attempt++ == 0 && req.isIdempotentRetryable()) { r.close(); kotlinx.coroutines.delay(1500); continue }
             return@withContext kotlinx.coroutines.coroutineScope { val readDone = java.util.concurrent.atomic.AtomicBoolean(false)
                 val w = launch { try { kotlinx.coroutines.awaitCancellation() } finally { if (!readDone.get()) call.cancel() } }
                 try { r.use { block(it) }.also { readDone.set(true) } } catch (e: java.io.IOException) { ensureActive(); apiLog("IO-read ${req.method} ${req.url} → ${e.javaClass.simpleName}: ${e.message}"); throw ApiError(if (e is java.io.InterruptedIOException) tr(R.string.ct_net_timeout) else tr(R.string.ct_net_error), -1) } finally { w.cancel() } }
@@ -77,10 +154,10 @@ object Backend {
     suspend fun googleSignIn(ctx: Context) {
         val cm = androidx.credentials.CredentialManager.create(ctx)
         val webId = ctx.getString(R.string.default_web_client_id)
-        android.util.Log.i("NajeAuth", "google: start webClientId=$webId pkg=${ctx.packageName}")
+        if (BuildConfig.DEBUG) android.util.Log.i("NajeAuth", "google: start pkg=${ctx.packageName}")
         suspend fun ask(opt: androidx.credentials.CredentialOption, tag: String): androidx.credentials.GetCredentialResponse =
             try { withTimeout(120_000) { cm.getCredential(ctx, androidx.credentials.GetCredentialRequest.Builder().addCredentialOption(opt).build()) } }
-            catch (e: androidx.credentials.exceptions.GetCredentialException) { android.util.Log.e("NajeAuth", "google[$tag] ${e.javaClass.simpleName} type=${e.type} msg=${e.message}", e); throw e }
+            catch (e: androidx.credentials.exceptions.GetCredentialException) { android.util.Log.e("NajeAuth", "google[$tag] ${e.javaClass.simpleName} type=${e.type}", e); throw e }
         // 1) Bottom-sheet Google ID over all accounts. 2) Sign in with Google button flow. 3) Legacy GoogleSignInClient intent (no Credential Manager) — works on devices where Credential Manager returns NoCredential.
         var firstErr: Throwable? = null
         var idToken: String? = null
@@ -91,17 +168,17 @@ object Backend {
                 if (e is androidx.credentials.exceptions.GetCredentialCancellationException && e.message.orEmpty().contains("by the user", true)) throw e
                 if (firstErr == null) firstErr = e; null } catch (e: kotlinx.coroutines.TimeoutCancellationException) { if (firstErr == null) firstErr = e; null }
             val c = r?.credential ?: continue
-            android.util.Log.i("NajeAuth", "google[$tag]: got credential ${c.javaClass.simpleName} type=${c.type}")
+            if (BuildConfig.DEBUG) android.util.Log.i("NajeAuth", "google[$tag]: got credential ${c.javaClass.simpleName} type=${c.type}")
             if (c is androidx.credentials.CustomCredential && c.type == com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 idToken = try { com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.createFrom(c.data).idToken } catch (e: Exception) { android.util.Log.e("NajeAuth", "google: token parse", e); null }
                 if (idToken != null) break
             }
         }
         if (idToken == null) idToken = try { legacyGoogleIdToken(ctx, webId) } catch (e: Exception) {
-            android.util.Log.e("NajeAuth", "google[legacy] ${e.javaClass.simpleName}: ${e.message}", e); throw GoogleSignInError(e, firstErr) }
+            android.util.Log.e("NajeAuth", "google[legacy] ${e.javaClass.simpleName}", e); throw GoogleSignInError(e, firstErr) }
         try { withTimeout(20_000) { auth!!.signInWithCredential(com.google.firebase.auth.GoogleAuthProvider.getCredential(idToken, null)).await() } }
-        catch (e: Exception) { android.util.Log.e("NajeAuth", "google: firebase signInWithCredential ${e.javaClass.simpleName}: ${e.message}", e); throw GoogleSignInError(e, null) }
-        android.util.Log.i("NajeAuth", "google: signed in uid=${auth?.currentUser?.uid}")
+        catch (e: Exception) { android.util.Log.e("NajeAuth", "google: firebase signInWithCredential ${e.javaClass.simpleName}", e); throw GoogleSignInError(e, null) }
+        if (BuildConfig.DEBUG) android.util.Log.i("NajeAuth", "google: signed in ok")
     }
     /** Legacy Google Sign-In (play-services-auth) fallback: account chooser intent → ID token for the web client. */
     @Suppress("DEPRECATION")
@@ -112,21 +189,26 @@ object Backend {
             .requestIdToken(webId).requestEmail().build()
         val client = com.google.android.gms.auth.api.signin.GoogleSignIn.getClient(act, gso)
         runCatching { client.signOut().await() }
-        val data = withContext(Dispatchers.Main) { kotlinx.coroutines.suspendCancellableCoroutine<android.content.Intent?> { cont ->
-            var l: androidx.activity.result.ActivityResultLauncher<android.content.Intent>? = null
-            l = act.activityResultRegistry.register("naje_legacy_gsi_" + System.nanoTime(), androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
-                l?.unregister(); if (cont.isActive) cont.resumeWith(Result.success(r.data)) }
-            cont.invokeOnCancellation { l?.unregister() }
-            l.launch(client.signInIntent)
-        } }
+        // Bounded wait: a killed activity / undelivered result must fail the sign-in, never hang it; the launcher is
+        // always unregistered (timeout cancels the coroutine → invokeOnCancellation; a throwing launch unregisters inline).
+        val data = withTimeout(120_000) {
+            withContext(Dispatchers.Main) { kotlinx.coroutines.suspendCancellableCoroutine<android.content.Intent?> { cont ->
+                var l: androidx.activity.result.ActivityResultLauncher<android.content.Intent>? = null
+                l = act.activityResultRegistry.register("naje_legacy_gsi_" + System.nanoTime(), androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+                    l?.unregister(); if (cont.isActive) cont.resumeWith(Result.success(r.data)) }
+                cont.invokeOnCancellation { l?.unregister() }
+                try { l.launch(client.signInIntent) }
+                catch (e: Exception) { runCatching { l?.unregister() }; if (cont.isActive) cont.resumeWithException(e) }
+            } }
+        }
         val acct = com.google.android.gms.auth.api.signin.GoogleSignIn.getSignedInAccountFromIntent(data).await()
         return acct.idToken ?: throw IllegalStateException("no idToken")
     }
     /** Google sign-in failure carrying the real exception so the UI can show it in Arabic instead of swallowing it. */
     class GoogleSignInError(val real: Throwable, val first: Throwable?) : Exception(real.message, real) {
+        /** User-facing line only: never leaks exception class names or raw vendor/SDK messages. */
         fun arabic(): String {
-            val t = real.javaClass.simpleName; val m = real.message.orEmpty().take(160)
-            val head = when (real) {
+            return when (real) {
                 is androidx.credentials.exceptions.NoCredentialException -> "ما لقينا حساب جوجل على الجهاز. ضيف حساب جوجل من الإعدادات وجرّب مرة ثانية."
                 is androidx.credentials.exceptions.GetCredentialCancellationException -> "جوجل سكّر نافذة الدخول قبل ما يكمّل."
                 is kotlinx.coroutines.TimeoutCancellationException -> "انتهت مهلة الدخول بجوجل. تأكد من الإنترنت وجرّب مرة ثانية."
@@ -137,8 +219,9 @@ object Backend {
                     else -> "صار خطأ بالدخول بجوجل (رمز ${real.statusCode})." }
                 else -> "صار خطأ بالدخول بجوجل."
             }
-            return "$head\n($t: $m)"
         }
+        /** Technical detail for logs / a debug "details" affordance — never shown to users in release builds. */
+        fun debugDetails(): String = "(${real.javaClass.simpleName}: ${real.message.orEmpty().take(160)})"
     }
     private suspend fun <T> timed(block: suspend () -> T): T = try { withTimeout(20_000) { block() } }
         catch (e: kotlinx.coroutines.TimeoutCancellationException) { android.util.Log.e("NajeAuth", "auth timeout", e); throw Exception("network timeout") }
@@ -193,16 +276,23 @@ object Backend {
 
     private suspend fun raw(url: String, body: JSONObject?, method: String? = null): String = withContext(Dispatchers.IO) {
         var force = false
+        // One per-user-intent idempotency key for billed POSTs, shared by the 401-refresh re-send below
+        // (same key on retry, fresh key per call). Firestore REST payloads must never be touched.
+        val sameHost = url.startsWith(BuildConfig.API_BASE)
+        val stamped = if (sameHost && body != null && (method == null || method == "POST")) ensureIdempotencyKey(body) else body
+        // /api/generate composes long stages with no idle heartbeat: give it the stream client (no per-read
+        // cap, total bound CALL_CAP_S) instead of the 75s idle read that killed healthy replies.
+        val useStream = url.startsWith(BuildConfig.API_BASE + "/api/generate")
         while (true) {
             val b = Request.Builder().url(url)
             val tok = token(force = force)
             if (auth?.currentUser != null && tok.isNullOrBlank()) throw ApiError(tr(R.string.s_b0f5ce91), 401)
             tok?.let { b.header("Authorization", "Bearer $it") }
             when {
-                body != null -> b.method(method ?: "POST", body.toString().toRequestBody("application/json".toMediaType()))
+                stamped != null -> b.method(method ?: "POST", stamped.toString().toRequestBody("application/json".toMediaType()))
                 method != null -> b.method(method, null)
             }
-            val result = exec(b.build(), CALL_CAP_S) { r ->
+            val result = exec(b.build(), CALL_CAP_S, stream = useStream) { r ->
                 val t = brand(r.body?.string().orEmpty())
                 if (!r.isSuccessful) {
                     apiLog("HTTP ${r.code} ${url} body=${t.take(180)}")
@@ -548,18 +638,19 @@ object Backend {
     /** Port of web lib/askNaje.ts: POST /api/generate {type:"text"}; accepts SSE or JSON. Syncs LiveBalance and propagates structured Insufficient on 402/insufficientBalance. */
     suspend fun askNaje(prompt: String, model: String = "core", history: JSONArray = JSONArray()): String {
         val raw = raw(BuildConfig.API_BASE + "/api/generate", JSONObject().put("type", "text").put("prompt", prompt).put("history", history).put("model", model).put("widgets", false))
-        if (raw.contains("data:")) { var acc = ""; var stopIns: Insufficient? = null; var syncedBal = false
-            raw.lineSequence().map { it.trim() }.filter { it.startsWith("data:") }.map { it.removePrefix("data:").trim() }.filter { it.isNotEmpty() && it != "[DONE]" }.forEach { p ->
-                val j = runCatching { JSONObject(p) }.getOrNull()
-                if (j == null) acc += p else {
-                    if (syncBalanceFrom(j, allowTopBalance = true)) syncedBal = true
-                    val insObj = j.optJSONObject("insufficientBalance") ?: j.takeIf { it.optString("code") == Insufficient.CODE }
-                    Insufficient.parse(insObj)?.let { ins ->
-                        stopIns = ins; PayGate.reason = ins
-                        if (!syncedBal && insObj?.has("balance_points") == true) { LiveBalance.set(ins.balance); syncedBal = true }
-                    }
-                    if (j.optString("error").isNotBlank()) throw ApiError(j.optString("error"), refunded = j.optBoolean("refunded", false))
-                    acc = when { j.has("replaceContent") -> j.optString("replaceContent"); j.has("text") -> acc + j.optString("text"); j.has("content") -> acc + j.optString("content"); else -> acc } } }
+        if (isSsePayload(raw)) { var acc = ""; var stopIns: Insufficient? = null; var syncedBal = false
+            askSseDataPayloads(raw).forEach { p ->
+                // Non-JSON data lines (heartbeats/plain-text noise) are dropped, never shown: the SSE
+                // contract here is JSON frames, same as sse(). Appending them corrupted the reply.
+                val j = runCatching { JSONObject(p) }.getOrNull() ?: return@forEach
+                if (syncBalanceFrom(j, allowTopBalance = true)) syncedBal = true
+                val insObj = j.optJSONObject("insufficientBalance") ?: j.takeIf { it.optString("code") == Insufficient.CODE }
+                Insufficient.parse(insObj)?.let { ins ->
+                    stopIns = ins; PayGate.reason = ins
+                    if (!syncedBal && insObj?.has("balance_points") == true) { LiveBalance.set(ins.balance); syncedBal = true }
+                }
+                if (j.optString("error").isNotBlank()) throw ApiError(j.optString("error"), refunded = j.optBoolean("refunded", false))
+                acc = when { j.has("replaceContent") -> j.optString("replaceContent"); j.has("text") -> acc + j.optString("text"); j.has("content") -> acc + j.optString("content"); else -> acc } }
             stopIns?.let { ins -> throw ApiError(ins.message, 402, Insufficient.CODE, insufficient = ins) }
             return acc.trim() }
         return runCatching {
@@ -632,8 +723,18 @@ object Backend {
     }
 
     // ---- web-compatible chat history (collections: chats, messages) ----
-    suspend fun remoteChats(): List<JSONObject> = fsQuery("chats", mapOf("ownerId" to (uid ?: ""))).sortedByDescending { it.optLong("updatedAt", it.optLong("createdAt")) }
-    suspend fun remoteMessages(chatId: String): List<JSONObject> = fsQuery("messages", mapOf("chatId" to chatId, "ownerId" to (uid ?: ""))).sortedBy { it.optLong("createdAt") }
+    // Client-side ownership gates (defense in depth — the Firestore rules requiring
+    // request.auth.uid == resource.data.ownerId stay the real barrier; this worktree
+    // has no *.rules file to verify them against, so that check remains open infra-side).
+    private fun requireOwned(doc: JSONObject): JSONObject {
+        if (!isOwnedBy(doc, uid)) throw ApiError(tr(R.string.s_b0f5ce91), 403)
+        return doc
+    }
+    suspend fun remoteChats(): List<JSONObject> = fsQuery("chats", mapOf("ownerId" to (uid ?: "")))
+        .filter { isOwnedBy(it, uid) }.sortedByDescending { it.optLong("updatedAt", it.optLong("createdAt")) }
+    suspend fun remoteMessages(chatId: String): List<JSONObject> = fsQuery("messages", mapOf("chatId" to chatId, "ownerId" to (uid ?: "")))
+        .filter { isOwnedBy(it, uid) && (it.optString("chatId").isBlank() || it.optString("chatId") == chatId) }
+        .sortedBy { it.optLong("createdAt") }
     suspend fun newChat(type: String, title: String): String = fsCreate("chats", JSONObject().put("ownerId", uid).put("type", type).put("title", title)
         .put("createdAt", System.currentTimeMillis()).put("updatedAt", System.currentTimeMillis()).put("platform", "android"))
     suspend fun saveMessage(chatId: String, role: String, content: String, extra: JSONObject? = null, docId: String? = null): String {
@@ -641,13 +742,17 @@ object Backend {
             .put("role", role).put("content", content).put("createdAt", System.currentTimeMillis())
             .apply { extra?.keys()?.forEach { put(it, extra.get(it)) } }
         return if (!docId.isNullOrBlank()) {
+            requireOwned(fsGet("messages", docId))
             fsPatch("messages", docId, data)
             docId
         } else {
             fsCreate("messages", data)
         }
     }
-    suspend fun touchChat(chatId: String, title: String?) = fsPatch("chats", chatId, JSONObject().put("updatedAt", System.currentTimeMillis()).apply { if (title != null) put("title", title) })
+    suspend fun touchChat(chatId: String, title: String?) {
+        requireOwned(fsGet("chats", chatId))
+        fsPatch("chats", chatId, JSONObject().put("updatedAt", System.currentTimeMillis()).apply { if (title != null) put("title", title) })
+    }
 
     // ---- uploads (same endpoints as web) ----
     data class UploadedFile(val url: String, val fileId: String? = null, val bytes: Long = 0L)
@@ -802,6 +907,9 @@ object Backend {
     suspend fun sse(path: String, body: JSONObject, capS: Long = SSE_CAP_S, onEvent: suspend (JSONObject) -> Unit) = withContext(Dispatchers.IO) {
         var force = false
         var inflightTries = 0
+        // One per-user-intent key for the billed stream (shared by the 401/in_flight re-sends below, so a
+        // retried 502 can never deduct twice); execute-tool bodies already carry their own.
+        ensureIdempotencyKey(body)
         val meterRun = MeterRun.forRequest(path, body)
         while (true) {
             val b = Request.Builder().url(BuildConfig.API_BASE + path).header("Accept", "text/event-stream")
@@ -841,6 +949,12 @@ object Backend {
                         throw ApiError(errMsg ?: if (r.code == 402) tr(R.string.s_65c0c18e) else if (r.code in listOf(401, 403)) tr(R.string.s_b0f5ce91) else if (r.code == 429) tr(R.string.s_6fe6139f) else tr(R.string.s_a6cc0bd9, r.code), r.code, errCode, retryAfter)
                     }
                     val src = r.body!!.source()
+                    // Half-open-socket watchdog: the server heartbeats every ~25s, so 120s with zero
+                    // bytes means the stream is dead even though the socket looks open. Fail fast with
+                    // a distinct code so callers show "checking the result" instead of retrying blindly
+                    // (a blind re-POST would deduct again). ApiError bypasses exec's IOException mapping.
+                    src.timeout().timeout(SSE_IDLE_TIMEOUT_S, TimeUnit.SECONDS)
+                    try {
                     while (!src.exhausted()) { val line = src.readUtf8Line() ?: break
                         val raw = brand(when { line.startsWith("data: ") -> line.substring(6); line.startsWith("{") -> line; else -> continue })
                         if (raw == "[DONE]") break
@@ -861,6 +975,12 @@ object Backend {
                         }
                         // nov27-12a: `meter` (silent monotonic balance), `budget_reached`, `usage_warning`; legacy balance events above stay as they are.
                         withContext(Dispatchers.Main) { Metering.ingest(ev, meterRun); onEvent(ev) } }
+                    } catch (e: java.net.SocketTimeoutException) {
+                        // Watchdog tripped: only logcat keeps the technical detail; the user gets the
+                        // "checking the result" line with a code callers can match on (sse_stalled).
+                        apiLog("SSE idle ${SSE_IDLE_TIMEOUT_S}s on $path")
+                        throw ApiError(tr(R.string.ct_sse_stalled), -1, "sse_stalled")
+                    }
                     false
                 }
             } catch (e: ApiError) {
@@ -876,7 +996,9 @@ object Backend {
         }
     }
     // Owner 11-20 (Build dropped stream): a full site build streams for 5–15 min with server heartbeats; the 300s chat cap cut it
-    // mid-build. Tool streams get 25 min (idle still bounded by the 300s stream read timeout).
+    // mid-build. Tool streams get 25 min total (call timeout); idleness is bounded by the 120s frame watchdog in sse(),
+    // not by any per-read timeout — a healthy heartbeat stream never trips it. Cloud Run / LB backend timeouts for
+    // these routes must still be >= 25 min infra-side (not verifiable from this worktree).
     suspend fun executeToolStream(body: JSONObject, onEvent: suspend (JSONObject) -> Unit) = sse("/api/agent/execute-tool-stream", body, 1500L) { ev ->
         if (ev.optString("type") in listOf("complete", "done") && !ev.optBoolean("duplicate", false)) {
             val synced = syncBalanceFrom(ev, allowTopBalance = true)
@@ -893,10 +1015,22 @@ object Backend {
      *  segmentIndex (1-based) / segmentCount (aliases: segment/segments, currentSegment/totalSegments) → [GenSegments].
      *  maxMs bounds the whole wait (default ≈11.5 min; long chained videos pass more). */
     suspend fun pollJob(jobId: String, surface: Boolean, maxMs: Long = 690_000, request: String? = null, onPlan: ((List<String>) -> Unit)? = null, onTick: (String) -> Unit): JSONObject {
-        val start = System.currentTimeMillis(); var i = 0; var tracked = false; var planShown = false
+        val start = System.currentTimeMillis(); var i = 0; var tracked = false; var planShown = false; var netErrs = 0
         try {
         while (System.currentTimeMillis() - start < maxMs) {
-            val j = runCatching { if (surface) call("/api/work/$jobId") else fsGet("generation_jobs", jobId) }.getOrNull()
+            // Never swallow coroutine cancellation (Stop must stop), nor auth/billing verdicts (401/402/403
+            // are permanent for this poll — waiting maxMs on them is pure waste). Transient noise retries.
+            val j = try {
+                val doc = if (surface) call("/api/work/$jobId") else requireOwned(fsGet("generation_jobs", jobId))
+                netErrs = 0; doc
+            } catch (e: Exception) {
+                // Early throws must close the dock entry like loop exhaustion does; cancellation
+                // keeps its own "cancelled" finish in the outer catch, so it is excluded here.
+                if (e !is kotlinx.coroutines.CancellationException && tracked) BgTasks.finish(jobId, "failed")
+                if (classifyPollFetchError(e) == PollFetchAction.RETHROW) throw e
+                if (++netErrs >= POLL_MAX_NET_ERRORS) throw ApiError(tr(R.string.ct_net_error), -1)
+                null
+            }
             val st = j?.optString("status").orEmpty().lowercase()
             if (j != null) GenSegments.read(j)
             if (j != null && !planShown && onPlan != null) { j.optJSONArray("directorPlanAr")?.let { a -> val l = (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }; if (l.isNotEmpty()) { planShown = true; onPlan(l) } } }

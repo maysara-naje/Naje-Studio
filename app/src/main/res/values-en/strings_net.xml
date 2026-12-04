@@ -6,4 +6,5 @@
     <string name="ct_retry_btn">Retry</string>
     <string name="ct_net_timeout">The server took too long to respond. Please try again.</string>
     <string name="ct_net_error">Couldn’t connect. Check your internet and try again.</string>
+    <string name="ct_sse_stalled">The connection dropped while waiting. Checking the result before retrying.</string>
 </resources>

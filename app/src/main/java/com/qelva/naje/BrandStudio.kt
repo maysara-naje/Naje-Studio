@@ -389,7 +389,7 @@ private object BrandSamples {
         val hist = (talk.toList() + designerMsgs(job)).sortedBy { it.at }.map { (if (it.who == "user") "user" else "assistant") to it.text }
         runCatching { Converse.turn("brand", hist.dropLast(1), listOf(text), jobId, false, seen, hold = false) }.getOrNull()?.let { t ->
             t.reaction?.let { reacts["user:${u.at}"] = it }
-            if (t.reply.isNotBlank()) talk.add(ConvMsg("naje", stripRepeatedWelcomeBack(t.reply)))
+            if (!t.silent && t.reply.isNotBlank()) talk.add(ConvMsg("naje", stripRepeatedWelcomeBack(t.reply)))
         }
     }
     fun persistBrandNow(jobIdOverride: String? = null) {
@@ -476,7 +476,7 @@ private object BrandSamples {
                             val hist = (talk.toList() + designerMsgs(j)).sortedBy { it.at }.map { (if (it.who == "user") "user" else "assistant") to it.text }
                             val summary = j.optString("note").ifBlank { j.optString("brief") }.take(300)
                             val turn = runCatching { Converse.turn("brand", hist, listOf(summary.ifBlank { "done" }), status = "done", hold = true, pending = null, statusLine = summary) }.getOrNull()
-                            if (turn?.reply?.isNotBlank() == true) talk.add(ConvMsg("naje", stripRepeatedWelcomeBack(turn.reply)))
+                            if (turn?.silent != true && turn?.reply?.isNotBlank() == true) talk.add(ConvMsg("naje", stripRepeatedWelcomeBack(turn.reply)))
                         }
                         val pending = listOf(pending0, held.joinToString("\n").trim()).filter { it.isNotBlank() }.joinToString("\n")
                         held.clear()

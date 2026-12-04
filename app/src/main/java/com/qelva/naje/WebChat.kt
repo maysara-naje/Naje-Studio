@@ -581,7 +581,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     fun converseTurn(um: Msg, raw: String, starting: Boolean = false, running: Boolean = false, show: Boolean = true, reactionOnly: Boolean = false) = AppScope.scope.launch {
         val hist = msgs.filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
         val t = Converse.turn(type.ifBlank { "chat" }, hist.dropLast(if (show) 1 else 0), listOf(raw), null, running, if (running) activity else null)
-        val picked = t?.reaction?.takeIf { it.isNotBlank() } ?: Converse.suggestReaction(raw)
+        // Server-chosen reaction only: never invent a client-side emoji as NAJE's (finding 6).
+        val picked = t?.reaction?.takeIf { it.isNotBlank() }
         if (picked != null && show && Reactions.map[um.id] == null) {
             Reactions.set(appCtx, um, picked, fromNaje = true)
         }
@@ -756,9 +757,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             // Other chat types (image, voice, ui, documents…): same reaction-only judgment via the metered Naje Lite turn, only for short text-only follow-ups.
             if (src == null && type != "text" && type != "image" && type != "video" && type != "voice" && !resend && fileNames.isEmpty() && t.length <= 160 && msgs.count { it.role == "user" } > 1) {
                 val hist = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
-                Converse.turn(type, hist, listOf(t))?.takeIf { it.silent }?.reaction?.let { e -> msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.set(appCtx, um, e)
+                Converse.turn(type, hist, listOf(t))?.takeIf { it.silent }?.let { turn -> turn.reaction?.let { e -> msgs.lastOrNull { it.role == "user" }?.let { um -> Reactions.set(appCtx, um, e)
                     remoteId?.let { c -> runCatching { val mid = Backend.saveMessage(c, "user", t, JSONObject().put("reaction", e).put("reactedBy", "naje"))
-                        val i = msgs.indexOfFirst { it.id == um.id }; if (i >= 0) msgs[i] = um.copy(remoteId = mid); Reactions.map[um.id] = e } } }
+                        val i = msgs.indexOfFirst { it.id == um.id }; if (i >= 0) msgs[i] = um.copy(remoteId = mid); Reactions.map[um.id] = e } } } }
                     runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }; busy = false; activity = null; return@launch }
             }
             // Background work only for a real image / video / file the user explicitly asked for; everything else answers inline.

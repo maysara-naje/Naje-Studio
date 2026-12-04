@@ -4467,6 +4467,8 @@ private data class WorkFileViewState(
     val error: String? = null,
     val steps: List<String> = emptyList(),
     val note: String? = null,
+    /** Client-side polling failure (network errors exhausted / deadline). Retryable. */
+    val pollError: String? = null,
 )
 
 private fun workStatusLabel(status: String): String = when (status) {
@@ -4476,18 +4478,92 @@ private fun workStatusLabel(status: String): String = when (status) {
     "BLOCKED" -> L("توقف، ورجعتلك النقاط", "Blocked — credits refunded")
     "FAILED" -> L("فشل، ورجعتلك النقاط", "Failed — credits refunded")
     "CANCELLED", "CANCELED" -> L("انلغى", "Cancelled")
+    "INVALID" -> L("معرّف مهمة غير صالح", "Invalid job id")
     else -> status.ifBlank { L("بالدور", "Queued") }
 }
 
-private suspend fun fetchWorkArtifactBytes(id: String): Pair<ByteArray, String>? {
-    val user = Backend.auth?.currentUser ?: return null
+/** Declared client-side cap for in-app artifact downloads (streamed with an exact cut-off). */
+internal const val MAX_WORK_ARTIFACT_BYTES = 50L * 1024L * 1024L
+internal const val WORK_POLL_START_MS = 2_500L
+internal const val WORK_POLL_MAX_MS = 30_000L
+internal const val WORK_POLL_DEADLINE_MS = 10L * 60L * 1000L
+internal const val WORK_POLL_MAX_ERRORS = 5
+
+/** Exponential polling backoff for work status: 2.5s, 5s, 10s, 20s, then 30s flat. */
+internal fun pollDelayForAttempt(attempt: Int): Long {
+    var d = WORK_POLL_START_MS
+    repeat(attempt.coerceAtLeast(0).coerceAtMost(8)) { d = (d * 2).coerceAtMost(WORK_POLL_MAX_MS) }
+    return d
+}
+
+/**
+ * Accepts legacy 32-hex ids, UUIDs and reasonable server ids. Anything else (empty,
+ * path separators, overlong) is rejected so the card shows "invalid id" instead of
+ * polling a nonsense path forever. The id is interpolated into /api/work/$jobId, so
+ * only path-safe characters pass.
+ */
+internal fun isWorkJobIdValid(id: String): Boolean {
+    val t = id.trim()
+    if (t.isEmpty() || t.length > 64) return false
+    return Regex("^[A-Za-z0-9_-]{4,64}$").matches(t)
+}
+
+/** Reads at most capBytes; returns null (without keeping the bytes) when over the cap. */
+internal fun readCappedBytes(input: java.io.InputStream, capBytes: Long): ByteArray? {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    var total = 0L
+    while (true) {
+        val n = input.read(buf)
+        if (n < 0) break
+        total += n
+        if (total > capBytes) return null
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
+}
+
+/** Sealed fetch outcome so a failed download can tell the user why (never a silent gap). */
+internal sealed interface ArtifactFetchResult {
+    data class Ok(val bytes: ByteArray, val mime: String) : ArtifactFetchResult
+    data object Auth : ArtifactFetchResult
+    data object Network : ArtifactFetchResult
+    data object TooLarge : ArtifactFetchResult
+}
+
+internal fun mapArtifactHttpResult(code: Int): ArtifactFetchResult =
+    if (code == 401 || code == 403) ArtifactFetchResult.Auth else ArtifactFetchResult.Network
+
+/** Pre-check before downloading: Content-Length or already-known metadata over the cap. */
+internal fun checkArtifactSize(contentLength: Long, knownBytes: Long, capBytes: Long = MAX_WORK_ARTIFACT_BYTES): ArtifactFetchResult? {
+    if (contentLength > capBytes || knownBytes > capBytes) return ArtifactFetchResult.TooLarge
+    return null
+}
+
+/**
+ * Writes bytes through an opener lambda (ContentResolver output stream in production).
+ * Returns false when the stream is null or the write fails; deleting a partial
+ * MediaStore entry is the caller's job (it owns the uri).
+ */
+internal fun writeBytesToStream(open: () -> java.io.OutputStream?, bytes: ByteArray): Boolean {
+    return try {
+        val out = open() ?: return false
+        out.use { it.write(bytes); it.flush() }
+        true
+    } catch (t: Throwable) {
+        false
+    }
+}
+
+private suspend fun fetchWorkArtifactBytes(id: String): ArtifactFetchResult {
+    val user = Backend.auth?.currentUser ?: return ArtifactFetchResult.Auth
     val token = suspendCoroutine<String?> { cont ->
         user.getIdToken(false)
             .addOnSuccessListener { res -> cont.resume(res.token) }
             .addOnFailureListener { cont.resume(null) }
-    } ?: return null
+    } ?: return ArtifactFetchResult.Auth
     return withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val conn = (java.net.URL("${BuildConfig.API_BASE}/api/artifacts/$id").openConnection() as java.net.HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 15_000
@@ -4495,13 +4571,19 @@ private suspend fun fetchWorkArtifactBytes(id: String): Pair<ByteArray, String>?
                 setRequestProperty("Authorization", "Bearer $token")
             }
             try {
-                if (conn.responseCode !in 200..299) return@runCatching null
+                if (conn.responseCode !in 200..299) return@withContext mapArtifactHttpResult(conn.responseCode)
                 val mime = conn.contentType?.substringBefore(';')?.trim().orEmpty().ifBlank { "application/octet-stream" }
-                conn.inputStream.use { it.readBytes() } to mime
+                checkArtifactSize(conn.contentLengthLong, -1L)?.let { return@withContext it }
+                val bytes = conn.inputStream.use { readCappedBytes(it, MAX_WORK_ARTIFACT_BYTES) }
+                    ?: return@withContext ArtifactFetchResult.TooLarge
+                ArtifactFetchResult.Ok(bytes, mime)
             } finally {
                 conn.disconnect()
             }
-        }.getOrNull()
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            ArtifactFetchResult.Network
+        }
     }
 }
 
@@ -4511,13 +4593,23 @@ private fun WorkFileGrid(jobId: String, expected: Int? = null) {
     val scope = rememberCoroutineScope()
     var view by remember(jobId) { mutableStateOf(WorkFileViewState(expected = expected)) }
     var busyId by remember { mutableStateOf("") }
+    var retryTick by remember(jobId) { mutableIntStateOf(0) }
 
-    LaunchedEffect(jobId) {
-        if (!Regex("^[a-f0-9]{32}$").matches(jobId)) return@LaunchedEffect
+    LaunchedEffect(jobId, retryTick) {
+        // Unknown id shape: fail visibly instead of polling a nonsense path forever.
+        if (!isWorkJobIdValid(jobId)) {
+            view = WorkFileViewState(status = "INVALID", expected = expected)
+            return@LaunchedEffect
+        }
+        view = WorkFileViewState(expected = expected)
         val doneStates = setOf("SUCCEEDED", "FAILED", "BLOCKED", "CANCELLED", "CANCELED")
+        val startedAt = System.currentTimeMillis()
+        var attempt = 0
+        var errors = 0
         while (true) {
             val data = runCatching { Backend.call("/api/work/$jobId") }.getOrNull()
             if (data != null) {
+                errors = 0
                 val artsArr = data.optJSONArray("artifacts")
                 val artifacts = if (artsArr != null && artsArr.length() > 0) {
                     (0 until artsArr.length()).mapNotNull { i ->
@@ -4553,59 +4645,106 @@ private fun WorkFileGrid(jobId: String, expected: Int? = null) {
                     note = data.optString("note").trim().takeIf { it.isNotBlank() },
                 )
                 if (st in doneStates) break
+            } else {
+                errors++
+                if (errors >= WORK_POLL_MAX_ERRORS) {
+                    view = view.copy(pollError = L("تعذر تحديث الحالة، تحقق من الاتصال", "Could not refresh the status, check your connection"))
+                    break
+                }
             }
-            delay(2500)
+            if (System.currentTimeMillis() - startedAt > WORK_POLL_DEADLINE_MS) {
+                view = view.copy(pollError = L("انتهت مهلة انتظار المهمة", "Timed out waiting for the job"))
+                break
+            }
+            delay(pollDelayForAttempt(attempt++))
         }
     }
 
     fun downloadArtifact(item: WorkArtifactItem, index: Int) {
         if (busyId.isNotEmpty()) return
+        // Known size from metadata: refuse immediately instead of streaming a huge file.
+        if (checkArtifactSize(-1L, item.byteSize) != null) {
+            android.widget.Toast.makeText(ctx, L("الملف أكبر من الحد المسموح للتنزيل", "File is over the download size limit"), android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
         busyId = item.id
         scope.launch {
             try {
-                val res = fetchWorkArtifactBytes(item.id) ?: return@launch
-                val (bytes, mime) = res
-                val ext = mime.substringAfter('/', "bin").replace("jpeg", "jpg")
-                val safeName = (item.name.ifBlank { "naje-${index + 1}.$ext" })
-                    .replace(Regex("[^\\p{L}\\p{N}._-]+"), "_").take(80).ifBlank { "naje-${index + 1}.$ext" }
-                withContext(Dispatchers.IO) {
-                    if (android.os.Build.VERSION.SDK_INT >= 29) {
-                        val saved = runCatching {
-                            val values = android.content.ContentValues().apply {
-                                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safeName)
-                                put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
-                                put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
-                            }
-                            val uri = ctx.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
-                            ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                            values.clear()
-                            values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
-                            ctx.contentResolver.update(uri, values, null, null)
-                            true
-                        }.getOrDefault(false)
-                        if (saved) {
-                            withContext(Dispatchers.Main) {
-                                android.widget.Toast.makeText(ctx, L("تم تنزيل $safeName", "Downloaded $safeName"), android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                            return@withContext
-                        }
-                    }
-                    runCatching {
-                        val dir = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }
-                        val f = java.io.File(dir, safeName).apply { writeBytes(bytes) }
-                        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
-                        val intent = android.content.Intent.createChooser(
-                            android.content.Intent(android.content.Intent.ACTION_SEND)
-                                .setType(mime)
-                                .putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                            safeName,
-                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                        ctx.startActivity(intent)
-                    }
+                when (val res = fetchWorkArtifactBytes(item.id)) {
+                    is ArtifactFetchResult.Auth -> android.widget.Toast.makeText(
+                        ctx,
+                        L("انتهت الجلسة، سجّل الدخول وحاول مجدداً", "Session expired, sign in and try again"),
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    is ArtifactFetchResult.TooLarge -> android.widget.Toast.makeText(
+                        ctx,
+                        L("الملف أكبر من الحد المسموح للتنزيل", "File is over the download size limit"),
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    is ArtifactFetchResult.Network -> android.widget.Toast.makeText(
+                        ctx,
+                        L("تعذر التنزيل، تحقق من الاتصال وحاول مجدداً", "Download failed, check your connection and try again"),
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    is ArtifactFetchResult.Ok -> saveAndShareArtifact(res.bytes, res.mime, item, index)
                 }
             } finally {
                 busyId = ""
+            }
+        }
+    }
+
+    fun saveAndShareArtifact(bytes: ByteArray, mime: String, item: WorkArtifactItem, index: Int) {
+        val ext = mime.substringAfter('/', "bin").replace("jpeg", "jpg")
+        val safeName = (item.name.ifBlank { "naje-${index + 1}.$ext" })
+            .replace(Regex("[^\\p{L}\\p{N}._-]+"), "_").take(80).ifBlank { "naje-${index + 1}.$ext" }
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    val saved = runCatching {
+                        val values = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safeName)
+                            put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
+                            put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+                        }
+                        val uri = ctx.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
+                        // Only mark the entry complete after every byte landed; a null
+                        // stream or a partial write deletes the entry and reports failure.
+                        if (!writeBytesToStream({ ctx.contentResolver.openOutputStream(uri, "w") }, bytes)) {
+                            runCatching { ctx.contentResolver.delete(uri, null, null) }
+                            return@runCatching false
+                        }
+                        values.clear()
+                        values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+                        ctx.contentResolver.update(uri, values, null, null)
+                        true
+                    }.getOrDefault(false)
+                    if (saved) {
+                        withContext(Dispatchers.Main) {
+                            android.widget.Toast.makeText(ctx, L("تم تنزيل $safeName", "Downloaded $safeName"), android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                        return@withContext
+                    }
+                    // MediaStore failed: fall through to the share-sheet fallback below.
+                }
+                val shared = runCatching {
+                    val dir = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }
+                    val f = java.io.File(dir, safeName).apply { writeBytes(bytes) }
+                    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+                    val intent = android.content.Intent.createChooser(
+                        android.content.Intent(android.content.Intent.ACTION_SEND)
+                            .setType(mime)
+                            .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                        safeName,
+                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ctx.startActivity(intent)
+                }.isSuccess
+                if (!shared) {
+                    withContext(Dispatchers.Main) {
+                        android.widget.Toast.makeText(ctx, L("تعذر حفظ الملف", "Could not save the file"), android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
             }
         }
     }
@@ -4665,6 +4804,31 @@ private fun WorkFileGrid(jobId: String, expected: Int? = null) {
         }
         if (failed && !view.error.isNullOrBlank()) {
             Text(view.error!!, color = Muted, fontSize = 13.sp)
+        }
+        if (!done && !failed && view.pollError != null && view.status != "INVALID") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = view.pollError!!,
+                    color = Muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = L("إعادة المحاولة", "Retry"),
+                    color = Ink,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, Line, RoundedCornerShape(8.dp))
+                        .clickable { retryTick++ }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
         }
         if (done && !view.note.isNullOrBlank()) {
             Text(view.note!!, color = Ink, fontSize = 13.sp)
@@ -5161,6 +5325,12 @@ private fun downloadStagePayload(
     } else {
         return
     }
+    // Bound in-memory stage downloads (the bridge path pre-checks this in
+    // classifyStageAction; the diagram path sends small sanitized SVG).
+    if (bytes.size > MAX_STAGE_DATA_LEN) {
+        main.post { onToast(L("الملف أكبر من الحد المسموح", "File is over the size limit"), StageToastKind.INFO) }
+        return
+    }
 
     AppScope.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
         val baseMime = mime.substringBefore(';').ifBlank { "application/octet-stream" }
@@ -5172,7 +5342,12 @@ private fun downloadStagePayload(
                     put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
                 }
                 val uri = c.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
-                c.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                // Only mark the entry complete after every byte landed; a null stream or
+                // a partial write deletes the entry instead of reporting success.
+                if (!writeBytesToStream({ c.contentResolver.openOutputStream(uri, "w") }, bytes)) {
+                    runCatching { c.contentResolver.delete(uri, null, null) }
+                    return@runCatching false
+                }
                 values.clear()
                 values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
                 c.contentResolver.update(uri, values, null, null)

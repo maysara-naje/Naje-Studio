@@ -488,6 +488,8 @@ internal fun CreativeGalleryModal(
     items: List<ProGalleryItem>,
     onDelete: (String) -> Unit,
     onDismiss: () -> Unit,
+    loading: Boolean = false,
+    error: String? = null,
 ) {
     val ctx = LocalContext.current
     var pendingDeleteId by remember { mutableStateOf<String?>(null) }
@@ -572,7 +574,38 @@ internal fun CreativeGalleryModal(
                     HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
 
                     // Body
-                    if (items.isEmpty()) {
+                    if (loading && items.isEmpty()) {
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(32.dp),
+                                color = Color(0xFFFBBF24),
+                                strokeWidth = 3.dp,
+                            )
+                        }
+                    } else if (error != null && items.isEmpty()) {
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .padding(32.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = error,
+                                color = Color(0xFFF87171),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else if (items.isEmpty()) {
                         Column(
                             Modifier
                                 .weight(1f)

@@ -569,11 +569,11 @@ object Backend {
             listOf("text", "content", "reply", "output").firstNotNullOfOrNull { k -> j.optString(k).takeIf { it.isNotBlank() } } ?: raw
         }.getOrElse { if (it is ApiError) throw it else raw }
     }
-    suspend fun creatively(body: JSONObject) = call("/api/creatively/generate", body)
-    suspend fun videoStatus(op: String) = call("/api/creatively/video-status", JSONObject().put("operationName", op)).also { st ->
+    suspend fun creatively(body: JSONObject) = call(CreativelyEndpoints.GENERATE, body)
+    suspend fun videoStatus(op: String) = call(CreativelyEndpoints.VIDEO_STATUS, JSONObject().put("operationName", op)).also { st ->
         if (st.optBoolean("refunded", false) && st.isNull("newBalance")) warmScope.launch { LiveBalance.refresh() }
     }
-    fun videoDownloadUrl(op: String) = BuildConfig.API_BASE + "/api/creatively/video-download?operationName=" + java.net.URLEncoder.encode(op, "UTF-8")
+    fun videoDownloadUrl(op: String) = CreativelyEndpoints.videoDownload(op)
     /** Web Profile handleDeleteAccount: DELETE /api/user (server erases data + auth user). */
     suspend fun deleteAccount() = raw(BuildConfig.API_BASE + "/api/user", JSONObject(), "DELETE")
     /** GC-061: POST /api/redeem-code returns `{ addedPoints, newBalance }`. Mirrors `addedPoints` into `points` for UI callers and syncs `LiveBalance`. */

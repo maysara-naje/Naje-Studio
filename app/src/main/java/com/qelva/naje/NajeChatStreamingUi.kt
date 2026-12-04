@@ -2026,8 +2026,9 @@ suspend fun askNaje(
                             }
                         }
                         // Findings 2/4: null-safe error read, scrubbed + humanized before surfacing.
+                        // The raw-body fallback is branded too: gateway HTML may name vendors.
                         val errMsg = parsed?.optNonBlankString("error")?.let { brand(it) }
-                            ?: raw.take(180).ifBlank { if (Lang.en) "Couldn't reach Naje" else "تعذر التواصل مع ناجي" }
+                            ?: brand(raw.take(180)).ifBlank { if (Lang.en) "Couldn't reach Naje" else "تعذر التواصل مع ناجي" }
                         throw ApiError(humanError(Exception(errMsg)), r.code)
                     }
                     val ctype = r.header("Content-Type").orEmpty()

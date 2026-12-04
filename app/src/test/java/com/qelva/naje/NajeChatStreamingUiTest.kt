@@ -159,6 +159,24 @@ class NajeChatStreamingUiTest {
         }
     }
 
+    @Test fun vendorNameInSseErrorIsScrubbed(): Unit = runBlocking {
+        try {
+            accumulateSse("data: {\"error\": \"Gemini quota exceeded\"}")
+            fail("expected ApiError")
+        } catch (e: ApiError) {
+            assertFalse(e.message!!.contains("Gemini"))
+        }
+    }
+
+    @Test fun vendorNameInHttp200ErrorIsScrubbed(): Unit = runBlocking {
+        try {
+            parseGenerateResponse(responseOf("{\"error\": \"Vertex AI overloaded\"}"))
+            fail("expected ApiError")
+        } catch (e: ApiError) {
+            assertFalse(e.message!!.contains("Vertex"))
+        }
+    }
+
     @Test fun nullTextFallsBackToContent(): Unit = runBlocking {
         val out = parseGenerateResponse(responseOf("{\"text\": null, \"content\": \"hello\"}"))
         assertEquals("hello", out)

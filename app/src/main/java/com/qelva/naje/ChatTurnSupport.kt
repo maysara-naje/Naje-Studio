@@ -406,6 +406,48 @@ fun buildFilePayload(name: String, mime: String, uploadedUrl: String?, fileId: S
         if (uploadedUrl.isNullOrBlank() && fileId.isNullOrBlank() && dataUrl != null) put("data", dataUrl)
     }
 
+/**
+ * Outgoing `/api/generate` file entry. Web parity is `{name, mimeType, data}`
+ * with the bytes inline: the server's vision/file readers only look at
+ * `data`/`base64` and never resolve `url`/`fileId` into model input.
+ * `url`/`fileId` are kept as storage references only.
+ */
+data class OutgoingGenerateFile(
+    val name: String,
+    val mimeType: String,
+    /** Raw base64 (no prefix) or a full `data:` URL. */
+    val base64: String? = null,
+    val url: String? = null,
+    val fileId: String? = null,
+    val path: String? = null,
+)
+
+/** Normalize raw base64 (or a full data URL) into the `data:` URL the server accepts. */
+fun chatFileDataUrl(mime: String, raw: String?): String? {
+    val v = raw?.trim().orEmpty()
+    if (v.isEmpty() || v.equals("null", ignoreCase = true)) return null
+    if (v.startsWith("data:")) return v
+    return "data:${mime.ifBlank { "application/octet-stream" }};base64,$v"
+}
+
+/** `/api/generate` `files` entry, matching the web client: inline `data` whenever bytes are known. */
+fun generateFileEntry(f: OutgoingGenerateFile): JSONObject =
+    JSONObject().put("name", f.name).put("mimeType", f.mimeType).apply {
+        chatFileDataUrl(f.mimeType, f.base64)?.let { put("data", it) }
+        f.url?.takeIf { it.isNotBlank() }?.let { put("url", it) }
+        f.fileId?.takeIf { it.isNotBlank() }?.let { put("fileId", it) }
+        f.path?.takeIf { it.isNotBlank() }?.let { put("path", it) }
+    }
+
+/** `/api/generate` `files` array: optional edit source image first, then attachments — always with inline data. */
+fun buildGenerateFilesParam(files: List<OutgoingGenerateFile>, sourceImageDataUrl: String? = null): JSONArray =
+    JSONArray().apply {
+        sourceImageDataUrl?.takeIf { it.isNotBlank() }?.let {
+            put(JSONObject().put("name", "source_image.png").put("data", it).put("mimeType", "image/png"))
+        }
+        files.forEach { put(generateFileEntry(it)) }
+    }
+
 /** Avoid silently overwriting a previous download that used the same server-supplied name. */
 fun resolveUniqueFile(dir: File, name: String): File {
     val base = resolveSafeFile(dir, name)

@@ -606,7 +606,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             }
             uploadErrs.remove(id)
             uploadedFiles[id] = uploaded
-            if (!uploaded.url.startsWith("http") && uploaded.fileId.isNullOrBlank()) payloads[id] = payloadTriple.first
+            // Keep the bytes for the /api/generate `files` entry: the server only
+            // reads inline `data` into the model and never resolves url/fileId.
+            payloads[id] = payloadTriple.first
             files[i] = JSONObject()
                 .put("id", id)
                 .put("name", name)
@@ -862,24 +864,23 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         }
         val src = editSrc; val sentMask = mask; val sentCoord = selectedCoord
         editSrc = null; mask = null; editingMessageId = null; inpaintMsgId = null; selectedCoord = null
-        val sentFiles = JSONArray().apply {
-            src?.let { put(JSONObject().put("name", "source_image.png").put("data", it).put("mimeType", "image/png")) }
-            files.forEach { o ->
-                if (!o.optBoolean("loading")) {
-                    val fid = o.optLong("id")
-                    val up = uploadedFiles[fid]
-                    val url = up?.url?.takeIf { it.isNotBlank() } ?: o.optString("url").takeIf { it.isNotBlank() }
-                    val fileId = up?.fileId ?: o.optString("fileId").takeIf { it.isNotBlank() }
-                    val remote = (url?.startsWith("http") == true) || fileId != null
-                    put(JSONObject().put("name", o.optString("name")).put("mimeType", o.optString("mimeType")).apply {
-                        if (!remote) put("data", payloads[fid] ?: o.optString("data"))
-                        o.optString("path").takeIf { it.isNotBlank() }?.let { put("path", it) }
-                        url?.let { put("url", it) }
-                        fileId?.let { put("fileId", it) }
-                    })
-                }
-            }
-        }
+        // Web parity: the model only sees inline `data`. The uploaded url/fileId
+        // stay on the entry as storage references, never as the model input.
+        val sentFiles = buildGenerateFilesParam(
+            files.filter { !it.optBoolean("loading") }.map { o ->
+                val fid = o.optLong("id")
+                val up = uploadedFiles[fid]
+                OutgoingGenerateFile(
+                    name = o.optString("name"),
+                    mimeType = o.optString("mimeType"),
+                    base64 = payloads[fid]?.takeIf { it.isNotBlank() } ?: o.optString("data").takeIf { it.isNotBlank() },
+                    url = up?.url?.takeIf { it.isNotBlank() } ?: o.optString("url").takeIf { it.isNotBlank() },
+                    fileId = up?.fileId ?: o.optString("fileId").takeIf { it.isNotBlank() },
+                    path = o.optString("path").takeIf { it.isNotBlank() },
+                )
+            },
+            sourceImageDataUrl = src,
+        )
         val fileNames = files.map { it.optString("name") }; val files0 = files.toList(); files.clear(); thumbs.clear(); prog.clear(); progBytes.clear(); uploadErrs.clear(); uploadedFiles.clear(); sourceUris.clear(); payloads.clear()
         val fileBody = files0.mapNotNull { it.optString("excerpt").takeIf { s -> s.isNotBlank() } }.joinToString("\n\n").take(16000)
         if (!resend) { val upImgs = (0 until sentFiles.length()).map { sentFiles.getJSONObject(it) }.filter { it.optString("mimeType").startsWith("image/") && it.optString("name") != "source_image.png" }.map { f ->
@@ -1356,7 +1357,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                 ),
                             )
                         }
-                        if (et == "video") runCatching { NotifAsk.maybe(ctx) }; activeJobId = jid; polling = true; val done = try { Backend.pollJob(jid, false, maxMs = if (et == "video") 300_000L + GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) * 240_000L else 690_000L, onPlan = { lines -> if (et == "video") { val at = msgs.indexOf(cur).let { if (it < 0) msgs.size else it }; msgs.add(at, Msg("assistant", (if (Lang.en) "The director's plan:\n" else "خطة المخرج للفيديو:\n") + lines.joinToString("\n") { "• " + it }, kind = "note")) } }) { tick ->
+                        if (et == "video") runCatching { NotifAsk.maybe(ctx) }; activeJobId = jid; polling = true; val done = try { Backend.pollJob(jid, false, maxMs = if (et == "video") 300_000L + GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) * 240_000L else 690_000L, lateStageCapMs = Backend.POLL_LATE_STAGE_CAP_MS, resultMessageFallback = true, onPlan = { lines -> if (et == "video") { val at = msgs.indexOf(cur).let { if (it < 0) msgs.size else it }; msgs.add(at, Msg("assistant", (if (Lang.en) "The director's plan:\n" else "خطة المخرج للفيديو:\n") + lines.joinToString("\n") { "• " + it }, kind = "note")) } }) { tick ->
                         val label = GenSegments.label()?.let { seg -> "$seg · $tick" } ?: tr(R.string.s_0b1afb6f, tick)
                         activity = label
                         if (et in listOf("image", "video", "voice")) MsgExtrasStore.setPendingMedia(cur.id, et, targetAspect, label)
@@ -1636,9 +1637,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             }
             uploadErrs.remove(fid)
             uploadedFiles[fid] = uploaded
-            if (uploaded.url.isBlank() && uploaded.fileId.isNullOrBlank()) {
-                payloads[fid] = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-            }
+            // Keep the bytes for the /api/generate `files` entry: the server only
+            // reads inline `data` into the model and never resolves url/fileId.
+            payloads[fid] = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
             files[i] = JSONObject()
                 .put("id", fid)
                 .put("name", safeName)

@@ -114,6 +114,13 @@ object Backend {
     const val SSE_IDLE_TIMEOUT_S = 120L
     /** Consecutive transient pollJob fetch failures before giving up with a network error instead of waiting the full window. */
     const val POLL_MAX_NET_ERRORS = 5
+    /**
+     * Bound for the job's late stage (`finalizing` / progress >= 95): the server writes
+     * `completed` seconds after the upload, so a late stage older than this means the
+     * background pipeline died after uploading — resolve from the durable result
+     * message instead of sitting at 95% until maxMs.
+     */
+    const val POLL_LATE_STAGE_CAP_MS = 240_000L
     /** Executes a blocking OkHttp call so coroutine cancellation (Stop, withTimeout) cancels the socket. Retries once on transient connect errors, and once on 502-504 only for idempotent requests (GET/DELETE/body with idempotencyKey). */
     private suspend fun <T> exec(req: Request, capS: Long, stream: Boolean = false, block: suspend (okhttp3.Response) -> T): T = withContext(Dispatchers.IO) {
         var attempt = 0
@@ -1064,8 +1071,16 @@ object Backend {
     /** Polls a job. Long videos are made server-side as chained segments; the job doc may carry
      *  segmentIndex (1-based) / segmentCount (aliases: segment/segments, currentSegment/totalSegments) → [GenSegments].
      *  maxMs bounds the whole wait (default ≈11.5 min; long chained videos pass more). */
-    suspend fun pollJob(jobId: String, surface: Boolean, maxMs: Long = 690_000, request: String? = null, onPlan: ((List<String>) -> Unit)? = null, onTick: (String) -> Unit): JSONObject {
+    suspend fun pollJob(jobId: String, surface: Boolean, maxMs: Long = 690_000, request: String? = null, onPlan: ((List<String>) -> Unit)? = null, onTick: (String) -> Unit, lateStageCapMs: Long = 0L, resultMessageFallback: Boolean = false): JSONObject {
         val start = System.currentTimeMillis(); var i = 0; var tracked = false; var planShown = false; var netErrs = 0
+        var lateStageSince = 0L
+        // The server writes the finished message even when its pipeline dies after uploading;
+        // prefer it over failing when the job doc itself never reaches a terminal state.
+        suspend fun fallbackResult(): JSONObject? {
+            if (!resultMessageFallback || surface) return null
+            val msg = jobResultMessage(jobId) ?: return null
+            return completedFromResultMessage(msg)?.also { if (tracked) BgTasks.finish(jobId, "done") }
+        }
         try {
         while (System.currentTimeMillis() - start < maxMs) {
             // Never swallow coroutine cancellation (Stop must stop), nor auth/billing verdicts (401/402/403
@@ -1077,8 +1092,14 @@ object Backend {
                 // Early throws must close the dock entry like loop exhaustion does; cancellation
                 // keeps its own "cancelled" finish in the outer catch, so it is excluded here.
                 if (e !is kotlinx.coroutines.CancellationException && tracked) BgTasks.finish(jobId, "failed")
-                if (classifyPollFetchError(e) == PollFetchAction.RETHROW) throw e
-                if (++netErrs >= POLL_MAX_NET_ERRORS) throw ApiError(tr(R.string.ct_net_error), -1)
+                if (classifyPollFetchError(e) == PollFetchAction.RETHROW) {
+                    fallbackResult()?.let { return it }
+                    throw e
+                }
+                if (++netErrs >= POLL_MAX_NET_ERRORS) {
+                    fallbackResult()?.let { return it }
+                    throw ApiError(tr(R.string.ct_net_error), -1)
+                }
                 null
             }
             val st = j?.optString("status").orEmpty().lowercase()
@@ -1107,14 +1128,40 @@ object Backend {
                 if (!synced && (refunded || j.optString("type") == "naje_ad_video" || j.optDouble("consumedBalance", 0.0) > 0.0)) {
                     warmScope.launch { LiveBalance.refresh() }
                 }
+                fallbackResult()?.let { return it }
                 throw ApiError(humanError(Exception(j.optString("error").ifBlank { tr(R.string.s_bda83563) })), refunded = refunded)
             }
+            // Late stage without progress: the pipeline likely died after uploading. Give the
+            // server a bounded grace, then resolve from the durable result message (or fail friendly).
+            if (j != null && lateStageCapMs > 0 && isLateStageJob(st, j.optInt("progress", 0).takeIf { j.has("progress") })) {
+                val now = System.currentTimeMillis()
+                if (lateStageSince == 0L) lateStageSince = now
+                else if (now - lateStageSince > lateStageCapMs) {
+                    if (tracked) BgTasks.finish(jobId, "failed")
+                    fallbackResult()?.let { return it }
+                    throw ApiError(tr(R.string.s_56673535))
+                }
+            } else lateStageSince = 0L
             onTick(when { j == null -> tr(R.string.s_8de2ed4f); j.has("progress") -> "${j.optInt("progress")}%"; j.has("stepLabel") -> j.optString("stepLabel"); else -> st.ifBlank { tr(R.string.s_fc0b6cce) } })
             kotlinx.coroutines.delay(if (i++ < 10) 3000 else 6000)
         }
         } catch (e: kotlinx.coroutines.CancellationException) { if (tracked) BgTasks.finish(jobId, "cancelled"); throw e }
         if (tracked) BgTasks.finish(jobId, "failed")
+        fallbackResult()?.let { return it }
         throw ApiError(tr(R.string.s_56673535))
+    }
+
+    /**
+     * Durable result message the server writes to `messages/assistant_{jobId}` (same source the
+     * web client's live messages listener reads): present even when the background pipeline
+     * dies after uploading, or the app was backgrounded/killed mid-generation. Null when the
+     * message is absent, foreign, an error marker, or carries no usable result.
+     */
+    suspend fun jobResultMessage(jobId: String): JSONObject? {
+        if (jobId.isBlank()) return null
+        val doc = runCatching { requireOwned(fsGet("messages", "assistant_$jobId")) }.getOrNull() ?: return null
+        if (doc.optBoolean("isError", false)) return null
+        return doc
     }
 
     private fun fsValue(v: JSONObject): Any = when {
@@ -1251,6 +1298,33 @@ fun extractGeneratedMedia(done: JSONObject, kind: String, existing: List<String>
         (direct + discovered + existing.map(::normalizeMediaUrl).filter { it.isNotBlank() }).distinctMedia()
     }
 }
+/** True when a polled job sits in its late stage without finishing (server wrote `finalizing`/95% then went quiet). Terminal states are never late. */
+fun isLateStageJob(status: String?, progress: Int?): Boolean {
+    val s = status?.lowercase().orEmpty()
+    if (s in listOf("completed", "succeeded", "done", "finished", "failed", "error", "expired", "cancelled", "canceled")) return false
+    return s == "finalizing" || (progress != null && progress >= 95)
+}
+
+/**
+ * Completed-equivalent doc built from the durable server result message
+ * (`messages/assistant_{jobId}`): same `message`/media shape the foreground and
+ * background deliver paths already consume. Null unless the message carries a
+ * usable result (media URLs or document data) and is not an error marker.
+ */
+fun completedFromResultMessage(msg: JSONObject): JSONObject? {
+    if (msg.optBoolean("isError", false)) return null
+    val kind = msg.optString("jobKind").ifBlank { msg.optString("mediaType") }.ifBlank { "image" }
+    val media = extractGeneratedMedia(msg, kind)
+    val doc = msg.optJSONObject("documentData")
+    if (media.isEmpty() && doc == null) return null
+    return JSONObject(msg.toString()).put("status", "completed").put("progress", 100).apply {
+        val content = msg.optString("content")
+        if (content.isNotBlank() && optString("message").isBlank() && optString("assistantReply").isBlank()) {
+            put("message", content)
+        }
+    }
+}
+
 /** Owner bug "4 near-identical images": the same picture arrives as a storage URL, a /api/media-gcs proxy and a local copy. One key per picture. */
 fun mediaKey(u: String): String {
     val noQ = u.substringBefore('?')

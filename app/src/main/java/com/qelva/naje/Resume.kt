@@ -377,6 +377,8 @@ object BgGenJobs {
                     surface = false,
                     maxMs = if (entry.genType == "video") 900_000L else 690_000L,
                     request = entry.prompt,
+                    lateStageCapMs = Backend.POLL_LATE_STAGE_CAP_MS,
+                    resultMessageFallback = true,
                 ) { tick ->
                     BgTasks.update(entry.jobId, listOf(tick))
                     LiveChats.get(entry.chatId)?.let { lv ->

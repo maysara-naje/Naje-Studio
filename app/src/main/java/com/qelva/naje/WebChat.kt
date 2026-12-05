@@ -128,7 +128,7 @@ class GenSettings {
     fun summary(type: String): List<Pair<String, Boolean>> = when (type) {
         "image" -> listOf(modelLabel(type) to true, (IMAGE_PRESETS.firstOrNull { it.id == imagePreset && it.id.isNotEmpty() }?.label ?: aspect) to false, (if (imageQuality == "hd") "2K" else "1K") to false)
         "video" -> listOf(modelLabel(type) to true, videoRes to false, tr(R.string.s_7405b8bf, videoDur) to false, videoAspect to false)
-        "voice" -> listOf(modelLabel(type) to true, (if (voiceMode == "dual") tr(R.string.s_e7777cdd, spk1Name, spk2Name) else VOICES.firstOrNull { it.id == voice }?.ar ?: voice) to false, DELIVERY.first { it.id == delivery }.label to false)
+        "voice" -> listOf(modelLabel(type) to true, (if (voiceMode == "dual") tr(R.string.s_e7777cdd, spk1Name, spk2Name) else VOICES.firstOrNull { it.id == voice }?.ar ?: voice) to false, (DELIVERY.firstOrNull { it.id == delivery }?.label ?: delivery) to false)
         "ui" -> listOf(modelLabel(type) to true, (if (uiMode == "plan") tr(R.string.s_660cb876) else tr(R.string.s_871d4b43)) to false)
         "document" -> listOf(modelLabel(type) to true) + (if (docFormat == "none") emptyList() else listOf((DOC_FORMATS.firstOrNull { it.id == docFormat }?.label ?: docFormat) to false)) + (if (docFormat == "deck") listOf(tr(R.string.s_dc6349fa, slides) to false) else if (docFormat in listOf("pdf_doc", "docx")) listOf(tr(R.string.s_6029335f, pages) to false) else emptyList())
         "text", "general" -> listOf(modelLabel(type) to true)
@@ -833,7 +833,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 cur = cur.copy(steps = listOf(Step(tr(R.string.s_aef8ad6f), emptyList(), "running")))
                 if (i0 >= 0) msgs[i0] = cur
             }
-            if (type == "text" && et != "text") { val lbl = CHAT_TYPES.first { it.id == et }.label + when (et) { "image" -> " · ${use.modelLabel("image")} · ${use.imageQuality.uppercase()} · ${use.aspect}"; "document" -> " · " + (DOC_FORMATS.firstOrNull { it.id == use.docFormat }?.label ?: use.docFormat); "voice" -> " · " + (VOICES.firstOrNull { it.id == use.voice }?.ar ?: ""); else -> "" }
+            if (type == "text" && et != "text") { val lbl = (chatTypeOf(et)?.label ?: et) + when (et) { "image" -> " · ${use.modelLabel("image")} · ${use.imageQuality.uppercase()} · ${use.aspect}"; "document" -> " · " + (DOC_FORMATS.firstOrNull { it.id == use.docFormat }?.label ?: use.docFormat); "voice" -> " · " + (VOICES.firstOrNull { it.id == use.voice }?.ar ?: ""); else -> "" }
                 live.let { _ -> val i0 = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step((if (d.byModel) tr(R.string.s_5cf83fde) else tr(R.string.s_9ea40c64)) + lbl, emptyList(), "done"))); if (i0 >= 0) msgs[i0] = cur } }
             fun upd(f: (Msg) -> Msg) { val i = msgs.indexOfFirst { it.id == cur.id }; cur = f(cur); if (i >= 0) msgs[i] = cur }
             var stopIns: Insufficient? = null // server stopped mid-stream: balance reached; the text so far is kept
@@ -1262,7 +1262,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             if (!temp) id?.let { rid -> if (!PendingChatDelete.isHidden(rid)) ChatCache.putThreadWithUsage(appCtx, rid, type, msgs.firstOrNull { it.role == "user" }?.text?.take(48).orEmpty(), msgs.toList()) }
             if (!temp) {
                 MediaLibrary.saveAll(appCtx, cur.media, prompt = raw.take(300), source = et.ifBlank { type })
-                cur.media.forEach { Local.addFile(appCtx, it, CHAT_TYPES.first { c -> c.id == type }.label) }
+                cur.media.forEach { Local.addFile(appCtx, it, chatTypeOf(type)?.label ?: type) }
             }
             PendingReplyBlink.arm()
             val pending = listOf(pending0, if (detached) held.joinToString("\n").trim() else "").filter { it.isNotBlank() }.joinToString("\n")
@@ -2002,7 +2002,7 @@ fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: T
         else Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp)) {
             Spacer(Modifier.height(14.dp))
             Text(tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)
-            Text(CHAT_TYPES.first { it.id == type }.hint, style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
+            Text(chatTypeOf(type)?.hint.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(28.dp))
             val starters = TYPE_STARTERS[type].orEmpty()
             if (starters.isNotEmpty()) Column(Modifier.fillMaxWidth().tile(18.dp)) {
@@ -2992,7 +2992,7 @@ fun Modifier.clip16() = this.clip(RoundedCornerShape(16.dp))
 @Composable
 fun SettingsSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
-        Text(tr(R.string.s_33b7f2e9, CHAT_TYPES.first { it.id == type }.label), style = MaterialTheme.typography.titleMedium, color = Ink)
+        Text(tr(R.string.s_33b7f2e9, chatTypeOf(type)?.label ?: if (Lang.en) "Settings" else "الإعدادات"), style = MaterialTheme.typography.titleMedium, color = Ink)
         when (type) {
             "image" -> { OptRow(tr(R.string.s_38e6f2bf), IMAGE_PRESETS, st.imagePreset) { st.imagePreset = it }
                 Column(Modifier.padding(top = 16.dp)) {
@@ -3224,10 +3224,10 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
     var more by remember { mutableStateOf(false) }
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
         Text(tr(R.string.s_f3d86af4), style = MaterialTheme.typography.titleMedium, color = Ink)
-        Text(tr(R.string.m_risk, r?.optInt("wordCount") ?: 0, IMAGE_MODELS.first { it.id == "nova" }.label), color = Muted, modifier = Modifier.padding(top = 8.dp))
+        Text(tr(R.string.m_risk, r?.optInt("wordCount") ?: 0, IMAGE_MODELS.firstOrNull { it.id == "nova" }?.label ?: "Naje Imagine Pro"), color = Muted, modifier = Modifier.padding(top = 8.dp))
         r?.optString("extractedText")?.takeIf { it.isNotBlank() }?.let { t -> Text(if (more) t else t.take(120), color = Ink, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp).background(Raised, RoundedCornerShape(10.dp)).padding(10.dp))
             if (t.length > 120) TextButton({ more = !more }) { Text(if (more) tr(R.string.s_d30c6ace) else tr(R.string.s_7848727f)) } }
-        Button(onPro, Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.m_upgrade, IMAGE_MODELS.first { it.id == "nova" }.label)) }
+        Button(onPro, Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.m_upgrade, IMAGE_MODELS.firstOrNull { it.id == "nova" }?.label ?: "Naje Imagine Pro")) }
         OutlinedButton(onKeep, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 52.dp), shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_42ec012a)) }
         TextButton(dismiss, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text(tr(R.string.s_ae1aa436)) }
     }
@@ -3314,7 +3314,7 @@ fun webFirstName(): String { if (PreviewFlags.preview) return "Mahmoud"
     val u = Backend.auth?.currentUser
     u?.displayName?.trim()?.takeIf { it.isNotBlank() }?.let { return it.split(Regex("\\s+")).first() }
     u?.email?.substringBefore('@')?.replace(Regex("[0-9._-]+"), " ")?.trim()?.takeIf { it.isNotBlank() }?.let { return it.replaceFirstChar { c -> c.uppercase() } }
-    return if (Lang.en) "Mahmud" else "محمود" }
+    return "" }
 
 /** §C1: one personality mark per surface — a bold headline and the model name in quiet grey. No watermark, no gradient. */
 @Composable fun EmptyHeadline(modifier: Modifier, model: String) {

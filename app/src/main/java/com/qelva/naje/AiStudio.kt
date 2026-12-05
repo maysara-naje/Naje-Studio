@@ -290,7 +290,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     val isWide = maxWidth >= 600.dp
     Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = if (isWide) 16.dp else 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            if (showGreeting) webGreeting(hour) + (if (Lang.en) ", " else "، ") + name
+            if (showGreeting) webGreeting(hour) + if (name.isNotBlank()) (if (Lang.en) ", " else "، ") + name else ""
             else if (Lang.en) "How can I help you?" else "كيف بقدر أساعدك؟",
             color = Tw.ink, fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal,
             fontSize = if (isWide) 36.sp else 24.sp, lineHeight = if (isWide) 44.sp else 32.sp, letterSpacing = (-0.5).sp, textAlign = TextAlign.Center,

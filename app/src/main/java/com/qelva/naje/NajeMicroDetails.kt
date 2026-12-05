@@ -702,6 +702,7 @@ data class MicroDetailItem(
 data class MicroDetailCategory(
     val id: String,
     val titleAr: String,
+    val titleEn: String,
     val subtitleAr: String,
     val items: List<Pair<String, String>>,
 )
@@ -804,7 +805,7 @@ fun NajeMicroDetailsModal(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    if (en) "Micro-Details Architecture ($totalCount)" else "هندسة التفاصيل الدقيقة ($totalCount نقطة منفذة)",
+                                    if (en) "Design & UX Guidelines ($totalCount)" else "معايير التصميم والتجربة ($totalCount)",
                                     Modifier.weight(1f, fill = false),
                                     color = titleColor,
                                     fontFamily = FontFamily.Default,
@@ -812,18 +813,6 @@ fun NajeMicroDetailsModal(
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    "$totalCount / $totalCount",
-                                    Modifier
-                                        .clip(CircleShape)
-                                        .background(invBg)
-                                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                                    color = invFg,
-                                    fontFamily = FontFamily.Default,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    style = TextStyle(fontFeatureSettings = "tnum"),
                                 )
                             }
                             Text(
@@ -947,8 +936,8 @@ fun NajeMicroDetailsModal(
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                             if (searchQuery.isEmpty()) {
                                 Text(
-                                    if (en) "Search $totalCount micro-details (thinking, GitHub, typography...)"
-                                    else "ابحث في $totalCount تفصيلة ومهمة منفذة (مثل: التفكير، GitHub، الخطوط، الحاسوب...)",
+                                    if (en) "Search $totalCount design guidelines (thinking, GitHub, typography...)"
+                                    else "ابحث في $totalCount معيار تصميم (مثل: التفكير، GitHub، الخطوط، الحاسوب...)",
                                     color = subColor,
                                     fontFamily = FontFamily.Default,
                                     fontSize = 12.sp,
@@ -1004,7 +993,7 @@ fun NajeMicroDetailsModal(
                                 maxLines = 1,
                             )
                         }
-                        NAJE_MICRO_DETAIL_CATEGORIES.forEachIndexed { idx, cat ->
+                        NAJE_MICRO_DETAIL_CATEGORIES.forEach { cat ->
                             val isSel = selectedCategory == cat.id
                             Box(
                                 Modifier
@@ -1014,7 +1003,7 @@ fun NajeMicroDetailsModal(
                                     .padding(horizontal = 12.dp, vertical = 5.dp),
                             ) {
                                 Text(
-                                    if (en) "Section ${idx + 1} (${cat.items.size})" else "القسم ${idx + 1} (${cat.items.size})",
+                                    if (en) "${cat.titleEn} (${cat.items.size})" else "${cat.titleAr} (${cat.items.size})",
                                     color = if (isSel) invFg else subColor,
                                     fontFamily = FontFamily.Default,
                                     fontSize = 12.sp,
@@ -1027,7 +1016,7 @@ fun NajeMicroDetailsModal(
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(hairline))
 
-                // List of Executed Micro-Details
+                // Design & UX guidelines list (reference only — not a completion checklist)
                 if (filteredItems.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                         Text(
@@ -1085,16 +1074,6 @@ fun NajeMicroDetailsModal(
                                         lineHeight = 19.sp,
                                     )
                                 }
-                                Box(
-                                    Modifier
-                                        .padding(top = 4.dp)
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(invBg),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(LuCheck, null, Modifier.size(12.dp), tint = invFg)
-                                }
                             }
                             if (idx < filteredItems.lastIndex) {
                                 Box(Modifier.fillMaxWidth().height(1.dp).background(hairline))
@@ -1113,6 +1092,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "typography_bidi",
         titleAr = "1. الإيقاع التيبوغرافي ودمج العربية والإنجليزية (Bidi & Typography)",
+        titleEn = "1. Typography Rhythm & Arabic-English Bidi",
         subtitleAr = "25 تفصيلة دقيقة لضبط قراءة النصوص العربية والمختلطة",
         items = listOf(
             "ارتفاع السطر العربي المريح في الرسائل الطويلة" to "ارتفاع سطر مريح للنصوص العربية لمنع تداخل التشكيل والحروف الهابطة",
@@ -1145,6 +1125,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "surface_hairlines",
         titleAr = "2. هندسة الأسطح والحدود الشعرية (Surface & Hairline Architecture)",
+        titleEn = "2. Surface & Hairline Architecture",
         subtitleAr = "25 تفصيلة للألوان الدافئة والأسطح النظيفة بدون بهرجة",
         items = listOf(
             "لوحة الحبر والورق الدافئ Warm Alabaster & Ink" to "اعتماد أسطح تحريرية نظيفة و #141413 للحبر الأساسي",
@@ -1177,6 +1158,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "thinking_summary",
         titleAr = "3. شريط التفكير الحي وملخص الخطوات (Inline Thinking & Summary Sheet)",
+        titleEn = "3. Live Thinking Bar & Steps Summary",
         subtitleAr = "25 تفصيلة مستوحاة من تجربة Summary الاحترافية والخط الزمني",
         items = listOf(
             "سطر التفكير المدمج Inline Ticker" to "عرض أحدث خطوة تفكير في سطر واحد نظيف مع سهم قابل للنقر",
@@ -1209,6 +1191,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "clarification_cards",
         titleAr = "4. بطاقات تحديد التنفيذ والخيارات التفاعلية (Interactive Clarification Cards)",
+        titleEn = "4. Clarification Cards & Interactive Options",
         subtitleAr = "25 تفصيلة لبطاقات الأسئلة المتعددة وأزرار الاختيار الدائرية",
         items = listOf(
             "عنوان التمهيد الذكي أعلى البطاقة" to "عرض «خليني أحدد لك التنفيذ المناسب» بخط عريض واضح ومباشر",
@@ -1241,6 +1224,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "living_characters",
         titleAr = "5. الشخصيات الحية والرسوم التفاعلية (Playful Living Characters)",
+        titleEn = "5. Living Characters & Playful Illustrations",
         subtitleAr = "25 تفصيلة لإعطاء حياة وحركة مرحة لأشكال ناجي الهندسية",
         items = listOf(
             "رمش العيون الطبيعي" to "رمش تلقائي بمدة إغلاق 140ms تحاكي الحركة الحية",
@@ -1273,6 +1257,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "composer_ergonomics",
         titleAr = "6. هندسة حقل الإدخال وتجربة اللمس والصوت (Composer & Touch Ergonomics)",
+        titleEn = "6. Composer & Touch/Voice Ergonomics",
         subtitleAr = "25 تفصيلة لحقل الكتابة، المايكروفون، والإرسال السريع",
         items = listOf(
             "تموضع زر المايكروفون بجانب زر الإرسال مباشرة" to "وضع زر الإملاء الصوتي بجوار زر الإرسال على اليسار لسهولة الوصول بالإبهام",
@@ -1305,6 +1290,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "computer_use_privacy",
         titleAr = "7. حاسوب ناجي الذكي وسرية البنية التحتية (Smart Computer & Infrastructure Privacy)",
+        titleEn = "7. Smart Computer & Infra Privacy",
         subtitleAr = "25 تفصيلة لتشغيل الحاسوب، لقطات الشاشة، وإخفاء تفاصيل البنية التحتية",
         items = listOf(
             "هوية موحدة لحاسوب ناجي الذكي" to "عرض جميع الشارات والتلميحات باسم «حاسوب ناجي الذكي» فقط",
@@ -1337,6 +1323,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "code_artifacts",
         titleAr = "8. عرض الأكواد والملفات والمخرجات (Code & File Artifacts)",
+        titleEn = "8. Code & File Artifacts",
         subtitleAr = "25 تفصيلة لصناديق الكود، المعاينات، والمستندات",
         items = listOf(
             "رأس صندوق الكود النظيف" to "عرض لغة البرمجة وزر النسخ مع علامة الصح عند النسخ",
@@ -1369,6 +1356,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "motion_physics",
         titleAr = "9. فيزياء الحركة والانتقالات الدقيقة (Motion & Spring Physics)",
+        titleEn = "9. Motion & Spring Physics",
         subtitleAr = "25 تفصيلة لحركة سلسة بـ 60 إطاراً في الثانية",
         items = listOf(
             "تدفق النص الحرفي السلس Streaming Ink" to "كشف تدريجي للنص المتدفق بسرعة متكيفة مع طول الرد",
@@ -1401,6 +1389,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "anti_slop_restraint",
         titleAr = "10. الانضباط البصري والابتعاد عن النمطية (Anti-Slop & Editorial Restraint)",
+        titleEn = "10. Visual Discipline & Anti-Slop",
         subtitleAr = "25 تفصيلة تضمن أصالة التصميم وخلوه من كليشيهات الذكاء الاصطناعي",
         items = listOf(
             "منع تام للألوان النيونية والبنفسجي التقليدي" to "الالتزام الصارم بهوية الحبر الدافئ والتراكوتا والحجر الطبيعي",
@@ -1422,7 +1411,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
             "تناسق كامل بين مساحات العمل" to "توحيد اللغة البصرية والتفاعل عبر شاشات التطبيق",
             "سرعة استجابة الواجهة قبل وصول أول بايت من الخادم" to "استجابة فورية فور ضغط زر الإرسال",
             "معالجة ذكية للطلبات المعقدة عبر التخطيط التفاعلي" to "تمكين المستخدم من توجيه ناجي بدقة عبر بطاقة الخيارات",
-            "إتاحة استعراض سجل الـ 250 تفصيلة منفذة بشفافية" to "نافذة مرجعية توثق كافة المعايير الهندسية والبصرية المطبقة",
+            "إتاحة استعراض سجل معايير التصميم بشفافية" to "نافذة مرجعية توثق كافة المعايير الهندسية والبصرية",
             "مرونة التبديل بين الإيجاز والتفصيل العميق" to "تحكم كامل للمستخدم في مستوى التفاصيل المعروضة",
             "أناقة عرض رسائل الخطأ عند انقطاع الاتصال" to "رسائل هادئة وواضحة تقترح الحل بخطوة واحدة",
             "توافق تام مع العربية والإنجليزية والاتجاهين RTL/LTR" to "دعم كامل للاتجاهات واللمس والخطوط",

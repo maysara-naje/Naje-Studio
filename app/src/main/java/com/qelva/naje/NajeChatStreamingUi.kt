@@ -112,11 +112,13 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
+import java.io.InputStreamReader
 import java.io.InterruptedIOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.exp
@@ -353,6 +355,35 @@ private val FILE_EXT_RE = Regex("\\b([a-zA-Z0-9_\\-]+\\.(?:html|tsx|ts|css|js|py
 private val HTML_TITLE_RE = Regex("<title>([^<]{1,40})</title>", RegexOption.IGNORE_CASE)
 private val WEB_SEARCH_HINT_RE = Regex("search|بحث|مواقع|ويب|github|وثائق", RegexOption.IGNORE_CASE)
 
+/**
+ * Finding 12: strict i18n-key shape (no spaces, at least one dot).
+ * Plain live-activity sentences ("جاري تحليل الطلب.", "Thinking...", "Reading index.html")
+ * must NOT be treated as translation keys.
+ */
+internal val I18N_KEY_RE = Regex("^[a-zA-Z0-9_]+(\\.[a-zA-Z0-9_]+)+$")
+
+/**
+ * Finding 2: `JSONObject.optString` returns the literal "null" for JSON null.
+ * Null-safe, blank-safe accessor — use it for every optional string field
+ * (`error`, `type`, `status`, `code`, `stepLabel`, `text`, ...).
+ */
+private fun JSONObject.optNonBlankString(key: String): String? =
+    if (has(key) && !isNull(key)) optString(key, "").takeIf { it.isNotBlank() } else null
+
+/** Finding 13: honest simulated glide used while `simulate == true` (15% -> ~90%, asymptotic). */
+internal fun simulateProgressAt(elapsedMs: Long): Float =
+    (15 + 75 * (1 - exp(-elapsedMs / 18000.0))).toFloat().coerceIn(15f, 90f)
+
+/**
+ * Finding 3: timeout-class failures (server was slow after accepting the request).
+ * These must NOT trigger an automatic re-POST of a billed `/api/generate` call.
+ */
+private fun isTimeoutBeforeAccept(err: Throwable?): Boolean {
+    if (err is SocketTimeoutException) return true
+    if (err is InterruptedIOException) return true
+    return Regex("timeout|timed out", RegexOption.IGNORE_CASE).containsMatchIn(err?.message.orEmpty())
+}
+
 fun cleanInlineHeadline(raw: String): String =
     sanitizeReasoningText(raw)
         .replace(Regex("^#{1,6}\\s+"), "")
@@ -514,15 +545,14 @@ fun NajeReasoningIndicator(
     val currentTickerHeadline = remember(liveActivity, timelineNodes, isDone, chatType, en) {
         val act = liveActivity.trim()
         if (act.isNotEmpty()) {
-            if (act.contains('.')) {
+            if (I18N_KEY_RE.matches(act)) {
                 val translated = WebData.t(ctx, act, "")
                 if (translated.isNotBlank() && translated != act) {
                     return@remember cleanInlineHeadline(translated)
                 }
-            } else {
-                val cleaned = cleanInlineHeadline(act)
-                if (cleaned.isNotEmpty()) return@remember cleaned
             }
+            val cleaned = cleanInlineHeadline(act)
+            if (cleaned.isNotEmpty()) return@remember cleaned
         }
         if (timelineNodes.isNotEmpty()) {
             val latest = timelineNodes.last()
@@ -649,16 +679,6 @@ fun NajeReasoningIndicator(
                         .padding(horizontal = 4.dp)
                         .clickable { sheetOpen = true },
                 )
-            }
-        }
-        // Pulsing N directly below the thinking/reasoning ticker while waiting or streaming in normal chat
-        if (!isDone) {
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                    .clickable { sheetOpen = true },
-            ) {
-                NajeThinking(size = 24.dp, preview = still)
             }
         }
     }
@@ -1026,7 +1046,8 @@ private fun errorEmojiGlyph(key: String): String = when (key.lowercase(Locale.RO
  * 1:1 port of `utils/statusFormatter.ts:parseAndCategorizeErrorSync`.
  */
 fun parseAndCategorizeError(ctx: Context, rawError: String): FormattedError {
-    val errStr = rawError.ifBlank { "Unknown error" }
+    // Finding 4: never surface the raw server/gateway string (may name vendors or leak HTML).
+    val errStr = brand(rawError.ifBlank { "Unknown error" })
     val lower = errStr.lowercase(Locale.ROOT)
     val en = Lang.en
 
@@ -1154,25 +1175,29 @@ fun NajeProgressLine(
         if (!errorMessage.isNullOrBlank()) errorMsg = errorMessage
     }
 
-    // 1. Live Firestore polling for generation_jobs/{jobId} when jobId is given and not simulated
+    // 1. Live Firestore polling for generation_jobs/{jobId} when jobId is given and not simulated.
+    // Finding 8: bounded (5 min deadline, max 5 consecutive errors, exponential backoff) and
+    // never swallows CancellationException.
     LaunchedEffect(jobId, simulate, statusOverride) {
         if (jobId.isNullOrBlank() || simulate || statusOverride != null) return@LaunchedEffect
-        while (status == "generating") {
-            runCatching { Backend.fsGet("generation_jobs", jobId) }.onSuccess { data ->
-                data.optString("type").takeIf { it.isNotBlank() }?.let { detectedType = it }
-                val docStatus = data.optString("status")
+        var consecutiveErrors = 0
+        val deadline = System.currentTimeMillis() + 5 * 60_000L
+        while (status == "generating" && System.currentTimeMillis() < deadline) {
+            try {
+                val data = Backend.fsGet("generation_jobs", jobId)
+                consecutiveErrors = 0
+                data.optNonBlankString("type")?.let { detectedType = it }
+                val docStatus = data.optNonBlankString("status").orEmpty()
                 if (docStatus == "failed") {
                     status = "failed"
-                    errorMsg = data.optString("error").ifBlank {
-                        trKey("surface.progress.failedUnexpected", "صار خطأ غير متوقّع أثناء معالجة الطلب.", "Something unexpected went wrong while processing the request.")
-                    }
-                    label = data.optString("stepLabel").ifBlank {
-                        trKey("surface.progress.failed", "فشلت معالجة الطلب.", "Processing failed.")
-                    }
+                    errorMsg = data.optNonBlankString("error")
+                        ?: trKey("surface.progress.failedUnexpected", "صار خطأ غير متوقّع أثناء معالجة الطلب.", "Something unexpected went wrong while processing the request.")
+                    label = data.optNonBlankString("stepLabel")
+                        ?: trKey("surface.progress.failed", "فشلت معالجة الطلب.", "Processing failed.")
                 } else {
                     val rawProg = if (!data.isNull("progress")) data.optDouble("progress", 15.0).toFloat() else 15f
                     progress = maxOf(progress, rawProg.coerceIn(0f, 100f))
-                    data.optString("stepLabel").takeIf { it.isNotBlank() }?.let { label = it }
+                    data.optNonBlankString("stepLabel")?.let { label = it }
                     if (docStatus == "completed" || rawProg >= 100f) {
                         progress = 100f
                         status = "completed"
@@ -1182,21 +1207,38 @@ fun NajeProgressLine(
                         }
                     }
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                if (++consecutiveErrors >= 5) {
+                    status = "failed"
+                    errorMsg = trKey("surface.progress.failedUnexpected", "صار خطأ غير متوقّع أثناء معالجة الطلب.", "Something unexpected went wrong while processing the request.")
+                    label = trKey("surface.progress.failed", "فشلت معالجة الطلب.", "Processing failed.")
+                    break
+                }
             }
-            if (status == "generating") delay(1800)
+            if (status == "generating") delay((1800L * (1L shl consecutiveErrors.coerceAtMost(3))).coerceAtMost(15_000L))
+        }
+        if (status == "generating") {
+            status = "failed"
+            errorMsg = trKey("surface.progress.failedUnexpected", "صار خطأ غير متوقّع أثناء معالجة الطلب.", "Something unexpected went wrong while processing the request.")
+            label = trKey("surface.progress.failed", "فشلت معالجة الطلب.", "Processing failed.")
         }
     }
 
-    // 2. Honest warm-up floor: ease gently up to 15% over ~2s so the bar isn't empty at start
+    // 2. Honest warm-up floor: ease gently up to 15% over ~2s so the bar isn't empty at start.
+    // Finding 13: with simulate == true keep gliding asymptotically toward ~90% until completion.
     LaunchedEffect(simulate, isCompleted, status, still) {
         if (still || isCompleted || status == "completed" || status == "failed") return@LaunchedEffect
         val startMs = System.currentTimeMillis()
         while (status == "generating" && !isCompleted) {
             val elapsed = System.currentTimeMillis() - startMs
             val floor = (15.0 * (1.0 - exp(-elapsed / 1000.0))).roundToInt().coerceIn(0, 15).toFloat()
-            if (floor > progress) progress = floor
-            if (floor >= 15f) break
-            delay(80)
+            val target = if (simulate) maxOf(floor, simulateProgressAt(elapsed)) else floor
+            if (target > progress) progress = target
+            if (!simulate && floor >= 15f) break
+            if (simulate && target >= 90f) break
+            delay(if (simulate) 200 else 80)
         }
     }
 
@@ -1591,7 +1633,8 @@ private val NAJE_STREAM_HTTP: OkHttpClient by lazy {
                 },
             )
         }
-        .retryOnConnectionFailure(true)
+        // Finding 3: never auto-retry a billed POST at the socket layer (double-charge risk).
+        .retryOnConnectionFailure(false)
         .build()
 }
 
@@ -1614,7 +1657,12 @@ private suspend fun fetchFirebaseIdToken(force: Boolean = false): String? {
     return null
 }
 
-private fun syncSseBalanceAndInsufficient(ev: JSONObject) {
+/**
+ * Finding 9: snapshot-state writes (`LiveBalance`, `PayGate.reason`) must happen on
+ * `Dispatchers.Main.immediate` — never straight from a `Dispatchers.IO` read loop.
+ * Pure extraction stays outside the Main switch so logic is unit-testable without a looper.
+ */
+private suspend fun syncSseBalanceAndInsufficient(ev: JSONObject) {
     fun num(o: JSONObject?, k: String): Double? =
         if (o != null && o.has(k) && !o.isNull(k)) o.optDouble(k).takeIf { !it.isNaN() } else null
     val nb = num(ev, "newBalance")
@@ -1627,17 +1675,15 @@ private fun syncSseBalanceAndInsufficient(ev: JSONObject) {
         ?: num(ev.optJSONObject("mediaAccess"), "balanceAfter")
         ?: num(ev.optJSONObject("uiBillingReceipt"), "newBalance")
         ?: num(ev.optJSONObject("wallet"), "balance")
-    val synced = if (nb != null) {
-        LiveBalance.set(nb)
-        true
-    } else {
-        false
-    }
-    val insObj = ev.optJSONObject("insufficientBalance") ?: ev.takeIf { it.optString("code") == Insufficient.CODE }
-    Insufficient.parse(insObj)?.let { ins ->
-        PayGate.reason = ins
-        if (!synced && insObj?.has("balance_points") == true) {
-            LiveBalance.set(ins.balance)
+    val insObj = ev.optJSONObject("insufficientBalance") ?: ev.takeIf { it.optNonBlankString("code") == Insufficient.CODE }
+    val ins = Insufficient.parse(insObj)
+    val mirrorBalance = nb == null && insObj?.has("balance_points") == true
+    if (nb == null && ins == null) return
+    withContext(Dispatchers.Main.immediate) {
+        if (nb != null) LiveBalance.set(nb)
+        if (ins != null) {
+            PayGate.reason = ins
+            if (mirrorBalance) LiveBalance.set(ins.balance)
         }
     }
 }
@@ -1656,29 +1702,37 @@ fun parseNajeModelJson(raw: String): JSONObject? {
 
 /** Port of `askNaje.ts:applyChunk` (`replaceContent`, `text`, `content`). */
 fun applyNajeChunk(acc: String, j: JSONObject): String = when {
-    j.has("replaceContent") && !j.isNull("replaceContent") -> j.optString("replaceContent")
-    j.has("text") && !j.isNull("text") -> acc + j.optString("text")
-    j.has("content") && !j.isNull("content") -> acc + j.optString("content")
+    // Finding 5: brand() only the extracted user-visible text, never the raw JSON structure.
+    j.has("replaceContent") && !j.isNull("replaceContent") -> brand(j.optString("replaceContent"))
+    j.has("text") && !j.isNull("text") -> acc + brand(j.optString("text"))
+    j.has("content") && !j.isNull("content") -> acc + brand(j.optString("content"))
     else -> acc
 }
 
-/** Port of `askNaje.ts:accumulateSse`. */
-fun accumulateSse(raw: String): String {
+/**
+ * Port of `askNaje.ts:accumulateSse`.
+ * Findings 2/5: parses the UNBRANDED payload first (brand only extracted text),
+ * uses [optNonBlankString] so `{"error": null}` is not misread as failure,
+ * and never injects JSON-looking payloads into the chat text via fallback.
+ */
+suspend fun accumulateSse(raw: String): String {
     var acc = ""
     for (line in raw.replace("\r\n", "\n").split('\n')) {
         val trimmed = line.trim()
         if (!trimmed.startsWith("data:")) continue
         val payload = trimmed.replace(Regex("^data:\\s?"), "").trim()
         if (payload.isEmpty() || payload == "[DONE]") continue
-        val cleanPayload = brand(payload)
         try {
-            val j = JSONObject(cleanPayload)
+            val j = JSONObject(payload)
             syncSseBalanceAndInsufficient(j)
-            val err = j.optString("error").takeIf { it.isNotBlank() && j.optString("type") != "progress" }
-            if (err != null) throw ApiError(err, refunded = j.optBoolean("refunded", false))
+            val err = j.optNonBlankString("error").takeIf { j.optNonBlankString("type") != "progress" }
+            if (err != null) throw ApiError(humanError(Exception(brand(err))), refunded = j.optBoolean("refunded", false))
             acc = applyNajeChunk(acc, j)
         } catch (_: JSONException) {
-            acc += cleanPayload
+            val t = brand(payload)
+            if (t.isNotBlank() && !t.trimStart().startsWith("{") && !t.trimStart().startsWith("[")) {
+                acc += t
+            }
         }
     }
     return acc.trim()
@@ -1707,6 +1761,11 @@ fun isNetworkError(err: Throwable?): Boolean {
  * Incrementally decodes UTF-8 stream chunks into a buffer, splits on `\n\n` event boundaries,
  * extracts `data:` lines, terminates on `[DONE]`, parses JSON with error throw (`parsed.error`),
  * and optionally forwards unparseable payloads to [onRawFallback].
+ *
+ * Findings 1/2/5/11: decodes via an `InputStreamReader` (no split multi-byte chars),
+ * drains incrementally with `indexOf("\n\n")` (no O(N^2) full-buffer re-split),
+ * parses UNBRANDED JSON first (brand only user-visible text), trims `[DONE]`,
+ * strips a leading BOM, and joins multi-`data:` lines per the SSE spec.
  */
 suspend fun readNajeSse(
     source: BufferedSource,
@@ -1714,64 +1773,112 @@ suspend fun readNajeSse(
     onRawFallback: (suspend (String) -> Unit)? = null,
 ) {
     val buffer = StringBuilder()
-    val tmp = ByteArray(4096)
+    // Finding 1: stateful UTF-8 decoding — a split Arabic letter / emoji across TCP
+    // chunks or 4KB reads can no longer corrupt into U+FFFD.
+    val reader = InputStreamReader(source.inputStream(), Charsets.UTF_8)
+    val cbuf = CharArray(4096)
+    var bomStripped = false
 
-    suspend fun drainEvents(flushAll: Boolean): Boolean {
-        val normalized = buffer.toString().replace("\r\n", "\n")
-        val blocks = normalized.split("\n\n")
-        val completeCount = if (flushAll) blocks.size else (blocks.size - 1).coerceAtLeast(0)
-        buffer.clear()
-        if (!flushAll && blocks.isNotEmpty()) {
-            buffer.append(blocks.last())
+    suspend fun handleParsed(parsed: JSONObject) {
+        syncSseBalanceAndInsufficient(parsed)
+        val err = parsed.optNonBlankString("error").takeIf { parsed.optNonBlankString("type") != "progress" }
+        if (err != null) {
+            throw ApiError(humanError(Exception(brand(err))), refunded = parsed.optBoolean("refunded", false))
         }
-        for (i in 0 until completeCount) {
-            val block = blocks[i]
-            if (block.isBlank()) continue
-            val lines = block.split('\n')
-            val dataLines = lines.filter { it.startsWith("data:") }
-            if (dataLines.isEmpty()) {
-                // Also tolerate bare single-line JSON chunks from non-standard proxies
-                val bare = block.trim()
-                if (bare.startsWith("{") && bare.endsWith("}")) {
-                    val cleanBare = brand(bare)
-                    val parsed = runCatching { JSONObject(cleanBare) }.getOrNull()
-                    if (parsed != null) {
-                        syncSseBalanceAndInsufficient(parsed)
-                        val err = parsed.optString("error").takeIf { it.isNotBlank() && parsed.optString("type") != "progress" }
-                        if (err != null) throw ApiError(humanError(Exception(err)), refunded = parsed.optBoolean("refunded", false))
-                        onEvent(parsed)
-                    }
-                }
-                continue
-            }
-            for (line in dataLines) {
-                val raw = brand(if (line.startsWith("data: ")) line.substring(6) else line.removePrefix("data:").trimStart())
-                if (raw.isEmpty()) continue
-                if (raw == "[DONE]") return true
-                try {
-                    val parsed = JSONObject(raw)
-                    syncSseBalanceAndInsufficient(parsed)
-                    val err = parsed.optString("error").takeIf { it.isNotBlank() && parsed.optString("type") != "progress" }
-                    if (err != null) {
-                        throw ApiError(humanError(Exception(err)), refunded = parsed.optBoolean("refunded", false))
-                    }
-                    onEvent(parsed)
-                } catch (_: JSONException) {
-                    onRawFallback?.invoke(raw)
-                }
+        onEvent(parsed)
+    }
+
+    suspend fun emitDataPayload(trimmed: String): Boolean {
+        if (trimmed.isEmpty()) return false
+        if (trimmed == "[DONE]") return true
+        try {
+            handleParsed(JSONObject(trimmed))
+        } catch (_: JSONException) {
+            // Finding 5: never inject JSON-looking raws into the chat text.
+            val t = brand(trimmed)
+            if (t.isNotBlank() && !t.trimStart().startsWith("{") && !t.trimStart().startsWith("[")) {
+                onRawFallback?.invoke(t)
             }
         }
         return false
     }
 
+    suspend fun emitBlock(block: String): Boolean {
+        if (block.isBlank()) return false
+        val lines = block.split('\n')
+        val dataLines = lines.filter { it.startsWith("data:") }
+        if (dataLines.isEmpty()) {
+            // Also tolerate bare single-line JSON chunks from non-standard proxies
+            val bare = block.trim().removePrefix("\uFEFF")
+            if (bare.startsWith("{") && bare.endsWith("}")) {
+                val parsedBare = runCatching { JSONObject(bare) }.getOrNull()
+                if (parsedBare != null) handleParsed(parsedBare)
+            }
+            return false
+        }
+        val payloads = dataLines.map {
+            if (it.startsWith("data: ")) it.substring(6) else it.removePrefix("data:").trimStart()
+        }
+        // SSE spec: several `data:` lines in one event join with "\n" into a single payload.
+        if (payloads.size > 1) {
+            val joined = payloads.joinToString("\n").trim()
+            if (joined.isNotEmpty() && joined != "[DONE]") {
+                val parsedJoined = runCatching { JSONObject(joined) }.getOrNull()
+                if (parsedJoined != null) {
+                    handleParsed(parsedJoined)
+                    return false
+                }
+            }
+        }
+        for (payload in payloads) {
+            if (emitDataPayload(payload.trim())) return true
+        }
+        return false
+    }
+
+    suspend fun drainEvents(flushAll: Boolean): Boolean {
+        while (true) {
+            val idx = buffer.indexOf("\n\n")
+            if (idx < 0) break
+            val block = buffer.substring(0, idx)
+            buffer.delete(0, idx + 2)
+            if (emitBlock(block)) return true
+        }
+        if (flushAll && buffer.isNotBlank()) {
+            val tail = buffer.toString()
+            buffer.clear()
+            val t = tail.trim()
+            // A pretty-printed (multi-paragraph) JSON remainder without SSE framing:
+            // try it whole before splitting so it is not cut in half and dropped.
+            if (!t.contains("data:") && t.trimStart().startsWith("{")) {
+                val parsedTail = runCatching { JSONObject(t) }.getOrNull()
+                if (parsedTail != null) {
+                    handleParsed(parsedTail)
+                    return false
+                }
+            }
+            if (emitBlock(tail)) return true
+        }
+        return false
+    }
+
     while (true) {
-        val read = withContext(Dispatchers.IO) { source.read(tmp, 0, tmp.size) }
+        val read = withContext(Dispatchers.IO) { reader.read(cbuf, 0, cbuf.size) }
         if (read < 0) {
             drainEvents(flushAll = true)
             break
         }
         if (read > 0) {
-            buffer.append(String(tmp, 0, read, Charsets.UTF_8))
+            // Raw CR bytes are SSE line terminators, never JSON content (valid JSON
+            // escapes them), so strip them on append to keep "\n\n" framing exact.
+            for (i in 0 until read) {
+                val c = cbuf[i]
+                if (c != '\r') buffer.append(c)
+            }
+            if (!bomStripped && buffer.isNotEmpty()) {
+                if (buffer[0] == '\uFEFF') buffer.deleteCharAt(0)
+                bomStripped = true
+            }
             if (drainEvents(flushAll = false)) return
         }
     }
@@ -1810,8 +1917,10 @@ suspend fun parseGenerateResponse(
         )
         return acc.trim()
     }
-    val raw = brand(rawFallback ?: withContext(Dispatchers.IO) { res.body?.string().orEmpty() })
-    if (isEventStream || raw.contains("data:")) {
+    // Finding 5: keep the raw body UNBRANDED for JSON parsing; brand only user-visible text.
+    val raw = (rawFallback ?: withContext(Dispatchers.IO) { res.body?.string().orEmpty() })
+    // Finding 10: a plain JSON reply containing "data:" (e.g. a data:image URI) is NOT an SSE stream.
+    if (isEventStream || raw.trimStart().removePrefix("\uFEFF").startsWith("data:")) {
         val acc = accumulateSse(raw)
         if (acc.isNotEmpty()) {
             onChunk?.invoke(acc)
@@ -1821,14 +1930,21 @@ suspend fun parseGenerateResponse(
     return try {
         val j = JSONObject(raw)
         syncSseBalanceAndInsufficient(j)
+        // Finding 10: an HTTP-200 carrying {"error": ...} is a failure, not a reply.
+        val err = j.optNonBlankString("error").takeIf { j.optNonBlankString("type") != "progress" }
+        if (err != null) {
+            throw ApiError(humanError(Exception(brand(err))), refunded = j.optBoolean("refunded", false))
+        }
+        // Finding 2: optString("text") on {"text": null} yields the literal "null" — guard it.
         val text = listOf("text", "content", "reply", "output")
-            .firstNotNullOfOrNull { k -> j.optString(k).takeIf { it.isNotEmpty() } }
+            .firstNotNullOfOrNull { k -> j.optNonBlankString(k)?.let { brand(it) } }
             ?: raw
         onChunk?.invoke(text)
         text
     } catch (_: JSONException) {
-        onChunk?.invoke(raw)
-        raw
+        val safe = brand(raw)
+        onChunk?.invoke(safe)
+        safe
     }
 }
 
@@ -1868,17 +1984,22 @@ suspend fun askNaje(
         }
 
     var accepted = false
+    // Finding 3: one idempotency key per user attempt, reused across all retries of this call.
+    val idempotencyKey = UUID.randomUUID().toString()
     suspend fun invoke(bearer: String): String {
         val req = Request.Builder()
             .url(BuildConfig.API_BASE + "/api/generate")
             .header("Content-Type", "application/json")
             .header("Accept", "text/event-stream")
             .header("Authorization", "Bearer $bearer")
+            .header("Idempotency-Key", idempotencyKey)
             .post(payload.toString().toRequestBody("application/json".toMediaType()))
             .build()
         val call = NAJE_STREAM_HTTP.newCall(req)
         call.timeout().timeout(Backend.SSE_CAP_S, TimeUnit.SECONDS)
-        val res = coroutineScope {
+        // Finding 7: the cancellation watcher stays armed for the whole response —
+        // headers AND the SSE body read — so Stop/leave-the-screen cancels the call.
+        return coroutineScope {
             val handedOff = AtomicBoolean(false)
             val watcher = launch {
                 try {
@@ -1888,37 +2009,42 @@ suspend fun askNaje(
                 }
             }
             try {
-                call.execute()
+                val res = call.execute()
+                accepted = true
+                res.use { r ->
+                    if (!r.isSuccessful) {
+                        val raw = r.body?.string().orEmpty()
+                        val parsed = runCatching { JSONObject(raw) }.getOrNull()
+                        if (r.code == 402 || r.code == 400) {
+                            Insufficient.parse(parsed)?.let { ins ->
+                                val mirror = raw.contains("\"balance_points\"")
+                                withContext(Dispatchers.Main.immediate) {
+                                    PayGate.reason = ins
+                                    if (mirror) LiveBalance.set(ins.balance)
+                                }
+                                throw ApiError(ins.message, 402, Insufficient.CODE, insufficient = ins)
+                            }
+                        }
+                        // Findings 2/4: null-safe error read, scrubbed + humanized before surfacing.
+                        // The raw-body fallback is branded too: gateway HTML may name vendors.
+                        val errMsg = parsed?.optNonBlankString("error")?.let { brand(it) }
+                            ?: brand(raw.take(180)).ifBlank { if (Lang.en) "Couldn't reach Naje" else "تعذر التواصل مع ناجي" }
+                        throw ApiError(humanError(Exception(errMsg)), r.code)
+                    }
+                    val ctype = r.header("Content-Type").orEmpty()
+                    val canStream = r.body != null && ctype.contains("event-stream", ignoreCase = true)
+                    parseGenerateResponse(
+                        res = r,
+                        rawFallback = if (canStream) null else r.body?.string().orEmpty(),
+                        onChunk = opts.onChunk?.let { cb ->
+                            { chunk -> withContext(Dispatchers.Main) { cb(chunk) } }
+                        },
+                    )
+                }
             } finally {
                 handedOff.set(true)
                 watcher.cancel()
             }
-        }
-        accepted = true
-        return res.use { r ->
-            if (!r.isSuccessful) {
-                val raw = r.body?.string().orEmpty()
-                val parsed = runCatching { JSONObject(raw) }.getOrNull()
-                if (r.code == 402 || r.code == 400) {
-                    Insufficient.parse(parsed)?.let { ins ->
-                        PayGate.reason = ins
-                        if (raw.contains("\"balance_points\"")) LiveBalance.set(ins.balance)
-                        throw ApiError(ins.message, 402, Insufficient.CODE, insufficient = ins)
-                    }
-                }
-                val errMsg = parsed?.optString("error")?.takeIf { it.isNotBlank() }
-                    ?: raw.take(180).ifBlank { if (Lang.en) "Couldn't reach Naje" else "تعذر التواصل مع ناجي" }
-                throw ApiError(errMsg, r.code)
-            }
-            val ctype = r.header("Content-Type").orEmpty()
-            val canStream = r.body != null && ctype.contains("event-stream", ignoreCase = true)
-            parseGenerateResponse(
-                res = r,
-                rawFallback = if (canStream) null else r.body?.string().orEmpty(),
-                onChunk = opts.onChunk?.let { cb ->
-                    { chunk -> withContext(Dispatchers.Main) { cb(chunk) } }
-                },
-            )
         }
     }
 
@@ -1930,7 +2056,8 @@ suspend fun askNaje(
             val fresh = fetchFirebaseIdToken(force = true)
             if (!fresh.isNullOrBlank()) return@withContext invoke(fresh)
         }
-        if (!accepted && isNetworkError(err)) {
+        // Finding 3: never auto-retry a possibly-accepted billed POST after a timeout.
+        if (!accepted && isNetworkError(err) && !isTimeoutBeforeAccept(err)) {
             try {
                 return@withContext invoke(token)
             } catch (retryErr: Throwable) {
@@ -1957,6 +2084,8 @@ suspend fun streamNajeSse(
     var inflightTries = 0
     var netRetries = 0
     val meterRun = MeterRun.forRequest(path, body)
+    // Finding 3: one idempotency key per user attempt, reused across all retries of this call.
+    val idempotencyKey = UUID.randomUUID().toString()
 
     while (true) {
         ensureActive()
@@ -1967,6 +2096,7 @@ suspend fun streamNajeSse(
         val reqBuilder = Request.Builder()
             .url(BuildConfig.API_BASE + path)
             .header("Accept", "text/event-stream")
+            .header("Idempotency-Key", idempotencyKey)
             .post(body.toString().toRequestBody("application/json".toMediaType()))
         tok?.let { reqBuilder.header("Authorization", "Bearer $it") }
 
@@ -1998,7 +2128,8 @@ suspend fun streamNajeSse(
                     if (r.code == 401 && !forceToken && Backend.auth?.currentUser != null) {
                         return@use true
                     }
-                    if (r.code in 502..504 && netRetries == 0) {
+                    // Finding 3: retry 502/503 only — never 504/timeout (server may have executed).
+                    if (r.code in 502..503 && netRetries == 0) {
                         netRetries++
                         delay(1500)
                         return@use false
@@ -2006,16 +2137,17 @@ suspend fun streamNajeSse(
                     val t = r.body?.string().orEmpty()
                     val parsed = runCatching { JSONObject(t) }.getOrNull()
                     val errObj = parsed?.opt("error")
+                    // Finding 2: null-safe reads — {"code": null} must not become the literal "null".
                     val errCode = when (errObj) {
-                        is JSONObject -> errObj.optString("code").ifBlank { null }
-                        is String -> if (errObj == "in_flight") "in_flight" else parsed.optString("code").ifBlank { null }
-                        else -> parsed?.optString("code")?.ifBlank { null }
+                        is JSONObject -> errObj.optNonBlankString("code")
+                        is String -> if (errObj == "in_flight") "in_flight" else parsed.optNonBlankString("code")
+                        else -> parsed?.optNonBlankString("code")
                     }
                     val errMsg = when (errObj) {
-                        is JSONObject -> errObj.optString("message").ifBlank { errObj.optString("code") }
-                        is String -> errObj
-                        else -> parsed?.optString("error").orEmpty()
-                    }.ifBlank { null }
+                        is JSONObject -> errObj.optNonBlankString("message") ?: errObj.optNonBlankString("code")
+                        is String -> errObj.ifBlank { null }
+                        else -> parsed?.optNonBlankString("error")
+                    }
                     val retryAfter = when (errObj) {
                         is JSONObject -> errObj.optInt("retryAfterSec", parsed?.optInt("retryAfterSec", 2) ?: 2)
                         else -> parsed?.optInt("retryAfterSec", 2) ?: 2
@@ -2030,15 +2162,22 @@ suspend fun streamNajeSse(
                     }
                     val ins = if (r.code == 402 || r.code == 400) {
                         Insufficient.parse(parsed)?.also {
-                            PayGate.reason = it
-                            if (t.contains("\"balance_points\"")) LiveBalance.set(it.balance)
+                            // Finding 9: snapshot-state writes on Main, never straight from IO.
+                            val mirror = t.contains("\"balance_points\"")
+                            val snapshot = it
+                            withContext(Dispatchers.Main.immediate) {
+                                PayGate.reason = snapshot
+                                if (mirror) LiveBalance.set(snapshot.balance)
+                            }
                         }
                     } else {
                         null
                     }
                     if (ins != null) throw ApiError(ins.message, 402, Insufficient.CODE, retryAfter, ins)
+                    // Finding 4: scrub + humanize the server message before surfacing it.
+                    val safeMsg = errMsg?.let { humanError(Exception(brand(it))) }
                     throw ApiError(
-                        errMsg ?: when (r.code) {
+                        safeMsg ?: when (r.code) {
                             402 -> tr(R.string.s_65c0c18e)
                             401, 403 -> tr(R.string.s_b0f5ce91)
                             429 -> tr(R.string.s_6fe6139f)
@@ -2087,7 +2226,8 @@ suspend fun streamNajeSse(
             throw e
         } catch (e: Throwable) {
             if (isAbortError(e)) throw if (e is CancellationException) e else CancellationException(e.message)
-            if (!accepted && isNetworkError(e) && netRetries == 0) {
+            // Finding 3: never auto-retry a possibly-accepted billed POST after a timeout.
+            if (!accepted && isNetworkError(e) && !isTimeoutBeforeAccept(e) && netRetries == 0) {
                 netRetries++
                 delay(1200)
                 continue

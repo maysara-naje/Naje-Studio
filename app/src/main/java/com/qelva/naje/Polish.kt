@@ -318,8 +318,14 @@ fun humanError(t: Throwable, fallbackAr: String = "صار شي غلط — جرّ
         Regex("""(?i)vms?\s+not\s+enabled|compute\s+not\s+enabled|الكمبيوتر غير متاح""").containsMatchIn(m)) {
         return if (Lang.en) "Computer isn’t available yet." else "الكمبيوتر غير متاح بعد."
     }
+    if ((t as? ApiError)?.code == 402 || m.contains("feature_locked", ignoreCase = true) || m.contains("plan_required", ignoreCase = true)) {
+        return if (Lang.en) "This feature is included in a higher plan. Open Plans to upgrade."
+        else "هذه الميزة متاحة في باقة أعلى. افتح «الباقات» للترقية."
+    }
     return when {
         m.isBlank() -> if (Lang.en) fallbackEn else fallbackAr
+        // Bare machine codes (snake_case tokens) are never user-facing.
+        Regex("""^[a-z0-9]+(_[a-z0-9]+)+$""").matches(m.trim()) -> if (Lang.en) fallbackEn else fallbackAr
         // Raw HTML error pages (502 Bad Gateway, Cloud Run) are never user-facing.
         m.trimStart().startsWith('<') || Regex("(?i)<(!doctype|html)\\b").containsMatchIn(m) -> if (Lang.en) fallbackEn else fallbackAr
         m.contains('{') || m.contains("\"code\"") -> if (Lang.en) fallbackEn else fallbackAr

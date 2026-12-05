@@ -951,6 +951,7 @@ fun CreativeAiProChat(
 
     var isSidebarOpen by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
+    var proPaywall by remember { mutableStateOf(false) }
     var editingSessionId by remember { mutableStateOf<String?>(null) }
     var editTitleInput by remember { mutableStateOf("") }
     val expandedThoughts = remember { mutableStateMapOf<String, Boolean>() }
@@ -1405,6 +1406,7 @@ fun CreativeAiProChat(
                     )
                 }
             }.onFailure { e ->
+                if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) proPaywall = true
                 val errMsg = ProChatMessage(
                     id = aiMsgId,
                     role = "model",
@@ -2640,4 +2642,5 @@ fun CreativeAiProChat(
             },
         )
     }
+    if (proPaywall) PaywallSheet { proPaywall = false }
 }

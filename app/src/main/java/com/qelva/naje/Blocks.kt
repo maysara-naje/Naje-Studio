@@ -3408,6 +3408,13 @@ private fun NajeDiagramBlock(raw: String, live: Boolean) {
  * NAJE-POLL — Interactive Single-Choice Poll Card
  * ============================================================================ */
 
+/** Send state of a poll choice: the "sent" label appears only after the dispatch callback returns. */
+internal enum class PollSendState { IDLE, SENDING, SENT, FAILED }
+
+/** Options lock while a send is in flight or acknowledged; a failed send unlocks them for retry. */
+internal fun pollOptionsLocked(state: PollSendState): Boolean =
+    state == PollSendState.SENDING || state == PollSendState.SENT
+
 @Composable
 private fun NajeInteractivePollBlock(
     raw: String,
@@ -3435,6 +3442,7 @@ private fun NajeInteractivePollBlock(
     }
     val (question, options, badge) = parsed
     var selectedOption by rememberSaveable(raw) { mutableStateOf<String?>(null) }
+    var sendState by rememberSaveable(raw) { mutableStateOf(PollSendState.IDLE) }
     val shape = RoundedCornerShape(18.dp)
     val dir = if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl
 
@@ -3470,7 +3478,7 @@ private fun NajeInteractivePollBlock(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 options.forEach { opt ->
                     val isChosen = selectedOption == opt
-                    val disabled = selectedOption != null
+                    val disabled = pollOptionsLocked(sendState)
                     val optShape = RoundedCornerShape(12.dp)
                     Row(
                         modifier = Modifier
@@ -3482,7 +3490,10 @@ private fun NajeInteractivePollBlock(
                             .alpha(if (disabled && !isChosen) 0.55f else 1f)
                             .clickable(enabled = !disabled) {
                                 selectedOption = opt
-                                onSelectOption(opt)
+                                sendState = PollSendState.SENDING
+                                runCatching { onSelectOption(opt) }
+                                    .onSuccess { sendState = PollSendState.SENT }
+                                    .onFailure { sendState = PollSendState.FAILED }
                             }
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -3515,14 +3526,36 @@ private fun NajeInteractivePollBlock(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val okColor = if (IsDark) Color(0xFF34D399) else Color(0xFF047857)
-                    Icon(Icons.Outlined.CheckCircle, null, Modifier.size(14.dp), tint = okColor)
-                    Text(
-                        text = L("تم إرسال اختيارك: «$chosen»", "Your choice was sent: «$chosen»"),
-                        color = okColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    when (sendState) {
+                        PollSendState.SENDING -> {
+                            Text(
+                                text = L("جارٍ إرسال اختيارك…", "Sending your choice…"),
+                                color = Muted,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        PollSendState.SENT -> {
+                            val okColor = if (IsDark) Color(0xFF34D399) else Color(0xFF047857)
+                            Icon(Icons.Outlined.CheckCircle, null, Modifier.size(14.dp), tint = okColor)
+                            Text(
+                                text = L("تم إرسال اختيارك: «$chosen»", "Your choice was sent: «$chosen»"),
+                                color = okColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        PollSendState.FAILED -> {
+                            val errColor = if (IsDark) Color(0xFFF87171) else Color(0xFFB91C1C)
+                            Text(
+                                text = L("تعذر إرسال اختيارك — اضغط على خيارك لإعادة المحاولة", "Could not send your choice — tap your option to retry"),
+                                color = errColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        PollSendState.IDLE -> Unit
+                    }
                 }
             }
         }
@@ -4862,10 +4895,49 @@ object StageRuntime {
     val saved = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
     /** naje.send(text) / naje.ask(text): the chat that shows the stage sets this to its own send. */
     var send: ((String) -> Unit)? = null
+        private set
     /** naje.toast: routes to Android Snackbar inside WebChatScreen (Toast fallback elsewhere). */
     var toast: ((String, StageToastKind) -> Unit)? = null
+        private set
     /** naje.attach: attaches generated stage asset into the chat composer. */
     var attach: ((name: String, mimeType: String, dataUrl: String, prompt: String) -> Unit)? = null
+        private set
+    /** Scope that owns the current handlers (see bind/unbind). Stale screens must not clear a newer chat's handlers. */
+    var scopeId: String? = null
+        private set
+
+    /**
+     * Bind one chat's handlers. Replaces any previous binding: the newest visible chat wins,
+     * and [unbindStageHandlers] only clears when the scope (and the exact lambdas) still match,
+     * so a late dispose from an old screen cannot steal or drop the live chat's handlers.
+     */
+    fun bindStageHandlers(
+        scopeId: String,
+        send: ((String) -> Unit)?,
+        toast: ((String, StageToastKind) -> Unit)?,
+        attach: ((name: String, mimeType: String, dataUrl: String, prompt: String) -> Unit)?,
+    ) {
+        this.scopeId = scopeId
+        this.send = send
+        this.toast = toast
+        this.attach = attach
+    }
+
+    fun unbindStageHandlers(
+        scopeId: String,
+        send: ((String) -> Unit)? = null,
+        toast: ((String, StageToastKind) -> Unit)? = null,
+        attach: ((name: String, mimeType: String, dataUrl: String, prompt: String) -> Unit)? = null,
+    ) {
+        if (this.scopeId != scopeId) return
+        if (send != null && this.send !== send) return
+        if (toast != null && this.toast !== toast) return
+        if (attach != null && this.attach !== attach) return
+        this.scopeId = null
+        this.send = null
+        this.toast = null
+        this.attach = null
+    }
     fun readSavedState(c: android.content.Context, stageId: String): JSONObject {
         saved[stageId]?.let { return it }
         val raw = runCatching { c.getSharedPreferences(STATE_PREFS, android.content.Context.MODE_PRIVATE).getString(stageId, null) }.getOrNull()
@@ -4908,6 +4980,18 @@ object StageRuntime {
 /** The files/images of the user turn a stage answers (MessageBubble.stageAttachments): https/data URLs only. */
 val LocalStageAttachments = androidx.compose.runtime.compositionLocalOf<List<JSONObject>> { emptyList() }
 
+/**
+ * Chat-scoped stage handlers. The visible chat provides these; [StageRuntime] globals are only
+ * the fallback for hosts without a chat scope. Preferring the scoped handlers keeps a stage from
+ * an old/background chat from sending text or attachments into the wrong conversation.
+ */
+internal data class StageHandlers(
+    val send: ((String) -> Unit)? = null,
+    val toast: ((String, StageToastKind) -> Unit)? = null,
+    val attach: ((name: String, mimeType: String, dataUrl: String, prompt: String) -> Unit)? = null,
+)
+internal val LocalStageHandlers = androidx.compose.runtime.compositionLocalOf { StageHandlers() }
+
 private fun Color.toCssHex(): String {
     val argb = toArgb()
     val a = (argb ushr 24) and 0xff
@@ -4916,6 +5000,23 @@ private fun Color.toCssHex(): String {
     val b = argb and 0xff
     return if (a == 255) String.format(java.util.Locale.US, "#%02x%02x%02x", r, g, b)
     else String.format(java.util.Locale.US, "rgba(%d,%d,%d,%.3f)", r, g, b, a / 255.0)
+}
+
+/** Max data-URL length accepted from a stage (~15MB encoded, ~11MB decoded). Larger payloads are refused before any decode. */
+internal const val STAGE_DATA_URL_MAX_CHARS = 15_000_000
+
+internal fun stageDataUrlTooLarge(payload: String): Boolean = payload.length > STAGE_DATA_URL_MAX_CHARS
+
+/**
+ * MIME types a stage may attach into the composer. SVG/HTML are excluded: active content must
+ * not slip silently into the chat as an "attached result".
+ */
+internal fun normalizeStageAttachMime(rawMime: String): String? {
+    val m = rawMime.substringBefore(';').trim().lowercase()
+    if (m == "image/svg+xml" || m == "application/svg+xml" || m == "text/html") return null
+    if (m.startsWith("image/")) return m
+    if (m in setOf("application/pdf", "text/plain", "text/csv", "text/markdown", "application/json")) return m
+    return null
 }
 
 private val STAGE_DATA_URL_RX = Regex(
@@ -4996,6 +5097,9 @@ class StageHeight(
     private val onPreview: ((String) -> Unit)? = null,
     private val onCloseFull: (() -> Unit)? = null,
     private val onToast: ((String, StageToastKind) -> Unit)? = null,
+    /** Chat-scoped handlers (preferred); the StageRuntime globals are the fallback. */
+    private val onSend: ((String) -> Unit)? = null,
+    private val onAttach: ((name: String, mimeType: String, dataUrl: String, prompt: String) -> Unit)? = null,
 ) {
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private fun showToast(c: android.content.Context, msg: String, kind: StageToastKind) {
@@ -5016,8 +5120,11 @@ class StageHeight(
         val c = ctx ?: return
         main.post { when (d.optString("action")) {
             "send" -> d.optString("text").trim().takeIf { it.isNotEmpty() }?.take(4000)?.let { t ->
-                StageRuntime.send?.invoke(t)
-                onCloseFull?.invoke()
+                val handler = onSend ?: StageRuntime.send
+                if (handler != null) {
+                    handler(t)
+                    onCloseFull?.invoke()
+                }
             }
             "toast" -> d.optString("text").trim().takeIf { it.isNotEmpty() }?.let { t ->
                 showToast(c, t, StageToastKind.INFO)
@@ -5026,12 +5133,25 @@ class StageHeight(
                 onPreview?.invoke(src)
             }
             "attach" -> d.optString("data").takeIf { it.isNotEmpty() }?.let { dataUrl ->
-                val name = d.optString("filename").ifBlank { "naje-result.png" }
-                val mime = d.optString("mime").ifBlank { "image/png" }
-                val prompt = if (d.has("text") && d.opt("text") is String) d.optString("text") else ""
-                StageRuntime.attach?.invoke(name, mime, dataUrl, prompt)
-                onCloseFull?.invoke()
-                showToast(c, L("تم إرفاق النتيجة في صندوق الدردشة", "Result attached to chat box"), StageToastKind.SUCCESS)
+                if (stageDataUrlTooLarge(dataUrl)) {
+                    showToast(c, L("الملف كبير جداً ولا يمكن إرفاقه", "File is too large to attach"), StageToastKind.INFO)
+                    return@let
+                }
+                val mime = normalizeStageAttachMime(d.optString("mime").ifBlank { "image/png" })
+                if (mime == null) {
+                    showToast(c, L("نوع الملف غير مدعوم للإرفاق", "File type is not supported for attach"), StageToastKind.INFO)
+                    return@let
+                }
+                val handler = onAttach ?: StageRuntime.attach
+                if (handler == null) {
+                    showToast(c, L("تعذر الإرفاق هنا", "Cannot attach here"), StageToastKind.INFO)
+                } else {
+                    val name = d.optString("filename").ifBlank { "naje-result.png" }
+                    val prompt = if (d.has("text") && d.opt("text") is String) d.optString("text") else ""
+                    handler(name, mime, dataUrl, prompt)
+                    onCloseFull?.invoke()
+                    showToast(c, L("تم إرفاق النتيجة في صندوق الدردشة", "Result attached to chat box"), StageToastKind.SUCCESS)
+                }
             }
             "copy" -> if (d.has("text") && d.opt("text") is String) {
                 val t = d.optString("text")
@@ -5062,12 +5182,16 @@ class StageHeight(
     onPreview: (String) -> Unit,
     onCloseFull: (() -> Unit)? = null,
     onToast: (String, StageToastKind) -> Unit,
+    onSend: ((String) -> Unit)? = null,
+    onAttach: ((name: String, mimeType: String, dataUrl: String, prompt: String) -> Unit)? = null,
 ) {
     var epoch by remember { mutableIntStateOf(0) }
     val heightState by rememberUpdatedState(onHeight)
     val previewState by rememberUpdatedState(onPreview)
     val closeState by rememberUpdatedState(onCloseFull)
     val toastState by rememberUpdatedState(onToast)
+    val sendState by rememberUpdatedState(onSend)
+    val attachState by rememberUpdatedState(onAttach)
     key(epoch) {
         androidx.compose.ui.viewinterop.AndroidView(factory = { c ->
             android.webkit.WebView(c).apply {
@@ -5088,6 +5212,8 @@ class StageHeight(
                         onPreview = { previewState(it) },
                         onCloseFull = { closeState?.invoke() },
                         onToast = { m, k -> toastState(m, k) },
+                        onSend = sendState,
+                        onAttach = attachState,
                     ),
                     "NajeStage",
                 )
@@ -5221,7 +5347,8 @@ private fun stageTitle(raw: String): String? {
                 )
             }
         } else {
-            val handler = StageRuntime.toast
+            val scopedToast = LocalStageHandlers.current.toast
+            val handler = scopedToast ?: StageRuntime.toast
             if (handler != null) handler(msg, kind)
             else android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
         }
@@ -5261,6 +5388,7 @@ private fun stageTitle(raw: String): String? {
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
         key(reset) {
+            val scoped = LocalStageHandlers.current
             StageWeb(
                 html = html,
                 hostPayload = hostPayload,
@@ -5270,6 +5398,8 @@ private fun stageTitle(raw: String): String? {
                 onPreview = { previewSrc = it },
                 onCloseFull = null,
                 onToast = ::dispatchToast,
+                onSend = scoped.send,
+                onAttach = scoped.attach,
             )
         }
     }
@@ -5324,6 +5454,7 @@ private fun stageTitle(raw: String): String? {
                     }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
                     key(reset) {
+                        val scopedFull = LocalStageHandlers.current
                         StageWeb(
                             html = fullHtml,
                             hostPayload = hostPayload,
@@ -5333,6 +5464,8 @@ private fun stageTitle(raw: String): String? {
                             onPreview = { previewSrc = it },
                             onCloseFull = { full = false },
                             onToast = ::dispatchToast,
+                            onSend = scopedFull.send,
+                            onAttach = scopedFull.attach,
                         )
                     }
                 }

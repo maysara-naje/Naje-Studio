@@ -208,7 +208,14 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
     val w = Billing.wallet.value ?: return
     var open by remember { mutableStateOf(PreviewFlags.sub == "wallet-open") }
     var usage by remember { mutableStateOf<JSONObject?>(null) }
-    LaunchedEffect(open) { if (open && usage == null) usage = if (PreviewFlags.preview) previewUsage() else runCatching { JSONObject(Backend.get("/v1/usage?days=30")) }.getOrNull() }
+    // A missing/failed usage route must surface the empty state, never a stuck spinner.
+    var usageFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(open) {
+        if (open && usage == null && !usageFailed) {
+            usage = if (PreviewFlags.preview) previewUsage() else runCatching { JSONObject(Backend.get("/v1/usage?days=30")) }.getOrNull()
+            if (usage == null) usageFailed = true
+        }
+    }
     val lots = w.optJSONArray("lots")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
     Text(if (open) l("إخفاء التفاصيل", "Hide details") else l("وين نقاطي ووين راحت؟", "Where are my points, and where did they go?"),
         color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp).clickable { open = !open }.padding(vertical = 4.dp))
@@ -228,9 +235,9 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
         Spacer(Modifier.height(14.dp)); Hair()
         Text(l("وين راحت نقاطك (آخر 30 يوم)", "Where your points went (last 30 days)"), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 12.dp))
         val u = usage
-        if (u == null) Text("…", color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        if (u == null && !usageFailed) Text("…", color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         else {
-            val groups = spendGroups(u); val total = u.optDouble("totalPoints", 0.0)
+            val groups = spendGroups(u); val total = usageTotal(u)
             if (groups.isEmpty()) Text(l("ما في استهلاك مسجّل بهالفترة.", "No recorded usage in this period."), color = W.row, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             groups.forEach { (k, pts) ->
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -241,7 +248,7 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
             }
             if (total > 0) Text(l("المجموع ${Insufficient.fmtPts(total)} نقطة", "Total ${Insufficient.fmtPts(total)} points"), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
             // Run-rate only after 7+ days with recorded usage, and always labelled as an estimate.
-            val activeDays = u.optJSONArray("days")?.let { a -> (0 until a.length()).count { (a.optJSONObject(it)?.optDouble("points", 0.0) ?: 0.0) > 0 } } ?: 0
+            val activeDays = u?.optJSONArray("days")?.let { a -> (0 until a.length()).count { (a.optJSONObject(it)?.optDouble("points", 0.0) ?: 0.0) > 0 } } ?: 0
             val bal = w.optDouble("balance", 0.0)
             if (activeDays >= 7 && total > 0 && bal > 0 && !UserFlags.admin) { val perDay = total / 30.0; val until = System.currentTimeMillis() + (bal / perDay * 86400000).toLong()
                 Text(l("على هالمعدل رصيدك بيكفي لحد ${walletDate(until)} (تقدير)", "At this rate your balance lasts until ${walletDate(until)} (estimate)"), color = W.row, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
@@ -250,14 +257,28 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
 }
 
 /** Sums every day's byKind and folds meter-line kinds (text_in, video_lite_720p, music_clip…) into their family. Top 4 + the rest. */
-private fun spendGroups(u: JSONObject): List<Pair<String, Double>> {
-    val m = linkedMapOf<String, Double>(); val days = u.optJSONArray("days") ?: return emptyList()
-    for (i in 0 until days.length()) { val bk = days.optJSONObject(i)?.optJSONObject("byKind") ?: continue
+internal fun spendGroups(u: JSONObject?): List<Pair<String, Double>> {
+    val m = linkedMapOf<String, Double>(); val days = u?.optJSONArray("days") ?: return emptyList()
+    for (i in 0 until days.length()) {
+        // byKind on current servers, byFeature on older ones (same family folding either way).
+        val bk = days.optJSONObject(i)?.optJSONObject("byKind") ?: days.optJSONObject(i)?.optJSONObject("byFeature") ?: continue
         bk.keys().forEach { k -> val fam = k.substringBefore('_'); m[fam] = (m[fam] ?: 0.0) + bk.optDouble(k, 0.0) } }
     val sorted = m.entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { it.key to it.value }
     return if (sorted.size <= 5) sorted else sorted.take(4) + ("other" to sorted.drop(4).sumOf { it.second })
 }
-private fun spendLabel(k: String) = when (k) {
+
+/** Total points for the usage window. Primary key first; aliases only fill in when it is absent. */
+internal fun usageTotal(u: JSONObject?): Double {
+    if (u == null) return 0.0
+    for (k in listOf("totalPoints", "total_points", "points")) {
+        if (!u.isNull(k)) {
+            val v = u.optDouble(k, Double.NaN)
+            if (v.isFinite() && v >= 0) return v
+        }
+    }
+    return 0.0
+}
+internal fun spendLabel(k: String) = when (k) {
     "text", "chat", "agent" -> l("محادثات ونصوص", "Chats and text"); "image" -> l("صور", "Images"); "video", "clip" -> l("فيديو", "Video")
     "music", "audio" -> l("موسيقى وصوت", "Music and audio"); "tts" -> l("تحويل نص لصوت", "Text to speech"); "stt" -> l("تفريغ صوت", "Transcription")
     "live" -> l("مكالمات ناجي لايف", "Naje Live calls"); "search", "web" -> l("بحث", "Search"); "storage" -> l("تخزين", "Storage")
@@ -266,7 +287,8 @@ private fun lotSource(s: String) = when {
     s.startsWith("play_sub") || s == "google_play_subscription" -> l("نقاط الباقة الشهرية", "Monthly plan points")
     s.startsWith("play_inapp") || s == "google_play" || s == "paypal" -> l("شحن رصيد", "Top-up")
     else -> l("رصيد", "Balance") }
-private fun previewUsage() = JSONObject().put("totalPoints", 41.2).put("days", JSONArray()
+/** Preview fixture for screenshots. Kept parseable by spendGroups/usageTotal (pinned by tests). */
+internal fun previewUsage() = JSONObject().put("totalPoints", 41.2).put("days", JSONArray()
     .put(JSONObject().put("byKind", JSONObject().put("text_out", 12.4).put("text_in", 3.1).put("image_hd", 14.0)))
     .put(JSONObject().put("byKind", JSONObject().put("live_audio", 8.5).put("tts_core", 3.2))))
 

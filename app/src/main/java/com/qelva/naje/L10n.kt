@@ -112,3 +112,13 @@ private val BRAND = listOf(
     "جيميني" to "ناجي", "جيمناي" to "ناجي"
 ).map { (a, b) -> Regex("(?<![\\w/._=-])(?:Naje )?$a(?![\\w/_=-]|\\.\\w)") to b }
 fun brand(s: String): String = if (s.isEmpty()) s else BRAND.fold(s) { acc, (r, b) -> r.replace(acc, b) }
+
+/** Server `error` text must never reach the user raw: scrub vendor/model names and tech traces. */
+private val BRAND_VENDOR_ERR = Regex("gemini|vertex|nvidia|nim|kimi|deepseek|grok|openai|claude|anthropic|veo|imagen|nemotron|mistral|exception|traceback|http[^0-9a-z]{0,3}\\d{3}|status[^0-9a-z]{0,3}\\d{3}", RegexOption.IGNORE_CASE)
+internal fun safeBrandError(raw: String?): String {
+    val clean = raw?.takeIf { it.isNotBlank() && !it.equals("null", true) }
+        ?: return if (Lang.en) "The design stopped before finishing." else "توقّف التصميم قبل ما يكتمل."
+    return if (BRAND_VENDOR_ERR.containsMatchIn(clean))
+        if (Lang.en) "The design stopped due to a temporary issue. Please try again." else "توقّف التصميم بسبب مشكلة مؤقتة. جرّب مرة ثانية."
+    else clean
+}

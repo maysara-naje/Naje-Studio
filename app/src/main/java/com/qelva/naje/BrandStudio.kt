@@ -62,8 +62,11 @@ import androidx.compose.ui.graphics.drawscope.clipRect
  */
 object BrandAccess {
     var specialist by mutableStateOf<List<String>>(emptyList())
+    private var loadedUid: String? = null
     suspend fun load() {
-        val u = Backend.uid ?: return
+        val u = Backend.uid
+        if (u == null) { specialist = emptyList(); loadedUid = null; return }
+        if (u != loadedUid) { specialist = emptyList(); loadedUid = u }
         runCatching {
             val a = Backend.fsGet("users", u).optJSONArray("specialistPlans")
             specialist = if (a != null) (0 until a.length()).map { a.optString(it) } else emptyList()
@@ -97,6 +100,21 @@ private fun brandMimeOk(m: String) = m in BRAND_FILE_TYPES || m.startsWith("text
 private fun JSONArray?.objs(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 
 private fun b(ar: String, en: String) = if (Lang.en) en else ar
+
+/** Confirm flow: re-show the estimate whenever the new quote is missing its old baseline or moved up. */
+internal fun brandShouldReshowEstimate(oldMax: Double, newMax: Double): Boolean =
+    !newMax.isNaN() && (oldMax.isNaN() || newMax > oldMax + 0.01)
+
+/** Held-chat merge for the composer: never drops either side, never duplicates blank lines. */
+internal fun brandMergePending(input: String, pending: String): String {
+    val p = pending.trim()
+    if (p.isBlank()) return input
+    if (input.isBlank()) return p
+    return "${input.trimEnd()}\n$p"
+}
+
+/** Stable idempotency key per user intent: confirm/legacy retries share one key, new intents mint a new one. */
+internal fun newBrandIdemKey(scope: String): String = "brand-$scope-${java.util.UUID.randomUUID()}"
 
 /** Preview data: the real quote numbers of the live price tables (core text, Imagine images, 2K). */
 private object BrandSamples {
@@ -182,6 +200,10 @@ private object BrandSamples {
     var motionJob by remember { mutableStateOf<JSONObject?>(if (sub == "motion") BrandSamples.revealJob else null) }
     var revealSheet by remember { mutableStateOf<Pair<BrandKit?, String>?>(if (sub == "reveal") brandKitPreviewSamples().first() to "logo_reveal" else null) }
     var lastFailedBrief by remember { mutableStateOf<Triple<String, List<Pair<Attachment, String?>>, JSONObject?>?>(null) }
+    var lastFailedAnswer by remember { mutableStateOf<Triple<JSONObject?, String?, Boolean>?>(null) }
+    // Every async answer/job is tagged with the chat it belongs to; newChat/openChat bump this so
+    // late responses from the previous chat are dropped instead of polluting the new one.
+    var chatEpoch by remember { mutableIntStateOf(0) }
     var projects by remember { mutableStateOf<List<JSONObject>>(if (preview) BrandSamples.projects else emptyList()) }
     var accessKnown by remember { mutableStateOf(preview) }
     val editing = job?.let { it.optString("status") == "done" && it.optBoolean("editable", true) } == true
@@ -192,26 +214,33 @@ private object BrandSamples {
     fun refreshCurrentJob() {
         if (preview) return
         val id = job?.optString("id")?.takeIf { it.isNotBlank() && it != "null" } ?: return
+        val myEpoch = chatEpoch
         scope.launch {
             val j = runCatching { normJob(Backend.v1Get("/brand/jobs/$id")) }.getOrNull() ?: return@launch
+            if (myEpoch != chatEpoch) return@launch
             job = j
             loadVersions(id)
         }
     }
     fun open(id: String) = scope.launch {
+        val myEpoch = chatEpoch
         if (preview) { versions.firstOrNull { it.optString("id") == id }?.let { v -> job = BrandSamples.job(v.optInt("version")) }; return@launch }
         runCatching { normJob(Backend.v1Get("/brand/jobs/$id")) }.onSuccess {
+            if (myEpoch != chatEpoch) return@onSuccess
             job = it; region = null; selecting = false; loadVersions(id)
             if (it.optString("status") == "done") MediaLibrary.saveBrandJob(ctx, it)
-        }.onFailure { err = humanError(it) }
+        }.onFailure { if (myEpoch == chatEpoch) err = humanError(it) }
     }
 
     LaunchedEffect(Unit) {
         if (preview) return@LaunchedEffect
-        UserTier.load(); BrandAccess.load(); BrandLogoPackFlags.load()
-        BrandToolFlags.load()
-        BrandMotionFlags.load()
-        reloadProjects()
+        // Parallel start-up: the paywall gate waits for accessKnown instead of firing on a half-loaded state.
+        launch { UserTier.load() }
+        launch { runCatching { BrandAccess.load() }; accessKnown = true }
+        launch { BrandLogoPackFlags.load() }
+        launch { BrandToolFlags.load() }
+        launch { BrandMotionFlags.load() }
+        launch { reloadProjects() }
     }
     val textModel = "naje-core"
     // Live quote: kind/models + every upload's type and size + (when editing) the saved project and the instruction.
@@ -223,7 +252,12 @@ private object BrandSamples {
     val attachProg = remember { mutableStateMapOf<Long, Float>() }
     val attachBytes = remember { mutableStateMapOf<Long, Pair<Long, Long>>() }
     val attachUris = remember { HashMap<Long, android.net.Uri>() }
-    val thumbs = remember(readyFiles) { JSONArray(readyFiles.filter { it.isImage }.mapNotNull { brandThumb(it) }) }
+    // Thumbnails are decoded off the Main thread: a 256px JPEG per image, SVG skipped (not decodable).
+    val thumbs by produceState(initialValue = JSONArray(), readyFiles) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            JSONArray(readyFiles.filter { it.isImage && it.mime != "image/svg+xml" }.mapNotNull { brandThumb(it) })
+        }
+    }
     val briefKey = if (kindParam == "auto") input.trim() else ""
     LaunchedEffect(kindParam, readyFiles.map { it.name to it.bytes.size }, editId, briefKey, BrandBriefApi.supported) {
         if (preview) return@LaunchedEffect
@@ -379,6 +413,7 @@ private object BrandSamples {
         }
     }
     fun talkTurn(text: String, running: Boolean, jobId: String?) = scope.launch {
+        val myEpoch = chatEpoch
         val u = ConvMsg("user", text, tone = if (running) "pending" else null); talk.add(u)
         if (running) {
             held.add(text)
@@ -388,6 +423,7 @@ private object BrandSamples {
         val seen = listOfNotNull(last?.takeIf { it.isNotBlank() }, jobId?.let { BgTasks.eyes(it) }?.ifBlank { null }).joinToString("\n").take(700).ifBlank { null }
         val hist = (talk.toList() + designerMsgs(job)).sortedBy { it.at }.map { (if (it.who == "user") "user" else "assistant") to it.text }
         runCatching { Converse.turn("brand", hist.dropLast(1), listOf(text), jobId, false, seen, hold = false) }.getOrNull()?.let { t ->
+            if (myEpoch != chatEpoch) return@let
             t.reaction?.let { reacts["user:${u.at}"] = it }
             if (t.reply.isNotBlank()) talk.add(ConvMsg("naje", stripRepeatedWelcomeBack(t.reply)))
         }
@@ -412,8 +448,8 @@ private object BrandSamples {
         err = null
         session.restoredJobId = id
         persistBrandNow(id)
+        val myEpoch = chatEpoch
         val launched = scope.launch {
-            var handedOff = false
             var consecutiveErrors = 0
             val startedAt = System.currentTimeMillis()
             var lastProgressAt = startedAt
@@ -421,10 +457,13 @@ private object BrandSamples {
             try {
                 while (true) {
                     delay(2500)
+                    if (myEpoch != chatEpoch) return@launch
                     val fetch = runCatching { Backend.v1Get("/brand/jobs/$id") }
+                    val fetchEx = fetch.exceptionOrNull()
+                    if (fetchEx is kotlinx.coroutines.CancellationException) throw fetchEx
                     val rawJ = fetch.getOrNull()
                     if (rawJ == null) {
-                        val ex = fetch.exceptionOrNull()
+                        val ex = fetchEx
                         val code = (ex as? ApiError)?.code ?: 0
                         consecutiveErrors++
                         val fatal = code in setOf(401, 403, 404, 410)
@@ -481,30 +520,15 @@ private object BrandSamples {
                         val pending = listOf(pending0, held.joinToString("\n").trim()).filter { it.isNotBlank() }.joinToString("\n")
                         held.clear()
                         if (pending.isNotBlank() && !preview) {
-                            val parent = j.optString("id")
-                            val qBody = JSONObject().put("kind", "auto").put("model", textModel).put("image_model", brandImageModel(null))
-                                .put("parent_id", parent).put("instruction", pending.take(600)).put("files", JSONArray()).put("thumbs", JSONArray())
-                            val q = runCatching { Backend.v1("/brand/quote", qBody) }.getOrNull()
-                            val body = JSONObject().put("brief", pending).put("kind", "auto").put("model", textModel).put("image_model", brandImageModel(q)).put("parent_id", parent)
-                            q?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
-                            if (najeComputer.enabled) body.put("najeComputer", true)
-                            val created = runCatching { Backend.v1("/brand/jobs", body) }.getOrNull()
-                            val jid = created?.optString("id")?.takeIf { it.isNotBlank() && it != "null" }
-                            if (created != null && jid != null) {
-                                job = JSONObject().put("id", jid).put("status", "running").put("brief", j.optString("brief").ifBlank { pending })
-                                    .put("instruction", pending).put("version", j.optInt("version", 1) + 1).put("events", JSONArray())
-                                    .apply { extractComputerSessionId(created)?.let { put("computerSessionId", it) } }
-                                BgTasks.start(jid, "brand", pending.take(140), stop = { Backend.v1("/brand/jobs/$jid/cancel") })
-                                WorkLive.begin(jid)
-                                handedOff = true
-                                poll(jid)
-                                return@launch
-                            }
-                            talk.add(ConvMsg("naje", b("ما قدرت أبلّش التعديل. ابعتها كمان مرة.", "I couldn't start that edit. Send it once more.")))
+                            // Never start a paid edit silently from held chat: hand the notes back
+                            // for an explicit review + Send, so plain chatter is never billed.
+                            input = brandMergePending(input, pending)
+                            talk.add(ConvMsg("naje", b("خلص التصميم! جهّزت ملاحظتك بصندوق الإرسال — اضغط إرسال لو بدك أطبّقها كتعديل.", "Design is ready! Your note is in the box — tap Send to apply it as an edit.")))
                         }
                     } else if (st == "failed" || st == "error") {
                         failedJobId = id
-                        err = j.optString("error").takeIf { it.isNotBlank() && it != "null" }
+                        val rawErr = j.optString("error").takeIf { it.isNotBlank() && it != "null" }
+                        err = rawErr?.let { safeBrandError(it) }
                             ?: b("توقّف التصميم قبل ما يكتمل. اضغط إعادة المحاولة أو اكتب رسالة جديدة.", "The design stopped before finishing. Tap Retry or send a new message.")
                     }
                     reloadProjects(); loadVersions(id)
@@ -517,7 +541,11 @@ private object BrandSamples {
                 failedJobId = id
                 err = humanError(t)
             } finally {
-                if (!handedOff) {
+                // Only the currently-tracked poll may drop busy: a cancelled older poll must not
+                // clear the state of a newer job started via trackChildJob/ON_START/resume.
+                val me = coroutineContext[kotlinx.coroutines.Job]
+                if (me != null && pollJob === me) {
+                    pollJob = null
                     busy = false
                     clearPendingTalk()
                 }
@@ -528,24 +556,51 @@ private object BrandSamples {
     }
     /** Old quote → jobs flow (edits, and servers without /v1/brand/brief). [echo] = also add the user line to the job thread. */
     fun startLegacy(text: String, files: List<Attachment>, echo: Boolean) {
+        if (busy || briefBusy) return
+        if (!BrandAccess.allowed) { PayGate.show = true; return }
+        val myEpoch = chatEpoch
+        val idemKey = newBrandIdemKey("legacy")
         busy = true; err = null; pollTimedOut = false; failedJobId = null
-        val th = JSONArray(files.filter { it.isImage }.mapNotNull { brandThumb(it) })
-        val body = JSONObject().put("brief", text).put("kind", kindParam).put("model", textModel).put("image_model", brandImageModel(quote)).put("thumbs", th)
-            .put("files", JSONArray(files.map { JSONObject().put("name", it.name).put("mime_type", it.mime).put("data", it.b64()) }))
-        quote?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
-        editId?.let { body.put("parent_id", it); region?.let { r -> body.put("region", r.json()) } }
-        if (najeComputer.enabled) body.put("najeComputer", true)
+        // Snapshot Main-state reads before leaving the Main thread.
+        val quoteNow = quote
+        val kindNow = kindParam
+        val imgModelNow = brandImageModel(quote)
+        val editIdNow = editId
+        val regionNow = region
+        val computerNow = najeComputer.enabled
+        val jobBriefNow = job?.optString("brief")
+        val jobVersionNow = job?.optInt("version", 1) ?: 0
         scope.launch {
+            // Heavy image work off the Main thread; reuse already-uploaded files instead of
+            // re-sending them as Base64 (avoids ANR/OOM and 413 on large attachments).
+            val heavy = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                val th = JSONArray(files.filter { it.isImage && it.mime != "image/svg+xml" }.mapNotNull { brandThumb(it) })
+                val arr = JSONArray(files.map { a ->
+                    JSONObject().put("name", a.name).put("mime_type", a.mime).apply {
+                        if (!a.fileId.isNullOrBlank()) put("file_id", a.fileId) else put("data", a.b64())
+                        if (!a.uploadedUrl.isNullOrBlank()) put("url", a.uploadedUrl)
+                    }
+                })
+                th to arr
+            }
+            if (myEpoch != chatEpoch) return@launch
+            val body = JSONObject().put("brief", text).put("kind", kindNow).put("model", textModel).put("image_model", imgModelNow).put("thumbs", heavy.first)
+                .put("files", heavy.second)
+                .put("idempotency_key", idemKey).put("idempotencyKey", idemKey)
+            quoteNow?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
+            editIdNow?.let { body.put("parent_id", it); regionNow?.let { r -> body.put("region", r.json()) } }
+            if (computerNow) body.put("najeComputer", true)
             runCatching { Backend.v1("/brand/jobs", body) }
                 .onSuccess { j ->
+                    if (myEpoch != chatEpoch) return@onSuccess
                     val jid = j.optString("id").takeIf { it.isNotBlank() && it != "null" }
                     if (jid == null) {
                         busy = false
                         err = b("ما قدرنا نبدأ التصميم. جرّب مرة ثانية.", "Couldn't start the design. Try again.")
                         return@onSuccess
                     }
-                    job = JSONObject().put("id", jid).put("status", "running").put("brief", job?.optString("brief")?.takeIf { editId != null } ?: text)
-                        .put("instruction", if (editId != null) text else JSONObject.NULL).put("version", (job?.optInt("version", 1) ?: 0) + if (editId != null) 1 else 0).put("events", JSONArray())
+                    job = JSONObject().put("id", jid).put("status", "running").put("brief", jobBriefNow?.takeIf { editIdNow != null } ?: text)
+                        .put("instruction", if (editIdNow != null) text else JSONObject.NULL).put("version", jobVersionNow + if (editIdNow != null) 1 else 0).put("events", JSONArray())
                         .apply { extractComputerSessionId(j)?.let { put("computerSessionId", it) } }
                     input = ""; attachments = emptyList(); region = null; selecting = false
                     WorkLive.begin(jid)
@@ -553,6 +608,7 @@ private object BrandSamples {
                     poll(jid); if (echo) talkTurn(text, false, jid)
                 }
                 .onFailure {
+                    if (myEpoch != chatEpoch) return@onFailure
                     busy = false
                     err = if ((it as? ApiError)?.errorCode == "quote_changed") b("تغيّر السعر لأن الطلب تغيّر. راجع التقدير الجديد وابعث مرة ثانية.", "The price changed with the request. Check the new estimate and send again.") else humanError(it)
                     if ((it as? ApiError)?.errorCode == "quote_changed") quote = null
@@ -561,11 +617,14 @@ private object BrandSamples {
     }
 
     fun newChat() {
+        session.restoredTalk = talk.toList(); session.restoredReacts = reacts.toMap()
+        chatEpoch++
         pollJob?.cancel(); pollJob = null
         BrandSessions.drop(chatId); chatId = BrandSessions.newId(); if (!preview) BrandStore.clearLast(ctx)
         job = null; versions = emptyList(); region = null; selecting = false; input = ""; attachments = emptyList(); pendingStudio = null; pendingRefRoles = emptyMap(); quote = null; err = null
-        busy = false; briefBusy = false; pollTimedOut = false; failedJobId = null; lastFailedBrief = null
+        busy = false; briefBusy = false; pollTimedOut = false; failedJobId = null; lastFailedBrief = null; lastFailedAnswer = null
         talk.clear(); reacts.clear(); held.clear()
+        attachProg.clear(); attachBytes.clear(); attachUris.clear()
         motionJob = null; revealSheet = null
         if (!preview) scope.launch { reloadProjects() }
     }
@@ -574,11 +633,14 @@ private object BrandSamples {
     var pastList by remember { mutableStateOf<List<BrandStore.Entry>>(emptyList()) }
     fun openChat(id: String) {
         if (id == chatId) return
+        session.restoredTalk = talk.toList(); session.restoredReacts = reacts.toMap()
+        chatEpoch++
         pollJob?.cancel(); pollJob = null
         val s2 = BrandSessions.get(ctx, id)
         job = null; versions = emptyList(); region = null; selecting = false; input = ""; attachments = emptyList(); pendingStudio = null; pendingRefRoles = emptyMap(); quote = null; err = null
-        busy = false; briefBusy = false; pollTimedOut = false; failedJobId = null; lastFailedBrief = null
+        busy = false; briefBusy = false; pollTimedOut = false; failedJobId = null; lastFailedBrief = null; lastFailedAnswer = null
         talk.clear(); reacts.clear(); held.clear(); talk.addAll(s2.restoredTalk); reacts.putAll(s2.restoredReacts)
+        attachProg.clear(); attachBytes.clear(); attachUris.clear()
         motionJob = null; revealSheet = null
         chatId = id
     }
@@ -600,11 +662,12 @@ private object BrandSamples {
         else if (br.message.isBlank() && br.computerSessionId == null) session.feed.add(BrandFeed.Lite(b("وصلني. احكيلي أكثر عن التصميم اللي بدك ياه.", "Got it. Tell me more about the design you want.")))
     }
     fun beginBrief(text: String, files: List<Pair<Attachment, String?>>, studio: JSONObject?, bubble: BrandFeed?) {
+        val myEpoch = chatEpoch
         session.feed.filterIsInstance<BrandFeed.Ask>().forEach { it.answered = true }
         session.feed.filterIsInstance<BrandFeed.Ready>().forEach { it.stale = true }
         bubble?.let { session.feed.add(it) }
         session.briefText = text; session.brief = null
-        input = ""; attachments = emptyList(); err = null; briefBusy = true; lastFailedBrief = null; pollTimedOut = false
+        input = ""; attachments = emptyList(); err = null; briefBusy = true; lastFailedBrief = null; lastFailedAnswer = null; pollTimedOut = false
         val atts = JSONArray(files.map { (a, role) ->
             JSONObject().put("name", a.name).put("mime", a.mime).put("mime_type", a.mime).also { o ->
                 if (!a.fileId.isNullOrBlank()) o.put("file_id", a.fileId)
@@ -621,8 +684,10 @@ private object BrandSamples {
             var endStatus = "done"
             try {
                 runCatching { kotlinx.coroutines.withTimeout(90_000L) { BrandBriefApi.start(chatId, text, atts, studio, textModel, brandImageModel(null), najeComputer = najeComputer.enabled) } }
-                    .onSuccess { lastFailedBrief = null; applyBrief(it) }
+                    .onSuccess { if (myEpoch == chatEpoch) { lastFailedBrief = null; applyBrief(it) } }
                     .onFailure { e ->
+                        if (e is kotlinx.coroutines.CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                        if (myEpoch != chatEpoch) return@onFailure
                         if (e is BrandBriefApi.Unsupported) startLegacy(text, files.map { it.first }, echo = false)   // older server: keep the old quote → jobs flow
                         else {
                             endStatus = "failed"
@@ -633,12 +698,13 @@ private object BrandSamples {
                     }
             } finally {
                 BgTasks.finish(briefTaskId, endStatus)
-                briefBusy = false
+                if (myEpoch == chatEpoch) briefBusy = false
             }
         }
     }
     fun sendAnswer(answers: JSONObject?, text: String?, skip: Boolean = false) {
         val id = session.brief?.id ?: return
+        val myEpoch = chatEpoch
         briefBusy = true; err = null
         val briefTaskId = "brand-brief-${System.currentTimeMillis()}"
         WorkLive.begin(briefTaskId)
@@ -648,15 +714,18 @@ private object BrandSamples {
             var endStatus = "done"
             try {
                 runCatching { kotlinx.coroutines.withTimeout(90_000L) { BrandBriefApi.answer(id, chatId, answers, text, skip, najeComputer = najeComputer.enabled) } }
-                    .onSuccess { applyBrief(it) }
+                    .onSuccess { if (myEpoch == chatEpoch) { lastFailedAnswer = null; applyBrief(it) } }
                     .onFailure { e ->
+                        if (e is kotlinx.coroutines.CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                        if (myEpoch != chatEpoch) return@onFailure
                         endStatus = "failed"
                         err = if (e is kotlinx.coroutines.TimeoutCancellationException) b("انتهت مهلة الرد. ابعت جوابك مرة ثانية.", "Response timed out. Please send your answer again.") else humanError(e)
                         if ((e as? ApiError)?.code in setOf(404, 410)) { session.brief = null; session.feed.add(BrandFeed.Note(b("انتهت جلسة الأسئلة. ابعت طلبك من جديد.", "That question session expired. Send your request again."))) }
+                        else lastFailedAnswer = Triple(answers, text, skip)
                     }
             } finally {
                 BgTasks.finish(briefTaskId, endStatus)
-                briefBusy = false
+                if (myEpoch == chatEpoch) briefBusy = false
             }
         }
     }
@@ -679,6 +748,10 @@ private object BrandSamples {
     fun confirmBrief(r: BrandFeed.Ready) {
         val br = session.brief ?: return
         if (busy || r.started) return
+        if (!BrandAccess.allowed) { PayGate.show = true; return }
+        val myEpoch = chatEpoch
+        // One key per user confirm: network retries share it, a fresh confirm mints a new one.
+        val idemKey = newBrandIdemKey("confirm-${br.id}")
         r.started = true; busy = true; err = null
         val label = session.briefText.ifBlank { br.summary }
         scope.launch {
@@ -687,22 +760,26 @@ private object BrandSamples {
             for (attempt in 0 until 3) {
                 // Contract: POST /brand/jobs {brief_id, max_points}. 409 = brief_busy (retry), quote_changed (re-quote) or brief_not_ready.
                 val body = JSONObject().put("brief_id", br.id).put("chat_id", chatId)
+                    .put("idempotency_key", idemKey).put("idempotencyKey", idemKey)
                 q?.optDouble("max_points")?.takeIf { !it.isNaN() }?.let { body.put("max_points", it) }
                 if (najeComputer.enabled) body.put("najeComputer", true)
                 res = runCatching { Backend.v1("/brand/jobs", body) }
                 val e = res.exceptionOrNull() as? ApiError
                 if (e?.code != 409) break
+                if (attempt == 2) break   // last attempt: surface the 409 instead of a pointless wait + re-quote
                 delay(1200L * (attempt + 1))
                 val nq = runCatching { Backend.v1("/brand/quote", JSONObject().put("brief_id", br.id)) }.getOrNull()
                 val oldMax = q?.optDouble("max_points") ?: Double.NaN; val newMax = nq?.optDouble("max_points") ?: Double.NaN
-                if (nq != null && !newMax.isNaN() && !oldMax.isNaN() && newMax > oldMax + 0.01) {
-                    // Price moved up: never start silently — show the new estimate for a fresh confirm.
+                if (nq != null && brandShouldReshowEstimate(oldMax, newMax)) {
+                    // Price moved up (or the old baseline is gone): never start silently — show the new estimate for a fresh confirm.
+                    if (myEpoch != chatEpoch) return@launch
                     r.stale = true; r.started = false; busy = false; quote = nq; session.brief = br.copy(quote = nq)
                     session.feed.add(BrandFeed.Note(b("تغيّر السعر شوي لأن الطلب اتحدّث. هاد التقدير الجديد:", "The price moved slightly. Here is the new estimate:")))
                     session.feed.add(BrandFeed.Ready(br.summary, nq)); return@launch
                 }
                 if (nq != null) q = nq
             }
+            if (myEpoch != chatEpoch) return@launch
             res?.onSuccess { j ->
                 val jid = j.optString("id").takeIf { it.isNotBlank() && it != "null" }
                 if (jid == null) {
@@ -759,28 +836,9 @@ private object BrandSamples {
 
     /** Embedded Creative «إنشاء» button pushes all details (images + texts) into the Brand chat composer for review (no auto-send). */
     fun onStudioGenerate(studio: JSONObject, images: List<Triple<String, String, String>>) {
-        val decoded = images.mapNotNull { (name, data, role) ->
-            runCatching {
-                val mime = Regex("^data:([^;]+);base64,").find(data)?.groupValues?.getOrNull(1) ?: "image/jpeg"
-                val bytes = android.util.Base64.decode(data.substringAfter(","), 0)
-                Attachment(name.take(60), mime, bytes, loading = false) to role
-            }.getOrNull()
-        }
         val draft = formatStudioDraft(studio)
         if (draft.isNotBlank()) {
             input = if (input.isBlank()) draft else (input.trimEnd() + "\n\n" + draft)
-        }
-        if (decoded.isNotEmpty()) {
-            val existingNames = attachments.map { it.name }.toSet()
-            val slots = (6 - attachments.size).coerceAtLeast(0)
-            val toAdd = decoded.map { it.first }.filter { it.name !in existingNames }.take(slots).map {
-                it.copy(loading = !preview, totalBytes = it.bytes.size.toLong())
-            }
-            attachments = attachments + toAdd
-            pendingRefRoles = pendingRefRoles + decoded.associate { it.first.name to it.second }
-            if (!preview) {
-                toAdd.forEach { a -> uploadBrandBytes(a.id, a.name, a.mime, a.bytes) }
-            }
         }
         pendingStudio = studio
         session.tab = "chat"
@@ -790,11 +848,48 @@ private object BrandSamples {
             b("تم نقل التفاصيل والصور لصندوق الدردشة — راجعها واضغط إرسال", "Details and images added to composer — review and send"),
             android.widget.Toast.LENGTH_SHORT,
         ).show()
+        if (images.isEmpty()) return
+        scope.launch {
+            // Base64 decode off the Main thread; composer state updates back on Main.
+            val decoded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                images.mapNotNull { (name, data, role) ->
+                    runCatching {
+                        val mime = Regex("^data:([^;]+);base64,").find(data)?.groupValues?.getOrNull(1) ?: "image/jpeg"
+                        val bytes = android.util.Base64.decode(data.substringAfter(","), 0)
+                        Attachment(name.take(60), mime, bytes, loading = false) to role
+                    }.getOrNull()
+                }
+            }
+            if (decoded.isNotEmpty()) {
+                val existingNames = attachments.map { it.name }.toSet()
+                val slots = (6 - attachments.size).coerceAtLeast(0)
+                val toAdd = decoded.map { it.first }.filter { it.name !in existingNames }.take(slots).map {
+                    it.copy(loading = !preview, totalBytes = it.bytes.size.toLong())
+                }
+                attachments = attachments + toAdd
+                pendingRefRoles = pendingRefRoles + decoded.associate { it.first.name to it.second }
+                if (!preview) {
+                    toAdd.forEach { a -> uploadBrandBytes(a.id, a.name, a.mime, a.bytes) }
+                }
+            }
+        }
     }
     fun send() {
         val text = input.trim()
         if (preview) return
-        if (!BrandAccess.allowed) { PayGate.show = true; return }
+        if (!BrandAccess.allowed) {
+            // Access flags may still be loading (or failed silently): reload once before paywalling a paying user.
+            if (!accessKnown) {
+                scope.launch {
+                    runCatching { UserTier.load() }
+                    runCatching { BrandAccess.load() }
+                    accessKnown = true
+                    if (!BrandAccess.allowed) PayGate.show = true else send()
+                }
+                return
+            }
+            PayGate.show = true; return
+        }
         // Several messages in a row while the designer works: each is steering for the running job (not a restart).
         if (busy && job?.optString("status") == "running" && text.isNotEmpty()) { input = ""; talkTurn(text, true, job?.optString("id")); return }
         if (briefBusy || busy) return
@@ -816,10 +911,20 @@ private object BrandSamples {
         }
         if (session.brief != null && files.isEmpty() && studioMeta == null) { if (text.isNotEmpty()) answerWithText(text); return }
         if (text.length < 3) return
+        val myEpoch = chatEpoch
+        briefBusy = true
         pendingStudio = null; pendingRefRoles = emptyMap()
         val withRoles = files.map { it to roleMap[it.name] }
-        val bubble = BrandFeed.UserText(text, files.filter { it.isImage && it.mime != "image/svg+xml" }.map { shrinkThumb(it.bytes) }, files.filter { !it.isImage || it.mime == "image/svg+xml" }.map { it.name })
-        beginBrief(text, withRoles, studioMeta?.apply { put("prompt", text) }, bubble)
+        val metaForBody = studioMeta?.apply { put("prompt", text) }
+        val fileNames = files.filter { !it.isImage || it.mime == "image/svg+xml" }.map { it.name }
+        scope.launch {
+            // JPEG downscale off the Main thread; composer state updates back on Main.
+            val thumbsBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                files.filter { it.isImage && it.mime != "image/svg+xml" }.map { shrinkThumb(it.bytes) }
+            }
+            if (myEpoch != chatEpoch) return@launch
+            beginBrief(text, withRoles, metaForBody, BrandFeed.UserText(text, thumbsBytes, fileNames))
+        }
     }
 
     /** Starter and suggestion cards send at once. Preview and a busy designer do not fill the box. */
@@ -842,11 +947,17 @@ private object BrandSamples {
     fun retryBrandWork() {
         if (briefBusy || busy) return
         val fBrief = lastFailedBrief
+        val fAns = lastFailedAnswer
         val fJob = failedJobId ?: job?.optString("id")?.takeIf { it.isNotBlank() && it != "null" }
         when {
             fBrief != null -> {
                 lastFailedBrief = null
                 beginBrief(fBrief.first, fBrief.second, fBrief.third, bubble = null)
+            }
+            fAns != null -> {
+                // A locked Ask bubble stays as-is: just resend the same answer, no duplicate bubble.
+                lastFailedAnswer = null
+                sendAnswer(fAns.first, fAns.second, fAns.third)
             }
             pollTimedOut && fJob != null -> {
                 busy = true; err = null; pollTimedOut = false
@@ -941,8 +1052,10 @@ private object BrandSamples {
     /** Opens a child job produced by resize / check-fix / social pack / brandify and reuses the normal result + progress UI. */
     fun trackChildJob(id: String) {
         if (id.isBlank() || id == "null") return
+        val myEpoch = chatEpoch
         scope.launch {
             val fetched = runCatching { normJob(Backend.v1Get("/brand/jobs/$id")) }.getOrNull()
+            if (myEpoch != chatEpoch) return@launch
             if (fetched == null) {
                 err = b("ما قدرنا نفتح الطلب الجديد. جرّب مرة ثانية.", "Couldn't open the new job. Try again.")
                 return@launch
@@ -1046,7 +1159,7 @@ private object BrandSamples {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(msg, Modifier.weight(1f), color = W.rose, fontSize = 12.sp, lineHeight = 17.sp)
-                        val canRetry = !busy && !briefBusy && (lastFailedBrief != null || failedJobId != null || pollTimedOut || job?.optString("status") in setOf("failed", "error", "cancelled"))
+                        val canRetry = !busy && !briefBusy && (lastFailedBrief != null || lastFailedAnswer != null || failedJobId != null || pollTimedOut || job?.optString("status") in setOf("failed", "error", "cancelled"))
                         if (canRetry) {
                             Text(
                                 b("إعادة المحاولة", "Retry"),
@@ -1333,7 +1446,7 @@ private val BRAND_SHOWCASE = listOf(
                 if (computerSid != null) BrandNajeBubble(wide = true) { NajeComputerSessionCard(computerSid) }
             }
             "failed", "error", "cancelled" -> BrandNajeBubble {
-                Insufficient.parse(j.optJSONObject("insufficient"))?.let { InsufficientCard(it) } ?: Text(j.optString("error").takeIf { it.isNotBlank() && it != "null" } ?: b("ما اكتمل التصميم. ما انخصم إلا اللي انستهلك.", "The design did not finish. Only what was used is charged."), color = W.rose, fontSize = 14.sp, lineHeight = 22.sp)
+                Insufficient.parse(j.optJSONObject("insufficient"))?.let { InsufficientCard(it) } ?: Text(j.optString("error").takeIf { it.isNotBlank() && it != "null" }?.let { safeBrandError(it) } ?: b("ما اكتمل التصميم. ما انخصم إلا اللي انستهلك.", "The design did not finish. Only what was used is charged."), color = W.rose, fontSize = 14.sp, lineHeight = 22.sp)
                 if (onRetry != null && Insufficient.parse(j.optJSONObject("insufficient")) == null) {
                     Spacer(Modifier.height(10.dp))
                     WPill(b("إعادة المحاولة", "Retry"), primary = false, modifier = Modifier.height(36.dp)) { onRetry() }
@@ -1350,9 +1463,11 @@ private val BRAND_SHOWCASE = listOf(
                     BrandGallery(j, region, selecting, onRegion, onReload)
                 } else if (noteTxt.isNullOrBlank()) {
                     Text(b("اكتمل التصميم لكن لم تصل الصور بعد. اضغط إعادة المحاولة للتحديث.", "Design finished but images haven't arrived yet. Tap Retry to refresh."), color = Color(0xFFD4D4D8), fontSize = 13.sp, lineHeight = 20.sp)
-                    if (onRetry != null) {
+                    // The job is done: re-fetch it (onReload), not the failed/running retry path (onRetry is a no-op here).
+                    val refresh = onReload ?: onRetry
+                    if (refresh != null) {
                         Spacer(Modifier.height(8.dp))
-                        WPill(b("تحديث النتيجة", "Refresh result"), primary = false, modifier = Modifier.height(34.dp)) { onRetry() }
+                        WPill(b("تحديث النتيجة", "Refresh result"), primary = false, modifier = Modifier.height(34.dp)) { refresh() }
                     }
                 }
                 if (computerSid != null) NajeComputerSessionCard(computerSid)
@@ -1642,13 +1757,22 @@ private fun Modifier.drawWithClipLeft(f: () -> Float) = this.then(Modifier.drawW
 
 /** Small JPEG thumbnail of an image upload, so the Lite decision can tell a logo from a photo or an existing design. */
 private fun brandThumb(a: Attachment): String? = runCatching {
-    val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    android.graphics.BitmapFactory.decodeByteArray(a.bytes, 0, a.bytes.size, o)
-    var s = 1; while (maxOf(o.outWidth, o.outHeight) / (s * 2) >= 256) s *= 2
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(a.bytes, 0, a.bytes.size, bounds)
+    var s = 1; while (maxOf(bounds.outWidth, bounds.outHeight) / (s * 2) >= 256) s *= 2
     val bm = android.graphics.BitmapFactory.decodeByteArray(a.bytes, 0, a.bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = s }) ?: return null
-    val k = 256f / maxOf(bm.width, bm.height); val sc = if (k < 1f) android.graphics.Bitmap.createScaledBitmap(bm, (bm.width * k).toInt().coerceAtLeast(1), (bm.height * k).toInt().coerceAtLeast(1), true) else bm
-    val out = java.io.ByteArrayOutputStream(); sc.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out)
-    "data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+    try {
+        val k = 256f / maxOf(bm.width, bm.height)
+        val sc = if (k < 1f) android.graphics.Bitmap.createScaledBitmap(bm, (bm.width * k).toInt().coerceAtLeast(1), (bm.height * k).toInt().coerceAtLeast(1), true) else bm
+        try {
+            val out = java.io.ByteArrayOutputStream(); sc.compress(android.graphics.Bitmap.CompressFormat.JPEG, 70, out)
+            "data:image/jpeg;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+        } finally {
+            if (sc !== bm) sc.recycle()
+        }
+    } finally {
+        bm.recycle()
+    }
 }.getOrNull()
 private fun brandStrategyLabel(s: String) = when (s) {
     "generate" -> b("صورة جديدة مولّدة", "New generated image")

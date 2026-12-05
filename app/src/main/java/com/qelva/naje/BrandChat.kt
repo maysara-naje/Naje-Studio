@@ -779,11 +779,19 @@ private fun fmtLabel(f: String) = when (f) { "png" -> "PNG"; "svg" -> "SVG"; "pd
 
 /** ≤320 px JPEG so a chat with pictures stays small in memory and on disk. */
 fun shrinkThumb(bytes: ByteArray): ByteArray = runCatching {
-    val o = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)
-    var k = 1; while (maxOf(o.outWidth, o.outHeight) / (k * 2) >= 320) k *= 2
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var k = 1; while (maxOf(bounds.outWidth, bounds.outHeight) / (k * 2) >= 320) k *= 2
     val bm = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = k }) ?: return bytes
-    val f = 320f / maxOf(bm.width, bm.height)
-    val sc = if (f < 1f) android.graphics.Bitmap.createScaledBitmap(bm, (bm.width * f).toInt().coerceAtLeast(1), (bm.height * f).toInt().coerceAtLeast(1), true) else bm
-    val out = java.io.ByteArrayOutputStream(); sc.compress(android.graphics.Bitmap.CompressFormat.JPEG, 72, out); out.toByteArray()
+    try {
+        val f = 320f / maxOf(bm.width, bm.height)
+        val sc = if (f < 1f) android.graphics.Bitmap.createScaledBitmap(bm, (bm.width * f).toInt().coerceAtLeast(1), (bm.height * f).toInt().coerceAtLeast(1), true) else bm
+        try {
+            val out = java.io.ByteArrayOutputStream(); sc.compress(android.graphics.Bitmap.CompressFormat.JPEG, 72, out); out.toByteArray()
+        } finally {
+            if (sc !== bm) sc.recycle()
+        }
+    } finally {
+        bm.recycle()
+    }
 }.getOrDefault(bytes)

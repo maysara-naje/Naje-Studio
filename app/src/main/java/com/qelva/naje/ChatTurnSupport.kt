@@ -89,6 +89,7 @@ fun resolveSafeFile(dir: File, name: String): File {
 /** Pack one uploaded attachment for agent/chat `projectContext.sources`. */
 fun attachmentAsSource(a: Attachment, sizeFallback: String): JSONObject {
     val snippet = when {
+        a.excerpt?.isNotBlank() == true -> a.excerpt
         a.isText && a.bytes.isNotEmpty() ->
             runCatching { a.bytes.decodeToString().take(12_000) }.getOrDefault(sizeFallback)
         !a.uploadedUrl.isNullOrBlank() -> a.uploadedUrl
@@ -107,7 +108,7 @@ fun attachmentAsSource(a: Attachment, sizeFallback: String): JSONObject {
 
 /** History note so later turns still see a non-text attachment. */
 fun attachmentMemoryNote(a: Attachment): String? {
-    fileExcerpt(a.name, a.mime, a.bytes)?.let { return it }
+    (a.excerpt?.takeIf { it.isNotBlank() } ?: fileExcerpt(a.name, a.mime, a.bytes))?.let { return it }
     val url = a.uploadedUrl?.takeIf { it.isNotBlank() }
     val fid = a.fileId?.takeIf { it.isNotBlank() }
     if (url == null && fid == null) return null
@@ -258,4 +259,132 @@ fun missionStepFromJson(o: JSONObject): Step {
         else -> "pending"
     }
     return Step(o.optString("title"), titles, status, outs.joinToString("\n").take(1500))
+}
+
+// ---- dec3 Chat-2 review fixes: pure, unit-tested turn helpers ----
+
+/**
+ * True only for transport-level failures (offline / timeout / dropped stream).
+ * Explicit server rejections (HTTP 4xx/5xx mapped to [ApiError] with a real
+ * code, SSE `"error"` events, billing failures) must NOT retry: the build is
+ * not coming back, and looping only burns up to 18 minutes of polling.
+ * Network I/O is wrapped as ApiError(code = -1) in Backend.raw, so -1 (plus
+ * unwrapped IOExceptions / coroutine timeouts) is the retryable signal.
+ */
+fun isRetryableNetworkError(e: Throwable): Boolean {
+    if (e.isJobCancellation()) return false
+    (e as? ApiError)?.let { return it.code == -1 }
+    if (e is TimeoutCancellationException) return true
+    var c: Throwable? = e
+    while (c != null) {
+        if (c is java.io.IOException) return true
+        c = c.cause
+    }
+    return false
+}
+
+/**
+ * Snapshot everything queued for the running mission and drop those items from
+ * [held] so a steered message is applied to the live tools exactly once and is
+ * NOT re-sent as a fresh turn when the mission finishes (double billing).
+ */
+fun drainSteer(steer: MutableList<String>, held: MutableList<String>): List<String> {
+    if (steer.isEmpty()) return emptyList()
+    val now = steer.toList()
+    steer.clear()
+    if (now.isNotEmpty()) held.removeAll(now.toSet())
+    return now
+}
+
+/**
+ * The Naje Lite reaction pre-call is only worth its latency/cost for short
+ * plain-chat messages on the first attempt — never for studio turns and never
+ * for a re-send, where msgs.last() may be an assistant reply that would get
+ * the emoji reaction attached to the wrong message.
+ */
+fun shouldUseConverseTurn(studioId: String?, pendingEmpty: Boolean, msgCount: Int, textLen: Int, again: Boolean): Boolean =
+    studioId == null && !again && pendingEmpty && msgCount > 1 && textLen <= 160
+
+/** Agent "Plan" mode must ask the server for a plan first, never auto-execute. */
+fun agentIntentForMode(effMode: String, isAgent: Boolean, autoAllow: Boolean, planLabel: String, execLabel: String): String =
+    when (effMode) {
+        planLabel -> "plan_first"
+        execLabel -> if (autoAllow || isAgent) "execute" else "plan_first"
+        else -> "converse"
+    }
+
+/** Auto-execution is only for the explicit Execute mode, never for Plan/Chat. */
+fun agentAutoExec(isAgent: Boolean, effMode: String, execLabel: String): Boolean =
+    isAgent && effMode == execLabel
+
+/** Progress key for a server mission doc: sync thread messages only when it moves. */
+fun missionProgressKey(d: JSONObject): Pair<Long, Int> {
+    val at = d.optLong("updatedAt").takeIf { it > 0 } ?: d.optLong("createdAt")
+    var done = 0
+    val steps = d.optJSONArray("steps")
+    if (steps != null) for (i in 0 until steps.length()) {
+        if (steps.optJSONObject(i)?.optString("status") == "completed") done++
+    }
+    return at to done
+}
+
+/** True when a server message is already in the local thread (remoteId first, exact text fallback). */
+fun isRemoteMessageKnown(existingRemoteIds: Set<String>, existingTexts: Set<String>, rmId: String?, role: String, content: String): Boolean {
+    if (!rmId.isNullOrBlank() && rmId in existingRemoteIds) return true
+    return role == "assistant" && content.isNotBlank() && content.trim() in existingTexts
+}
+
+/**
+ * Next Build preview URL that never wipes a live SSE-provided URL with null:
+ * a new valid URL wins, otherwise the current one is kept.
+ */
+fun nextBuildViewUrl(current: String?, openUrl: String?, previewUrl: String?, previewFallback: String?): String? =
+    openUrl?.takeIf { it.isNotBlank() }
+        ?: previewUrl?.takeIf { it.isNotBlank() }
+        ?: previewFallback
+        ?: current
+
+/** Composer send-button state: a visible stop control while busy, no sends while busy. */
+fun composerFace(showTalk: Boolean, ready: Boolean, showStop: Boolean): String =
+    when {
+        showStop -> "stop"
+        showTalk -> "talk"
+        ready -> "go"
+        else -> "idle"
+    }
+
+fun composerReady(hasText: Boolean, holdSend: Boolean, busy: Boolean): Boolean =
+    hasText && !holdSend && !busy
+
+/** Store a Firestore remote id on the matching local message so edits/deletes sync. */
+fun tagRemoteId(msgs: MutableList<Msg>, msgId: Long, rid: String?): Boolean {
+    if (rid.isNullOrBlank()) return false
+    val i = msgs.indexOfFirst { it.id == msgId }
+    if (i < 0) return false
+    msgs[i] = msgs[i].copy(remoteId = rid)
+    return true
+}
+
+/** Build-studio file payload: prefer the uploaded reference, inline base64 only when nothing was uploaded. */
+fun buildFilePayload(name: String, mime: String, uploadedUrl: String?, fileId: String?, dataUrl: String?): JSONObject =
+    JSONObject().put("name", name).put("mimeType", mime).apply {
+        uploadedUrl?.takeIf { it.isNotBlank() }?.let { put("url", it) }
+        fileId?.takeIf { it.isNotBlank() }?.let { put("fileId", it) }
+        if (uploadedUrl.isNullOrBlank() && fileId.isNullOrBlank() && dataUrl != null) put("data", dataUrl)
+    }
+
+/** Avoid silently overwriting a previous download that used the same server-supplied name. */
+fun resolveUniqueFile(dir: File, name: String): File {
+    val base = resolveSafeFile(dir, name)
+    if (!base.exists()) return base
+    // resolveSafeFile already strips separators, so plain string ops are safe here.
+    val raw = base.name
+    val dot = raw.lastIndexOf('.')
+    val stem = (if (dot > 0) raw.substring(0, dot) else raw).take(48).ifBlank { "naje-file" }
+    val suffix = if (dot > 0) "." + raw.substring(dot + 1).take(8) else ""
+    for (n in 1..999) {
+        val safe = runCatching { resolveSafeFile(dir, "$stem-$n$suffix") }.getOrNull() ?: return base
+        if (!safe.exists()) return safe
+    }
+    return runCatching { resolveSafeFile(dir, "$stem-${System.currentTimeMillis()}$suffix") }.getOrNull() ?: base
 }

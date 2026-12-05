@@ -89,15 +89,18 @@ object Billing : PurchasesUpdatedListener {
         val d = CompletableDeferred<Int>(); connecting = d
         var code = BillingClient.BillingResponseCode.SERVICE_DISCONNECTED
         for (attempt in 0 until 3) {
-            code = suspendCancellableCoroutine { k ->
-                var done = false
-                c.startConnection(object : BillingClientStateListener {
-                    override fun onBillingSetupFinished(r: BillingResult) { ready = r.responseCode == BillingClient.BillingResponseCode.OK
-                        if (!ready) lastDebug = r.debugMessage.orEmpty()
-                        android.util.Log.i("NajeBilling", "setup code=${r.responseCode} debug=${r.debugMessage}"); if (!done) { done = true; k.resume(r.responseCode) } }
-                    override fun onBillingServiceDisconnected() { ready = false; if (!done) { done = true; k.resume(BillingClient.BillingResponseCode.SERVICE_DISCONNECTED) } }
-                })
-            }
+            // startConnection may never call back on a broken Play service — never hang buy()/init() on it.
+            code = withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
+                suspendCancellableCoroutine { k ->
+                    var done = false
+                    c.startConnection(object : BillingClientStateListener {
+                        override fun onBillingSetupFinished(r: BillingResult) { ready = r.responseCode == BillingClient.BillingResponseCode.OK
+                            if (!ready) lastDebug = r.debugMessage.orEmpty()
+                            android.util.Log.i("NajeBilling", "setup code=${r.responseCode} debug=${r.debugMessage}"); if (!done && k.isActive) { done = true; k.resume(r.responseCode) } }
+                        override fun onBillingServiceDisconnected() { ready = false; if (!done && k.isActive) { done = true; k.resume(BillingClient.BillingResponseCode.SERVICE_DISCONNECTED) } }
+                    })
+                }
+            } ?: BillingClient.BillingResponseCode.SERVICE_DISCONNECTED
             lastSetupCode = code
             if (code == BillingClient.BillingResponseCode.OK || code == BillingClient.BillingResponseCode.BILLING_UNAVAILABLE) break
             delay(800L * (attempt + 1))
@@ -182,6 +185,8 @@ object Billing : PurchasesUpdatedListener {
     @Volatile private var buyGen = 0
     private var watchdog: Job? = null
     private const val SHEET_TIMEOUT_MS = 20_000L
+    /** One startConnection attempt never waits longer than this (finding 8: no callback must hang buy()/init()). */
+    internal const val CONNECT_TIMEOUT_MS = 10_000L
 
     fun buy(activity: Activity?, pkgId: String) {
         val uid = Backend.uid ?: run { fail(tr(R.string.bill_login)); return }
@@ -279,16 +284,25 @@ object Billing : PurchasesUpdatedListener {
     }
 
     @Volatile private var recovering = false
+
+    /** A Play purchases query counts only when its response code is OK; anything else (e.g. NETWORK_ERROR
+     *  with an empty list) must never wipe local state. */
+    internal fun purchasesQueryOk(code: Int) = code == BillingClient.BillingResponseCode.OK
+
     private suspend fun recover() {
         val c = client ?: return
         if (!c.isReady) return
         recovering = true
         try {
-            val owned = suspendCancellableCoroutine { k -> c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { _, l -> k.resume(l) } }
-            owned.filter { it.products.any { p -> p in LEGACY_INAPP || p in TOPUP_OF.values } }.forEach { handle(it) }
-            val subs = suspendCancellableCoroutine { k -> c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()) { _, l -> k.resume(l) } }
-            ownedSubs.clear(); subs.forEach { p -> p.products.firstOrNull()?.let { ownedSubs[it] = p.purchaseToken } }
-            subs.filter { !it.isAcknowledged }.forEach { handle(it) }
+            val inapp = suspendCancellableCoroutine { k -> c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build()) { r, l -> k.resume(r.responseCode to l) } }
+            if (purchasesQueryOk(inapp.first)) {
+                inapp.second.filter { it.products.any { p -> p in LEGACY_INAPP || p in TOPUP_OF.values } }.forEach { handle(it) }
+            } else lastDebug = "purchases(INAPP) code=${inapp.first}"
+            val subq = suspendCancellableCoroutine { k -> c.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()) { r, l -> k.resume(r.responseCode to l) } }
+            if (purchasesQueryOk(subq.first)) {
+                ownedSubs.clear(); subq.second.forEach { p -> p.products.firstOrNull()?.let { ownedSubs[it] = p.purchaseToken } }
+                subq.second.filter { !it.isAcknowledged }.forEach { handle(it) }
+            } else lastDebug = "purchases(SUBS) code=${subq.first}"
             sync()
         } finally { recovering = false }
     }
@@ -330,12 +344,33 @@ object Billing : PurchasesUpdatedListener {
         }.onFailure { status.value = tr(R.string.bill_retry) } // not consumed → retried on next launch
     }
 
+    /** The server must confirm the subscription before the client grants anything: an error payload
+     *  (e.g. {"error": "invalid_token"}) or an unknown status never unlocks local access. */
+    internal fun subscriptionVerifyOk(j: JSONObject): Boolean {
+        val errObj = j.optJSONObject("error")
+        val err = j.optString("error").takeIf { it.isNotBlank() }
+            ?: errObj?.optString("message")?.takeIf { it.isNotBlank() }
+            ?: errObj?.optString("code")?.takeIf { it.isNotBlank() }
+        if (err != null) return false
+        if (j.optBoolean("success", false)) return true
+        return when (j.optString("status").lowercase(java.util.Locale.US)) {
+            "", "ok", "okay", "success", "active", "activated", "credited", "already_credited",
+            "subscribed", "verified", "valid", "acknowledged", "trial", "trialing" -> true
+            else -> false
+        }
+    }
+
     private suspend fun handleSub(p: Purchase) {
         val pid = p.products.firstOrNull() ?: return
         ownedSubs[pid] = p.purchaseToken
         val res = runCatching { withContext(Dispatchers.IO) { Backend.call("/api/play/subscription/verify", JSONObject().put("productId", pid).put("purchaseToken", p.purchaseToken)) } }
         busy.value = null
         res.onSuccess { j ->
+            if (!subscriptionVerifyOk(j)) {
+                ownedSubs.remove(pid)
+                status.value = j.optString("error").takeIf { it.isNotBlank() } ?: tr(R.string.bill_failed)
+                return@onSuccess
+            }
             j.optJSONObject("wallet")?.let { wallet.value = it }
             when (pid) {
                 "naje_design_monthly" -> BrandAccess.specialist = (BrandAccess.specialist + "design_pro").distinct()
@@ -348,6 +383,8 @@ object Billing : PurchasesUpdatedListener {
             hapticView?.let { Haptic.confirm(it) }
             runCatching { val app = hapticView?.context?.applicationContext; if (app != null && pts > 0) Prefs.setLastPurchase(app, pid, pts, System.currentTimeMillis()) }
             // Subscriptions are acknowledged (the server does it; this is the fallback), never consumed.
+            // Only after the server confirmed: an explicit error leaves the purchase unacknowledged so it is
+            // re-sent on the next launch (Play refunds after 3 days if never acknowledged).
             if (!p.isAcknowledged) client?.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) { _ -> }
         }.onFailure { status.value = tr(R.string.bill_retry) } // unacknowledged → re-sent on next launch (Play refunds after 3 days if never acknowledged)
     }

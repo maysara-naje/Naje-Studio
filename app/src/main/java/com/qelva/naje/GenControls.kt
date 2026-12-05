@@ -242,6 +242,9 @@ object GenPricing {
         else -> "core"
     }
 
+    /** Legacy Lite ids ("fast", "image_lite", …) price as Lite — chips, labels and quality gates must treat them as Lite too. */
+    fun isLiteImageModel(m: String?) = imgTier(m) == "lite"
+
     private fun imgQualityKey(q: String?): String = when (q.orEmpty().lowercase(java.util.Locale.US)) {
         "ultra", "4k" -> "ultra"
         "hd", "2k", "high" -> "hd"
@@ -255,16 +258,12 @@ object GenPricing {
         else -> d("image", "base", 1.675)
     }
 
-    /** Exact imageUnitPoints: Lite 1K=0.84 · Core 1K/2K/4K=1.68/2.53/3.78 · Pro 1K/2K/4K=3.35/3.35/6.0 (rounded up to 0.01). */
-    fun imageUnitPoints(m: String, q: String? = "standard", isEdit: Boolean = false): Double {
+    /** Effective quality multiplier for an image model (server `image.qualityMultiplier` /
+     * `image.proQualityMultiplier`, fallback defaults). Used for honest (x..) labels: Pro 2K is x1.0. */
+    fun imageQualityMultiplier(m: String, q: String?): Double {
         val tier = imgTier(m)
         val qk = if (tier == "lite") "standard" else imgQualityKey(q)
-        val base = when (tier) {
-            "lite" -> if (isEdit) d("image", "liteEdit", d("image", "liteBase", 0.84)) else imageBase("lite")
-            "pro" -> if (isEdit) d("image", "proEdit", d("image", "proBase", 3.35)) else imageBase("nova")
-            else -> if (isEdit) d("image", "edit", d("image", "base", 1.675)) else imageBase("spectra")
-        }
-        val mult = when (tier) {
+        return when (tier) {
             "lite" -> 1.0
             "pro" -> when (qk) {
                 "ultra" -> dd("image", "proQualityMultiplier", "ultra", 1.791)
@@ -277,7 +276,18 @@ object GenPricing {
                 else -> dd("image", "qualityMultiplier", "standard", 1.0)
             }
         }
-        return ceilUp2(base * mult)
+    }
+
+    /** Exact imageUnitPoints: Lite 1K=0.84 · Core 1K/2K/4K=1.68/2.53/3.78 · Pro 1K/2K/4K=3.35/3.35/6.0 (rounded up to 0.01). */
+    fun imageUnitPoints(m: String, q: String? = "standard", isEdit: Boolean = false): Double {
+        val tier = imgTier(m)
+        val qk = if (tier == "lite") "standard" else imgQualityKey(q)
+        val base = when (tier) {
+            "lite" -> if (isEdit) d("image", "liteEdit", d("image", "liteBase", 0.84)) else imageBase("lite")
+            "pro" -> if (isEdit) d("image", "proEdit", d("image", "proBase", 3.35)) else imageBase("nova")
+            else -> if (isEdit) d("image", "edit", d("image", "base", 1.675)) else imageBase("spectra")
+        }
+        return ceilUp2(base * imageQualityMultiplier(m, qk))
     }
 
     fun imagePoints(m: String, q: String): Double = imageUnitPoints(m, q, isEdit = false)
@@ -304,18 +314,31 @@ object GenPricing {
     /** Official USD/s with audio (the default Naje path). User pts/s = official ÷ 0.7 ÷ $0.10 (30% margin). */
     private const val POINT_USD = 0.10
     private const val VIDEO_COST_SHARE = 0.7
-    private val VEO_LITE_USD = mapOf("720p" to 0.05, "1080p" to 0.08)
+    private fun videoPtsFromUsd(usd: Double) = usd / VIDEO_COST_SHARE / POINT_USD
     // Core / Pro / Ultra / Studio share one Omni 1.2 official table. Chips are pre-hold estimates;
     // the server settles the real token cost ÷ 0.7 (falling back to these rates if usage is missing).
-    private val OMNI_USD = mapOf("360p" to 0.0232, "720p" to 0.0695, "1080p" to 0.1043, "4k" to 0.2085)
-    private fun officialVideoUsd(model: String, res: String): Double {
-        val r = if (!isOmniVideoModel(model) && res != "1080p") "720p" else normVideoRes(res)
-        return if (!isOmniVideoModel(model)) (VEO_LITE_USD[r] ?: 0.05) else (OMNI_USD[r] ?: 0.0695)
+    // Fallback pts/s only: the live /api/pricing/current values (video.perSecond, video.omniPerSecond,
+    // video.resolutionMultiplier) always win when loaded.
+    private val VEO_LITE_PTS_720 = videoPtsFromUsd(0.05)
+    private val VEO_LITE_MULT_1080 = 0.08 / 0.05
+    private val OMNI_PTS = mapOf("360p" to videoPtsFromUsd(0.0232), "720p" to videoPtsFromUsd(0.0695),
+        "1080p" to videoPtsFromUsd(0.1043), "4k" to videoPtsFromUsd(0.2085))
+
+    /** Server video.omniPerSecond[res] (pts/s), falling back to the Omni 1.2 table above. */
+    private fun omniRate(res: String): Double {
+        val key = normVideoRes(res)
+        return dd("video", "omniPerSecond", key, OMNI_PTS[key] ?: 1.0)
     }
-    private fun videoPtsFromUsd(usd: Double) = usd / VIDEO_COST_SHARE / POINT_USD
+
+    /** Server video.perSecond (Lite 720p base, pts/s) times video.resolutionMultiplier for 1080p. */
+    private fun veoLiteRate(res: String): Double {
+        val base = d("video", "perSecond", VEO_LITE_PTS_720)
+        return if (normVideoRes(res) == "1080p") base * dd("video", "resolutionMultiplier", "1080p", VEO_LITE_MULT_1080) else base
+    }
 
     /** exactCost.ts videoPointsPerSecondRaw: official USD/s ÷ 0.7 ÷ $0.10, every video model. */
-    fun videoPerSecond(model: String, res: String): Double = videoPtsFromUsd(officialVideoUsd(model, res))
+    fun videoPerSecond(model: String, res: String): Double =
+        if (isOmniVideoModel(model)) omniRate(res) else veoLiteRate(res)
 
     /**
      * exactCost.ts videoPoints: seconds × official ÷ 0.7, rounded up to 0.01 pt (min 0.01).
@@ -338,17 +361,22 @@ object GenPricing {
     }
 
     /**
-     * exactCost.ts ttsPoints(chars) through the cost engine (gemini TTS: $1/1M text in, $20/1M audio out, 25 audio tok/s,
+     * exactCost.ts ttsPoints(chars) through the cost engine (TTS: $1/1M text in, $20/1M audio out, 25 audio tok/s,
      * 25 pts per $1): each line rounded up to 0.001 pt, the job rounded up to 0.01 pt, minimum 0.01.
+     * Every constant is tunable from /api/pricing/current `voice` (voice.charsPerToken,
+     * voice.audioTokensPerSecond, voice.textUsdPer1M, voice.audioUsdPer1M, voice.pointsPerUsd); the
+     * numbers below are fallback defaults only.
      */
     fun ttsPoints(textChars: Int, seconds: Double? = null): Double {
         val chars = maxOf(0, textChars)
         val s = seconds ?: maxOf(1.0, chars / 14.0)
-        val inTok = kotlin.math.ceil(chars / 3.2)
-        val outAud = kotlin.math.ceil(s * 25.0)
-        val ppu = 25.0
+        val inTok = kotlin.math.ceil(chars / d("voice", "charsPerToken", 3.2))
+        val outAud = kotlin.math.ceil(s * d("voice", "audioTokensPerSecond", 25.0))
+        val ppu = d("voice", "pointsPerUsd", 25.0)
+        val textUsdPer1M = d("voice", "textUsdPer1M", 1.0)
+        val audioUsdPer1M = d("voice", "audioUsdPer1M", 20.0)
         fun mp(usd: Double) = if (usd <= 0) 0.0 else kotlin.math.ceil(usd * ppu * 1000.0 - 1e-9)
-        val raw = mp(inTok * 1.0 / 1e6) + mp(outAud * 20.0 / 1e6)
+        val raw = mp(inTok * textUsdPer1M / 1e6) + mp(outAud * audioUsdPer1M / 1e6)
         if (raw <= 0) return 0.0
         return maxOf(10.0, kotlin.math.ceil(raw / 10.0 - 1e-9) * 10.0) / 1000.0
     }
@@ -380,7 +408,7 @@ object GenPricing {
     }
 
     /** Prices show only once the server config is in (preview shows sample config); the defaults below are for estimates, never for display. */
-    val live get() = cfg != null || PreviewFlags.preview
+    val live get() = loadedOnce || PreviewFlags.preview
     fun fmtCompact(v: Double): String {
         val r = Math.round(v * 1000.0) / 1000.0
         return if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
@@ -397,6 +425,12 @@ object GenPricing {
         val s = fmtCompact(v)
         return if (isOmniVideoModel(model)) "≈ $s" else s
     }
+}
+
+/** One-decimal multiplier text for honest (x..) quality labels (1.5075→"1.5", 1.0→"1.0", 2.2537→"2.3"). */
+fun qualityMultText(model: String, q: String): String {
+    val r = Math.round(GenPricing.imageQualityMultiplier(model, q) * 10) / 10.0
+    return "x" + r.toString()
 }
 
 /** "from N pts/s" at 720p for a video engine. */
@@ -434,14 +468,18 @@ fun durLabel(s: String) = if (Lang.en) "$s s" else "$s " + (if ((s.toIntOrNull()
 /** Composer toolbar chips (site order): quality · model · aspect. Duration lives in the quality sheet for video. */
 fun genChips(type: String, st: GenSettings): List<Pair<String, String>> = when (type) {
     "image" -> listOf(
-        "quality" to (if (st.imageQuality == "hd" && st.imageModel != "lite") "2K HD" else "1K"),
+        "quality" to when {
+            st.imageQuality == "ultra" && !GenPricing.isLiteImageModel(st.imageModel) -> "4K Ultra"
+            st.imageQuality == "hd" && !GenPricing.isLiteImageModel(st.imageModel) -> "2K HD"
+            else -> "1K"
+        },
         "model" to when (st.imageModel) { "lite" -> "Lite"; "nova" -> "Pro"; else -> "Spectra" },
         "aspect" to st.aspect)
     "video" -> listOf(
         "aspect" to st.videoAspect,
         "duration" to (st.videoDur + if (Lang.en) "s" else "ث"),
         "quality" to (if (st.videoModel == "veo") "720p" else st.videoRes),
-        "model" to VIDEO_GEN_MODELS.first { it.id == st.videoModel }.name)
+        "model" to (VIDEO_GEN_MODELS.firstOrNull { it.id == st.videoModel }?.name ?: VIDEO_GEN_MODELS.first().name))
     "voice" -> listOf(
         "voice" to ("Naje Voice " + (if (st.voiceTier == "pro") "Pro" else "Core") + " (" + (if (st.voiceMode == "dual") L("صوتان", "Two voices") else (VOICES.firstOrNull { it.id == st.voice }?.ar ?: st.voice)) + ")"))
     else -> emptyList() }
@@ -467,10 +505,17 @@ internal class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPosit
             "image" -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.weight(1f)) {
-                        DockBox(L("النموذج", "Model"), IMAGE_GEN_MODELS.first { it.id == st.imageModel }.name, IMAGE_GEN_MODELS.map { it.id to it.name }) { id -> st.imageModel = id; if (id == "lite") st.imageQuality = "standard" }
+                        DockBox(L("النموذج", "Model"), IMAGE_GEN_MODELS.firstOrNull { it.id == st.imageModel }?.name ?: IMAGE_GEN_MODELS.first().name, IMAGE_GEN_MODELS.map { it.id to it.name }) { id -> st.imageModel = id; if (GenPricing.isLiteImageModel(id)) st.imageQuality = "standard" }
                     }
                     Box(Modifier.weight(1f)) {
-                        val qs = when (st.imageModel) { "lite" -> listOf("standard" to "Standard 1K (x1.0)"); "nova" -> listOf("standard" to "Standard 1K (x1.0)", "hd" to "HD 2K (x1.5)", "ultra" to "Ultra 4K"); else -> listOf("standard" to "Standard 1K (x1.0)", "hd" to "HD 2K (x1.5)") }
+                        // 4K Ultra is a Spectra/Pro quality (GenPricing qualityMultiplier); Lite stays 1K-only.
+                        // The (x..) suffix is the real GenPricing multiplier — Pro 2K is x1.0, not x1.5.
+                        val qs = if (GenPricing.isLiteImageModel(st.imageModel)) {
+                            listOf("standard" to "Standard 1K (${qualityMultText("lite", "standard")})")
+                        } else listOf(
+                                "standard" to "Standard 1K (${qualityMultText(st.imageModel, "standard")})",
+                                "hd" to "HD 2K (${qualityMultText(st.imageModel, "hd")})",
+                                "ultra" to "Ultra 4K (${qualityMultText(st.imageModel, "ultra")})")
                         DockBox(L("الجودة", "Quality"), qs.firstOrNull { it.first == st.imageQuality }?.second ?: st.imageQuality, qs) { q -> val need = needImage(if (q == "ultra") "ultra" else if (q == "hd") "hd" else "standard"); if (locked(need)) PayGate.show = true else st.imageQuality = q }
                     }
                 }
@@ -484,7 +529,9 @@ internal class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPosit
             "video" -> {
                 val models = listOf("veo" to "Naje Video Lite", "core" to "Naje Video Core", "veo-pro" to "Naje Video Pro (10-30s)", "veo-ultra" to "Naje Video Ultra (40s)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f)) { DockBox(L("النموذج", "Model"), models.first { it.first == st.videoModel }.second, models) { id -> trySetVideoModel(st, id) } }
+                    // Switching engine resets length/resolution via normalizeVideo — that auto-change must
+                    // pass the tier lock first (e.g. Ultra 40s needs Naje Ultra), or the model stays put.
+                    Box(Modifier.weight(1f)) { DockBox(L("النموذج", "Model"), models.firstOrNull { it.first == st.videoModel }?.second ?: models.first().second, models) { id -> trySetVideoModel(st, id) } }
                     Box(Modifier.weight(1f)) { DockBox(L("الدقة", "Resolution"), videoResFor(st.videoModel).firstOrNull { it.first == st.videoRes }?.second ?: st.videoRes, videoResFor(st.videoModel)) { id -> val sec = videoSecs(st.videoDur) ?: 4; val need = needVideo(sec, id, st.videoModel); if (locked(need)) PayGate.show = true else st.videoRes = id } }
                 }
                 val durs = videoDursFor(st.videoModel).map { d -> d to durLabel(d) }
@@ -614,7 +661,7 @@ internal val WEB_PRESET_RATIO = mapOf(
                 }
             } else (if (img) IMAGE_GEN_MODELS else VIDEO_GEN_MODELS).forEach { m ->
                 val on = m.id == (if (img) st.imageModel else st.videoModel)
-                SiteCard(on, { if (img) { st.imageModel = m.id; if (m.id == "lite") st.imageQuality = "standard"; done() } else { if (trySetVideoModel(st, m.id)) done() } }, Modifier.padding(bottom = 8.dp)) {
+                SiteCard(on, { if (img) { st.imageModel = m.id; if (GenPricing.isLiteImageModel(m.id)) st.imageQuality = "standard"; done() } else { if (trySetVideoModel(st, m.id)) done() } }, Modifier.padding(bottom = 8.dp)) {
                     Icon(m.icon, null, Modifier.size(18.dp), tint = if (on) MaterialTheme.colorScheme.background else Ink)
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                         Text(m.name, color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
@@ -628,15 +675,18 @@ internal val WEB_PRESET_RATIO = mapOf(
                 }
             }
             "quality" -> if (img) {
-                val lite = st.imageModel == "lite"
-                val hd = st.imageQuality == "hd" && !lite
-                SiteCard(!hd, { st.imageQuality = "standard"; done() }) {
-                    SiteMark("1K", !hd)
+                val lite = GenPricing.isLiteImageModel(st.imageModel)
+                val sel = if (lite) "standard" else st.imageQuality
+                val stdN = qualityMultText(st.imageModel, "standard").removePrefix("x")
+                val hdN = qualityMultText(st.imageModel, "hd").removePrefix("x")
+                val ultraN = qualityMultText(st.imageModel, "ultra").removePrefix("x")
+                SiteCard(sel == "standard", { st.imageQuality = "standard"; done() }) {
+                    SiteMark("1K", sel == "standard")
                     Column(Modifier.weight(1f)) {
-                        Text("Standard 1K (1024×1024)", color = if (!hd) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text(L("دقة قياسية سريعة وخفيفة (1.0x)", "Standard fast 1024px (1.0x)"), color = if (!hd) MaterialTheme.colorScheme.background.copy(alpha = .75f) else Muted, fontSize = 11.sp)
+                        Text("Standard 1K (1024×1024)", color = if (sel == "standard") MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(L("دقة قياسية سريعة وخفيفة (${stdN}x)", "Standard fast 1024px (${stdN}x)"), color = if (sel == "standard") MaterialTheme.colorScheme.background.copy(alpha = .75f) else Muted, fontSize = 11.sp)
                     }
-                    if (!hd) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.background)
+                    if (sel == "standard") Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.background)
                 }
                 if (lite) Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, Line, RoundedCornerShape(16.dp)).padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -646,14 +696,28 @@ internal val WEB_PRESET_RATIO = mapOf(
                     }
                     Text(L("نموذج Lite مخصص لسرعة 1K فقط. قم بالترقية لـ Spectra لتفعيل دقة 2K.", "Lite is restricted to 1K. Upgrade to Spectra for 2K."), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                     Text(L("التبديل إلى Naje Image وتفعيل 2K", "Switch to Naje Image & Enable 2K"), color = MaterialTheme.colorScheme.background, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Ink).clickable { st.imageModel = "spectra"; st.imageQuality = "hd"; done() }.padding(vertical = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                } else SiteCard(hd, { val need = needImage("hd"); if (locked(need)) PayGate.show = true else { st.imageQuality = "hd"; done() } }, Modifier.padding(top = 8.dp)) {
-                    SiteMark("2K", hd)
-                    Column(Modifier.weight(1f)) {
-                        Text("HD 2K (2048×2048)", color = if (hd) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        Text(L("أقصى نقاء وتفاصيل فائقة (1.5x)", "Ultra cinematic clarity (1.5x)"), color = if (hd) MaterialTheme.colorScheme.background.copy(alpha = .75f) else Muted, fontSize = 11.sp)
+                        modifier = Modifier.padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Ink).clickable {
+                            val need = needImage("hd")
+                            if (locked(need)) PayGate.show = true
+                            else { st.imageModel = "spectra"; st.imageQuality = "hd"; done() }
+                        }.padding(vertical = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                } else {
+                    SiteCard(sel == "hd", { val need = needImage("hd"); if (locked(need)) PayGate.show = true else { st.imageQuality = "hd"; done() } }, Modifier.padding(top = 8.dp)) {
+                        SiteMark("2K", sel == "hd")
+                        Column(Modifier.weight(1f)) {
+                            Text("HD 2K (2048×2048)", color = if (sel == "hd") MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(L("أقصى نقاء وتفاصيل فائقة (${hdN}x)", "Ultra cinematic clarity (${hdN}x)"), color = if (sel == "hd") MaterialTheme.colorScheme.background.copy(alpha = .75f) else Muted, fontSize = 11.sp)
+                        }
+                        if (sel == "hd") Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.background)
                     }
-                    if (hd) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.background)
+                    SiteCard(sel == "ultra", { val need = needImage("ultra"); if (locked(need)) PayGate.show = true else { st.imageQuality = "ultra"; done() } }, Modifier.padding(top = 8.dp)) {
+                        SiteMark("4K", sel == "ultra")
+                        Column(Modifier.weight(1f)) {
+                            Text("Ultra 4K", color = if (sel == "ultra") MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(L("أعلى دقة سينمائية فائقة (${ultraN}x)", "Maximum cinematic detail (${ultraN}x)"), color = if (sel == "ultra") MaterialTheme.colorScheme.background.copy(alpha = .75f) else Muted, fontSize = 11.sp)
+                        }
+                        if (sel == "ultra") Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.background)
+                    }
                 }
             } else {
                 val opts = videoResFor(st.videoModel)

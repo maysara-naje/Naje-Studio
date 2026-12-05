@@ -3725,7 +3725,7 @@ internal val IMAGE_PANEL_PRESETS = listOf(
                                 ),
                                 onChange = { v ->
                                     st.imageModel = v
-                                    if (v == "lite") st.imageQuality = "standard"
+                                    if (GenPricing.isLiteImageModel(v)) st.imageQuality = "standard"
                                 },
                             )
                         }
@@ -3734,16 +3734,17 @@ internal val IMAGE_PANEL_PRESETS = listOf(
                     add {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(if (en) "Image Quality" else "جودة الصورة", color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                            val qualOpts = if (st.imageModel == "lite") {
-                                listOf("standard" to "Standard 1K (x1.0)")
+                            val qualOpts = if (GenPricing.isLiteImageModel(st.imageModel)) {
+                                listOf("standard" to "Standard 1K (${qualityMultText("lite", "standard")})")
                             } else {
                                 listOf(
-                                    "standard" to "Standard 1K (x1.0)",
-                                    "hd" to "HD 2K (x1.5)",
+                                    "standard" to "Standard 1K (${qualityMultText(st.imageModel, "standard")})",
+                                    "hd" to "HD 2K (${qualityMultText(st.imageModel, "hd")})",
+                                    "ultra" to "Ultra 4K (${qualityMultText(st.imageModel, "ultra")})",
                                 )
                             }
                             NajeSelectField(
-                                value = if (st.imageModel == "lite") "standard" else st.imageQuality,
+                                value = if (GenPricing.isLiteImageModel(st.imageModel)) "standard" else st.imageQuality,
                                 options = qualOpts,
                                 onChange = { q ->
                                     val need = needImage(q)

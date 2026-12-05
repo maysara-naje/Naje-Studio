@@ -255,7 +255,7 @@ class GenSettings {
         else { textDocType = v; if (v != "none") docFormat = v }
     }
     fun summary(type: String): List<Pair<String, Boolean>> = when (type) {
-        "image" -> listOf(modelLabel(type) to true, (IMAGE_PRESETS.firstOrNull { it.id == imagePreset && it.id.isNotEmpty() }?.label ?: aspect) to false, (when (imageQuality) { "ultra" -> "4K"; "hd" -> "2K"; else -> "1K" }) to false)
+        "image" -> listOf(modelLabel(type) to true, (IMAGE_PRESETS.firstOrNull { it.id == imagePreset && it.id.isNotEmpty() }?.label ?: aspect) to false, (when { imageQuality == "ultra" && !GenPricing.isLiteImageModel(imageModel) -> "4K"; imageQuality == "hd" && !GenPricing.isLiteImageModel(imageModel) -> "2K"; else -> "1K" }) to false)
         "video" -> listOf(modelLabel(type) to true, videoRes to false, tr(R.string.s_7405b8bf, videoDur) to false, videoAspect to false)
         "voice" -> listOf(modelLabel(type) to true, (if (voiceMode == "dual") tr(R.string.s_e7777cdd, spk1Name, spk2Name) else displayVoiceName()) to false, (DELIVERY.firstOrNull { it.id == delivery }?.label ?: delivery) to false)
         "ui" -> listOf(modelLabel(type) to true, (if (uiMode == "plan") tr(R.string.s_660cb876) else tr(R.string.s_871d4b43)) to false)
@@ -948,7 +948,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 syncBgWork()
             }
             val use = if (isTextChat(type) && et != "text") GenSettings().apply { textTier = st.textTier; uiTier = st.textTier; grounding = st.grounding
-                d.model?.takeIf { m -> IMAGE_MODELS.any { it.id == m } }?.let { imageModel = it }; imageQuality = if (imageModel == "lite") "standard" else (d.quality?.takeIf { q -> IMAGE_QUALITY.any { it.id == q } } ?: "standard")
+                d.model?.takeIf { m -> IMAGE_MODELS.any { it.id == m } }?.let { imageModel = it }; imageQuality = if (GenPricing.isLiteImageModel(imageModel)) "standard" else (d.quality?.takeIf { q -> IMAGE_QUALITY.any { it.id == q } } ?: "standard")
                 aspect = d.size?.takeIf { z -> (src != null && Regex("^\\d+:\\d+$").matches(z)) || ASPECTS.any { it.id == z } } ?: "1:1"; docFormat = d.docFormat ?: "deck"; d.slides?.let { slides = it.toString() }; d.pages?.let { pages = it.toString() }
                 d.voice?.takeIf { v -> VOICES.any { it.id == v } }?.let { voice = it } } else st
             val effectiveGrounding = st.grounding || (isTextChat(type) && d.search)
@@ -3312,9 +3312,7 @@ fun SettingsSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBot
                     }
                 }
                 if (st.imagePreset.isEmpty()) OptRow(tr(R.string.s_b8a494a8), ASPECTS, st.aspect) { st.aspect = it }
-                OptRow(tr(R.string.s_931ded96), if (st.imageModel == "lite") IMAGE_QUALITY.take(1) else IMAGE_QUALITY, st.imageQuality) { q ->
-                    if (locked(needImage(q))) PayGate.show = true else st.imageQuality = q
-                } }
+                OptRow(tr(R.string.s_931ded96), if (GenPricing.isLiteImageModel(st.imageModel)) IMAGE_QUALITY.take(1) else IMAGE_QUALITY, st.imageQuality) { q -> val need = needImage(q); if (locked(need)) PayGate.show = true else st.imageQuality = q } }
             "video" -> {
                 val resOpts = videoResFor(st.videoModel).map { Opt(it.first, it.second) }
                 val durOpts = videoDursFor(st.videoModel).map { Opt(it, durLabel(it)) }

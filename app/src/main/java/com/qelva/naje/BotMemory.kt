@@ -2021,6 +2021,28 @@ fun mergeBotTasksMap(
     return out
 }
 
+/** Newest-wins version stamp for a task (server page vs. live SSE update). */
+private fun botTaskVersionOf(t: BotUnifiedTask): Long = maxOf(t.updatedAt, t.createdAt)
+
+/**
+ * Merges a server page into the live map without wiping fresher SSE updates:
+ * an entry is replaced only when the incoming task is at least as new as the
+ * cached one. Tasks missing from the page (e.g. SSE-only arrivals during the
+ * request) are kept.
+ */
+fun mergeBotTasksPreferNewer(
+    current: Map<String, BotUnifiedTask>,
+    incoming: List<BotUnifiedTask>,
+): Map<String, BotUnifiedTask> {
+    if (incoming.isEmpty()) return current
+    val out = LinkedHashMap(current)
+    incoming.forEach { t ->
+        val prev = out[t.id]
+        if (prev == null || botTaskVersionOf(t) >= botTaskVersionOf(prev)) out[t.id] = t
+    }
+    return out
+}
+
 fun sampleBotTasksForFilters(): List<BotUnifiedTask> = listOf(
     BotUnifiedTask(
         id = "tsk_run",
@@ -2129,17 +2151,23 @@ fun BotTasksScreenSheet(
 
     fun loadFirstPage(filter: BotTaskFilter = selectedFilter) {
         if (preview) return
+        val requested = filter
         scope.launch {
             loading = true
             bannerError = null
             when (val res = BotApi.listTasksPage(botId = botId, filter = filter, page = 1, limit = 30)) {
                 is BotApiResult.Success -> {
-                    comingSoon = false
-                    tasksById = if (filter == BotTaskFilter.ALL) {
-                        res.data.tasks.associateBy { it.id }
-                    } else {
-                        mergeBotTasksMap(tasksById, res.data.tasks)
+                    // Drop stale responses: the user may have switched filters
+                    // while this request was in flight. Applying its cursor to
+                    // another filter corrupts pagination.
+                    if (requested != selectedFilter) {
+                        loading = false
+                        return@launch
                     }
+                    comingSoon = false
+                    // Merge, newest-wins: a full replace would wipe live SSE
+                    // updates that arrived between request and response.
+                    tasksById = mergeBotTasksPreferNewer(tasksById, res.data.tasks)
                     nextCursor = res.data.nextCursor
                     currentPage = res.data.page
                     hasMore = res.data.hasMore
@@ -2158,20 +2186,27 @@ fun BotTasksScreenSheet(
 
     fun loadNextPage() {
         if (preview || loadingMore || !hasMore) return
+        val requested = selectedFilter
         scope.launch {
             loadingMore = true
             bannerError = null
             when (
                 val res = BotApi.listTasksPage(
                     botId = botId,
-                    filter = selectedFilter,
+                    filter = requested,
                     cursor = nextCursor,
                     page = currentPage + 1,
                     limit = 30,
                 )
             ) {
                 is BotApiResult.Success -> {
-                    tasksById = mergeBotTasksMap(tasksById, res.data.tasks)
+                    // The cursor belongs to `requested`; ignore the page when
+                    // the user has since switched filters.
+                    if (requested != selectedFilter) {
+                        loadingMore = false
+                        return@launch
+                    }
+                    tasksById = mergeBotTasksPreferNewer(tasksById, res.data.tasks)
                     nextCursor = res.data.nextCursor
                     currentPage = res.data.page
                     hasMore = res.data.hasMore
@@ -2187,9 +2222,12 @@ fun BotTasksScreenSheet(
         }
     }
 
-    LaunchedEffect(botId, preview) {
+    LaunchedEffect(botId, preview, initialFilter) {
         if (preview) return@LaunchedEffect
-        loadFirstPage(BotTaskFilter.ALL)
+        // Load the filter that is actually shown: loading ALL while displaying
+        // another filter would pair that filter with ALL's cursor on page 2.
+        selectedFilter = initialFilter
+        loadFirstPage(initialFilter)
         BotApi.streamEvents(botId = botId).collect { sig ->
             if (sig is BotStreamSignal.Event) {
                 tasksById = reduceBotEvent(tasksById, sig.event)

@@ -252,6 +252,32 @@ class BotMemoryTest {
     }
 
     @Test
+    fun mergeBotTasksPreferNewerKeepsFresherSseState() {
+        val sseFresh = BotUnifiedTask(id = "t1", title = "sse", status = BotTaskStatus.RUNNING, updatedAt = 2000L)
+        val serverStale = BotUnifiedTask(id = "t1", title = "server-old", status = BotTaskStatus.QUEUED, updatedAt = 1000L)
+        val cachedOld = BotUnifiedTask(id = "t2", title = "old", status = BotTaskStatus.QUEUED, updatedAt = 1000L)
+        val serverNew = BotUnifiedTask(id = "t2", title = "new", status = BotTaskStatus.RUNNING, updatedAt = 3000L)
+        val sseOnly = BotUnifiedTask(id = "t3", title = "live", status = BotTaskStatus.RUNNING, updatedAt = 500L)
+
+        val merged = mergeBotTasksPreferNewer(
+            mapOf("t1" to sseFresh, "t2" to cachedOld, "t3" to sseOnly),
+            listOf(serverStale, serverNew),
+        )
+        // Fresher SSE state survives an older server page; newer server wins;
+        // SSE-only tasks missing from the page are kept.
+        assertEquals("sse", merged.getValue("t1").title)
+        assertEquals("new", merged.getValue("t2").title)
+        assertEquals("live", merged.getValue("t3").title)
+    }
+
+    @Test
+    fun mergeBotTasksPreferNewerWithEmptyPageKeepsCache() {
+        val cached = mapOf("t1" to BotUnifiedTask(id = "t1", title = "c", updatedAt = 100L))
+        assertEquals(cached, mergeBotTasksPreferNewer(cached, emptyList()))
+        assertTrue(mergeBotTasksPreferNewer(emptyMap(), emptyList()).isEmpty())
+    }
+
+    @Test
     fun featureFlagsDefaultOffAndRespectOverrides() {
         assertFalse(BotFeatureFlags.isMemoryEnabled(emptyMap()))
         assertFalse(BotFeatureFlags.isTodosEnabled(emptyMap()))

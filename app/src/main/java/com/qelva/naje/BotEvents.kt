@@ -823,6 +823,17 @@ private fun JSONObject.str(vararg keys: String): String {
     return ""
 }
 
+/** Untrimmed variant for streamed text chunks, where leading/trailing spaces are content. */
+private fun JSONObject.rawStr(vararg keys: String): String {
+    for (k in keys) {
+        if (has(k) && !isNull(k)) {
+            val v = opt(k)
+            if (v is String && v.isNotEmpty() && !v.equals("null", ignoreCase = true)) return v
+        }
+    }
+    return ""
+}
+
 private fun JSONObject.numLong(vararg keys: String): Long? {
     for (k in keys) {
         if (has(k) && !isNull(k)) {
@@ -861,8 +872,8 @@ fun parseBotUnifiedTaskDetailed(json: JSONObject): UnifiedTaskParse {
     val id = json.str("id", "taskId", "task_id", "_id")
     if (id.isEmpty()) return UnifiedTaskParse(null, false)
 
-    val hasStatus = json.has("status") && !json.isNull("status") && json.optString("status").isNotBlank() ||
-        json.has("state") && !json.isNull("state") && json.optString("state").isNotBlank()
+    val hasStatus = (json.has("status") && !json.isNull("status") && json.optString("status").isNotBlank()) ||
+        (json.has("state") && !json.isNull("state") && json.optString("state").isNotBlank())
     val status = BotTaskStatus.fromWire(json.str("status", "state"))
     val progress = (json.numInt("progress", "percent", "pct") ?: when (status) {
         BotTaskStatus.SUCCEEDED -> 100
@@ -1204,7 +1215,7 @@ fun parseBotEvent(frame: BotSseFrame): BotEvent? {
             timestampMs = ts,
             // Raw chunk: never trim/collapse per-delta (it eats inter-chunk spaces and splits
             // vendor names across chunks). Scrub once via assembleBotStreamText() at display time.
-            delta = json.str("delta", "text", "content"),
+            delta = json.rawStr("delta", "text", "content"),
             replace = json.optBoolean("replace", false),
         )
 

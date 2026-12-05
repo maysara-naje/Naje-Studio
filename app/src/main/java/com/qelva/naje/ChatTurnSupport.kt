@@ -54,10 +54,15 @@ fun agentApprovalDecisionWire(choice: AgentApprovalChoice): String = when (choic
     AgentApprovalChoice.DENY -> "deny"
 }
 
-fun agentApprovalDecisionBody(choice: AgentApprovalChoice): JSONObject =
+fun agentApprovalDecisionBody(choice: AgentApprovalChoice, idempotencyKey: String? = null): JSONObject =
     JSONObject()
         .put("decision", agentApprovalDecisionWire(choice))
         .put("choice", choice.wire)
+        .apply { idempotencyKey?.takeIf { it.isNotBlank() }?.let { put("idempotencyKey", it) } }
+
+/** Stable retry key so a retried decision collapses into the first one server-side. */
+fun agentApprovalIdempotencyKey(approvalId: String, choice: AgentApprovalChoice): String =
+    "approval_${approvalId.trim().hashCode().toString().replace("-", "n")}_${choice.wire}"
 
 /**
  * Strip path segments, NULs and traversal from a client/server-supplied file name

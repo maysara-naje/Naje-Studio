@@ -1690,13 +1690,41 @@ private fun NajeComputerDesktopScreen(
                                 approval = approval,
                                 onDark = true,
                                 onDecision = { choice ->
-                                    val previous = session
-                                    session = session?.let { s ->
-                                        s.copy(execApprovals = s.execApprovals.map { if (it.id == approval.id) it.copy(decided = choice) else it })
-                                    }
-                                    scope.launch {
-                                        if (!AgentToolApi.decideApproval(approval.id, choice)) {
-                                            session = previous
+                                    val cur = session?.execApprovals?.firstOrNull { it.id == approval.id }
+                                    if (cur != null && cur.decisionState != AgentDecisionState.SENDING &&
+                                        cur.decisionState != AgentDecisionState.SUCCEEDED
+                                    ) {
+                                        session = session?.let { s ->
+                                            s.copy(execApprovals = s.execApprovals.map {
+                                                if (it.id == approval.id) it.copy(
+                                                    decisionState = AgentDecisionState.SENDING,
+                                                    decisionError = null,
+                                                ) else it
+                                            })
+                                        }
+                                        scope.launch {
+                                            if (AgentToolApi.decideApproval(approval.id, choice)) {
+                                                session = session?.let { s ->
+                                                    s.copy(execApprovals = s.execApprovals.map {
+                                                        if (it.id == approval.id) it.copy(
+                                                            decided = choice,
+                                                            decisionState = AgentDecisionState.SUCCEEDED,
+                                                        ) else it
+                                                    })
+                                                }
+                                            } else {
+                                                session = session?.let { s ->
+                                                    s.copy(execApprovals = s.execApprovals.map {
+                                                        if (it.id == approval.id) it.copy(
+                                                            decisionState = AgentDecisionState.FAILED,
+                                                            decisionError = nc(
+                                                                "تعذّر إرسال قرارك حالياً. أعد المحاولة.",
+                                                                "Could not send the decision right now. Try again.",
+                                                            ),
+                                                        ) else it
+                                                    })
+                                                }
+                                            }
                                         }
                                     }
                                 },

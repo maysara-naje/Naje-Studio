@@ -1606,29 +1606,53 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             feed = agentFeed,
                             flags = agentFlagsNow,
                             onApprovalDecision = { approval, choice ->
-                                agentFeed.decideApproval(approval.id, choice)
-                                if (!preview) scope.launch {
-                                    if (!AgentToolApi.decideApproval(approval.id, choice)) {
-                                        agentFeed.revertApproval(approval.id)
-                                        android.widget.Toast.makeText(ctx, if (Lang.en) "Could not send the decision right now." else "تعذّر إرسال قرارك حالياً.", android.widget.Toast.LENGTH_SHORT).show()
+                                if (preview) {
+                                    agentFeed.decideApproval(approval.id, choice)
+                                } else if (agentFeed.markDecisionSending(approval.id)) scope.launch {
+                                    if (AgentToolApi.decideApproval(approval.id, choice)) {
+                                        agentFeed.decideApproval(approval.id, choice)
+                                    } else {
+                                        agentFeed.failDecision(
+                                            approval.id,
+                                            if (Lang.en) "Could not send the decision right now. Try again."
+                                            else "تعذّر إرسال قرارك حالياً. أعد المحاولة.",
+                                        )
                                     }
                                 }
                             },
-                            onPlanApprove = { _, _ ->
+                            onPlanApprove = { plan, text ->
+                                val previous = agentFeed.plan
                                 agentFeed.decidePlan("approved")
+                                if (!preview) scope.launch {
+                                    if (!AgentToolApi.decidePlan(plan, "approved", text)) {
+                                        agentFeed.restorePlan(previous)
+                                        android.widget.Toast.makeText(ctx, if (Lang.en) "Plan approval isn't available for this session yet." else "اعتماد الخطة غير متاح لهذه الجلسة بعد.", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                             },
-                            onPlanEdit = { _, text ->
+                            onPlanEdit = { plan, text ->
+                                val previous = agentFeed.plan
                                 agentFeed.editPlan(text)
+                                if (!preview) scope.launch {
+                                    if (!AgentToolApi.decidePlan(plan, plan.state, text)) {
+                                        agentFeed.restorePlan(previous)
+                                        android.widget.Toast.makeText(ctx, if (Lang.en) "Plan editing isn't available for this session yet." else "تعديل الخطة غير متاح لهذه الجلسة بعد.", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                             },
-                            onPlanCancel = { _ ->
+                            onPlanCancel = { plan ->
+                                val previous = agentFeed.plan
                                 agentFeed.decidePlan("cancelled")
+                                if (!preview) scope.launch {
+                                    if (!AgentToolApi.decidePlan(plan, "cancelled")) {
+                                        agentFeed.restorePlan(previous)
+                                        android.widget.Toast.makeText(ctx, if (Lang.en) "Plan cancellation isn't available for this session yet." else "إلغاء الخطة غير متاح لهذه الجلسة بعد.", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }
                             },
                             onRewind = { point ->
-                                if (!preview) scope.launch {
-                                    if (!AgentToolApi.rewind(point.id)) {
-                                        android.widget.Toast.makeText(ctx, if (Lang.en) "Rewind isn't available for this session yet." else "التراجع غير متاح لهذه الجلسة بعد.", android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                }
+                                if (preview) true
+                                else AgentToolApi.rewind(point, remoteId ?: chatIdIn.orEmpty())
                             },
                         )
                     }

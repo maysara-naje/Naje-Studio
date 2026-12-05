@@ -21,6 +21,7 @@ P=[('naje_lite',4,990000000,'Naje Lite — 50 points','50 points for Naje Studio
  ('naje_design',24,990000000,'Naje Design — 290 points','For designers: 290 points (250 + 40 bonus) for brand identities, ads and images with Naje Brand.',
     'ناجي ديزاين — 290 نقطة','للمصمّمين: 290 نقطة (250 + 40 هدية) لتصميم الهويات البصرية والإعلانات والصور مع ناجي براند.')]
 only=sys.argv[1:]
+failed=False
 for pid,u,n,te,de,ta,da in P:
     if only and pid not in only: continue
     usd={'currencyCode':'USD','units':str(u),'nanos':n}
@@ -34,6 +35,11 @@ for pid,u,n,te,de,ta,da in P:
     q=urllib.parse.urlencode({'allowMissing':'true','updateMask':'listings,purchaseOptions','regionsVersion.version':rv})
     s,r=call('PATCH',f'{B}/onetimeproducts/{pid}?{q}',body)
     print(pid,'patch',s, json.dumps(r)[:400] if s>=300 else [p.get('state') for p in r.get('purchaseOptions',[])])
-    if s<300:
-        s2,r2=call('POST',f'{B}/oneTimeProducts/{pid}/purchaseOptions:batchUpdateStates',{'requests':[{'activatePurchaseOptionRequest':{'packageName':PKG,'productId':pid,'purchaseOptionId':'default'}}]})
-        print(pid,'activate',s2, json.dumps(r2)[:300] if s2>=300 else 'ok')
+    if s>=300:
+        failed=True
+        continue
+    s2,r2=call('POST',f'{B}/onetimeproducts/{pid}/purchaseOptions:batchUpdateStates',{'requests':[{'activatePurchaseOptionRequest':{'packageName':PKG,'productId':pid,'purchaseOptionId':'default'}}]})
+    print(pid,'activate',s2, json.dumps(r2)[:300] if s2>=300 else 'ok')
+    if s2>=300:
+        failed=True
+sys.exit(1 if failed else 0)

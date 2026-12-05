@@ -92,8 +92,29 @@ ALLOWED_KOTLIN_LITERALS_BY_FILE = {
     },
 }
 
+# Internal filter/host tables that must name vendors to do their job
+# (cost-label denylist, scrubber regex, grounding-host validators).
+# Never user-visible: checked only for exact-literal membership.
+INTERNAL_TABLE_LITERALS_BY_FILE = {
+    "CostSheet.kt": {
+        "gemini", "google", "vertex", "openai", "chatgpt", "claude",
+        "anthropic", "deepseek", "nvidia", "veo", "omni", "imagen",
+        "lyria", "nano banana", "nano-banana", "chirp", "gemma", "llama",
+        "mistral", "qwen", "sora", "whisper", "gpt-", "argon", "carbon",
+        "neon", "hydrogen", "جوجل", "جيميناي", "جيميني", "فيرتكس",
+    },
+    "SearchSourcesUi.kt": {
+        "vertexaisearch.cloud.google.com",
+        "grounding-api-redirect.googleusercontent.com",
+        r"(?:\\b(?:gemini|google|openai|chatgpt|claude|anthropic|veo|vertex\\s*ai|vertexaisearch)\\b|جيميني|جيمناي)",
+        ".cloud.google.com",
+        ".googleusercontent.com",
+    },
+}
+
 STRING_LIT_RE = re.compile(r'"([^"\\]*(?:\\.[^"\\]*)*)"')
 DEBUG_LOG_LINE_RE = re.compile(r'\b(?:Log\.[dvie]|dlog|println)\s*\(')
+RAW_STR_RE = re.compile(r'"""(.*?)"""', re.DOTALL)
 
 
 def strip_allowed_platform_google(text: str) -> str:
@@ -162,6 +183,48 @@ def is_scrubber_line(filename: str, line: str) -> bool:
     )
 
 
+def mask_raw_strings(src: str) -> str:
+    """Blank out triple-quoted raw-string blocks (keeping newlines) so the
+    line-based literal pass neither double-reports raw-string hits nor
+    trips over comment-looking text inside prompts/samples."""
+
+    def blank(m: re.Match[str]) -> str:
+        return re.sub(r"[^\n]", " ", m.group(0))
+
+    return RAW_STR_RE.sub(blank, src)
+
+
+def check_raw_blocks(fname: str, src: str, file_allowed: set[str]) -> list[str]:
+    """Scan triple-quoted raw-string blocks as a unit: the line-based pass
+    only sees quoted text on a single line, so a vendor/model name on its
+    own line inside a prompt or sample would otherwise pass unseen."""
+    violations: list[str] = []
+    for m in RAW_STR_RE.finditer(src):
+        lineno = src.count("\n", 0, m.start()) + 1
+        opener = src[: m.start()].rsplit("\n", 1)[-1]
+        if "vendor-guard-allow: admin" in opener:
+            continue
+        if DEBUG_LOG_LINE_RE.search(opener):
+            continue
+        body = m.group(1)
+        if fname in SCRUBBER_FILES:
+            body = "\n".join(
+                line for line in body.split("\n") if not is_scrubber_line(fname, line)
+            )
+        if not body.strip():
+            continue
+        if body.strip() in file_allowed:
+            continue
+        if body.strip().lower() in INTERNAL_WIRE_IDS:
+            continue
+        hit = find_banned_match(body)
+        if hit:
+            violations.append(
+                f'{fname}:{lineno}: banned vendor/model term \'{hit}\' in raw string "{body.strip()[:100]}"'
+            )
+    return violations
+
+
 def check_kotlin_dir(kotlin_dir: Path) -> list[str]:
     violations: list[str] = []
     if not kotlin_dir.is_dir():
@@ -174,7 +237,10 @@ def check_kotlin_dir(kotlin_dir: Path) -> list[str]:
             continue
         in_block_comment = False
         file_allowed = ALLOWED_KOTLIN_LITERALS_BY_FILE.get(fname, set())
-        for lineno, raw_line in enumerate(kt_path.read_text(encoding="utf-8").splitlines(), 1):
+        table_allowed = INTERNAL_TABLE_LITERALS_BY_FILE.get(fname, set())
+        src = kt_path.read_text(encoding="utf-8")
+        violations.extend(check_raw_blocks(fname, src, file_allowed))
+        for lineno, raw_line in enumerate(mask_raw_strings(src).splitlines(), 1):
             line = raw_line
             if "vendor-guard-allow: admin" in line:
                 continue
@@ -198,7 +264,7 @@ def check_kotlin_dir(kotlin_dir: Path) -> list[str]:
             if DEBUG_LOG_LINE_RE.search(code):
                 continue
             for lit in STRING_LIT_RE.findall(code):
-                if lit in file_allowed:
+                if lit in file_allowed or lit in table_allowed:
                     continue
                 if lit.lower() in INTERNAL_WIRE_IDS:
                     continue
@@ -267,10 +333,29 @@ def run_self_test(repo_root: Path) -> int:
             'fun adminInfo() { val s = "Upstream: Gemini / Claude / Veo" }\n',
             encoding="utf-8",
         )
+        # Raw `"""..."""` block with the vendor name on its own quoteless
+        # line: invisible to the old line-based literal pass.
+        (kt_tmp / "RawPrompt.kt").write_text(
+            'package com.qelva.naje\n'
+            'val sys = """You are a helpful assistant.\n'
+            'Powered by Claude for reasoning tasks."""\n',
+            encoding="utf-8",
+        )
+        # Scrubber regex tables intentionally list vendor names, even inside
+        # raw strings: must stay silent.
+        (kt_tmp / "Dictation.kt").write_text(
+            'package com.qelva.naje\n'
+            'private val RE = Regex(\n'
+            '    """(?i)\\b(gemini|claude)\\b""",\n'
+            ')\n',
+            encoding="utf-8",
+        )
         kt_hits = check_kotlin_dir(kt_tmp)
-        if len(kt_hits) != 1 or "BotSampleUi.kt" not in kt_hits[0]:
+        raw_hits = [h for h in kt_hits if "RawPrompt.kt" in h and "raw string" in h]
+        if len(kt_hits) != 2 or not raw_hits or "BotSampleUi.kt" not in kt_hits[0]:
             print(
-                f"SELF-TEST FAIL: expected 1 Kotlin violation in BotSampleUi.kt (Admin allowlisted), got: {kt_hits}",
+                "SELF-TEST FAIL: expected 2 Kotlin violations "
+                f"(BotSampleUi.kt literal + RawPrompt.kt raw string, Admin/scrubber allowlisted), got: {kt_hits}",
                 file=sys.stderr,
             )
             return 1

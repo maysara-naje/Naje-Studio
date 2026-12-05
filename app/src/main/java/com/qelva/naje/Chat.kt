@@ -2828,7 +2828,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         val docSlides = docData?.optJSONArray("slides")
         if (docSlides != null && docSlides.length() > 0) {
             DeckPreview(
-                title = docData.optString("title").ifBlank { if (Lang.en) "Presentation" else "عرض تقديمي" },
+                title = docData.jsonStr("title").ifBlank { if (Lang.en) "Presentation" else "عرض تقديمي" },
                 slides = docSlides,
                 theme = docData.optJSONObject("theme"),
                 modifier = Modifier.padding(top = 12.dp),
@@ -4060,6 +4060,20 @@ private fun parseDeckHexColor(raw: String?, fallback: Color): Color {
     return Color(0xFF000000 or v)
 }
 
+/** LLM-shaped JSON is untrustworthy: `optString` returns the literal `"null"` for JSON null
+ *  and raw JSON text for arrays/objects, which would leak into the rendered PDF deck.
+ *  These helpers accept only real strings (trimmed) and fall back to `""` otherwise. */
+fun JSONObject.jsonStr(key: String): String {
+    val v = opt(key)
+    return if (v is String) v.trim() else ""
+}
+
+fun JSONArray.jsonStrAt(i: Int): String {
+    if (i < 0 || i >= length()) return ""
+    val v = opt(i)
+    return if (v is String) v.trim() else ""
+}
+
 /** 1:1 Jetpack Compose port of DeckPreviewPane.tsx + DeckSlideStage.tsx for SSE documentData.slides (G12-003). */
 @Composable
 fun DeckPreview(
@@ -4212,19 +4226,19 @@ private fun DeckSlideStageView(
     val slideTheme = slide.optJSONObject("colors") ?: slide.optJSONObject("theme") ?: theme
     val accent = parseDeckHexColor(slideTheme?.optString("accent") ?: theme?.optString("accent"), Color(0xFF4F46E5))
     val content = slide.optJSONObject("content")
-    val title = slide.optString("slideTitle")
-        .ifBlank { slide.optString("title") }
-        .ifBlank { content?.optString("text").orEmpty() }
+    val title = slide.jsonStr("slideTitle")
+        .ifBlank { slide.jsonStr("title") }
+        .ifBlank { content?.jsonStr("text").orEmpty() }
         .ifBlank { if (Lang.en) "Slide ${index + 1}" else "شريحة ${index + 1}" }
-    val subtitle = slide.optString("slideSubtitle").ifBlank { slide.optString("subtitle") }
-    val eyebrow = slide.optString("eyebrow")
-    val text = content?.optString("text").orEmpty()
+    val subtitle = slide.jsonStr("slideSubtitle").ifBlank { slide.jsonStr("subtitle") }
+    val eyebrow = slide.jsonStr("eyebrow")
+    val text = content?.jsonStr("text").orEmpty()
     val bulletsArr = content?.optJSONArray("bulletPoints") ?: slide.optJSONArray("bullets")
     val bullets = remember(slide) {
         buildList {
             if (bulletsArr != null) {
                 for (i in 0 until minOf(6, bulletsArr.length())) {
-                    val b = bulletsArr.optString(i).trim()
+                    val b = bulletsArr.jsonStrAt(i)
                     if (b.isNotBlank()) add(b)
                 }
             }
@@ -4236,9 +4250,9 @@ private fun DeckSlideStageView(
             if (cardsArr != null) {
                 for (i in 0 until minOf(4, cardsArr.length())) {
                     val c = cardsArr.optJSONObject(i) ?: continue
-                    val ct = c.optString("title").trim()
-                    val cx = c.optString("text").trim()
-                    val ck = c.optString("iconKeyword").trim()
+                    val ct = c.jsonStr("title")
+                    val cx = c.jsonStr("text")
+                    val ck = c.jsonStr("iconKeyword")
                     if (ct.isNotBlank() || cx.isNotBlank()) add(Triple(ct, cx, ck))
                 }
             }
@@ -4250,7 +4264,7 @@ private fun DeckSlideStageView(
             if (barsArr != null) {
                 for (i in 0 until minOf(5, barsArr.length())) {
                     val b = barsArr.optJSONObject(i) ?: continue
-                    val bl = b.optString("label").trim()
+                    val bl = b.jsonStr("label")
                     val bv = b.optDouble("value", 0.0).let { if (it.isNaN()) 0.0 else it }
                     val bm = b.optDouble("max", 100.0).let { if (it.isNaN() || it <= 0.0) 100.0 else it }
                     if (bl.isNotBlank()) add(Triple(bl, bv, bm))
@@ -4259,8 +4273,8 @@ private fun DeckSlideStageView(
         }
     }
     val stats = content?.optJSONObject("stats")
-    val statVal = stats?.optString("value").orEmpty()
-    val statLbl = stats?.optString("label").orEmpty()
+    val statVal = stats?.jsonStr("value").orEmpty()
+    val statLbl = stats?.jsonStr("label").orEmpty()
     val layoutIn = slide.optString("layoutTemplate", "bullet_list")
     val isDarkSlide = layoutIn == "full_background_image"
     val isTitleSlide = isDarkSlide || layoutIn == "title_slide"
@@ -4462,6 +4476,7 @@ private fun DeckSlideStageView(
                         }
                         layoutIn == "split_image_left" || layoutIn == "split_image_right" -> {
                             val slideImg = remember(slide) { deckImageUrl(slide, content) }
+                            val promptTxt = content?.jsonStr("aiImagePrompt").orEmpty().ifBlank { subtitle.ifBlank { title } }
                             val flip = layoutIn == "split_image_left"
                             Row(
                                 Modifier.fillMaxSize(),

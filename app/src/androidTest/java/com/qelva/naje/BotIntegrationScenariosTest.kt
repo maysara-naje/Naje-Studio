@@ -41,7 +41,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * 5 Emulator-runnable Android E2E scenarios for Naje Bot (P12-04):
+ * 5 Compose integration scenarios for Naje Bot (P12-04) — NOT end-to-end:
+ * hand-built SSE payloads and `sampleBot*()` fixtures drive the real composables
+ * (`BotTaskCard`, `BotApprovalsContent`, `BotComputerControlsContent`,
+ * `BotRoutinesContent`, `BotMemoryScreenContent`) with local state only.
+ * No `/api/bot/stream` call, no network/auth/billing path is exercised here;
+ * a passing suite does not imply production endpoints work.
  *   1. Bot chat (RTL composer send + SSE step/tool stream -> BotTaskCard)
  *   2. Approval (editable outgoing draft + approve decision)
  *   3. Computer card (truthful power state, hold/release control, and «بالدور» queue card)
@@ -52,7 +57,7 @@ import org.junit.runner.RunWith
  *   ./scripts/run_android_e2e.sh
  */
 @RunWith(AndroidJUnit4::class)
-class BotE2eScenariosTest {
+class BotIntegrationScenariosTest {
 
     @get:Rule
     val composeRule = createComposeRule()

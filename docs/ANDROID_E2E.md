@@ -1,6 +1,10 @@
-# Naje Bot Android Guards & Emulator E2E Scenarios (`P08-09`, `P12-10`, `P12-04`)
+# Naje Bot Android Guards & Emulator Integration Scenarios (`P08-09`, `P12-10`, `P12-04`)
 
-This document explains how to run the security/copy guards and the 5 Android instrumentation E2E scenarios for Naje Bot.
+This document explains how to run the security/copy guards and the 5 Android instrumentation integration scenarios for Naje Bot.
+
+> These scenarios are Compose **integration** tests with local fixtures
+> (`BotIntegrationScenariosTest`) — they do not call `/api/bot/stream` and do not
+> cover the network, auth, or billing paths. Server end-to-end coverage is still open.
 
 ---
 
@@ -42,9 +46,9 @@ python3 scripts/check_vendor_strings.py --self-test
 
 ---
 
-## 2. The 5 Emulator E2E Scenarios (`P12-04`)
+## 2. The 5 Emulator Integration Scenarios (`P12-04`)
 
-Defined in [`app/src/androidTest/java/com/qelva/naje/BotE2eScenariosTest.kt`](../app/src/androidTest/java/com/qelva/naje/BotE2eScenariosTest.kt) (`AndroidJUnit4` + Jetpack Compose `createComposeRule()`), running deterministically in Arabic-first RTL mode (`LayoutDirection.Rtl`, `Lang.en = false`):
+Defined in [`app/src/androidTest/java/com/qelva/naje/BotIntegrationScenariosTest.kt`](../app/src/androidTest/java/com/qelva/naje/BotIntegrationScenariosTest.kt) (`AndroidJUnit4` + Jetpack Compose `createComposeRule()`), running deterministically in Arabic-first RTL mode (`LayoutDirection.Rtl`, `Lang.en = false`):
 
 1. **`scenario1_botChat_streamsStepsShowsTaskCardAndSupportsRtlSend`** — *Bot Chat*
    - Drives SSE event parsing/deduplication (`BotSseParser`, `BotEventDeduper`, `reduceBotEvent`) into `BotTaskCard` and `BotRtlComposer`, sends an Arabic message, verifies the live step/tool progress card updates and vendor names are scrubbed.
@@ -88,7 +92,7 @@ adb shell 'while [[ -z $(getprop sys.boot_completed) ]]; do sleep 1; done'
 Or run directly via Gradle:
 ```bash
 ./gradlew :app:connectedDebugAndroidTest \
-  -Pandroid.testInstrumentationRunnerArguments.class=com.qelva.naje.BotE2eScenariosTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.qelva.naje.BotIntegrationScenariosTest \
   --max-workers=1
 ```
 

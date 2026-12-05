@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Naje Bot Android E2E & Guards Runner (P08-09, P12-10, P12-04)
+# Naje Bot Android integration & Guards Runner (P08-09, P12-10, P12-04)
+# NOTE: the "scenarios" below are Compose integration tests with local fixtures
+# (BotIntegrationScenariosTest) — not server end-to-end; they never hit /api/bot/stream.
 #
 # Runs:
 #   1. Manifest permission guard (checkManifestPermissions)
 #   2. Vendor/model strings guard (checkVendorStrings)
 #   3. Builds debug + androidTest APKs
-#   4. Executes the 5 Bot E2E scenarios on a connected Android emulator/device:
+#   4. Executes the 5 Bot integration scenarios on a connected Android emulator/device:
 #      - scenario1_botChat_streamsStepsShowsTaskCardAndSupportsRtlSend
 #      - scenario2_approval_editsDraftAndSubmitsApproveDecision
 #      - scenario3_computerCard_showsTruthfulPowerStateQueueAndHoldControlToggle
@@ -79,14 +81,14 @@ if [[ -z "$ONLINE_DEVICES" ]]; then
   exit 1
 fi
 
-TARGET_CLASS="com.qelva.naje.BotE2eScenariosTest"
+TARGET_CLASS="com.qelva.naje.BotIntegrationScenariosTest"
 if [[ -n "$SCENARIO" ]]; then
   TARGET_CLASS="${TARGET_CLASS}#${SCENARIO}"
 fi
 
-echo "==> [4/4] Running Android E2E instrumentation suite: $TARGET_CLASS"
+echo "==> [4/4] Running Android integration instrumentation suite: $TARGET_CLASS"
 ./gradlew :app:connectedDebugAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class="$TARGET_CLASS" \
   $OFFLINE_FLAG --max-workers=1
 
-echo "ALL E2E SCENARIOS PASSED."
+echo "ALL INTEGRATION SCENARIOS PASSED."

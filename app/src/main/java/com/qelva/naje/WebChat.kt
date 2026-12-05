@@ -6,7 +6,14 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.ui.graphics.Brush
@@ -372,6 +379,18 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     LaunchedEffect(input) { if (!preview && !temp) { kotlinx.coroutines.delay(400); draftPrefs.edit().putString("d_" + (chatIdIn ?: "new_$type"), input).apply() } }
     var pasteChip by remember(chatIdIn) { mutableStateOf<Pair<String, Int>?>(null) }
     var dismissedInfographicChip by remember(chatIdIn) { mutableStateOf(false) }
+    var composerCursor by remember { mutableStateOf<Int?>(null) }
+    var cursorRequest by remember { mutableStateOf<Int?>(null) }
+    fun insertDualSpeaker(sameSpeaker: Boolean, at: Int? = null): Boolean {
+        if (type != "voice" || st.voiceMode != "dual") return false
+        val cur = (at ?: composerCursor ?: input.length).coerceIn(0, input.length)
+        val (nt, nc) = insertSpeakerLineAt(input, cur, cur, st.spk1Name, st.spk2Name, sameSpeaker, ctx)
+        input = nt
+        composerCursor = nc
+        cursorRequest = nc
+        ComposerFocus.request()
+        return true
+    }
     var showInfographicModal by remember { mutableStateOf(preview && PreviewFlags.screen == "infographic-modal") }
     var showDualSpeakersModal by remember { mutableStateOf(preview && PreviewFlags.screen == "dual-speakers") }
     var playingVoiceSample by remember { mutableStateOf<String?>(null) }
@@ -2039,10 +2058,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         input = input,
                         speaker1Name = st.spk1Name,
                         speaker2Name = st.spk2Name,
-                        onInsertNextSpeaker = {
-                            input = insertNextSpeakerLineText(input, st.spk1Name, st.spk2Name, ctx)
-                            ComposerFocus.request()
-                        },
+                        onInsertNextSpeaker = { insertDualSpeaker(sameSpeaker = false) },
                         onEditNames = { showDualSpeakersModal = true },
                     )
                 })
@@ -2097,6 +2113,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 else -> null
             },
             liveActivity = if (busy && !detached) (if (slow) tr(R.string.ct_slow) else activity) else null,
+            onCursorChange = if (type == "voice" && st.voiceMode == "dual") ({ composerCursor = it }) else null,
+            onDualEnter = if (type == "voice" && st.voiceMode == "dual") ({ at -> insertDualSpeaker(sameSpeaker = false, at = at) }) else null,
+            onDualShiftEnter = if (type == "voice" && st.voiceMode == "dual") ({ at -> insertDualSpeaker(sameSpeaker = true, at = at) }) else null,
+            cursorRequest = cursorRequest,
+            onCursorRequestConsumed = { cursorRequest = null },
             onSend = {
                 val finalInput = if (dictation.active) dictation.commitAndStop() else input
                 val body = listOfNotNull(pasteChip?.first, finalInput.takeIf { it.isNotBlank() }).joinToString("\n\n")
@@ -2227,8 +2248,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     InfographicTemplatesModal(
         isOpen = showInfographicModal,
         onClose = { showInfographicModal = false },
-        onSelectPrompt = { prompt ->
-            input = prompt
+        onSelectTemplate = { _, prompt ->
+            // Preserve the user's own composer data: append the template description for review.
+            input = combineTemplatePrompt(input, prompt)
             showInfographicModal = false
             ComposerFocus.request()
         },
@@ -2706,7 +2728,7 @@ private val LuZapImg: androidx.compose.ui.graphics.vector.ImageVector by lazy {
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, dictating: Boolean = false, dictationConnecting: Boolean = false, dictationLevel: Float = 0f, interimText: String = "", onCancelDictation: () -> Unit = {}, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onRetryFile: (Int) -> Unit = {}, onMoveFile: ((Int, Int) -> Unit)? = null, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, voiceMode: String = "single", onOpenDualDialogue: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null, liveActivity: String? = null) =
+fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, dictating: Boolean = false, dictationConnecting: Boolean = false, dictationLevel: Float = 0f, interimText: String = "", onCancelDictation: () -> Unit = {}, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onRetryFile: (Int) -> Unit = {}, onMoveFile: ((Int, Int) -> Unit)? = null, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, voiceMode: String = "single", onOpenDualDialogue: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null, liveActivity: String? = null, onCursorChange: ((Int) -> Unit)? = null, onDualEnter: ((cursor: Int) -> Boolean)? = null, onDualShiftEnter: ((cursor: Int) -> Boolean)? = null, cursorRequest: Int? = null, onCursorRequestConsumed: () -> Unit = {}) =
     Column(Modifier.fillMaxWidth()) {
     Spacer(Modifier.fillMaxWidth().height(4.dp))
     Box(Modifier.fillMaxWidth().najeComposerSurround().padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 8.dp)) {
@@ -3009,13 +3031,34 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                         }
                     }
                     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp, max = 148.dp).verticalScroll(inputScroll)) {
+                        // Cursor tracking for dual-dialogue Enter handling: String contract stays, cursor rides inside.
+                        var fieldValue by remember { mutableStateOf(TextFieldValue(displayInput)) }
+                        if (fieldValue.text != displayInput) {
+                            fieldValue = fieldValue.copy(text = displayInput, selection = TextRange(displayInput.length))
+                        }
+                        LaunchedEffect(cursorRequest) {
+                            cursorRequest?.let { req ->
+                                fieldValue = fieldValue.copy(selection = TextRange(req.coerceIn(0, fieldValue.text.length)))
+                                onCursorRequestConsumed()
+                            }
+                        }
                         TextField(
-                            value = displayInput,
+                            value = fieldValue,
                             onValueChange = { next ->
+                                fieldValue = next
                                 if (dictating || hasInterim) onCancelDictation()
-                                onInput(next)
+                                onInput(next.text)
+                                onCursorChange?.invoke(next.selection.start.coerceIn(0, next.text.length))
                             },
-                            modifier = Modifier.fillMaxWidth().focusRequester(focusReq).onFocusChanged { wellFocused = it.hasFocus },
+                            modifier = Modifier.fillMaxWidth().focusRequester(focusReq).onFocusChanged { wellFocused = it.hasFocus }
+                                .onPreviewKeyEvent { ev ->
+                                    if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                    if (ev.key != Key.Enter && ev.key != Key.NumPadEnter) return@onPreviewKeyEvent false
+                                    val handler = if (ev.isShiftPressed) onDualShiftEnter else onDualEnter
+                                        ?: return@onPreviewKeyEvent false
+                                    val cur = fieldValue.selection.start.coerceIn(0, fieldValue.text.length)
+                                    handler(cur)
+                                },
                             placeholder = { Text(ph, color = W.muted, fontSize = 12.sp, lineHeight = 19.5.sp) },
                             maxLines = Int.MAX_VALUE,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 12.sp, lineHeight = 19.5.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),

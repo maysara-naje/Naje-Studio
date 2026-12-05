@@ -112,6 +112,10 @@ private val BRAND = listOf(
     "DeepSeek" to "Naje", "NVIDIA" to "Naje", "Kimi" to "Naje", "Moonshot" to "Naje",
     "NVIDIA(?: NIM)?" to "Naje", "NIM" to "Naje", "Nemotron" to "Naje", "DeepSeek" to "Naje", "Grok" to "Naje",
     "Qwen" to "Naje", "Llama" to "Naje", "Meta(?: AI)?" to "Naje", "Mistral" to "Naje", "Kimi" to "Naje",
+    "(?i:DeepSeek)(?:[\\s-]*[VR]\\d+(?:\\.\\d+)?)?" to "Naje", "(?i:Anthropic)" to "Naje",
+    "(?i:Kimi)(?:[\\s-]*K\\d+(?:\\.\\d+)?)?" to "Naje", "(?i:Moonshot)(?:\\s+AI)?" to "Naje", "(?i:NVIDIA)" to "Naje",
+    "(?i:Gro[kq])(?:\\s+Bot)?" to "Naje", "(?i:xAI)" to "Naje", "(?i:Llama)(?:\\s+\\d\\w*)?" to "Naje", "(?i:Mistral)" to "Naje",
+    "(?i:Qwen)\\d*\\w*" to "Naje", "(?i:ElevenLabs)" to "Naje", "Chirp" to "Naje", "(?i:Google\\s+Cloud)" to "Naje",
     "جيميني" to "ناجي", "جيمناي" to "ناجي"
 ).map { (a, b) -> Regex("(?<![\\w/._=-])(?:Naje )?$a(?![\\w/_=-]|\\.\\w)", RegexOption.IGNORE_CASE) to b }
 fun brand(s: String): String = if (s.isEmpty()) s else BRAND.fold(s) { acc, (r, b) -> r.replace(acc, b) }

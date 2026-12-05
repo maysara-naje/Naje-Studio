@@ -75,13 +75,13 @@ private fun parseRows(raw: String, fallback: String): Pair<String, List<Pair<Str
     return heading to rows
 }
 
-private data class ClarifyQ(val n: Int, val q: String, val options: List<String>)
-private fun parseClarify(raw: String): List<ClarifyQ> {
+internal data class ClarifyQ(val n: Int, val q: String, val options: List<String>)
+internal fun parseClarify(raw: String): List<ClarifyQ> {
     val out = mutableListOf<ClarifyQ>(); var n = 0; var q = ""; var opts = mutableListOf<String>()
     fun flush() { if (q.isNotBlank() && opts.size >= 2) out += ClarifyQ(n, q, opts.toList()) }
     raw.lines().map { it.trim() }.forEach { l ->
         val qm = Regex("^(?:###?\\s*)?(\\d+)[.\\-)]\\s+(.+)$").find(l)
-        if (qm != null) { flush(); n = qm.groupValues[1].toInt(); q = qm.groupValues[2].replace("**", "").trim(); opts = mutableListOf(); return@forEach }
+        if (qm != null) { flush(); n = qm.groupValues[1].toIntOrNull() ?: (out.size + 1); q = qm.groupValues[2].replace("**", "").trim(); opts = mutableListOf(); return@forEach }
         Regex("^[-*•]\\s+(.+)$").find(l)?.let { if (q.isNotBlank()) opts += it.groupValues[1].replace("**", "").trim() }
     }
     flush(); return out

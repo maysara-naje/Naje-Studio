@@ -1792,6 +1792,13 @@ fun validateBotSecureFormValues(
     return BotVaultValidation(valid = errAr.isEmpty(), errorsAr = errAr, errorsEn = errEn)
 }
 
+/**
+ * True only when a cancel-form response explicitly confirms cancellation.
+ * `{}` or an unconfirmed body is NOT a cancel.
+ */
+internal fun isFormCancelConfirmed(json: JSONObject): Boolean =
+    json.optBoolean("ok", json.optBoolean("cancelled", json.optBoolean("success", false)))
+
 /** Builds the direct JSON payload for `POST /api/bot/forms/:id` (never stored in chat state). */
 fun buildBotSecureFormPayload(
     values: Map<String, String>,

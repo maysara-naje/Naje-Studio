@@ -246,6 +246,13 @@ fun validateTelegramBotToken(raw: String): BotVaultValidation {
     return BotVaultValidation(valid = errAr.isEmpty(), errorsAr = errAr, errorsEn = errEn)
 }
 
+/**
+ * True only when a disconnect-channel response explicitly confirms the disconnect.
+ * `{}` or an unconfirmed body keeps the channel listed.
+ */
+internal fun isDisconnectConfirmed(json: JSONObject): Boolean =
+    json.optBoolean("disconnected", json.optBoolean("ok", json.optBoolean("success", false)))
+
 fun buildTelegramLinkPayload(draft: BotTelegramLinkDraft): JSONObject = JSONObject().apply {
     put("channel", BotChannelKind.TELEGRAM.wire)
     put("token", draft.botToken.trim())
@@ -749,6 +756,45 @@ fun parseBotNotificationSettings(
 }
 
 // ── 3. Voice Memo Models, WAV Encoder & Audio Recorder (P09-07) ─────────────
+
+/**
+ * Multipart upload route chain for voice memos. Documented contract first, then the
+ * alternate mounted voice routes. Every hop is multipart (never JSON base64); each hop
+ * only fires when the previous route is unmounted ([BotApiResult.ComingSoon]).
+ */
+internal object BotVoiceMemoRoutes {
+    const val PRIMARY = "/api/bot/voice-memo"
+    const val ALT_MEMO = "/api/bot/voice/memo"
+    const val ALT_CHANNEL_MEMO = "/api/bot/voice/channel-memo"
+    val uploadPaths: List<String> = listOf(PRIMARY, ALT_MEMO, ALT_CHANNEL_MEMO)
+}
+
+/**
+ * Notification settings route chain. Documented `settings` contract first, then the
+ * alternate `preferences` contract with the same method and payload shape.
+ */
+internal object BotNotificationRoutes {
+    const val SETTINGS = "/api/bot/notifications/settings"
+    const val PREFERENCES = "/api/bot/notifications/preferences"
+    val getPaths: List<String> = listOf(SETTINGS, PREFERENCES)
+    /** (path, method) in attempt order: documented contract first, same payload everywhere. */
+    val updateChain: List<Pair<String, String>> = listOf(
+        SETTINGS to "PUT",
+        SETTINGS to "POST",
+        PREFERENCES to "PUT",
+        PREFERENCES to "POST",
+    )
+}
+
+/**
+ * Channel identity link-code route chain. Documented `identity/code` first, then the
+ * alternate `link-codes` alias, then the legacy per-channel link-code route.
+ */
+internal object BotChannelLinkCodeRoutes {
+    const val PRIMARY = "/api/bot/channels/identity/code"
+    const val LINK_CODES_ALIAS = "/api/bot/channels/link-codes"
+    fun legacyChannelPath(channelWire: String): String = "/api/bot/channels/$channelWire/link-code"
+}
 
 const val BOT_VOICE_MEMO_SAMPLE_RATE_HZ = 16_000
 const val BOT_VOICE_MEMO_MIN_DURATION_MS = 800L

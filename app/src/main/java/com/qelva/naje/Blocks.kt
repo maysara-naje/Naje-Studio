@@ -3142,32 +3142,170 @@ private fun NajeDetailsWidget(raw: String, live: Boolean) {
  * NAJE-DIAGRAM / SVG — Sanitized Vector Diagram Card + Lightbox
  * ============================================================================ */
 
+/** Elements that may survive SVG sanitization. Everything else (script/style/image/a/animate/…) is dropped with its subtree. */
+internal val SVG_ALLOWED_ELEMENTS = setOf(
+    "svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon",
+    "text", "tspan", "defs", "lineargradient", "radialgradient", "stop",
+    "clippath", "use", "symbol", "marker", "title", "desc",
+)
+
+/** Presentation/geometry attributes that may survive. `style`, event handlers and URL-bearing attributes are handled separately. */
+internal val SVG_ALLOWED_ATTRS = setOf(
+    "viewbox", "width", "height", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r",
+    "rx", "ry", "points", "d", "transform", "fill", "stroke", "stroke-width",
+    "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "stroke-dashoffset",
+    "stroke-opacity", "fill-opacity", "fill-rule", "clip-rule", "opacity",
+    "font-size", "font-family", "font-weight", "font-style", "text-anchor",
+    "dominant-baseline", "textLength", "offset", "stop-color", "stop-opacity",
+    "gradientunits", "gradienttransform", "preserveaspectratio", "id", "transform-origin",
+)
+
+private val SVG_SAFE_VALUE_RX = Regex("^[a-zA-Z0-9#.,()%'\"\\s_\\-+]+$")
+private val SVG_URL_REF_RX = Regex("^url\\(#([^)\"']+)\\)$")
+
+/** Keep only `url(#local)` references; any other url() (external file, data:) is dropped. */
+internal fun svgSafePaintValue(value: String): String? {
+    val v = value.trim()
+    if (!v.contains("url(", ignoreCase = true)) return v
+    val single = SVG_URL_REF_RX.matchEntire(v) ?: return null
+    if (single.groupValues[1].isBlank()) return null
+    return v
+}
+
+internal fun svgSafeAttrValue(name: String, value: String): String? {
+    val v = value.trim()
+    if (v.isEmpty()) return null
+    if (v.contains("javascript:", ignoreCase = true)) return null
+    if (name == "href" || name == "xlink:href") {
+        // Internal fragment refs only; external files and data: URLs are never linkable.
+        return if (v.startsWith("#") && v.length > 1 && !v.contains(Regex("\\s")) &&
+            !v.contains("javascript:", ignoreCase = true) && !v.contains("data:", ignoreCase = true)
+        ) v else null
+    }
+    if (name == "transform") {
+        if (!SVG_SAFE_VALUE_RX.matches(v)) return null
+        return v
+    }
+    if (name == "style") {
+        val kept = v.split(";").mapNotNull { decl ->
+            val kv = decl.split(":").map { it.trim() }
+            if (kv.size != 2) return@mapNotNull null
+            val prop = kv[0].lowercase()
+            if (prop !in SVG_ALLOWED_ATTRS || prop == "id") return@mapNotNull null
+            val propVal = svgSafePaintValue(kv[1]) ?: return@mapNotNull null
+            if (!SVG_SAFE_VALUE_RX.matches(propVal)) return@mapNotNull null
+            "$prop:$propVal"
+        }
+        if (kept.isEmpty()) return null
+        return kept.joinToString(";")
+    }
+    if (name in setOf("fill", "stroke", "clip-path", "mask", "filter", "color")) {
+        return svgSafePaintValue(v)
+    }
+    return v
+}
+
+private fun svgEscapeText(t: String): String =
+    t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+private fun svgEscapeAttr(v: String): String =
+    v.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;")
+
+private fun svgLocalName(node: org.w3c.dom.Node): String {
+    val local = node.localName?.substringAfter(':')?.lowercase()
+    if (!local.isNullOrBlank()) return local
+    return node.nodeName.substringAfter(':').lowercase()
+}
+
+private fun appendSanitizedSvgNode(node: org.w3c.dom.Node, out: StringBuilder, isRoot: Boolean) {
+    when (node.nodeType) {
+        org.w3c.dom.Node.TEXT_NODE, org.w3c.dom.Node.CDATA_SECTION_NODE -> {
+            val t = node.nodeValue ?: return
+            if (t.isBlank()) return
+            out.append(svgEscapeText(t))
+            return
+        }
+        org.w3c.dom.Node.ELEMENT_NODE -> Unit
+        else -> return // comments, PIs: dropped
+    }
+    val tag = svgLocalName(node)
+    if (tag !in SVG_ALLOWED_ELEMENTS) return // disallowed element + subtree dropped
+    out.append('<').append(tag)
+    if (isRoot) out.append(" xmlns=\"http://www.w3.org/2000/svg\"")
+    val attrs = node.attributes
+    if (attrs != null) {
+        for (i in 0 until attrs.length) {
+            val a = attrs.item(i)
+            val name = a.nodeName.substringAfter(':').lowercase()
+            if (name.startsWith("on")) continue
+            if (name == "xmlns" || name.startsWith("xmlns:")) continue
+            if (name !in SVG_ALLOWED_ATTRS && name != "href" && name != "xlink:href" && name != "style") continue
+            val safe = svgSafeAttrValue(name, a.nodeValue ?: continue) ?: continue
+            out.append(' ').append(if (name == "xlink:href") "href" else name)
+                .append("=\"").append(svgEscapeAttr(safe)).append('"')
+        }
+    }
+    val kids = node.childNodes
+    var hasContent = false
+    val inner = StringBuilder()
+    for (i in 0 until kids.length) {
+        val before = inner.length
+        appendSanitizedSvgNode(kids.item(i), inner, false)
+        if (inner.length != before) hasContent = true
+    }
+    if (!hasContent) {
+        out.append("/>")
+    } else {
+        out.append('>').append(inner).append("</").append(tag).append('>')
+    }
+}
+
+/**
+ * Parses SVG with a real XML parser (namespace-aware, DOCTYPE/external entities disabled) and
+ * re-emits only allowlisted elements/attributes. Returns null when the input is not an SVG
+ * document or fails safe parsing — callers must refuse to render/download, never fall back.
+ */
 internal fun sanitizeSvgMarkup(rawSvg: String): String? {
     val s = rawSvg.trim()
     val startMatch = Regex("<svg[\\s>]", RegexOption.IGNORE_CASE).find(s) ?: return null
     val endIdx = s.lastIndexOf("</svg>", ignoreCase = true)
     if (endIdx <= startMatch.range.first) return null
-    var svg = s.substring(startMatch.range.first, endIdx + 6)
-    svg = svg
-        .replace(Regex("<script\\b[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("<foreignObject\\b[\\s\\S]*?</foreignObject>", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("<iframe\\b[\\s\\S]*?</iframe>", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("\\son[a-z]+\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s>]+)", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("javascript\\s*:", RegexOption.IGNORE_CASE), "")
-    Regex("<svg\\b([^>]*)>", RegexOption.IGNORE_CASE).find(svg)?.let { m ->
-        var cleanedAttrs = m.groupValues[1]
-            .replace(Regex("\\bstyle\\s*=\\s*(?:\"[^\"]*\"|'[^']*')", RegexOption.IGNORE_CASE), "")
-            .trim()
-        if (!Regex("\\bviewBox\\s*=", RegexOption.IGNORE_CASE).containsMatchIn(cleanedAttrs)) {
-            val w = Regex("\\bwidth\\s*=\\s*[\"']?(\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE).find(cleanedAttrs)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.takeIf { it > 0 } ?: 800.0
-            val h = Regex("\\bheight\\s*=\\s*[\"']?(\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE).find(cleanedAttrs)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.takeIf { it > 0 } ?: 450.0
-            cleanedAttrs = "$cleanedAttrs viewBox=\"0 0 ${w.roundToInt()} ${h.roundToInt()}\"".trim()
+    val svg = s.substring(startMatch.range.first, endIdx + 6)
+    return try {
+        val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+        factory.isNamespaceAware = true
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
+        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+        factory.isXIncludeAware = false
+        factory.isExpandEntityReferences = false
+        val builder = factory.newDocumentBuilder()
+        builder.setErrorHandler(object : org.xml.sax.ErrorHandler {
+            override fun warning(e: org.xml.sax.SAXParseException) = Unit
+            override fun error(e: org.xml.sax.SAXParseException) { throw e }
+            override fun fatalError(e: org.xml.sax.SAXParseException) { throw e }
+        })
+        val doc = builder.parse(org.xml.sax.InputSource(java.io.StringReader(svg)))
+        val root = doc.documentElement ?: return null
+        if (svgLocalName(root) != "svg") return null
+        val out = StringBuilder()
+        appendSanitizedSvgNode(root, out, true)
+        val clean = out.toString()
+        if (clean.length < 10) return null
+        // Preserve the old auto-viewBox behavior for SVGs that only carry width/height.
+        if (!clean.contains("viewBox", ignoreCase = true)) {
+            val w = Regex("\\bwidth\\s*=\\s*\"([\\d.]+)").find(clean)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.takeIf { it > 0 }
+            val h = Regex("\\bheight\\s*=\\s*\"([\\d.]+)").find(clean)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.takeIf { it > 0 }
+            if (w != null && h != null) {
+                return clean.replaceFirst(">", " viewBox=\"0 0 ${w.toInt()} ${h.toInt()}\">")
+            }
         }
-        val replacement = "<svg $cleanedAttrs style=\"width:100%;height:auto;max-height:460px;display:block;\">"
-        svg = svg.replaceRange(m.range, replacement)
+        clean
+    } catch (_: Exception) {
+        null
     }
-    return svg
 }
+
 
 private data class ParsedNajeDiagram(
     val title: String?,
@@ -5034,55 +5172,80 @@ private fun downloadStagePayload(
     main: android.os.Handler,
     onToast: (String, StageToastKind) -> Unit,
 ) {
-    val dataMatch = STAGE_DATA_URL_RX.matchEntire(payload)
-    val mime: String
-    val bytes: ByteArray
-    if (dataMatch != null) {
-        mime = dataMatch.groupValues[1].lowercase()
-        val meta = dataMatch.groupValues[2]
-        val body = dataMatch.groupValues[3]
-        bytes = runCatching {
-            if (meta.contains("base64", ignoreCase = true)) android.util.Base64.decode(body.trim(), android.util.Base64.DEFAULT)
-            else java.net.URLDecoder.decode(body, "UTF-8").toByteArray(Charsets.UTF_8)
-        }.getOrNull() ?: return
-    } else if (!STAGE_UNSAFE_SCHEME_RX.containsMatchIn(payload)) {
-        mime = if (STAGE_SAFE_MIME_RX.containsMatchIn(rawMime)) rawMime else "text/plain;charset=utf-8"
-        bytes = payload.toByteArray(Charsets.UTF_8)
-    } else {
+    // Cheap length gate on the caller thread: never regex/decode a huge payload on the main thread.
+    if (stageDataUrlTooLarge(payload)) {
+        main.post { onToast(if (Lang.en) "File is too large to download" else "الملف كبير جداً ولا يمكن تنزيله", StageToastKind.INFO) }
         return
     }
 
     AppScope.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-        val baseMime = mime.substringBefore(';').ifBlank { "application/octet-stream" }
+        val dataMatch = STAGE_DATA_URL_RX.matchEntire(payload)
+        val mime: String
+        val bytes: ByteArray
+        if (dataMatch != null) {
+            mime = dataMatch.groupValues[1].lowercase()
+            val meta = dataMatch.groupValues[2]
+            val body = dataMatch.groupValues[3]
+            bytes = runCatching {
+                if (meta.contains("base64", ignoreCase = true)) android.util.Base64.decode(body.trim(), android.util.Base64.DEFAULT)
+                else java.net.URLDecoder.decode(body, "UTF-8").toByteArray(Charsets.UTF_8)
+            }.getOrNull()
+                ?: run {
+                    main.post { onToast(if (Lang.en) "Could not download this file" else "تعذر تنزيل هذا الملف", StageToastKind.INFO) }
+                    return@launch
+                }
+        } else if (!STAGE_UNSAFE_SCHEME_RX.containsMatchIn(payload)) {
+            mime = if (STAGE_SAFE_MIME_RX.containsMatchIn(rawMime)) rawMime else "text/plain;charset=utf-8"
+            bytes = payload.toByteArray(Charsets.UTF_8)
+        } else {
+            return@launch
+        }
+        // Active content must never be saved as-is: HTML downloads as .txt, SVG is re-sanitized first.
+        val baseMime = mime.substringBefore(';').trim().lowercase().ifBlank { "application/octet-stream" }
+        var outName = safeName
+        var outMime = baseMime
+        var outBytes = bytes
+        if (baseMime == "text/html") {
+            outMime = "text/plain;charset=utf-8"
+            outName = safeName.replace(Regex("\\.html?$", RegexOption.IGNORE_CASE), ".txt")
+                .let { renamed -> if (renamed == safeName) "$safeName.txt" else renamed }
+        } else if (baseMime == "image/svg+xml" || baseMime == "application/svg+xml") {
+            val clean = runCatching { sanitizeSvgMarkup(bytes.toString(Charsets.UTF_8)) }.getOrNull()
+            if (clean == null) {
+                main.post { onToast(if (Lang.en) "This file was blocked for safety" else "تم حظر هذا الملف لأسباب تتعلق بالسلامة", StageToastKind.INFO) }
+                return@launch
+            }
+            outBytes = clean.toByteArray(Charsets.UTF_8)
+        }
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             val savedToDownloads = runCatching {
                 val values = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safeName)
-                    put(android.provider.MediaStore.Downloads.MIME_TYPE, baseMime)
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, outName)
+                    put(android.provider.MediaStore.Downloads.MIME_TYPE, outMime)
                     put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
                 }
                 val uri = c.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
-                c.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                c.contentResolver.openOutputStream(uri)?.use { it.write(outBytes) }
                 values.clear()
                 values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
                 c.contentResolver.update(uri, values, null, null)
                 true
             }.getOrDefault(false)
             if (savedToDownloads) {
-                main.post { onToast(if (Lang.en) "Downloaded $safeName" else "تم تنزيل $safeName", StageToastKind.SUCCESS) }
+                main.post { onToast(if (Lang.en) "Downloaded $outName" else "تم تنزيل $outName", StageToastKind.SUCCESS) }
                 return@launch
             }
         }
         runCatching {
             val dir = java.io.File(c.cacheDir, "docs").apply { mkdirs() }
-            val f = java.io.File(dir, safeName).apply { writeBytes(bytes) }
+            val f = java.io.File(dir, outName).apply { writeBytes(outBytes) }
             val uri = androidx.core.content.FileProvider.getUriForFile(c, c.packageName + ".files", f)
             val intent = android.content.Intent.createChooser(
                 android.content.Intent(android.content.Intent.ACTION_SEND)
-                    .setType(baseMime)
+                    .setType(outMime)
                     .putExtra(android.content.Intent.EXTRA_STREAM, uri)
                     .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                safeName,
+                outName,
             ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             c.startActivity(intent)
         }

@@ -41,12 +41,13 @@ class BotEventsTest {
         assertEquals("{\"stepId\":\"s1\",\n\"title\":\"قراءة الملفات\"}", frames[0].data)
         assertEquals(2500L, frames[0].retryMs)
 
-        // Frame 2: inherits sticky lastEventId when id field omitted
-        assertEquals("101", frames[1].id)
+        // Frames without an explicit id carry no id: the sticky lastEventId is for the
+        // `Last-Event-ID` reconnect header only and must not leak into dedup.
+        assertNull(frames[1].id)
         assertEquals("text.delta", frames[1].event)
 
         // Frame 3: id containing NUL is ignored per SSE spec, keeping sticky lastEventId
-        assertEquals("101", frames[2].id)
+        assertNull(frames[2].id)
         assertEquals("101", parser.lastEventId)
     }
 
@@ -248,6 +249,103 @@ class BotEventsTest {
         )
         assertFalse("Vendor leaked: ${scrubbed.messageAr}", banned.containsMatchIn(scrubbed.messageAr))
         assertFalse("Vendor leaked: ${scrubbed.nextStepAr}", banned.containsMatchIn(scrubbed.nextStepAr))
+    }
+
+    @Test
+    fun idLessFramesAfterExplicitIdAreNotDedupedAway() {
+        // Regression: once the server sent one id, every later id-less frame inherited it and
+        // was dropped as a duplicate, cutting the streamed reply into pieces.
+        val parser = BotSseParser()
+        val deduper = BotEventDeduper()
+        val frames = parser.parseAll(
+            "id: 9\nevent: text.delta\ndata: {\"taskId\":\"t\",\"delta\":\"مرح\"}\n\n" +
+                "event: text.delta\ndata: {\"taskId\":\"t\",\"delta\":\"با \"}\n\n" +
+                "event: text.delta\ndata: {\"taskId\":\"t\",\"delta\":\"عليك\"}\n\n",
+        )
+        assertEquals(3, frames.size)
+        assertEquals("9", frames[0].id)
+        assertNull(frames[1].id)
+        assertNull(frames[2].id)
+        val events = frames.mapNotNull(::parseBotEvent)
+        assertEquals(3, events.size)
+        events.forEach { assertTrue(deduper.accept(it)) }
+        assertEquals("مرحبا عليك", assembleBotStreamText(events.filterIsInstance<BotEvent.TextDelta>().map { it.delta }))
+    }
+
+    @Test
+    fun genericSseDispatchFallsBackToJsonType() {
+        // Servers/proxies that emit `event: message` (or ping) must not turn every event UNKNOWN.
+        val viaMessage = parseBotEvent(BotSseFrame(null, "message", """{"type":"text.delta","taskId":"t","delta":"hi"}"""))
+        assertTrue(viaMessage is BotEvent.TextDelta)
+        val viaPing = parseBotEvent(BotSseFrame(null, "ping", """{"type":"step.start","taskId":"t","stepId":"s"}"""))
+        assertTrue(viaPing is BotEvent.StepStart)
+        // A real typed SSE name still wins over the JSON body.
+        val typed = parseBotEvent(BotSseFrame(null, "tool.call", """{"type":"text.delta","taskId":"t","callId":"c"}"""))
+        assertTrue(typed is BotEvent.ToolCall)
+    }
+
+    @Test
+    fun textDeltaChunksStayRawUntilAssembled() {
+        // Per-chunk trim/collapse eats inter-chunk spaces; vendor scrub must run once on the whole.
+        val first = parseBotEvent(BotSseFrame(null, null, """{"taskId":"t","type":"text.delta","delta":"Gem"}""")) as BotEvent.TextDelta
+        val second = parseBotEvent(BotSseFrame(null, null, """{"taskId":"t","type":"text.delta","delta":"ini "}""")) as BotEvent.TextDelta
+        assertEquals("Gem", first.delta)
+        assertEquals("ini ", second.delta)
+        val shown = assembleBotStreamText(listOf(first.delta, second.delta, "مرحبا"))
+        assertFalse(shown.contains("Gemini"))
+        assertTrue(shown.contains("مرحبا"))
+    }
+
+    @Test
+    fun partialTaskUpdateNeverClobbersLiveState() {
+        var state = emptyMap<String, BotUnifiedTask>()
+        val full = parseBotEvent(
+            BotSseFrame("1", "task.update", """{"task":{"id":"t1","status":"RUNNING","progress":60,"resumeToken":"rt_1"}}"""),
+        )!!
+        state = reduceBotEvent(state, full)
+        assertEquals(BotTaskStatus.RUNNING, state.getValue("t1").status)
+
+        // Partial update carrying only steps: status/progress/resumeToken must survive.
+        val partial = parseBotEvent(
+            BotSseFrame("2", "task.update", """{"task":{"id":"t1","steps":[{"id":"s1","title":"خطوة","status":"running"}]}}"""),
+        ) as BotEvent.TaskUpdate
+        assertFalse(partial.hasStatus)
+        state = reduceBotEvent(state, partial)
+        val merged = state.getValue("t1")
+        assertEquals(BotTaskStatus.RUNNING, merged.status)
+        assertEquals(60, merged.progress)
+        assertEquals("rt_1", merged.resumeToken)
+        assertEquals(1, merged.steps.size)
+
+        // Failed-task error text survives a partial update, and clears on real recovery.
+        var errState = emptyMap<String, BotUnifiedTask>()
+        errState = reduceBotEvent(
+            errState,
+            parseBotEvent(BotSseFrame("3", "task.update", """{"task":{"id":"t2","status":"FAILED","errorCode":"timeout"}}"""))!!,
+        )
+        assertEquals("timeout", errState.getValue("t2").errorCode)
+        errState = reduceBotEvent(
+            errState,
+            parseBotEvent(BotSseFrame("4", "task.update", """{"task":{"id":"t2","steps":[]}}"""))!!,
+        )
+        assertEquals(BotTaskStatus.FAILED, errState.getValue("t2").status)
+        assertEquals("timeout", errState.getValue("t2").errorCode)
+        errState = reduceBotEvent(
+            errState,
+            parseBotEvent(BotSseFrame("5", "task.update", """{"task":{"id":"t2","status":"RUNNING","progress":10}}"""))!!,
+        )
+        assertEquals(BotTaskStatus.RUNNING, errState.getValue("t2").status)
+        assertNull(errState.getValue("t2").errorCode)
+    }
+
+    @Test
+    fun vendorScrubCoversNvidiaNimKimiAndPeers() {
+        val scrubbed = sanitizeBotCopy("NVIDIA NIM Nemotron Kimi Qwen Perplexity Cohere powered reply")
+        for (token in listOf("NVIDIA", "NIM", "Nemotron", "Kimi", "Qwen", "Perplexity", "Cohere")) {
+            assertFalse("Vendor leaked: $token in $scrubbed", scrubbed.contains(token, ignoreCase = true))
+        }
+        // Ordinary words survive the scrubber.
+        assertTrue(scrubbed.contains("powered reply"))
     }
 
     @Test

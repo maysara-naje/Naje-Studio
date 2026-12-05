@@ -259,6 +259,51 @@ data class BotCatalogSkill(
     )
 }
 
+// ── SkillCreator paid-flow guards (pure, unit-tested) ──────────────────────────
+// `JSONObject.optDouble(key)` without a default returns `Double.NaN` when the key is
+// missing, and `JSONObject.put(key, NaN)` throws `JSONException`. These helpers keep
+// every points read finite so quotes never display "NaN" and requests never crash.
+fun JSONObject?.optFiniteDouble(key: String, default: Double = 0.0): Double {
+    if (this == null) return default
+    val v = optDouble(key, Double.NaN)
+    return if (v.isFinite()) v else default
+}
+
+/** Billable `max_points` for `/skills/$id/tests/run`: finite and positive, else `0.0`. */
+fun skillTestsMaxPoints(quote: JSONObject?): Double =
+    quote.optFiniteDouble("max_points", 0.0).takeIf { it > 0.0 } ?: 0.0
+
+/** Merge freshly planned test cases into the skill snapshot so tab switches keep them. */
+fun mergeSkillEvals(skill: JSONObject, cases: JSONArray): JSONObject =
+    JSONObject(skill.toString()).put("evals", cases)
+
+/** Merge a `/trigger/optimize` response into the skill snapshot so tab switches keep it. */
+fun mergeSkillTrigger(skill: JSONObject, trigger: JSONObject): JSONObject =
+    JSONObject(skill.toString()).put("trigger", trigger)
+
+/**
+ * Next `botSkills` id list for an attach/detach toggle. Attach is idempotent
+ * (no duplicates); detach drops every occurrence so one stale duplicate
+ * can never keep the skill linked.
+ */
+fun nextBotSkills(current: List<String>, id: String, attach: Boolean): List<String> =
+    if (attach) (current + id).distinct() else current.filter { it != id }
+
+/** Next `bots` array for the skill snapshot after an attach/detach toggle. */
+fun nextSkillBots(current: List<String>, bot: String, attach: Boolean): List<String> =
+    if (attach) (current + bot).distinct() else current.filter { it != bot }
+
+/**
+ * Whether the bot-skill `Switch` stays interactive. A quarantined skill may
+ * always be detached (`currentlyOn`), only attaching is blocked.
+ */
+fun canToggleBotSkill(canActivate: Boolean, currentlyOn: Boolean): Boolean =
+    canActivate || currentlyOn
+
+/** `PATCH /v1/skills/$id` body for adopting a tuned trigger description (`when` wins in UI). */
+fun triggerDescriptionPatch(description: String, note: String): JSONObject =
+    JSONObject().put("when", description).put("description", description).put("note", note)
+
 // ── SKILL.md Parser, Formatter & Validator (P05-01, P05-04) ──────────────────
 
 data class BotSkillMdDoc(

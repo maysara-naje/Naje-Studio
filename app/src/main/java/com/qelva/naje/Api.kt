@@ -1071,7 +1071,7 @@ object Backend {
     /** Polls a job. Long videos are made server-side as chained segments; the job doc may carry
      *  segmentIndex (1-based) / segmentCount (aliases: segment/segments, currentSegment/totalSegments) → [GenSegments].
      *  maxMs bounds the whole wait (default ≈11.5 min; long chained videos pass more). */
-    suspend fun pollJob(jobId: String, surface: Boolean, maxMs: Long = 690_000, request: String? = null, onPlan: ((List<String>) -> Unit)? = null, onTick: (String) -> Unit, lateStageCapMs: Long = 0L, resultMessageFallback: Boolean = false): JSONObject {
+    suspend fun pollJob(jobId: String, surface: Boolean, maxMs: Long = 690_000, request: String? = null, onPlan: ((List<String>) -> Unit)? = null, lateStageCapMs: Long = 0L, resultMessageFallback: Boolean = false, onTick: (String) -> Unit): JSONObject {
         val start = System.currentTimeMillis(); var i = 0; var tracked = false; var planShown = false; var netErrs = 0
         var lateStageSince = 0L
         // The server writes the finished message even when its pipeline dies after uploading;

@@ -46,10 +46,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
@@ -83,6 +86,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.util.Collections
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
@@ -4922,17 +4926,21 @@ private fun buildCvPreviewHtml(ctx: Context, cv: JSONObject, sheetId: String = "
         val det = detailedSkills()
         if (items.isEmpty() && det.isEmpty()) return ""
         val names = if (items.isNotEmpty()) items else det.map { it.first }
-        return when (skillStyle) {
-            "pills" -> "<div style=\"display:flex;flex-wrap:wrap;gap:6px\">" + names.joinToString("") { s ->
+        fun pillsHtml(list: List<String>): String =
+            "<div style=\"display:flex;flex-wrap:wrap;gap:6px\">" + list.joinToString("") { s ->
                 "<span style=\"border-radius:6px;padding:3px 8px;font-size:8.5px;font-weight:700;background:$surfaceBg;color:$primary;border:1px solid ${cAccent}38\">${esc(s)}</span>"
             } + "</div>"
+        // Never invent proficiency percentages: without user-provided levels, fall back to pills.
+        val style = if (skillStyle == "level-bars" && det.isEmpty()) "pills" else skillStyle
+        return when (style) {
+            "pills" -> pillsHtml(names)
             "grid-tags" -> "<div style=\"display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px\">" + names.joinToString("") { s ->
                 "<div style=\"display:flex;align-items:center;gap:6px;border-radius:2px;padding:4px 8px;font-size:8.5px;font-weight:600;background:$surfaceBg;color:$primary\"><span style=\"width:6px;height:6px;border-radius:50%;flex-shrink:0;background:$cAccent\"></span><span style=\"overflow:hidden;text-overflow:ellipsis;white-space:nowrap\">${esc(s)}</span></div>"
             } + "</div>"
             "level-bars" -> {
-                val rows = if (det.isNotEmpty()) det.map { (n, lvl) ->
+                val rows = det.map { (n, lvl) ->
                     n to when (lvl) { "expert" -> 95; "advanced" -> 82; "intermediate" -> 65; else -> 42 }
-                } else items.mapIndexed { i, n -> n to maxOf(68, 92 - i * 4) }
+                }
                 "<div style=\"display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px\">" + rows.joinToString("") { (n, pct) ->
                     "<div><div style=\"display:flex;justify-content:space-between;font-size:8.5px;font-weight:700;color:$primary;margin-bottom:2px\"><span>${esc(n)}</span><span style=\"font-size:7.5px;opacity:.6\">$pct%</span></div><div style=\"height:4px;width:100%;border-radius:999px;background:$surfaceBg;overflow:hidden\"><div style=\"height:100%;width:$pct%;border-radius:999px;background:$cAccent\"></div></div></div>"
                 } + "</div>"
@@ -5343,20 +5351,21 @@ h1,h2,h3,p{margin:0}
 }
 
 /** G8-053: Exact live A4 scaling with transform: scale(effectiveScale), transform-origin: top left, direction rtl/ltr per cv.lang. */
-private fun wrapCvHtmlForA4Viewer(rawHtml: String, scale: Float, rtl: Boolean): String {
+internal fun wrapCvHtmlForA4Viewer(rawHtml: String, scale: Float, rtl: Boolean): String {
     val dir = if (rtl) "rtl" else "ltr"
     val scaleCss = String.format(Locale.US, "%.4f", scale)
     val scaledW = (CV_A4_W * scale).roundToInt()
     val scaledH = (CV_A4_H * scale).roundToInt()
+    // No overflow/height locks: longer CVs lay out past one page and stay reachable via
+    // inner scroll instead of being clipped with a false single-page label.
     val injectedStyle = """
         <style>
           html, body {
             margin: 0 !important;
             padding: 0 !important;
             background: #ffffff !important;
-            overflow: hidden !important;
             width: ${scaledW}px !important;
-            height: ${scaledH}px !important;
+            min-height: ${scaledH}px !important;
             direction: ltr !important;
           }
           #naje-cv-preview, #naje-cv-sheet, body > article {
@@ -5401,7 +5410,9 @@ private fun RealPdfViewerPane(
     var zoomFactor by remember { mutableFloatStateOf(1f) }
     var templateMenuOpen by remember { mutableStateOf(false) }
 
-    val cvKey = cv.toString()
+    // Snapshot the (potentially large incl. base64 photo) CV exactly when the instance changes,
+    // not on every recomposition (zoom frames included).
+    val cvKey = remember(cv) { cv.toString() }
     val pdfFileName = remember(cvKey) {
         val base = runCatching { CvJs.str(ctx, "fileBase", cv) }.getOrNull()?.takeIf { it.isNotBlank() } ?: "CV"
         "$base.pdf"
@@ -5680,7 +5691,9 @@ private fun RealPdfViewerPane(
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         do {
-                            val event = awaitPointerEvent()
+                            // Initial pass: the inner WebView consumes touches first, so a default-pass
+                            // observer never sees the two-finger pinch over the sheet itself.
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
                             val pressed = event.changes.count { it.pressed }
                             if (pressed >= 2) {
                                 val zoomChange = event.calculateZoom()
@@ -5697,12 +5710,18 @@ private fun RealPdfViewerPane(
             val availW = maxOf(220f, maxWidth.value - paddingDp)
             val baseScale = (availW / CV_A4_W).coerceIn(0.22f, 0.95f)
             val effectiveScale = (baseScale * zoomFactor).coerceIn(0.22f, 1.35f)
+            // Layout room grows with zoom for scrolling; the painted sheet scales via graphicsLayer
+            // so pinch zoom never reloads the WebView.
+            val baseW = (CV_A4_W * baseScale).dp
+            val baseH = (CV_A4_H * baseScale).dp
             val scaledW = (CV_A4_W * effectiveScale).dp
             val scaledH = (CV_A4_H * effectiveScale).dp
             val isRtlDoc = cv.optString("lang", "ar") != "en"
-            val scaledHtml = remember(rawPage.first, effectiveScale, isRtlDoc) {
-                wrapCvHtmlForA4Viewer(rawPage.first, effectiveScale, isRtlDoc)
+            // Loaded once per CV content (and direction/base width) — zoom is paint-only.
+            val scaledHtml = remember(rawPage.first, baseScale, isRtlDoc) {
+                wrapCvHtmlForA4Viewer(rawPage.first, baseScale, isRtlDoc)
             }
+            val scaledHash = remember(scaledHtml, rawPage.second) { "${scaledHtml.hashCode()}_${rawPage.second}" }
 
             Column(
                 modifier = Modifier
@@ -5743,47 +5762,57 @@ private fun RealPdfViewerPane(
                 ) {
                     val sheetShape = RoundedCornerShape(2.dp)
                     Box(
-                        modifier = Modifier
-                            .size(width = scaledW, height = scaledH)
-                            .shadow(
-                                elevation = if (dark) 18.dp else 14.dp,
-                                shape = sheetShape,
-                                ambientColor = if (dark) Color(0xA6000000) else Color(0x1F000000),
-                                spotColor = if (dark) Color(0xA6000000) else Color(0x1F000000),
-                            )
-                            .clip(sheetShape)
-                            .background(Color.White)
-                            .border(1.dp, if (dark) Color(0x26FFFFFF) else Color(0xFFE4E4E7), sheetShape),
+                        modifier = Modifier.size(width = scaledW, height = scaledH),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        AndroidView(
-                            factory = { c ->
-                                android.webkit.WebView(c).apply {
-                                    settings.javaScriptEnabled = false
-                                    settings.allowFileAccess = true
-                                    settings.builtInZoomControls = false
-                                    settings.displayZoomControls = false
-                                    settings.loadWithOverviewMode = false
-                                    settings.useWideViewPort = false
-                                    isVerticalScrollBarEnabled = false
-                                    isHorizontalScrollBarEnabled = false
-                                    setBackgroundColor(android.graphics.Color.WHITE)
+                        Box(
+                            modifier = Modifier
+                                .size(width = baseW, height = baseH)
+                                .graphicsLayer {
+                                    scaleX = zoomFactor
+                                    scaleY = zoomFactor
+                                    transformOrigin = TransformOrigin.Center
                                 }
-                            },
-                            update = { wv ->
-                                val tagKey = "${scaledHtml.hashCode()}_${rawPage.second}"
-                                if (wv.tag != tagKey) {
-                                    wv.tag = tagKey
-                                    wv.loadDataWithBaseURL(
-                                        if (rawPage.second) "file:///android_res/" else null,
-                                        scaledHtml,
-                                        "text/html",
-                                        "utf-8",
-                                        null,
-                                    )
-                                }
-                            },
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                                .shadow(
+                                    elevation = if (dark) 18.dp else 14.dp,
+                                    shape = sheetShape,
+                                    ambientColor = if (dark) Color(0xA6000000) else Color(0x1F000000),
+                                    spotColor = if (dark) Color(0xA6000000) else Color(0x1F000000),
+                                )
+                                .clip(sheetShape)
+                                .background(Color.White)
+                                .border(1.dp, if (dark) Color(0x26FFFFFF) else Color(0xFFE4E4E7), sheetShape),
+                        ) {
+                            AndroidView(
+                                factory = { c ->
+                                    android.webkit.WebView(c).apply {
+                                        settings.javaScriptEnabled = false
+                                        settings.allowFileAccess = true
+                                        settings.builtInZoomControls = false
+                                        settings.displayZoomControls = false
+                                        settings.loadWithOverviewMode = false
+                                        settings.useWideViewPort = false
+                                        isVerticalScrollBarEnabled = false
+                                        isHorizontalScrollBarEnabled = false
+                                        setBackgroundColor(android.graphics.Color.WHITE)
+                                    }
+                                },
+                                update = { wv ->
+                                    if (wv.tag != scaledHash) {
+                                        wv.tag = scaledHash
+                                        wv.loadDataWithBaseURL(
+                                            if (rawPage.second) "file:///android_res/" else null,
+                                            scaledHtml,
+                                            "text/html",
+                                            "utf-8",
+                                            null,
+                                        )
+                                    }
+                                },
+                                onRelease = { it.destroy() },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                 }
 
@@ -5801,7 +5830,7 @@ private fun RealPdfViewerPane(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = if (Lang.en) "Page 1 of 1 · A4 PDF" else "صفحة 1 من 1 · A4 PDF",
+                        text = "A4 PDF",
                         color = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B),
                         fontSize = 11.sp,
                     )
@@ -5826,7 +5855,7 @@ private fun RealPdfViewerPane(
 /** Legacy simple WebView wrapper kept for compatibility. */
 @Composable private fun CvPdfView(cv: JSONObject) {
     val ctx = LocalContext.current
-    val page = remember(cv.toString()) {
+    val page = remember(cv) {
         val built = runCatching { CvJs.str(ctx, "cvToHtml", cv) }.getOrNull()?.takeIf { it.isNotBlank() }
         (built ?: CV_SHEET_FALLBACK) to (built == null)
     }
@@ -5840,7 +5869,7 @@ private fun RealPdfViewerPane(
             settings.useWideViewPort = true
             setBackgroundColor(android.graphics.Color.WHITE)
         }
-    }, update = { it.loadDataWithBaseURL(if (page.second) "file:///android_res/" else null, page.first, "text/html", "utf-8", null) }, modifier = Modifier.fillMaxSize())
+    }, update = { it.loadDataWithBaseURL(if (page.second) "file:///android_res/" else null, page.first, "text/html", "utf-8", null) }, onRelease = { it.destroy() }, modifier = Modifier.fillMaxSize())
 }
 
 /* ---------------- G8-053: A4 paper (exact A4_W/A4_H dimensions, shadows, paper styles) ---------------- */
@@ -5928,7 +5957,7 @@ private fun OffscreenCvSheet(
     onSheetReady: (android.webkit.WebView?, String) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val cvKey = cv.toString()
+    val cvKey = remember(cv) { cv.toString() }
     val isRtlDoc = cv.optString("lang", "ar") != "en"
     val fullHtml = remember(cvKey, isRtlDoc) {
         val built = runCatching { buildCvPreviewHtml(ctx, cv, "naje-cv-sheet") }.getOrNull()?.takeIf { it.isNotBlank() }
@@ -5947,7 +5976,10 @@ private fun OffscreenCvSheet(
         modifier = Modifier
             .alpha(0f)
             .layout { measurable, _ ->
-                val placeable = measurable.measure(Constraints.fixed(CV_A4_W.toInt(), CV_A4_H.toInt()))
+                // 794 CSS px is exact A4 width; height is unbounded so multi-page CVs print in full.
+                val placeable = measurable.measure(
+                    Constraints(maxWidth = CV_A4_W.toInt(), maxHeight = Constraints.Infinity),
+                )
                 layout(0, 0) { placeable.place(-2400, 0) }
             },
     ) {
@@ -5990,6 +6022,12 @@ private fun OffscreenCvSheet(
     }
 }
 
+/**
+ * Fallback print WebViews must outlive this call (their `onPageFinished` fires later), so they
+ * are strongly retained here — at most one at a time — instead of a GC-collectible local.
+ */
+private val pendingPrintWebViews = Collections.synchronizedSet(mutableSetOf<android.webkit.WebView>())
+
 private fun exportPdfWithResult(
     ctx: Context,
     cv: JSONObject,
@@ -6014,18 +6052,60 @@ private fun exportPdfWithResult(
     val html = runCatching { buildCvPreviewHtml(ctx, cv, "naje-cv-sheet") }.getOrNull()?.takeIf { it.isNotBlank() }
         ?: runCatching { CvJs.str(ctx, "cvToHtml", cv) }.getOrNull()?.takeIf { it.isNotBlank() }
         ?: return false
-    val wv = android.webkit.WebView(ctx)
+    // Bound the retained set to one: drop any previous fallback sheet before retaining the new one.
+    // Application context avoids leaking the calling Activity through the retained WebView.
+    synchronized(pendingPrintWebViews) {
+        pendingPrintWebViews.toList().forEach { runCatching { it.destroy() } }
+        pendingPrintWebViews.clear()
+    }
+    val appCtx = ctx.applicationContext ?: ctx
+    fun fail() {
+        runCatching {
+            android.widget.Toast.makeText(
+                appCtx,
+                if (Lang.en) "Could not prepare PDF, please try again" else "ما قدرنا نجهّز ملف الـ PDF، جرّب مرة تانية",
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+    val wv = android.webkit.WebView(appCtx)
+    pendingPrintWebViews.add(wv)
     wv.webViewClient = object : android.webkit.WebViewClient() {
         override fun onPageFinished(v: android.webkit.WebView, url: String?) {
-            runCatching {
+            val printed = runCatching {
                 pm.print(name, v.createPrintDocumentAdapter(name), attrs)
+                true
+            }.getOrDefault(false)
+            if (printed) {
+                // The print adapter still reads from the WebView: release it after a grace period.
+                runCatching {
+                    v.postDelayed({
+                        pendingPrintWebViews.remove(v)
+                        runCatching { v.destroy() }
+                    }, 120_000L)
+                }
+            } else {
+                pendingPrintWebViews.remove(v)
+                runCatching { v.destroy() }
+                fail()
             }
         }
         override fun onRenderProcessGone(view: android.webkit.WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-            view.destroy(); return true
+            pendingPrintWebViews.remove(view)
+            view.destroy()
+            fail()
+            return true
         }
     }
-    wv.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+    val started = runCatching {
+        wv.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+        true
+    }.getOrDefault(false)
+    if (!started) {
+        pendingPrintWebViews.remove(wv)
+        runCatching { wv.destroy() }
+        return false
+    }
     return true
 }
 
@@ -6034,22 +6114,36 @@ fun exportPdf(ctx: Context, cv: JSONObject) {
     exportPdfWithResult(ctx, cv)
 }
 
+/** Testable DOCX filename guard: strip path separators/control chars and keep the file inside docsDir. */
+internal fun sanitizeExportFileBase(raw: String?): String {
+    val base = raw?.trim().orEmpty().ifBlank { "CV" }
+    return base
+        .replace(Regex("[/\\\\:*?\"<>|\\x00-\\x1F]"), "_")
+        .replace("..", "_")
+        .take(80)
+        .trim()
+        .ifBlank { "CV" }
+}
+
 /** G8-051: 1:1 port of exportCvDocx() WordprocessingML from src/lib/cvExport.ts (including certificates, projects, achievements, publications, customSections). */
-private fun buildCvDocxXml(ctx: Context, cv: JSONObject): String {
+internal fun buildCvDocxXml(ctx: Context, cv: JSONObject): String {
     val ar = cv.optString("lang", "ar") != "en"
     val bidi = if (ar) "1" else "0"
     val jc = if (ar) "right" else "left"
     val paras = StringBuilder()
-    fun xmlEsc(s: String): String = s
+    // Strip XML 1.0-illegal control chars (common when pasting from PDF/Word) before escaping.
+    val xmlInvalid = Regex("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]")
+    fun xmlEsc(s: String): String = xmlInvalid.replace(s, "")
         .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
     fun p(text: String, bold: Boolean = false, size: Int = 22) {
         if (text.isEmpty()) return
-        paras.append("<w:p><w:pPr><w:bidi w:val=\"$bidi\"/><w:jc w:val=\"$jc\"/></w:pPr><w:r><w:rPr><w:sz w:val=\"$size\"/>")
-        if (bold) paras.append("<w:b/>")
+        paras.append("<w:p><w:pPr><w:bidi w:val=\"$bidi\"/><w:jc w:val=\"$jc\"/></w:pPr><w:r><w:rPr><w:sz w:val=\"$size\"/><w:szCs w:val=\"$size\"/>")
+        if (bold) paras.append("<w:b/><w:bCs/>")
         paras.append("<w:rtl w:val=\"$bidi\"/></w:rPr><w:t xml:space=\"preserve\">")
-        paras.append(xmlEsc(text))
+        // Keep explicit line breaks instead of merging them into one Word line.
+        paras.append(xmlEsc(text).replace("\r\n", "\n").replace("\r", "\n").replace("\n", "</w:t><w:br/><w:t xml:space=\"preserve\">"))
         paras.append("</w:t></w:r></w:p>")
     }
     fun degreeLabel(level: String): String = when (level) {
@@ -6063,14 +6157,60 @@ private fun buildCvDocxXml(ctx: Context, cv: JSONObject): String {
     }
     fun accreditLabel(acc: String): String = when (acc) {
         "yes" -> if (ar) "معتمدة" else "Accredited"
+        "no" -> if (ar) "غير معتمدة" else "Not accredited"
         "internal" -> if (ar) "داخلية" else "Internal"
         else -> ""
     }
 
+    fun langLbl(lvl: String): String = when (lvl) {
+        "native" -> if (ar) "لغة أم" else "Native"
+        "c2" -> if (ar) "إتقان C2" else "C2 Mastery"
+        "c1", "fluent" -> if (ar) "طلاقة" else "Fluent"
+        "b2", "upper" -> if (ar) "متقدم" else "Upper"
+        "b1", "intermediate" -> if (ar) "متوسط" else "Intermediate"
+        "a2", "basic" -> if (ar) "مبتدئ" else "Basic"
+        else -> lvl
+    }
+
+    fun personalRows(): List<Pair<String, String>> {
+        val rows = ArrayList<Pair<String, String>>()
+        fun add(k: String, v: String) { if (v.isNotBlank()) rows.add(k to v.trim()) }
+        add(if (ar) "الجنسية" else "Nationality", cv.optString("nationality"))
+        add(if (ar) "الإقامة" else "Visa", cv.optString("visa"))
+        add(if (ar) "الإشعار" else "Notice", cv.optString("notice"))
+        add(if (ar) "الميلاد" else "DOB", cv.optString("dob"))
+        add(if (ar) "العمر" else "Age", cv.optString("age"))
+        cv.optString("gender").takeIf { it.isNotBlank() }?.let { g ->
+            add(if (ar) "الجنس" else "Gender", if (g == "male") (if (ar) "ذكر" else "Male") else (if (ar) "أنثى" else "Female"))
+        }
+        cv.optString("marital").takeIf { it.isNotBlank() }?.let { m ->
+            add(if (ar) "الحالة" else "Status", if (m == "married") (if (ar) "متزوج" else "Married") else (if (ar) "أعزب" else "Single"))
+        }
+        add(if (ar) "الرخصة" else "Licence", cv.optString("license"))
+        add(if (ar) "التوفر" else "Availability", cv.optString("availability"))
+        return rows
+    }
+
     p(cv.optString("fullName").ifBlank { "CV" }, bold = true, size = 36)
     cv.optString("headline").trim().takeIf { it.isNotEmpty() }?.let { p(it, bold = true, size = 24) }
-    val contact = listOf("city", "country", "phone", "email").map { cv.optString(it).trim() }.filter { it.isNotEmpty() }.joinToString("  |  ")
+    val loc = listOf(cv.optString("city").trim(), cv.optString("country").trim()).filter { it.isNotEmpty() }
+        .joinToString(if (ar) "، " else ", ")
+    val contact = listOfNotNull(
+        loc.ifBlank { null },
+        cv.optString("phone").trim().ifBlank { null },
+        cv.optString("email").trim().ifBlank { null },
+        cv.optString("linkedin").trim().ifBlank { null },
+        cv.optString("portfolio").trim().ifBlank { null },
+        cv.optString("github").trim().ifBlank { null },
+    ).joinToString("  |  ")
     if (contact.isNotEmpty()) p(contact)
+    if (cv.optBoolean("showPersonal")) {
+        val rows = personalRows()
+        if (rows.isNotEmpty()) {
+            p(if (ar) "بيانات شخصية" else "Personal", bold = true, size = 24)
+            rows.forEach { (k, v) -> p("$k: $v") }
+        }
+    }
 
     cv.optString("summary").trim().takeIf { it.isNotEmpty() }?.let {
         p(if (ar) "الملخص المهني" else "Professional Summary", bold = true, size = 24)
@@ -6090,9 +6230,16 @@ private fun buildCvDocxXml(ctx: Context, cv: JSONObject): String {
             val range = runCatching {
                 CvJs.str(ctx, "rangeLabel", e.optString("start"), e.optString("end"), e.optBoolean("current"), if (ar) "ar" else "en")
             }.getOrElse {
-                listOf(e.optString("start"), e.optString("end")).filter { it.isNotBlank() }.joinToString(" – ")
+                val endPart = if (e.optBoolean("current")) {
+                    if (ar) "الآن" else "Present"
+                } else e.optString("end")
+                listOf(e.optString("start"), endPart).filter { it.isNotBlank() }.joinToString(" – ")
             }
-            p("${e.optString("title")} — ${e.optString("company")}  $range".trim(), bold = true)
+            val head = listOf(e.optString("title").trim(), e.optString("company").trim())
+                .filter { it.isNotEmpty() }.joinToString(" — ")
+            val headRange = listOf(head.ifBlank { null }, range.ifBlank { null })
+                .filterNotNull().joinToString("  ")
+            p(headRange, bold = true)
             val bullets = runCatching {
                 val arr = CvJs.arr(ctx, "bulletsOf", e.optString("bullets"))
                 (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotEmpty() }
@@ -6113,23 +6260,38 @@ private fun buildCvDocxXml(ctx: Context, cv: JSONObject): String {
             val field = e.optString("field").trim()
             val school = e.optString("school").trim()
             val gpa = e.optString("gpa").trim()
+            val showGpa = gpa.isNotEmpty() && e.optBoolean("showGpa", true)
             val gpaScale = e.optString("gpaScale").ifBlank { "4" }
             val year = e.optString("year").trim()
             val head = listOf(deg, field).filter { it.isNotEmpty() }.joinToString(" ")
+            val headSchool = if (head.isNotEmpty() && school.isNotEmpty()) "$head — $school"
+                else head.ifEmpty { school }
             val tail = buildString {
-                if (head.isNotEmpty() && school.isNotEmpty()) append("$head — $school")
-                else append(head.ifEmpty { school })
-                if (gpa.isNotEmpty()) append(" · GPA $gpa/$gpaScale")
-                if (year.isNotEmpty()) append(" · $year")
+                append(headSchool)
+                if (showGpa) {
+                    if (isNotEmpty()) append(" · ")
+                    append("${if (ar) "المعدل" else "GPA"} $gpa/$gpaScale")
+                }
+                if (year.isNotEmpty()) {
+                    if (isNotEmpty()) append(" · ")
+                    append(year)
+                }
             }
             if (tail.isNotBlank()) p(tail)
         }
     }
 
-    val skills = cv.optString("skills").trim()
-    if (skills.isNotEmpty()) {
+    val skillNames = cv.optString("skills").split(Regex("[,،\n]")).map { it.trim() }.filter { it.isNotEmpty() }
+        .ifEmpty {
+            cv.optJSONArray("skillsList")?.let { a ->
+                (0 until a.length()).mapNotNull { i ->
+                    a.optJSONObject(i)?.optString("name")?.trim()?.takeIf { it.isNotEmpty() }
+                }
+            }.orEmpty()
+        }
+    if (skillNames.isNotEmpty()) {
         p(if (ar) "المهارات" else "Skills", bold = true, size = 24)
-        p(skills)
+        p(skillNames.joinToString("  ·  "))
     }
 
     val courses = cv.optJSONArray("courses")?.objs().orEmpty().filter { it.optString("name").isNotBlank() }
@@ -6137,8 +6299,13 @@ private fun buildCvDocxXml(ctx: Context, cv: JSONObject): String {
         p(if (ar) "الدورات التدريبية" else "Training", bold = true, size = 24)
         courses.forEach { c ->
             val acc = accreditLabel(c.optString("accredited"))
-            val meta = listOf(c.optString("year").trim(), acc).filter { it.isNotEmpty() }.joinToString(" · ")
-            p("${c.optString("name")} — ${c.optString("issuer")} $meta".trim(), bold = true)
+            val hours = c.optString("hours").trim().takeIf { it.isNotEmpty() }?.let { "$it ${if (ar) "ساعة" else "hrs"}" }.orEmpty()
+            val meta = listOf(c.optString("year").trim(), acc, hours).filter { it.isNotEmpty() }.joinToString(" · ")
+            val head = listOf(c.optString("name").trim(), c.optString("issuer").trim())
+                .filter { it.isNotEmpty() }.joinToString(" — ")
+            val headMeta = listOf(head.ifBlank { null }, meta.ifBlank { null })
+                .filterNotNull().joinToString(" ")
+            p(headMeta, bold = true)
             c.optString("gained").trim().takeIf { it.isNotEmpty() }?.let { p(it) }
         }
     }
@@ -6147,9 +6314,15 @@ private fun buildCvDocxXml(ctx: Context, cv: JSONObject): String {
     if (certs.isNotEmpty()) {
         p(if (ar) "الشهادات المهنية" else "Certifications", bold = true, size = 24)
         certs.forEach { c ->
-            val issuer = c.optString("issuer").trim().takeIf { it.isNotEmpty() }?.let { " — $it" }.orEmpty()
-            val year = c.optString("year").trim().takeIf { it.isNotEmpty() }?.let { " · $it" }.orEmpty()
-            p("${c.optString("name").trim()}$issuer$year")
+            val tail = listOf(
+                c.optString("issuer").trim().ifBlank { null },
+                c.optString("year").trim().ifBlank { null },
+                c.optString("idNumber").trim().takeIf { it.isNotEmpty() }?.let { "ID $it" },
+                c.optString("expires").trim().takeIf { it.isNotEmpty() }?.let { "${if (ar) "تنتهي" else "exp."} $it" },
+            ).filterNotNull().joinToString(" · ")
+            val head = listOf(c.optString("name").trim().ifBlank { null }, tail.ifBlank { null })
+                .filterNotNull().joinToString(" — ")
+            p(head)
         }
     }
 
@@ -6179,9 +6352,14 @@ private fun buildCvDocxXml(ctx: Context, cv: JSONObject): String {
     if (pubs.isNotEmpty()) {
         p(if (ar) "الأبحاث والمنشورات" else "Publications", bold = true, size = 24)
         pubs.forEach { pb ->
-            val venue = pb.optString("venue").trim().takeIf { it.isNotEmpty() }?.let { ". $it" }.orEmpty()
-            val year = pb.optString("year").trim().takeIf { it.isNotEmpty() }?.let { ", $it" }.orEmpty()
-            p("${pb.optString("title").trim()}$venue$year")
+            val tail = listOf(
+                pb.optString("venue").trim().ifBlank { null },
+                pb.optString("year").trim().ifBlank { null },
+                pb.optString("doi").trim().takeIf { it.isNotEmpty() }?.let { "DOI $it" },
+            ).filterNotNull().joinToString(", ")
+            val head = listOf(pb.optString("title").trim().ifBlank { null }, tail.ifBlank { null })
+                .filterNotNull().joinToString(". ")
+            p(head)
         }
     }
 
@@ -6189,9 +6367,18 @@ private fun buildCvDocxXml(ctx: Context, cv: JSONObject): String {
     if (langs.isNotEmpty()) {
         p(if (ar) "اللغات" else "Languages", bold = true, size = 24)
         p(langs.joinToString("  ·  ") { l ->
-            val lvl = l.optString("level").trim()
+            val lvl = langLbl(l.optString("level").trim())
             if (lvl.isNotEmpty()) "${l.optString("name").trim()} ($lvl)" else l.optString("name").trim()
         })
+    }
+
+    cv.optString("volunteer").trim().takeIf { it.isNotEmpty() }?.let {
+        p(if (ar) "التطوع" else "Volunteer", bold = true, size = 24)
+        p(it)
+    }
+    cv.optString("military").trim().takeIf { it.isNotEmpty() }?.let {
+        p(if (ar) "الخدمة الوطنية" else "National Service", bold = true, size = 24)
+        p(it)
     }
 
     val customSecs = cv.optJSONArray("customSections")?.objs().orEmpty().filter {
@@ -6200,6 +6387,11 @@ private fun buildCvDocxXml(ctx: Context, cv: JSONObject): String {
     customSecs.forEach { s ->
         p(s.optString("title").trim().ifEmpty { if (ar) "قسم إضافي" else "Additional" }, bold = true, size = 24)
         s.optString("body").trim().takeIf { it.isNotEmpty() }?.let { p(it) }
+    }
+
+    cv.optString("references").trim().takeIf { it.isNotEmpty() }?.let {
+        p(if (ar) "المراجع" else "References", bold = true, size = 24)
+        p(it)
     }
 
     return """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -6215,8 +6407,11 @@ private fun writeDocxZipFile(ctx: Context, cv: JSONObject): Pair<java.io.File, S
     val xml = buildCvDocxXml(ctx, cv).takeIf { it.isNotBlank() }
         ?: runCatching { CvJs.str(ctx, "cvDocxXml", cv) }.getOrNull()?.takeIf { it.isNotBlank() }
         ?: return null
-    val name = runCatching { CvJs.str(ctx, "fileBase", cv) }.getOrDefault("CV").ifBlank { "CV" }
-    val f = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }.let { java.io.File(it, "$name.docx") }
+    val name = sanitizeExportFileBase(runCatching { CvJs.str(ctx, "fileBase", cv) }.getOrNull())
+    val docsDir = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }
+    val f = java.io.File(docsDir, "$name.docx")
+    // Never let a crafted display name escape the export directory.
+    require(f.canonicalFile.parentFile == docsDir.canonicalFile) { "Invalid export path" }
     java.util.zip.ZipOutputStream(f.outputStream()).use { z ->
         fun put(n: String, t: String) { z.putNextEntry(java.util.zip.ZipEntry(n)); z.write(t.toByteArray(Charsets.UTF_8)); z.closeEntry() }
         put("[Content_Types].xml", "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>")
@@ -6275,49 +6470,110 @@ fun exportDocx(ctx: Context, cv: JSONObject) {
     ModalBottomSheet(dismiss, containerColor = Bar) { Column(Modifier.padding(horizontal = 22.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState())) {
         Text(w(ctx, "cv.import.kicker"), color = Muted, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold)
         Text(w(ctx, "cv.import.title"), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Black, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
-        if (patch == null) {
+        val currentPatch = patch
+        if (currentPatch == null) {
             OutlinedTextField(raw, { raw = it }, Modifier.fillMaxWidth().heightIn(min = 160.dp), placeholder = { Text(w(ctx, "cv.import.ph")) }, shape = RoundedCornerShape(12.dp))
             Text(w(ctx, "cv.import.pdfNote"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
             err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
-            Button({ if (raw.trim().length < 20) { err = w(ctx, "cv.import.errShort"); return@Button }; busy = true; err = null
-                scope.launch { runCatching {
-                    val ui = if (Lang.en) "English" else "Arabic"
-                    val res = cvLite("${CvJs.const(ctx, "NAJE_CV_TRUTH")}\n\nحوّل نص السيرة التالي إلى JSON:\n{\"patch\":{...},\"confirm\":\"one-sentence summary in $ui of what was written, not invented\"}\n${CvJs.const(ctx, "CV_PATCH_SCHEMA")}\nExtract only what is written. Do not invent jobs, GPAs, or numbers. Leave missing fields out.\nThe confirm sentence must be in $ui. Field values stay in the user's own words.\n\nالنص:\n${raw.trim().take(12000)}")
-                    val body = Regex("```(?:json)?\\s*([\\s\\S]*?)```").find(res)?.groupValues?.get(1) ?: res
-                    val start = body.indexOf('{'); val end = body.lastIndexOf('}')
-                    if (start < 0 || end <= start) error("shape")
-                    val j = JSONObject(body.substring(start, end + 1))
-                    patch = j.optJSONObject("patch") ?: j.takeIf { it.has("fullName") } ?: error("shape"); confirm = j.optString("confirm").ifBlank { w(ctx, "cv.import.defaultConfirm") }
-                }.onFailure { err = w(ctx, if (it.message == "shape") "cv.import.errShape" else "cv.import.errConvert") }; busy = false } },
+            Button({ if (busy) return@Button; if (raw.trim().length < 20) { err = w(ctx, "cv.import.errShort"); return@Button }; busy = true; err = null
+                scope.launch {
+                    try {
+                        val ui = if (Lang.en) "English" else "Arabic"
+                        val res = cvLite("${CvJs.const(ctx, "NAJE_CV_TRUTH")}\n\nحوّل نص السيرة التالي إلى JSON:\n{\"patch\":{...},\"confirm\":\"one-sentence summary in $ui of what was written, not invented\"}\n${CvJs.const(ctx, "CV_PATCH_SCHEMA")}\nExtract only what is written. Do not invent jobs, GPAs, or numbers. Leave missing fields out.\nThe confirm sentence must be in $ui. Field values stay in the user's own words.\n\nالنص:\n${raw.trim().take(12000)}")
+                        val body = Regex("```(?:json)?\\s*([\\s\\S]*?)```").find(res)?.groupValues?.get(1) ?: res
+                        val start = body.indexOf('{'); val end = body.lastIndexOf('}')
+                        if (start < 0 || end <= start) error("shape")
+                        val j = JSONObject(body.substring(start, end + 1))
+                        val parsed = j.optJSONObject("patch") ?: j.takeIf { it.has("fullName") } ?: error("shape")
+                        // Defense in depth: drop keys the schema/merge never accept even if the model emits them.
+                        listOf("customTemplate", "photo", "template", "accentColor", "wizardDone", "coverLetter", "jobPosting", "atsMode").forEach { parsed.remove(it) }
+                        patch = parsed; confirm = j.optString("confirm").ifBlank { w(ctx, "cv.import.defaultConfirm") }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Throwable) {
+                        err = w(ctx, if (e.message == "shape") "cv.import.errShape" else "cv.import.errConvert")
+                    } finally {
+                        busy = false
+                    }
+                } },
                 Modifier.fillMaxWidth().padding(top = 14.dp).height(50.dp), enabled = !busy, shape = RoundedCornerShape(25.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) {
                 if (busy) NajeThinking(22.dp) else Text(w(ctx, "cv.import.convert"), fontWeight = FontWeight.Bold) }
         } else {
             Text(confirm, color = Ink, fontSize = 15.sp)
-            runCatching { CvJs.arr(ctx, "patchPreviewLines", patch!!).objs() }.getOrDefault(emptyList()).forEach { l ->
+            err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
+            // Compute preview lines off the snapshot so JS never runs on the main thread per recomposition.
+            val previewLines = remember(currentPatch) {
+                runCatching { CvJs.arr(ctx, "patchPreviewLines", currentPatch).objs() }.getOrDefault(emptyList())
+            }
+            previewLines.forEach { l ->
                 Row(Modifier.padding(top = 8.dp)) { Text(l.optString("key"), color = Muted, fontSize = 13.sp, modifier = Modifier.width(96.dp)); Text(l.optString("value"), color = Ink, fontSize = 13.sp) } }
             Row(Modifier.padding(top = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton({ patch = null }, shape = RoundedCornerShape(24.dp)) { Text(w(ctx, "cv.import.reject")) }
-                Button({ apply(CvJs.obj(ctx, "mergeCvPatch", cv, patch!!)) }, Modifier.weight(1f), shape = RoundedCornerShape(24.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) { Text(w(ctx, "cv.import.confirm"), fontWeight = FontWeight.Bold) } }
+                Button({
+                    runCatching { CvJs.obj(ctx, "mergeCvPatch", cv, currentPatch) }
+                        .onSuccess { apply(it) }
+                        .onFailure { err = w(ctx, "cv.import.errConvert") }
+                }, Modifier.weight(1f), shape = RoundedCornerShape(24.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) { Text(w(ctx, "cv.import.confirm"), fontWeight = FontWeight.Bold) } }
         }
     } }
 }
 
 
-/** §J «راجِع» step timeline before export. */
-@Composable fun CvReview(onExport: () -> Unit, dismiss: () -> Unit) {
-    val steps = if (Lang.en) listOf("Role & level", "Experience", "Education", "Skills", "Template", "Export")
-        else listOf("الدور والمستوى", "الخبرة", "التعليم", "المهارات", "القالب", "التصدير")
+/** §J «راجِع» step timeline before export: real per-section completion from [cv], tap a gap to jump back. */
+@Composable fun CvReview(cv: JSONObject, onJumpToStep: (Int) -> Unit, onExport: () -> Unit, dismiss: () -> Unit) {
+    data class Step(val title: String, val done: Boolean)
+    fun hasExp() = cv.optJSONArray("experiences")?.let { a -> (0 until a.length()).any { a.optJSONObject(it)?.let { e -> e.optString("title").isNotBlank() || e.optString("company").isNotBlank() } == true } } == true
+    fun hasEdu() = cv.optJSONArray("education")?.let { a -> (0 until a.length()).any { a.optJSONObject(it)?.let { e -> e.optString("school").isNotBlank() || e.optString("field").isNotBlank() } == true } } == true
+    fun hasSkills() = cv.optString("skills").isNotBlank() ||
+        cv.optJSONArray("skillsList")?.let { a -> (0 until a.length()).any { a.optJSONObject(it)?.optString("name")?.isNotBlank() == true } } == true
+    val steps = if (Lang.en) listOf(
+        Step("Role & level", cv.optString("fullName").isNotBlank() && cv.optString("headline").isNotBlank()),
+        Step("Experience", hasExp()),
+        Step("Education", hasEdu()),
+        Step("Skills", hasSkills()),
+        Step("Template", cv.optString("template").isNotBlank()),
+    ) else listOf(
+        Step("الدور والمستوى", cv.optString("fullName").isNotBlank() && cv.optString("headline").isNotBlank()),
+        Step("الخبرة", hasExp()),
+        Step("التعليم", hasEdu()),
+        Step("المهارات", hasSkills()),
+        Step("القالب", cv.optString("template").isNotBlank()),
+    )
     Column(Modifier.fillMaxWidth().tile(20.dp).padding(16.dp)) {
         Text(if (Lang.en) "Review" else "راجِع", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-        steps.forEachIndexed { i, t ->
-            Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(22.dp).clip(CircleShape).background(if (i < steps.lastIndex) Ink else Field), contentAlignment = Alignment.Center) {
-                    if (i < steps.lastIndex) Icon(Icons.Outlined.Check, null, Modifier.size(14.dp), tint = Paper)
-                    else Text("${i + 1}", color = Ink, fontSize = 11.sp) }
-                Spacer(Modifier.width(10.dp)); Text(t, color = Ink, fontSize = 14.sp) } }
+        steps.forEachIndexed { i, s ->
+            Row(
+                Modifier.padding(top = 12.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(enabled = !s.done) { onJumpToStep(i) }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    Modifier.size(22.dp).clip(CircleShape)
+                        .background(if (s.done) Ink else Field)
+                        .border(if (s.done) 0.dp else 1.dp, if (s.done) Ink else Muted, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (s.done) Icon(Icons.Outlined.Check, null, Modifier.size(14.dp), tint = Paper)
+                    else Text("${i + 1}", color = Muted, fontSize = 11.sp)
+                }
+                Spacer(Modifier.width(10.dp))
+                Text(s.title, color = Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                if (!s.done) Text(
+                    if (Lang.en) "Missing — tap to edit" else "ناقص — اضغط للتعديل",
+                    color = MaterialTheme.colorScheme.error, fontSize = 12.sp,
+                )
+            }
+        }
         Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(dismiss, Modifier.weight(1f)) { Text(if (Lang.en) "Back" else "رجوع") }
             Button(onExport, Modifier.weight(1f), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
                 Text(if (Lang.en) "Export" else "صدّر") } }
     }
+}
+
+/** Backward-compatible overload for existing callers without CV context (all steps unchecked). */
+@Composable fun CvReview(onExport: () -> Unit, dismiss: () -> Unit) {
+    CvReview(JSONObject(), onJumpToStep = {}, onExport = onExport, dismiss = dismiss)
 }

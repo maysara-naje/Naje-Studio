@@ -7,11 +7,16 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.util.Base64
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -36,6 +41,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -60,7 +68,10 @@ import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -75,10 +86,12 @@ import androidx.core.content.FileProvider
 import androidx.webkit.WebViewAssetLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.URI
 import java.net.URLEncoder
@@ -452,6 +465,29 @@ object Bots {
     suspend fun delete(id: String) = Backend.send("/api/bots/$id", JSONObject(), "DELETE")
     suspend fun acquire(id: String, browser: Boolean = true) =
         Backend.call("/api/bots/$id/machine/acquire", JSONObject().put("browser", browser))
+
+    /** Counterpart to [acquire]. 404/405 fall back to DELETE; caller should treat already-released as success. */
+    suspend fun releaseMachine(id: String, machineId: String = "", sessionId: String = "") {
+        if (id.isBlank()) return
+        val body = JSONObject()
+        if (machineId.isNotBlank()) body.put("machineId", machineId)
+        if (sessionId.isNotBlank()) body.put("sessionId", sessionId)
+        val path = "/api/bots/$id/machine/release"
+        try {
+            Backend.call(path, body)
+        } catch (e: ApiError) {
+            when (e.code) {
+                404, 405, 501 -> runCatching { Backend.send(path, body, "DELETE") }
+                else -> throw e
+            }
+        }
+    }
+
+    suspend fun computerStop(sessionId: String = "") {
+        val body = JSONObject()
+        if (sessionId.isNotBlank()) body.put("sessionId", sessionId)
+        Backend.call("/api/computer/stop", body)
+    }
     suspend fun tasks(id: String) = JSONObject(Backend.get("/api/bots/$id/tasks")).optJSONArray("tasks").objs()
     suspend fun botTasks(id: String): List<BotTask> = tasks(id).map { it.toBotTask() }
     suspend fun run(id: String, goal: String) = Backend.call("/api/bots/$id/tasks", JSONObject().put("goal", goal))
@@ -773,12 +809,22 @@ internal fun copyToClipboard(ctx: Context, label: String, text: String) {
     cm.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
-internal fun decodeBase64Bitmap(raw: String): ImageBitmap? {
+internal fun decodeBase64Bitmap(raw: String, maxEdge: Int = 0): ImageBitmap? {
     if (raw.isBlank()) return null
     val payload = raw.substringAfter("base64,", raw)
     return runCatching {
         val bytes = Base64.decode(payload, Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        if (bytes.isEmpty()) return@runCatching null
+        if (maxEdge <= 0) {
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+        } else {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = bitmapSampleSize(bounds.outWidth, bounds.outHeight, maxEdge)
+            }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+        }
     }.getOrNull()
 }
 
@@ -1626,6 +1672,7 @@ private fun BotChat(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    val chatLifecycle = LocalLifecycleOwner.current.lifecycle
 
     var input by remember { mutableStateOf("") }
     var attachedItems by remember(bot.id) { mutableStateOf<List<BotComposerAttachment>>(emptyList()) }
@@ -1678,18 +1725,19 @@ private fun BotChat(
         }
     }
 
-    fun mergeTasks(server: List<BotTask>, prev: List<BotTask>): List<BotTask> {
-        val local = prev.filter { it.id.startsWith("local_") && server.none { s -> s.goal == it.goal } }
-        return local + server
-    }
-
     if (!preview && bot.id.isNotEmpty()) {
         LaunchedEffect(bot.id) {
-            while (true) {
-                runCatching { Bots.botTasks(bot.id) }.onSuccess { server ->
-                    tasks = mergeTasks(server, tasks)
+            chatLifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                var fails = 0
+                while (isActive) {
+                    val result = runCatching { Bots.botTasks(bot.id) }
+                    result.onSuccess { server ->
+                        fails = 0
+                        val merged = mergeBotTasks(server, tasks)
+                        if (!botTasksUnchanged(merged, tasks)) tasks = merged
+                    }.onFailure { fails++ }
+                    delay(botTaskPollDelayMs(hasActiveBotTask(tasks), fails))
                 }
-                delay(2000)
             }
         }
     }
@@ -1734,7 +1782,7 @@ private fun BotChat(
                 Bots.run(bot.id, text)
                 Bots.botTasks(bot.id)
             }.onSuccess { server ->
-                tasks = mergeTasks(server, tasks.filter { it.id != localId })
+                tasks = mergeBotTasks(server, tasks.filter { it.id != localId })
             }.onFailure { e ->
                 tasks = tasks.filter { it.id != localId }
                 when {
@@ -2650,12 +2698,15 @@ private fun BotProfile(
         }
     }
 
-    // G10-009: Poll computer screen every 2.5s when on Computer tab; pull files & visits on Files/Links tabs
+    // Poll computer screen while the Computer tab is resumed; files/links load once when opened.
+    val profileLifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(start.id, tab, isNew, preview) {
         if (isNew || preview || start.id.isEmpty()) return@LaunchedEffect
         if (tab != "computer" && tab != "files" && tab != "links") return@LaunchedEffect
-        suspend fun pull() {
-            runCatching { Bots.computerScreen() }.onSuccess { screen = it }
+        suspend fun pull(fresh: Boolean = false) {
+            runCatching { Bots.computerScreen(fresh = fresh) }.onSuccess { next ->
+                if (next != screen) screen = next
+            }
             if (tab == "files" || tab == "links") {
                 runCatching { Bots.computerInfo() }.onSuccess { info ->
                     files = info.files
@@ -2664,11 +2715,20 @@ private fun BotProfile(
                 }
             }
         }
-        pull()
-        if (tab == "computer") {
-            while (true) {
-                delay(2500)
-                pull()
+        if (tab != "computer") {
+            pull()
+            return@LaunchedEffect
+        }
+        profileLifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var fails = 0
+            pull()
+            while (isActive) {
+                delay(computerScreenPollDelayMs(control = false, failStreak = fails))
+                val result = runCatching { Bots.computerScreen() }
+                result.onSuccess { next ->
+                    fails = 0
+                    if (next != screen) screen = next
+                }.onFailure { fails++ }
             }
         }
     }
@@ -3161,7 +3221,7 @@ internal fun BotUnderlineInput(
 @Composable
 private fun ComputerTab(preview: Boolean, bot: Bot, screen: BotScreenSnap, onLive: () -> Unit) {
     val ctx = LocalContext.current
-    val liveShot = remember(screen.shot) { decodeBase64Bitmap(screen.shot) }
+    val liveShot = rememberDecodedShot(screen.shot, maxEdge = 1280)
     val previewThumb = remember(preview) {
         if (preview) runCatching { ctx.assets.open("preview/bot_screen.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull() else null
     }
@@ -3341,6 +3401,9 @@ private fun BotLinksTab(visits: List<BotVisitRow>, screen: BotScreenSnap) {
 @Composable
 private fun BotMediaTab(tasks: List<BotTask>) {
     val shots = remember(tasks) { tasks.filter { it.shot.isNotBlank() } }
+    var extra by remember { mutableIntStateOf(0) }
+    val cap = 30 + extra
+    val shown = remember(shots, cap) { shots.take(cap) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -3353,21 +3416,41 @@ private fun BotMediaTab(tasks: List<BotTask>) {
                 Text(b("اللقطات اللي برسلها البوت بتظهر هون.", "Shots the bot sends show up here."), color = W.muted, fontSize = 13.sp)
             }
         } else {
-            shots.chunked(3).forEachIndexed { rowIdx, chunk ->
-                if (rowIdx > 0) Spacer(Modifier.height(1.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-                    chunk.forEach { t ->
-                        val bmp = remember(t.shot) { decodeBase64Bitmap(t.shot) }
-                        Box(Modifier.weight(1f).aspectRatio(4f / 3f).background(W.canvas), contentAlignment = Alignment.Center) {
-                            if (bmp != null) {
-                                Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                            }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 120.dp, max = 520.dp)
+                    .background(W.line),
+                horizontalArrangement = Arrangement.spacedBy(1.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+                userScrollEnabled = true,
+            ) {
+                itemsIndexed(shown, key = { i, t -> botMediaShotKey(t.id, i, t.shot.length) }) { _, t ->
+                    val bmp = rememberDecodedShot(t.shot, maxEdge = 480)
+                    Box(
+                        Modifier.aspectRatio(4f / 3f).background(W.canvas),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (bmp != null) {
+                            Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         }
                     }
-                    repeat(3 - chunk.size) {
-                        Box(Modifier.weight(1f).aspectRatio(4f / 3f).background(W.canvas))
-                    }
                 }
+            }
+            if (shots.size > shown.size) {
+                Text(
+                    b("تحميل المزيد", "Load more"),
+                    color = W.ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(W.canvas)
+                        .clickable { extra += 30 }
+                        .padding(vertical = 12.dp),
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }
@@ -3404,8 +3487,20 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
     var lastTapX by remember { mutableIntStateOf(500) }
     var lastTapY by remember { mutableIntStateOf(500) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
+    var webEpoch by remember { mutableIntStateOf(0) }
+    val liveSession = remember(bot.id) { BotLiveSessionRef() }
+    val liveLifecycle = LocalLifecycleOwner.current.lifecycle
 
-    val shotBitmap = remember(shotB64) { decodeBase64Bitmap(shotB64) }
+    val shotBitmap = rememberDecodedShot(shotB64, maxEdge = 1600)
+
+    fun stopLiveSession() {
+        liveSession.stopOnce()
+    }
+
+    fun leaveLive() {
+        stopLiveSession()
+        onBack()
+    }
 
     fun refreshFiles(dir: String = "") {
         scope.launch {
@@ -3425,6 +3520,9 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
     }
 
     if (!preview) {
+        DisposableEffect(bot.id) {
+            onDispose { stopLiveSession() }
+        }
         LaunchedEffect(bot.id) {
             if (!Caps.botsCompute) {
                 phase = "error"
@@ -3438,19 +3536,19 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
             }
             runCatching {
                 val r = Bots.acquire(bot.id, browser = true)
-                val vncPath = r.optString("vncPath").takeIf { it.isNotBlank() && it != "null" }
-                if (vncPath != null) {
-                    vncUrl = BuildConfig.API_BASE.replace("https://", "wss://").replace("http://", "ws://") + vncPath
+                val acquired = parseBotMachineAcquire(r)
+                liveSession.mark(bot.id, acquired)
+                if (acquired.vncPath != null) {
+                    vncUrl = BuildConfig.API_BASE.replace("https://", "wss://").replace("http://", "ws://") + acquired.vncPath
                     control = true
                     phase = "opening"
                 } else {
                     // Server returns shared account computer without vncPath — use real /api/bots/computer/* interactive API
                     apiDesktop = true
                     phase = "opening"
-                    val u = r.optString("url").takeIf { it.isNotBlank() && it != "null" }.orEmpty()
-                    if (u.isNotBlank()) {
-                        pageUrl = u
-                        browserInput = u
+                    if (acquired.url.isNotBlank()) {
+                        pageUrl = acquired.url
+                        browserInput = acquired.url
                     }
                     refreshFiles("")
                 }
@@ -3467,14 +3565,16 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
         }
     }
 
-    // Poll /api/bots/computer/screen?fresh=1 when using API desktop mode
     LaunchedEffect(apiDesktop, preview) {
         if (!apiDesktop || preview) return@LaunchedEffect
-        while (true) {
-            runCatching { Bots.computerScreen(fresh = true) }
-                .onSuccess { snap ->
+        liveLifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var fails = 0
+            while (isActive) {
+                val result = runCatching { Bots.computerScreen(fresh = true) }
+                result.onSuccess { snap ->
+                    fails = 0
                     if (snap.shot.isNotBlank()) {
-                        shotB64 = snap.shot
+                        if (shotB64 != snap.shot) shotB64 = snap.shot
                         err = null
                         phase = "snapshot"
                     } else if (snap.error.isNotBlank()) {
@@ -3485,21 +3585,27 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                         pageUrl = snap.url
                         if (browserInput == "https://" || browserInput.isBlank()) browserInput = snap.url
                     }
-                }
-                .onFailure { e ->
+                }.onFailure { e ->
+                    fails++
                     if (shotB64.isBlank()) {
                         err = e.message.orEmpty().ifBlank { b("تعذّر جلب شاشة الكمبيوتر.", "Couldn't fetch computer screen.") }
                     }
                 }
-            delay(4000)
+                delay(computerScreenPollDelayMs(control = control, failStreak = fails))
+            }
         }
     }
 
     Column(Modifier.fillMaxSize().background(Color(0xFF0B0B0C)).statusBarsPadding().navigationBarsPadding().imePadding()) {
         Row(Modifier.fillMaxWidth().height(54.dp).background(Color(0xFF141416)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = Color.White) }
+            IconButton(onClick = ::leaveLive) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = Color.White) }
             BotMark(bot.avatar, bot.color, 26.dp, spec = bot.avatarSpec)
             Text(bot.name.ifBlank { b("الكمبيوتر", "Computer") }, Modifier.weight(1f).padding(start = 10.dp), color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!preview) {
+                IconButton(onClick = ::leaveLive) {
+                    Icon(Icons.Outlined.PowerSettingsNew, b("إنهاء الجلسة", "End session"), tint = Color.White, modifier = Modifier.size(20.dp))
+                }
+            }
             when {
                 preview -> {
                     Text(
@@ -3560,50 +3666,80 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                 }
             }
             vncUrl?.let { u ->
-                AndroidView(
-                    { c ->
-                        WebView(c).apply {
-                            settings.javaScriptEnabled = true
-                            setBackgroundColor(android.graphics.Color.BLACK)
-                            val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(c)).build()
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest) = loader.shouldInterceptRequest(r.url)
-                                override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                                    (view.parent as? android.view.ViewGroup)?.removeView(view)
-                                    view.destroy()
-                                    return true
+                key(u, webEpoch) {
+                    AndroidView(
+                        factory = { c ->
+                            WebView(c).apply {
+                                settings.javaScriptEnabled = true
+                                settings.domStorageEnabled = true
+                                settings.allowFileAccess = false
+                                settings.allowContentAccess = false
+                                @Suppress("DEPRECATION")
+                                settings.allowFileAccessFromFileURLs = false
+                                @Suppress("DEPRECATION")
+                                settings.allowUniversalAccessFromFileURLs = false
+                                settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                setBackgroundColor(android.graphics.Color.BLACK)
+                                val loader = WebViewAssetLoader.Builder().addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(c)).build()
+                                webViewClient = object : WebViewClient() {
+                                    override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
+                                        val scheme = r.url.scheme?.lowercase().orEmpty()
+                                        if (scheme != "https" && scheme != "http" && scheme != "data" && scheme != "blob" && scheme != "about") {
+                                            return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                                        }
+                                        return loader.shouldInterceptRequest(r.url)
+                                    }
+                                    override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                                        return !isAllowedNovncNav(r.url.toString())
+                                    }
+                                    override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                                        if (web === view) web = null
+                                        (view.parent as? ViewGroup)?.removeView(view)
+                                        runCatching { view.destroy() }
+                                        Handler(Looper.getMainLooper()).post { webEpoch += 1 }
+                                        return true
+                                    }
                                 }
+                                addJavascriptInterface(object { @JavascriptInterface fun state(s: String) { post { phase = s } } }, "NajeLive")
+                                loadUrl("https://appassets.androidplatform.net/assets/novnc/live.html?control=1&url=" + URLEncoder.encode(u, "UTF-8"))
+                                web = this
                             }
-                            addJavascriptInterface(object { @JavascriptInterface fun state(s: String) { post { phase = s } } }, "NajeLive")
-                            loadUrl("https://appassets.androidplatform.net/assets/novnc/live.html?control=1&url=" + URLEncoder.encode(u, "UTF-8"))
-                            web = this
-                        }
-                    },
-                    Modifier.fillMaxSize(),
-                )
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                        onRelease = { wv ->
+                            runCatching { wv.stopLoading() }
+                            runCatching { wv.removeJavascriptInterface("NajeLive") }
+                            runCatching { wv.destroy() }
+                            if (web === wv) web = null
+                        },
+                    )
+                }
             }
             if (apiDesktop && shotBitmap != null) {
                 var dragY by remember { mutableFloatStateOf(0f) }
+                val imgW = shotBitmap.width.toFloat()
+                val imgH = shotBitmap.height.toFloat()
                 Box(
                     Modifier
                         .fillMaxSize()
                         .onSizeChanged { boxSize = it }
-                        .pointerInput(control) {
+                        .pointerInput(control, imgW, imgH) {
+                            if (!control) return@pointerInput
                             detectTapGestures { offset ->
                                 val w = boxSize.width.coerceAtLeast(1).toFloat()
                                 val h = boxSize.height.coerceAtLeast(1).toFloat()
-                                val x = ((offset.x / w) * 1000f).toInt().coerceIn(0, 1000)
-                                val y = ((offset.y / h) * 1000f).toInt().coerceIn(0, 1000)
-                                lastTapX = x
-                                lastTapY = y
+                                val mapped = mapFitTouchToScreen(offset.x, offset.y, w, h, imgW, imgH) ?: return@detectTapGestures
+                                lastTapX = mapped.x1000
+                                lastTapY = mapped.y1000
                                 scope.launch {
-                                    runCatching { Bots.computerAct("click_at", JSONObject().put("x", x).put("y", y)) }
+                                    runCatching { Bots.computerAct("click_at", JSONObject().put("x", mapped.x1000).put("y", mapped.y1000)) }
                                         .onSuccess { d -> d.optString("shot").takeIf { it.isNotBlank() && it != "null" }?.let { shotB64 = it } }
                                         .onFailure { e -> err = e.message }
                                 }
                             }
                         }
                         .pointerInput(control) {
+                            if (!control) return@pointerInput
                             detectDragGestures(onDragEnd = { dragY = 0f }, onDragCancel = { dragY = 0f }) { change, drag ->
                                 change.consume()
                                 dragY += drag.y
@@ -3752,6 +3888,7 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Color.White)
                                     .clickable {
+                                        if (!control) return@clickable
                                         val c = termCmd.trim()
                                         if (c.isEmpty()) return@clickable
                                         termCmd = ""
@@ -3791,6 +3928,7 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Color.White)
                                     .clickable {
+                                        if (!control) return@clickable
                                         val raw = browserInput.trim()
                                         if (raw.isEmpty()) return@clickable
                                         val full = if (raw.startsWith("http://", true) || raw.startsWith("https://", true)) raw else "https://$raw"
@@ -3820,14 +3958,23 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                     drawer = if (drawer == "files") "none" else "files"
                     if (drawer == "files") refreshFiles(currentDir)
                 }) { Icon(LuFolder, b("ملفات", "Files"), tint = if (drawer == "files") Color.White else Color.White.copy(alpha = 0.7f), modifier = Modifier.size(19.dp)) }
-                IconButton({ drawer = if (drawer == "terminal") "none" else "terminal" }) {
-                    Icon(LuTerminal, b("طرفية", "Terminal"), tint = if (drawer == "terminal") Color.White else Color.White.copy(alpha = 0.7f), modifier = Modifier.size(19.dp))
+                IconButton(
+                    onClick = { if (control) drawer = if (drawer == "terminal") "none" else "terminal" },
+                    enabled = control,
+                ) {
+                    Icon(LuTerminal, b("طرفية", "Terminal"), tint = if (!control) Color.White.copy(alpha = 0.35f) else if (drawer == "terminal") Color.White else Color.White.copy(alpha = 0.7f), modifier = Modifier.size(19.dp))
                 }
-                IconButton({ drawer = if (drawer == "browser") "none" else "browser" }) {
-                    Icon(LuGlobe, b("متصفح", "Browser"), tint = if (drawer == "browser") Color.White else Color.White.copy(alpha = 0.7f), modifier = Modifier.size(19.dp))
+                IconButton(
+                    onClick = { if (control) drawer = if (drawer == "browser") "none" else "browser" },
+                    enabled = control,
+                ) {
+                    Icon(LuGlobe, b("متصفح", "Browser"), tint = if (!control) Color.White.copy(alpha = 0.35f) else if (drawer == "browser") Color.White else Color.White.copy(alpha = 0.7f), modifier = Modifier.size(19.dp))
                 }
             }
-            IconButton({ drawer = "keys" }) { Icon(Icons.Outlined.Keyboard, b("لوحة المفاتيح", "Keyboard"), tint = Color.White, modifier = Modifier.size(20.dp)) }
+            IconButton(
+                onClick = { if (control) drawer = "keys" },
+                enabled = control,
+            ) { Icon(Icons.Outlined.Keyboard, b("لوحة المفاتيح", "Keyboard"), tint = if (control) Color.White else Color.White.copy(alpha = 0.35f), modifier = Modifier.size(20.dp)) }
             FilterChip(
                 selected = control,
                 onClick = {
@@ -3882,6 +4029,7 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
             confirmButton = {
                 TextButton(
                     onClick = {
+                        if (!control) return@TextButton
                         val toSend = typed
                         typed = ""
                         drawer = "none"
@@ -3895,14 +4043,10 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                                 }.onSuccess { d -> d.optString("shot").takeIf { it.isNotBlank() && it != "null" }?.let { shotB64 = it } }
                             }
                         } else {
-                            if (!control) {
-                                control = true
-                                web?.evaluateJavascript("najeControl(true)", null)
-                            }
                             web?.evaluateJavascript("najeType(${JSONObject.quote(toSend)})", null)
                         }
                     },
-                    enabled = typed.isNotEmpty(),
+                    enabled = typed.isNotEmpty() && control,
                 ) { Text(b("أرسل", "Send")) }
             },
             dismissButton = { TextButton({ drawer = "none" }) { Text(b("إلغاء", "Cancel")) } },

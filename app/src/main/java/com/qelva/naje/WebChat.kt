@@ -3219,15 +3219,15 @@ fun docFiles(ctx: android.content.Context, d: JSONObject?): List<String> {
     d.optString("pdfBase64").takeIf { it.length > 20 }?.let { b ->
         val base = sanitizeArtifactFileName(d.optString("filename").ifBlank { "NajeAI_Document.pdf" }, "NajeAI_Document.pdf")
         val pdfName = if (base.endsWith(".pdf", ignoreCase = true)) base else base.substringBeforeLast('.', base) + ".pdf"
-        val f = runCatching { resolveSafeFile(dir, pdfName) }.getOrNull() ?: return@let
+        val f = runCatching { resolveUniqueSafeFile(dir, pdfName) }.getOrNull() ?: return@let
         runCatching {
-            f.writeBytes(android.util.Base64.decode(b.substringAfter(",", b), 0))
+            f.writeBytes(android.util.Base64.decode(b.substringAfter(",", b), android.util.Base64.DEFAULT))
             out += "file://" + f.path
         }
     }
     d.optString("textBody").takeIf { it.isNotBlank() }?.let { t ->
         val name = sanitizeArtifactFileName(d.optString("filename").ifBlank { "naje.txt" }, "naje.txt")
-        val f = runCatching { resolveSafeFile(dir, name) }.getOrNull() ?: return@let
+        val f = runCatching { resolveUniqueSafeFile(dir, name) }.getOrNull() ?: return@let
         runCatching {
             f.writeText(t)
             out += "file://" + f.path

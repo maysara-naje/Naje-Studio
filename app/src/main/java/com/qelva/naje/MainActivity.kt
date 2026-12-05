@@ -473,7 +473,13 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                         else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st, onChatId = { id -> liveChatId = id }, wasRestored = oc?.first != null && oc.first == restoredChatId) }
                     t == Tab.Studios -> StudiosHub { promoteLiveIfNeeded(); studioId = it.id }
                     t == Tab.Files -> GalleryScreen(preview)
-                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") { Backend.auth?.signOut(); BotFeatureFlags.clear(); BotUsageAlertBadge.clear(); AgentUiFlags.clear(); signedIn = false }
+                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") {
+                        val uid = Backend.uid
+                        scope.launch {
+                            if (!preview && uid != null) runCatching { Push.unregister(uid) }
+                            Backend.auth?.signOut(); BotFeatureFlags.clear(); BotUsageAlertBadge.clear(); AgentUiFlags.clear(); signedIn = false
+                        }
+                    }
                 }
             }
         }

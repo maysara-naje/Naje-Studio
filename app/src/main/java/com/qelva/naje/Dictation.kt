@@ -198,7 +198,7 @@ class NajeSttStreamClient(
     private val onLevel: (Float) -> Unit = {},
     private val onInterim: (String) -> Unit = {},
     private val onFinal: (String) -> Unit = {},
-    private val onError: (String) -> Unit = {},
+    private val onError: (errMsg: String, lostTranscript: String) -> Unit = { _, _ -> },
     private val onEnded: (hadTranscript: Boolean) -> Unit = {},
 ) {
     companion object {
@@ -228,11 +228,11 @@ class NajeSttStreamClient(
     @SuppressLint("MissingPermission")
     fun start(language: String = if (Lang.en) "en-US" else "ar-PS") {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            onError(if (Lang.en) "Allow microphone permission from Settings." else "لازم تسمح للميكروفون من الإعدادات.")
+            onError(if (Lang.en) "Allow microphone permission from Settings." else "لازم تسمح للميكروفون من الإعدادات.", "")
             return
         }
         if (!Net.online) {
-            onError(if (Lang.en) "No internet connection." else "لا يوجد اتصال بالإنترنت.")
+            onError(if (Lang.en) "No internet connection." else "لا يوجد اتصال بالإنترنت.", "")
             return
         }
         if (!running.compareAndSet(false, true)) return
@@ -517,6 +517,7 @@ class NajeSttStreamClient(
     }
 
     private fun finalizeAndClose(promoteInterim: Boolean, errorToast: String?) {
+        @Suppress("UNUSED_VARIABLE")
         val wasRunning = running.getAndSet(false)
         stopping.set(true)
         drainJob?.cancel(); drainJob = null
@@ -527,11 +528,13 @@ class NajeSttStreamClient(
         runCatching { socket?.close(1000, "done") }
 
         val leftover = if (promoteInterim) lastInterim.trim() else ""
+        // Transcript that would be lost on the error path (never promoted via onFinal): handed to onError directly.
+        val lostOnError = if (!promoteInterim) lastInterim.trim() else ""
         lastInterim = ""
         val hadAny = hasReceivedTranscript || leftover.isNotEmpty()
 
-        if (!wasRunning && endedNotified.get()) return
-        endedNotified.set(true)
+        // Single gate: exactly one racing thread delivers the end callbacks.
+        if (!endedNotified.compareAndSet(false, true)) return
 
         scope.launch(Dispatchers.Main.immediate) {
             onLevel(0f)
@@ -541,7 +544,7 @@ class NajeSttStreamClient(
             }
             onState(false, false)
             if (!errorToast.isNullOrBlank()) {
-                onError(errorToast)
+                onError(errorToast, lostOnError)
             }
             onEnded(hadAny)
         }
@@ -625,10 +628,11 @@ class NajeDictationState(
                     setInput(joinDictationText(getInput(), finalTxt))
                 }
             },
-            onError = { errMsg ->
+            onError = { errMsg, lostTranscript ->
                 gotErrorInSession = true
                 // Keep everything spoken so far as a recoverable draft; never drop the transcript.
-                val keep = joinDictationText(getInput(), interimText)
+                // lostTranscript carries the last interim that finalizeAndClose already cleared.
+                val keep = joinDictationText(getInput(), lostTranscript.ifBlank { interimText })
                 if (keep.isNotBlank()) {
                     setInput(keep)
                     draft = keep

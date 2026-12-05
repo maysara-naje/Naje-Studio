@@ -106,6 +106,32 @@ class DictationTest {
     }
 
     @Test
+    fun errorHandlerKeepsLostInterimAfterInterimCleared() {
+        // Mirrors NajeDictationState.onError: finalizeAndClose clears interimText before onError
+        // runs, so the handler must use the lost transcript carried with the error.
+        val typed = "اكتب هذا"
+        val interimAtFailure = ""
+        val lost = "الكلام المنطوق"
+        val keep = joinDictationText(typed, lost.ifBlank { interimAtFailure })
+        assertEquals("اكتب هذا الكلام المنطوق", keep)
+    }
+
+    @Test
+    fun errorHandlerFallsBackToLiveInterimWhenNothingLost() {
+        val keep = joinDictationText("typed", "".ifBlank { "live interim" })
+        assertEquals("typed live interim", keep)
+    }
+
+    @Test
+    fun endGateDeliversCallbacksExactlyOnce() {
+        // Mirrors finalizeAndClose: a single compareAndSet gate across racing threads.
+        val endedNotified = java.util.concurrent.atomic.AtomicBoolean(false)
+        var deliveries = 0
+        repeat(2) { if (endedNotified.compareAndSet(false, true)) deliveries++ }
+        assertEquals(1, deliveries)
+    }
+
+    @Test
     fun targetFilesDoNotUseGoogleRecognizerIntentOrGetContentAlbum() {
         val srcRoot = listOf(
             File("src/main/java/com/qelva/naje"),

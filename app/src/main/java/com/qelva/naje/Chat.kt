@@ -2027,7 +2027,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
             loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
-            msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f).padding(bottom = dockH)) { input = it }
+            msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f).padding(bottom = dockH), preview = preview) { input = it }
             else -> LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
                     detectTapGestures(onTap = { activeBubbleBar.value = null })
@@ -2303,7 +2303,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         val openSavedChat = LocalOpenChat.current
         if (isBuild && msgs.isEmpty()) BuildComposerCardRow(busy = busy, onOpenProject = { p ->
             if (!busy) openBuildProjectCard(ctx, p, remoteId ?: localId, openSavedChat)
-        }, onSendTemplate = { prompt -> if (!busy) send(prompt) })
+        }, onSendTemplate = { prompt -> if (!busy) send(prompt) }, preview = preview)
         if (isUiDesign && msgs.isEmpty()) BuildTemplateStrip { input = it }
         if (isAgent && agentSources.isNotEmpty()) {
             AgentSourcesComposerTray(
@@ -2378,10 +2378,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
 
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit) {
+fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit, preview: Boolean = false) {
     // Only Naje Build uses BuildEmptyHome (Hammer + «ابني التطبيق» + previous Build projects).
     // Agent, Developer, and UI Design each render their own title, description, and starters.
-    if (studio?.id == "build") { BuildEmptyHome(modifier); return }
+    if (studio?.id == "build") { BuildEmptyHome(modifier, preview); return }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
         Spacer(Modifier.height(14.dp))
         Text(studio?.name ?: tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)

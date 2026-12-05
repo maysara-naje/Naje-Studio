@@ -107,6 +107,8 @@ sealed class BrandFeed {
     class Ready(val summary: String, val quote: JSONObject?) : BrandFeed() {
         var stale by mutableStateOf(false)
         var started by mutableStateOf(false)
+        /** Server job created from this brief (set on confirm). Persisted so a restart never re-enables «start» for the same brief. */
+        var jobId by mutableStateOf<String?>(null)
     }
     class Note(val text: String) : BrandFeed()
 }
@@ -171,7 +173,7 @@ object BrandStore {
                 is BrandFeed.Ask -> o.put("t", "a").put("answered", f.answered).put("q", JSONArray(f.questions.map { q ->
                     JSONObject().put("id", q.id).put("text", q.text).put("options", JSONArray(q.options)).put("multi", q.multi).put("allow_custom", q.allowCustom).put("kind", q.kind) }))
                     .put("picks", JSONObject().also { po -> f.picks.forEach { (k, v) -> po.put(k, JSONArray(v.toList())) } }).put("custom", JSONObject(f.custom.toMap()))
-                is BrandFeed.Ready -> o.put("t", "r").put("summary", f.summary).put("quote", f.quote ?: JSONObject.NULL).put("stale", f.stale).put("started", f.started)
+                is BrandFeed.Ready -> o.put("t", "r").put("summary", f.summary).put("quote", f.quote ?: JSONObject.NULL).put("stale", f.stale).put("started", f.started).put("jobId", f.jobId ?: JSONObject.NULL)
             }
             feed.put(o)
         }
@@ -200,7 +202,7 @@ object BrandStore {
                     a.answered = o.optBoolean("answered")
                     o.optJSONObject("picks")?.let { po -> po.keys().forEach { k -> a.picks[k] = strs(po.optJSONArray(k)).toSet() } }
                     o.optJSONObject("custom")?.let { co -> co.keys().forEach { k -> a.custom[k] = co.optString(k) } } }
-                "r" -> BrandFeed.Ready(o.optString("summary"), o.optJSONObject("quote")).also { it.stale = o.optBoolean("stale"); it.started = false }
+                "r" -> BrandFeed.Ready(o.optString("summary"), o.optJSONObject("quote")).also { it.stale = o.optBoolean("stale"); it.started = o.optBoolean("started"); it.jobId = o.optString("jobId").takeIf { j -> j.isNotBlank() && j != "null" } }
                 else -> null
             }
             item?.let { s.feed.add(it) }
@@ -366,7 +368,8 @@ private val NajeShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bot
     val ctx = androidx.compose.ui.platform.LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val hap = androidx.compose.ui.platform.LocalHapticFeedback.current; val dens = androidx.compose.ui.platform.LocalDensity.current
     val activeBar = LocalActiveBubbleBar.current
-    val key = barKey ?: remember { Any() }
+    val fallback = remember { Any() }
+    val key = barKey ?: fallback
     var localBar by remember { mutableStateOf(false) }; var react by remember { mutableStateOf(false) }; var fullPicker by remember { mutableStateOf(false) }
     val barOpen = if (!user && activeBar != null) activeBar.value == key else localBar
     fun toggleBar() {
@@ -571,7 +574,9 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
         if (r.summary.isNotBlank()) Text(r.summary, Modifier.padding(top = 6.dp), color = W.ink.copy(alpha = dim), fontSize = 14.sp, lineHeight = 23.sp)
         r.quote?.let { q -> BrandQuoteLine(q, Modifier.padding(top = 10.dp)) }
         if (!r.stale) Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            WPill(if (r.started) bt("عم نبدأ…", "Starting…") else bt("ابدأ التوليد", "Start generating"), primary = true, modifier = Modifier.height(40.dp).widthIn(min = 140.dp)) { if (enabled && !r.started) onConfirm(r) }
+            // A brief that already produced a server job never offers «start» again: the job thread below is the open request.
+            val launched = r.started || r.jobId != null
+            WPill(if (launched) bt("عم نبدأ…", "Starting…") else bt("ابدأ التوليد", "Start generating"), primary = true, modifier = Modifier.height(40.dp).widthIn(min = 140.dp)) { if (enabled && !launched) onConfirm(r) }
             Text(bt("أو اكتب تعديل بالأسفل", "or type a change below"), color = W.muted, fontSize = 11.sp)
         }
     }

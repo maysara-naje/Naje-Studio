@@ -502,7 +502,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                         val uid = Backend.uid
                         scope.launch {
                             if (!preview && uid != null) runCatching { Push.unregister(uid) }
-                            SessionCleanup.clearAll(ctxApp); signedIn = false
+                            SessionCleanup.clearAll(ctxApp); BuildProjects.clear(); signedIn = false
                         }
                     }
                 }

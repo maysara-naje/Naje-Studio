@@ -49,15 +49,80 @@ object BuildProjects {
     var hasAny by mutableStateOf(false)
     var list by mutableStateOf<List<JSONObject>>(emptyList())
     var loaded by mutableStateOf(false)
+    /** Last load failure, if any: the visible list may be a fake empty, so the UI shows a retry instead. */
+    var error by mutableStateOf<String?>(null)
+    /** Account the cached list belongs to; switching accounts resets the cache. */
+    var loadedUid by mutableStateOf<String?>(null)
+
+    fun ensureUid(uid: String?) {
+        if (loadedUid != uid) {
+            list = emptyList()
+            hasAny = false
+            loaded = false
+            error = null
+            loadedUid = uid
+        }
+    }
+
+    fun clear() {
+        list = emptyList()
+        hasAny = false
+        loaded = false
+        error = null
+        loadedUid = null
+    }
 }
 
-@Composable fun BuildEmptyHome(modifier: Modifier) {
-    LaunchedEffect(Unit) {
-        val l = loadBuildProjects(false)
-        BuildProjects.list = l
-        BuildProjects.hasAny = l.isNotEmpty()
-        BuildProjects.loaded = true
+/** Build-projects fetch result, kept separate from the cached list so a network error never looks like «no projects». */
+sealed interface BuildProjectsResult {
+    data class Ok(val items: List<JSONObject>) : BuildProjectsResult
+    data class Err(val throwable: Throwable) : BuildProjectsResult
+}
+
+/** Raw project rows, tolerating single corrupt entries instead of dropping the whole list. */
+fun JSONArray.toProjectList(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
+
+suspend fun loadBuildProjectsResult(preview: Boolean): BuildProjectsResult {
+    if (preview) return BuildProjectsResult.Ok(listOf(JSONObject().put("name", "NAJE").put("slug", "naje").put("id", "demo")))
+    return try {
+        val j = JSONObject(Backend.get("/v1/build/projects"))
+        val arr = j.optJSONArray("data") ?: j.optJSONArray("projects") ?: j.optJSONArray("items") ?: JSONArray()
+        BuildProjectsResult.Ok(arr.toProjectList())
+    } catch (t: Throwable) {
+        BuildProjectsResult.Err(t)
     }
+}
+
+/** Refreshes the shared cache for the current account. A failed refresh keeps the previous list so one error never wipes the user's projects. */
+suspend fun refreshBuildProjects(preview: Boolean) {
+    if (preview) {
+        BuildProjects.loadedUid = null
+        BuildProjects.list = (loadBuildProjectsResult(true) as BuildProjectsResult.Ok).items
+        BuildProjects.hasAny = BuildProjects.list.isNotEmpty()
+        BuildProjects.error = null
+        BuildProjects.loaded = true
+        return
+    }
+    BuildProjects.ensureUid(Backend.uid)
+    when (val r = loadBuildProjectsResult(false)) {
+        is BuildProjectsResult.Ok -> {
+            BuildProjects.list = r.items
+            BuildProjects.hasAny = r.items.isNotEmpty()
+            BuildProjects.error = null
+            BuildProjects.loaded = true
+        }
+        is BuildProjectsResult.Err -> {
+            // Keep any previously loaded list; only mark loaded when there is nothing to show yet.
+            if (BuildProjects.list.isEmpty()) BuildProjects.loaded = true
+            BuildProjects.error = r.throwable.message?.takeIf { it.isNotBlank() }
+                ?: if (Lang.en) "Couldn't load projects." else "تعذّر تحميل المشاريع."
+        }
+    }
+}
+
+@Composable fun BuildEmptyHome(modifier: Modifier, preview: Boolean = false) {
+    var retryTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(preview, retryTick) { refreshBuildProjects(preview) }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Spacer(Modifier.height(48.dp))
@@ -75,16 +140,37 @@ object BuildProjects {
             } else if (Lang.en) "Describe what to build, or pick a live template below — Naje ships working code right away."
             else "صف ما تريد بناؤه أو اختر قالباً تفاعلياً أدناه وسيقوم ناجي بتنفيذه فوراً مع كود حي",
             color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 340.dp))
+        if (BuildProjects.error != null && !BuildProjects.hasAny && BuildProjects.loaded) {
+            Spacer(Modifier.height(12.dp))
+            Text(BuildProjects.error!!, color = W.rose, fontSize = 12.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            WPill(if (Lang.en) "Retry" else "إعادة المحاولة", primary = true, modifier = Modifier.height(38.dp)) { retryTick++ }
+        }
         Spacer(Modifier.height(40.dp))
     }
 }
 
 /** Compact project or starter row pinned above the Build composer. Replaces the old template strip for Build only. */
-@Composable fun BuildComposerCardRow(busy: Boolean, onOpenProject: (JSONObject) -> Unit, onSendTemplate: (String) -> Unit) {
+@Composable fun BuildComposerCardRow(busy: Boolean, onOpenProject: (JSONObject) -> Unit, onSendTemplate: (String) -> Unit, preview: Boolean = false) {
+    var retryTick by remember { mutableIntStateOf(0) }
+    // Loads on its own so the row works even when BuildEmptyHome was never composed (e.g. non-empty chats).
+    LaunchedEffect(preview, retryTick) { if (!BuildProjects.loaded) refreshBuildProjects(preview) }
     if (!BuildProjects.loaded) return
     val ctx = LocalContext.current
     val en = Lang.en
     val templates = remember { loadBuildTemplates(ctx) }
+    if (BuildProjects.error != null && BuildProjects.list.isEmpty()) {
+        CompactStudioCardRow(listOf(
+            CompactStudioCard(
+                key = "bp:retry",
+                title = BuildProjects.error!!,
+                status = if (en) "Tap to retry" else "اضغط لإعادة المحاولة",
+                icon = LuHammer,
+                onClick = { if (!busy) retryTick++ },
+            ),
+        ))
+        return
+    }
     val cards = if (BuildProjects.list.isNotEmpty()) {
         BuildProjects.list.take(12).map { p ->
             val id = p.optString("id").ifBlank { p.hashCode().toString() }
@@ -139,11 +225,8 @@ fun openBuildProjectCard(ctx: Context, project: JSONObject, currentChatKey: Stri
         prefs.edit().putString("name:$found", name.take(80)).apply()
         openChat(found, "build")
     } else {
-        if (BuildPub.chatKey.isBlank()) BuildPub.chatKey = currentChatKey
+        if (currentChatKey.isNotBlank()) BuildPub.chatKey = currentChatKey
         BuildPub.adopt(ctx, project, null)
-        BuildView.title = name
-        BuildView.url = url
-        BuildView.tab = "chat"
     }
 }
 
@@ -183,10 +266,8 @@ fun openBuildProjectCard(ctx: Context, project: JSONObject, currentChatKey: Stri
 
 /** Load user's build projects from /v1/build/projects (graceful empty). Kept for publish sheets / menus. */
 suspend fun loadBuildProjects(preview: Boolean): List<JSONObject> {
-    if (preview) return listOf(JSONObject().put("name", "NAJE").put("slug", "naje").put("id", "demo"))
-    return runCatching {
-        val j = JSONObject(Backend.get("/v1/build/projects"))
-        val arr = j.optJSONArray("data") ?: j.optJSONArray("projects") ?: j.optJSONArray("items") ?: JSONArray()
-        (0 until arr.length()).map { arr.getJSONObject(it) }
-    }.getOrDefault(emptyList())
+    return when (val r = loadBuildProjectsResult(preview)) {
+        is BuildProjectsResult.Ok -> r.items
+        is BuildProjectsResult.Err -> emptyList()
+    }
 }

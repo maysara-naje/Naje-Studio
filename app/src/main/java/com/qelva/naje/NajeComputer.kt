@@ -588,8 +588,12 @@ private object NajeDesktopApi {
 // ── Global Host State ────────────────────────────────────────────────────────
 
 /** Global host state for opening the full-screen native live Computer UI from any chat or card. */
+/** True while the close-confirm dialog is up; pure rule, unit-tested. */
+internal fun computerNeedsCloseConfirm(sessionId: String): Boolean = sessionId.isNotBlank()
+
 object NajeComputerDesktop {
     var visible by mutableStateOf(false)
+    var confirmClose by mutableStateOf(false)
     var sessionId by mutableStateOf<String?>(null)
     var initialTask by mutableStateOf<String?>(null)
     var botName by mutableStateOf<String?>(null)
@@ -603,6 +607,7 @@ object NajeComputerDesktop {
             sessionId = clean
             initialTask = null
             visible = true
+            confirmClose = false
             launchNonce += 1
         }
     }
@@ -621,6 +626,7 @@ object NajeComputerDesktop {
         if (ownerState != null) this.ownerState = ownerState
         if (onSendPrompt != null) this.promptSender = onSendPrompt
         visible = true
+        confirmClose = false
         launchNonce += 1
     }
 
@@ -634,6 +640,7 @@ object NajeComputerDesktop {
 
     fun close(clearSession: Boolean = false) {
         visible = false
+        confirmClose = false
         if (clearSession) {
             sessionId = null
             initialTask = null
@@ -645,8 +652,12 @@ object NajeComputerDesktop {
 @Composable
 fun NajeComputerDesktopHost() {
     if (!NajeComputerDesktop.visible) return
+    val scope = rememberCoroutineScope()
     Dialog(
-        onDismissRequest = { NajeComputerDesktop.close(clearSession = false) },
+        onDismissRequest = {
+            if (!NajeComputerDesktop.sessionId.isNullOrBlank()) NajeComputerDesktop.confirmClose = true
+            else NajeComputerDesktop.close(clearSession = false)
+        },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         NajeComputerDesktopScreen(
@@ -655,6 +666,29 @@ fun NajeComputerDesktopHost() {
             propBotName = NajeComputerDesktop.botName ?: nc("ناجي", "Naje"),
             launchNonce = NajeComputerDesktop.launchNonce,
             onClose = { clear -> NajeComputerDesktop.close(clearSession = clear) },
+        )
+    }
+    // Closing must not silently leave a per-minute billed session running on the server.
+    if (NajeComputerDesktop.confirmClose) {
+        AlertDialog(
+            onDismissRequest = { NajeComputerDesktop.confirmClose = false },
+            title = { Text(nc("الجلسة ما زالت شغّالة", "Session is still running")) },
+            text = { Text(nc("جلسة الكمبيوتر شغّالة وتنحسب بالدقيقة. توقفها وتسكر؟", "The computer session is still running and billed per minute. Stop it and close?")) },
+            confirmButton = {
+                TextButton({
+                    NajeComputerDesktop.confirmClose = false
+                    scope.launch {
+                        runCatching { NajeDesktopApi.stop() }
+                        NajeComputerDesktop.close(clearSession = true)
+                    }
+                }) { Text(nc("إيقاف وإغلاق", "Stop & close")) }
+            },
+            dismissButton = {
+                TextButton({
+                    NajeComputerDesktop.confirmClose = false
+                    NajeComputerDesktop.close(clearSession = false)
+                }) { Text(nc("إبقاء شغّالة", "Keep running")) }
+            },
         )
     }
 }
@@ -798,6 +832,13 @@ private fun NajeComputerDesktopScreen(
 
     fun showToast(msg: String) {
         toastMsg = msg
+    }
+
+    // Dismissing the UI must not silently leave a per-minute billed session running:
+    // ask first so the user can stop it (or knowingly keep it running in the background).
+    fun requestClose(clear: Boolean) {
+        if (!clear && computerNeedsCloseConfirm(sessionId)) NajeComputerDesktop.confirmClose = true
+        else onClose(clear)
     }
 
     LaunchedEffect(toastMsg) {
@@ -1363,30 +1404,37 @@ private fun NajeComputerDesktopScreen(
         if (sessionId.isBlank() || busyAction != null) return
         scope.launch {
             busyAction = "screenshot"
-            runCatching { NajeDesktopApi.screenshot(sessionId) }
-                .onSuccess { res ->
-                    if (res == null) {
-                        showToast(nc("تعذّر أخذ لقطة شاشة", "Couldn't capture screenshot"))
-                    } else {
-                        val bytes = Base64.decode(res.second.substringAfter("base64,", res.second), Base64.DEFAULT)
-                        val file = File(File(ctx.cacheDir, "shared").apply { mkdirs() }, "naje-computer-${System.currentTimeMillis()}.jpg")
-                        file.writeBytes(bytes)
-                        val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
-                        ctx.startActivity(
-                            Intent.createChooser(
-                                Intent(Intent.ACTION_SEND)
-                                    .setType(res.first)
-                                    .putExtra(Intent.EXTRA_STREAM, uri)
-                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                                nc("لقطة شاشة الكمبيوتر", "Computer screenshot"),
-                            ),
-                        )
-                    }
-                }
-                .onFailure {
+            try {
+                val res = runCatching { NajeDesktopApi.screenshot(sessionId) }.getOrNull()
+                if (res == null) {
                     showToast(nc("تعذّر أخذ لقطة شاشة", "Couldn't capture screenshot"))
+                    return@launch
                 }
-            busyAction = null
+                // Decode, write, and share must all be guarded: any of them can throw
+                // (bad base64, IO failure, no share target) and onSuccess alone would crash.
+                val shared = runCatching {
+                    val bytes = withContext(Dispatchers.IO) {
+                        Base64.decode(res.second.substringAfter("base64,", res.second), Base64.DEFAULT)
+                    }
+                    val ext = deckImageExt(res.first.ifBlank { "image/jpeg" })
+                    val file = withContext(Dispatchers.IO) {
+                        File(File(ctx.cacheDir, "shared").apply { mkdirs() }, "naje-computer-${System.currentTimeMillis()}.$ext").apply { writeBytes(bytes) }
+                    }
+                    val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
+                    ctx.startActivity(
+                        Intent.createChooser(
+                            Intent(Intent.ACTION_SEND)
+                                .setType(res.first.ifBlank { "image/jpeg" })
+                                .putExtra(Intent.EXTRA_STREAM, uri)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                            nc("لقطة شاشة الكمبيوتر", "Computer screenshot"),
+                        ),
+                    )
+                }.isSuccess
+                if (!shared) showToast(nc("تعذّر أخذ لقطة شاشة", "Couldn't capture screenshot"))
+            } finally {
+                busyAction = null
+            }
         }
     }
 
@@ -1519,7 +1567,7 @@ private fun NajeComputerDesktopScreen(
             helpOpen -> helpOpen = false
             overflowOpen -> overflowOpen = false
             activePanel != ComputerToolPanel.NONE -> activePanel = ComputerToolPanel.NONE
-            else -> onClose(false)
+            else -> requestClose(false)
         }
     }
 
@@ -1549,7 +1597,7 @@ private fun NajeComputerDesktopScreen(
                         .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = { onClose(false) }) {
+                    IconButton(onClick = { requestClose(false) }) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, nc("رجوع", "Back"), tint = Color.White)
                     }
                     Row(
@@ -1810,7 +1858,7 @@ private fun NajeComputerDesktopScreen(
                                         }
                                     }
                                     OutlinedButton(
-                                        onClick = { onClose(false) },
+                                        onClick = { requestClose(false) },
                                         shape = CircleShape,
                                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
                                     ) {

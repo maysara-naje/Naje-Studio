@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -75,7 +76,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -87,6 +87,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -142,6 +143,119 @@ object WebData {
     }
 }
 fun JSONObject.label(): String = if (Lang.en) optString("labelEn", optString("nameEn", optString("labelAr"))) else optString("labelAr", optString("nameAr", optString("labelEn")))
+
+/** Canonical client paths for the standalone Creatively studio backend (CI contract: CreativelyLogicTest pins these). */
+internal object CreativelyEndpoints {
+    const val GENERATE = "/api/creatively/generate"
+    const val VIDEO_STATUS = "/api/creatively/video-status"
+    const val VIDEO_DOWNLOAD_PATH = "/api/creatively/video-download"
+    const val GALLERY = "/api/creatively/gallery"
+    const val RATE = "/api/creatively/designs/rate"
+    const val ADMIN_CODES = "/api/admin/bulk-codes"
+    fun videoDownload(operationName: String) =
+        BuildConfig.API_BASE + VIDEO_DOWNLOAD_PATH + "?operationName=" + java.net.URLEncoder.encode(operationName, "UTF-8")
+}
+
+/** Stable value for a form option: machine-readable `id`/`value`, never the translated label ([15]). */
+internal fun formOptionValue(o: JSONObject): String =
+    o.optString("id").takeIf { it.isNotBlank() }
+        ?: o.optString("value").takeIf { it.isNotBlank() }
+        ?: o.label().takeIf { it.isNotBlank() }.orEmpty()
+
+/** Server-driven option lists may contain non-objects; never crash the studio on them ([14]). */
+internal fun safeFormOptions(f: JSONObject): List<JSONObject> =
+    f.optJSONArray("options")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
+
+internal fun escapeXmlAttr(s: String): String =
+    s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
+
+private val SERVER_PROVIDER_REGEX =
+    Regex("""\b(?:gemini|veo|imagen|vertex|grok|gpt|openai|claude|anthropic|deepseek)\b(?:[a-z0-9.\-]*)?""", RegexOption.IGNORE_CASE)
+private val TECHNICAL_ERROR_REGEX = Regex("""^\s*(error|code|http)\b""", RegexOption.IGNORE_CASE)
+
+/** Scrub a raw server error for display: null => show the generic message instead ([10]). */
+internal fun scrubServerError(raw: String?): String? {
+    val t = raw?.trim().orEmpty()
+    if (t.isBlank() || t == "null") return null
+    if (t.contains('{') || t.contains("\"code\"")) return null
+    if (t.firstOrNull()?.isDigit() == true) return null
+    if (TECHNICAL_ERROR_REGEX.containsMatchIn(t)) return null
+    val replacement = if (Lang.en) "Naje AI" else "نظام ناجي الذكي"
+    return SERVER_PROVIDER_REGEX.replace(t, replacement).trim().takeIf { it.isNotBlank() }
+}
+
+/** 4xx (other than 429) fails video polling immediately instead of spinning 10 minutes ([7]). */
+internal fun isFatalVideoStatusError(t: Throwable): Boolean {
+    val e = t as? ApiError ?: return false
+    return e.code in 400..499 && e.code != 429
+}
+
+/** Base prompt text; blank when there is no input so the caller can refuse before billing ([4]). */
+internal fun buildCreativeBasePrompt(
+    fields: JSONArray?,
+    values: Map<String, Any>,
+    prompt: String,
+    logoName: String,
+    labelOf: (JSONObject) -> String,
+): String {
+    val base = if (fields != null) (0 until fields.length()).mapNotNull { i ->
+        val f = fields.optJSONObject(i) ?: return@mapNotNull null
+        val v = values[f.optString("id")]
+        when {
+            v == null -> null
+            v is List<*> -> if (v.isEmpty()) null else "${labelOf(f)}:\n - " + v.joinToString("\n - ")
+            (v as? String).isNullOrBlank() -> null
+            else -> "${labelOf(f)}: $v"
+        }
+    }.joinToString("\n\n")
+    else listOfNotNull(
+        prompt.trim().takeIf { it.isNotEmpty() }?.let { "Project Details: $it" },
+        logoName.trim().takeIf { it.isNotEmpty() }?.let { "Logo Name: $it" },
+    ).joinToString("\n")
+    return base
+}
+
+/** One pen stroke: polyline points in canvas px + resolved ARGB color + width in px. */
+internal data class DoodleStroke(val points: List<Offset>, val colorArgb: Int, val widthPx: Float)
+
+/** Render doodle strokes to PNG bytes for upload; null when there is nothing to render ([13]). */
+internal fun doodleStrokesToPngBytes(strokes: List<DoodleStroke>, w: Int, h: Int, bgArgb: Int): ByteArray? {
+    if (w <= 0 || h <= 0 || w > 4096 || h > 4096) return null
+    return runCatching {
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        c.drawColor(bgArgb)
+        strokes.forEach { s ->
+            if (s.points.isEmpty()) return@forEach
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = s.colorArgb
+                strokeWidth = s.widthPx.coerceAtLeast(1f)
+                style = android.graphics.Paint.Style.STROKE
+                strokeCap = android.graphics.Paint.Cap.ROUND
+                strokeJoin = android.graphics.Paint.Join.ROUND
+            }
+            if (s.points.size == 1) {
+                c.drawPoint(s.points[0].x, s.points[0].y, paint)
+            } else {
+                val p = android.graphics.Path()
+                p.moveTo(s.points[0].x, s.points[0].y)
+                for (i in 1 until s.points.size) p.lineTo(s.points[i].x, s.points[i].y)
+                c.drawPath(p, paint)
+            }
+        }
+        val baos = java.io.ByteArrayOutputStream()
+        if (!bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, baos)) return null
+        baos.toByteArray().takeIf { it.isNotEmpty() }
+    }.getOrNull()
+}
+
+/** Drop `creative_video_*.mp4` files older than [maxAgeMs] from the cache dir ([6]). */
+internal fun cleanupOldCreativeVideos(cacheDir: File, nowMs: Long = System.currentTimeMillis(), maxAgeMs: Long = 24L * 60 * 60 * 1000) {
+    runCatching {
+        cacheDir.listFiles { f -> f.isFile && f.name.startsWith("creative_video_") && f.name.endsWith(".mp4") }
+            ?.forEach { f -> if (nowMs - f.lastModified() > maxAgeMs) runCatching { f.delete() } }
+    }
+}
 
 private data class CMode(val id: String, val key: String)
 private val MODES get() = listOf(CMode("logo", "creative.logoCardTitle"), CMode("identity", "creative.identityCardTitle"), CMode("video_ad", "creative.videoCardTitle"), CMode("brand_kit", ""), CMode("doodle", ""))
@@ -451,6 +565,11 @@ internal suspend fun pollCreativelyVideo(
     operationName: String,
     onProgress: (Int) -> Unit,
 ): VideoPollResult = coroutineScope {
+    if (operationName.isBlank()) {
+        return@coroutineScope VideoPollResult(
+            error = WebData.t(ctx, "creative.m296", if (Lang.en) "Failed to generate video." else "فشل إنشاء الفيديو.")
+        )
+    }
     val pollStartMs = 5_000L
     val pollMaxMs = 30_000L
     val backoffFactor = 1.5
@@ -458,16 +577,23 @@ internal suspend fun pollCreativelyVideo(
     val simIntervalMs = 2_000L
     val startedAt = System.currentTimeMillis()
 
-    var simProgress = 0.0
+    val progressLock = Any()
+    var simProgress = 0.0 // guarded by progressLock: touched by simJob and the poll loop
+    var consecutiveErrors = 0
     onProgress(0)
+
+    fun failLocked(error: String): VideoPollResult = VideoPollResult(error = error)
 
     val simJob = launch {
         while (true) {
             delay(simIntervalMs)
-            if (simProgress < 95.0) {
-                simProgress += (95.0 - simProgress) * 0.05
-                onProgress(simProgress.roundToInt().coerceIn(0, 95))
+            val next = synchronized(progressLock) {
+                if (simProgress < 95.0) {
+                    simProgress += (95.0 - simProgress) * 0.05
+                    simProgress.roundToInt().coerceIn(0, 95)
+                } else null
             }
+            if (next != null) onProgress(next)
         }
     }
 
@@ -477,8 +603,8 @@ internal suspend fun pollCreativelyVideo(
             delay(currentDelay)
             if (System.currentTimeMillis() - startedAt > maxTotalWaitMs) {
                 simJob.cancel()
-                return@coroutineScope VideoPollResult(
-                    error = WebData.t(
+                return@coroutineScope failLocked(
+                    WebData.t(
                         ctx,
                         "creative.videoTimeout",
                         if (Lang.en) "Video generation took longer than expected. Please try again." else "توليد الفيديو أخد وقت أطول من المتوقع. جرّب مرة ثانية.",
@@ -486,7 +612,35 @@ internal suspend fun pollCreativelyVideo(
                 )
             }
 
-            val statusResult = runCatching { Backend.videoStatus(operationName) }.getOrNull()
+            val statusResult: JSONObject? = try {
+                Backend.videoStatus(operationName).also { consecutiveErrors = 0 }
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (e: ApiError) {
+                if (isFatalVideoStatusError(e)) {
+                    simJob.cancel()
+                    return@coroutineScope failLocked(
+                        scrubServerError(e.message) ?: WebData.t(ctx, "creative.m296", if (Lang.en) "Failed to generate video." else "فشل إنشاء الفيديو.")
+                    )
+                }
+                consecutiveErrors++
+                if (consecutiveErrors >= 5) {
+                    simJob.cancel()
+                    return@coroutineScope failLocked(
+                        scrubServerError(e.message) ?: WebData.t(ctx, "creative.m296", if (Lang.en) "Failed to generate video." else "فشل إنشاء الفيديو.")
+                    )
+                }
+                null
+            } catch (_: Exception) {
+                consecutiveErrors++
+                if (consecutiveErrors >= 5) {
+                    simJob.cancel()
+                    return@coroutineScope failLocked(
+                        WebData.t(ctx, "creative.m296", if (Lang.en) "Failed to generate video." else "فشل إنشاء الفيديو.")
+                    )
+                }
+                null
+            }
             if (statusResult == null) {
                 currentDelay = minOf((currentDelay * backoffFactor).toLong(), pollMaxMs)
                 continue
@@ -495,7 +649,7 @@ internal suspend fun pollCreativelyVideo(
             val serverProg = statusResult.optInt("progress", -1)
             if (serverProg > 0) {
                 val clamped = serverProg.coerceAtMost(95)
-                if (clamped > simProgress) simProgress = clamped.toDouble()
+                synchronized(progressLock) { if (clamped > simProgress) simProgress = clamped.toDouble() }
                 onProgress(clamped)
             }
 
@@ -505,15 +659,16 @@ internal suspend fun pollCreativelyVideo(
 
             if ((errText != null && !isDone) || state == "FAILED") {
                 simJob.cancel()
-                return@coroutineScope VideoPollResult(
-                    error = errText ?: WebData.t(ctx, "creative.m296", if (Lang.en) "Failed to generate video." else "فشل إنشاء الفيديو.")
+                return@coroutineScope failLocked(
+                    scrubServerError(errText) ?: WebData.t(ctx, "creative.m296", if (Lang.en) "Failed to generate video." else "فشل إنشاء الفيديو.")
                 )
             }
 
             if (isDone) {
                 simJob.cancel()
-                onProgress(100)
-                return@coroutineScope downloadVideoBlob(ctx, operationName)
+                val downloaded = downloadVideoBlob(ctx, operationName)
+                if (downloaded.url != null) onProgress(100)
+                return@coroutineScope downloaded
             }
 
             currentDelay = minOf((currentDelay * backoffFactor).toLong(), pollMaxMs)
@@ -528,7 +683,13 @@ internal suspend fun pollCreativelyVideo(
 private suspend fun downloadVideoBlob(ctx: Context, operationName: String): VideoPollResult = withContext(Dispatchers.IO) {
     val downloadUrl = Backend.videoDownloadUrl(operationName)
     try {
-        val token = runCatching { Backend.auth?.currentUser?.getIdToken(false)?.await()?.token }.getOrNull()
+        val token = try {
+            Backend.auth?.currentUser?.getIdToken(false)?.await()?.token
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            null
+        }
         val reqBuilder = Request.Builder().url(downloadUrl)
         if (!token.isNullOrBlank()) reqBuilder.header("Authorization", "Bearer $token")
         videoBlobHttp.newCall(reqBuilder.build()).execute().use { resp ->
@@ -537,17 +698,25 @@ private suspend fun downloadVideoBlob(ctx: Context, operationName: String): Vide
                     error = WebData.t(ctx, "creative.videoFileFail", if (Lang.en) "Failed to load the final video file." else "فشل تحميل ملف الفيديو النهائي.")
                 )
             }
-            val bodyBytes = resp.body?.bytes()
-            if (bodyBytes == null || bodyBytes.isEmpty()) {
+            val body = resp.body ?: return@withContext VideoPollResult(
+                error = WebData.t(ctx, "creative.videoFileFail", if (Lang.en) "Failed to load the final video file." else "فشل تحميل ملف الفيديو النهائي.")
+            )
+            val outFile = File(ctx.cacheDir, "creative_video_${System.currentTimeMillis()}.mp4")
+            body.byteStream().use { input ->
+                outFile.outputStream().use { output -> input.copyTo(output, bufferSize = 64 * 1024) }
+            }
+            if (outFile.length() == 0L) {
+                runCatching { outFile.delete() }
                 return@withContext VideoPollResult(
                     error = WebData.t(ctx, "creative.videoFileFail", if (Lang.en) "Failed to load the final video file." else "فشل تحميل ملف الفيديو النهائي.")
                 )
             }
-            val outFile = File(ctx.cacheDir, "creative_video_${System.currentTimeMillis()}.mp4")
-            outFile.writeBytes(bodyBytes)
+            cleanupOldCreativeVideos(ctx.cacheDir)
             VideoPollResult(url = "file://${outFile.absolutePath}")
         }
-    } catch (_: Throwable) {
+    } catch (ce: kotlinx.coroutines.CancellationException) {
+        throw ce
+    } catch (_: Exception) {
         VideoPollResult(
             error = WebData.t(ctx, "creative.videoDownloadError", if (Lang.en) "Something went wrong while downloading the video." else "صار غلط أثناء تنزيل الفيديو.")
         )
@@ -942,6 +1111,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
 
     // Secret 7-click admin trigger (G9-035) + isModelsSoon flag (G9-036 / G9-050) + Pro Settings modal (G9-056)
     var adminClickCount by remember { mutableIntStateOf(0) }
+    var lastAdminTapMs by remember { mutableLongStateOf(0L) }
     var isModelsSoon by remember {
         mutableStateOf(
             if (preview) false
@@ -950,8 +1120,13 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
     }
     var showProSettingsModal by remember { mutableStateOf(false) }
     fun handleAdminSecretClick() {
-        if (embed != null) return
-        adminClickCount += 1
+        if (embed != null || !(UserFlags.admin || UserTier.isAdmin)) {
+            adminClickCount = 0
+            return
+        }
+        val now = System.currentTimeMillis()
+        adminClickCount = if (now - lastAdminTapMs > 2_000L) 1 else adminClickCount + 1
+        lastAdminTapMs = now
         if (adminClickCount >= 7) {
             adminClickCount = 0
             tab = 3
@@ -966,12 +1141,18 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
     // Personal Creations Modal (G9-014)
     var showPersonalGalleryModal by remember { mutableStateOf(false) }
     var personalCreations by remember { mutableStateOf<List<ProGalleryItem>>(emptyList()) }
-    LaunchedEffect(showPersonalGalleryModal) {
-        if (!preview && showPersonalGalleryModal) {
+    var galleryLoading by remember { mutableStateOf(false) }
+    var galleryError by remember { mutableStateOf<String?>(null) }
+    fun refreshGallery() {
+        if (preview) return
+        if (galleryLoading) return
+        galleryLoading = true
+        galleryError = null
+        scope.launch {
             runCatching {
-                val uid = Backend.uid ?: return@runCatching
+                val uid = Backend.uid ?: throw IllegalStateException("signed-out")
                 val docs = Backend.fsQuery("generated_media", mapOf("ownerId" to uid), limit = 60)
-                personalCreations = docs.mapNotNull { d ->
+                docs.mapNotNull { d ->
                     val u = d.optString("mediaUrl").ifBlank { d.optString("url") }
                     if (u.isBlank()) null
                     else ProGalleryItem(
@@ -982,27 +1163,24 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         createdAt = d.optLong("createdAt", System.currentTimeMillis()),
                     )
                 }
-            }
+            }.onSuccess { personalCreations = it }
+                .onFailure { e ->
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    if (e !is IllegalStateException || e.message != "signed-out") galleryError = humanError(e)
+                }
+            galleryLoading = false
         }
+    }
+    LaunchedEffect(Unit) { refreshGallery() }
+    LaunchedEffect(showPersonalGalleryModal) {
+        if (!preview && showPersonalGalleryModal) refreshGallery()
     }
 
     val configKey = when (mode) { "video_ad" -> "video_ad"; "brand_kit" -> "brand_kit"; "logo" -> if (logoFmt == "billboard") "billboard" else null; else -> idFmt }
     val fields = configKey?.let { forms.optJSONArray(it) }
 
     fun buildPrompt(): String {
-        val base = if (fields != null) (0 until fields.length()).mapNotNull { i ->
-            val f = fields.getJSONObject(i); val v = df[f.optString("id")]
-            when {
-                v == null -> null
-                v is List<*> -> if (v.isEmpty()) null else "${f.label()}:\n - " + v.joinToString("\n - ")
-                (v as? String).isNullOrBlank() -> null
-                else -> "${f.label()}: $v"
-            }
-        }.joinToString("\n\n")
-        else listOfNotNull(
-            prompt.trim().takeIf { it.isNotEmpty() }?.let { "Project Details: $it" },
-            logoName.trim().takeIf { it.isNotEmpty() }?.let { "Logo Name: $it" },
-        ).joinToString("\n").ifBlank { "Logo Design" }
+        val base = buildCreativeBasePrompt(fields, df.toMap(), prompt, logoName) { it.label() }
 
         if (mode == "brand_kit" && selectedKitItems.isNotEmpty()) {
             val kitSummary = selectedKitItems.mapNotNull { itemId ->
@@ -1030,19 +1208,26 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
         fieldsConfig = fields, values = df.toMap(), labelOf = { it.label() },
         images = refs.map { (nm, _) -> nm to (st.refRoles[nm] ?: "product") })
 
+    val genGuard = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     fun generate(concept: String? = null, overridePrompt: String? = null, isEditAction: Boolean = false) {
+        if (busy || !genGuard.compareAndSet(false, true)) return
         val p = concept ?: overridePrompt ?: buildPrompt()
-        if (p.isBlank()) { err = WebData.t(ctx, "creative.errorInputCompanyDetails"); return }
-        if (!preview && studioLocked("creative")) { PayGate.show = true; return }
+        if (p.isBlank()) { genGuard.set(false); err = WebData.t(ctx, "creative.errorInputCompanyDetails"); return }
+        if (!preview && studioLocked("creative")) { genGuard.set(false); PayGate.show = true; return }
         val baseImagePayload = if (isEditAction) result?.optString("imageUrl")?.takeIf { it.isNotBlank() } else null
         lastPromptUsed = p
         hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
         busy = true; videoPolling = false; err = null; result = null; videoUrl = null; designId = null; rating = 0; isRated = false; progress = 0
         scope.launch {
-            runCatching {
-                val rt = if (mode == "video_ad") fields?.let { a -> (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optString("id") == "resultType" } }
-                    ?.optJSONArray("options")?.let { o -> (0 until o.length()).map { o.getJSONObject(it) }.firstOrNull { it.optString("labelAr") == df["resultType"] || it.optString("labelEn") == df["resultType"] }?.optString("id") } ?: "video" else null
-                val b = JSONObject().put("prompt", p).put("mode", mode).put("logoName", logoName).put("chatId", "creatively_${mode}_${System.currentTimeMillis()}")
+            try {
+                runCatching {
+                    val rt = if (mode == "video_ad") fields?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.firstOrNull { it.optString("id") == "resultType" } }
+                        ?.optJSONArray("options")?.let { o ->
+                            (0 until o.length()).mapNotNull { o.optJSONObject(it) }
+                                .firstOrNull { formOptionValue(it) == df["resultType"] || it.label() == df["resultType"] }?.optString("id")
+                        } ?: "video" else null
+                    val idempotencyKey = java.util.UUID.randomUUID().toString()
+                    val b = JSONObject().put("prompt", p).put("mode", mode).put("logoName", logoName).put("chatId", "creatively_${mode}_${System.currentTimeMillis()}").put("idempotencyKey", idempotencyKey)
                 if (mode == "identity") b.put("identityFormat", idFmt)
                 if (mode == "logo") b.put("logoFormat", logoFmt)
                 if (mode == "video_ad") {
@@ -1072,7 +1257,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                             videoUrl = pollRes.url
                             runCatching {
                                 val uid = Backend.uid ?: return@runCatching
-                                Backend.fsCreate("generated_media", JSONObject().put("ownerId", uid).put("userId", uid).put("type", "video").put("mediaType", "video").put("mediaUrl", pollRes.url).put("prompt", d.optString("conceptTitle").ifBlank { p }).put("studio", "creativelyAI").put("createdAt", System.currentTimeMillis()))
+                                Backend.fsCreate("generated_media", JSONObject().put("ownerId", uid).put("userId", uid).put("type", "video").put("mediaType", "video").put("mediaUrl", Backend.videoDownloadUrl(op)).put("localUrl", pollRes.url).put("prompt", d.optString("conceptTitle").ifBlank { p }).put("studio", "creativelyAI").put("createdAt", System.currentTimeMillis()))
                             }
                         } else if (pollRes.error != null) {
                             err = pollRes.error
@@ -1087,9 +1272,15 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         }
                     }
                 }
-            }.onFailure { e -> if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) paywall = true else err = humanError(e) }
-            videoPolling = false
-            busy = false
+                }.onFailure { e ->
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    if ((e as? ApiError)?.code == 402 || e.message?.contains("feature_locked") == true) paywall = true else err = humanError(e)
+                }
+            } finally {
+                videoPolling = false
+                busy = false
+                genGuard.set(false)
+            }
         }
     }
 
@@ -1356,7 +1547,21 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         .border(1.dp, twBorder, RoundedCornerShape(20.dp))
                         .padding(16.dp)
                 ) {
-                    if (mode == "doodle") { DoodlePad { prompt = it; mode = "video_ad" }; return@Column }
+                    if (mode == "doodle") {
+                        DoodlePad { doodleText, doodleImage ->
+                            prompt = doodleText
+                            doodleImage?.let { refs.add("doodle_${System.currentTimeMillis()}.png" to it) }
+                            mode = "video_ad"
+                            df.clear()
+                            val vidFields = forms.optJSONArray("video_ad")
+                            val firstTextId = vidFields?.let { a ->
+                                (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+                                    .firstOrNull { it.optString("type") in listOf("text", "textarea") }?.optString("id")
+                            }
+                            if (!firstTextId.isNullOrBlank()) df[firstTextId] = doodleText
+                        }
+                        return@Column
+                    }
                     when (mode) {
                         "logo" -> {
                             Text(WebData.t(ctx, "creative.selectLogoType", if (Lang.en) "Logo format" else "نوع الشعار"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
@@ -1418,11 +1623,11 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                             OutlinedTextField(otherTrait, { otherTrait = it }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(WebData.t(ctx, "creative.otherTraits"), fontSize = 12.sp) }, singleLine = true, shape = RoundedCornerShape(10.dp)) }
                     } else {
                         (0 until fields.length()).forEach { i ->
-                            val f = fields.getJSONObject(i)
+                            val f = fields.optJSONObject(i) ?: return@forEach
                             val fId = f.optString("id")
                             if (fId == "videoDuration") {
                                 val rtStr = (df["resultType"] as? String).orEmpty()
-                                val isVid = rtStr.isBlank() || rtStr.contains("Video", ignoreCase = true) || rtStr.contains("فيديو")
+                                val isVid = rtStr.isBlank() || rtStr == "video" || rtStr.contains("Video", ignoreCase = true) || rtStr.contains("فيديو")
                                 if (!isVid) return@forEach
                             }
                             if (f.optString("type") != "image_upload") CBox { FormField(f, df, busy) }
@@ -1606,7 +1811,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                                 isRated = true
                                 designId?.let { id ->
                                     scope.launch {
-                                        runCatching { Backend.call("/api/creatively/designs/rate", JSONObject().put("id", id).put("rating", star)) }
+                                        runCatching { Backend.call(CreativelyEndpoints.RATE, JSONObject().put("id", id).put("rating", star)) }
                                     }
                                 }
                             },
@@ -1736,7 +1941,20 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
     if (showPersonalGalleryModal) {
         CreativeGalleryModal(
             items = personalCreations,
-            onDelete = { id -> personalCreations = personalCreations.filterNot { it.id == id } },
+            loading = galleryLoading,
+            error = galleryError,
+            onDelete = { id ->
+                val prev = personalCreations
+                personalCreations = prev.filterNot { it.id == id }
+                scope.launch {
+                    runCatching { Backend.fsDelete("generated_media", id) }
+                        .onFailure { e ->
+                            if (e is kotlinx.coroutines.CancellationException) throw e
+                            personalCreations = prev
+                            err = humanError(e)
+                        }
+                }
+            },
             onDismiss = { showPersonalGalleryModal = false },
         )
     }
@@ -1905,6 +2123,7 @@ private fun CreativeImageResultCard(
     onNew: () -> Unit,
 ) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     val dark = IsDark
     val maxImgHeight = (LocalConfiguration.current.screenHeightDp * 0.70f).dp
     var zoom by remember { mutableStateOf(false) }
@@ -2041,7 +2260,7 @@ private fun CreativeImageResultCard(
                         Text("$dlLabel (PNG)", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     Button(
-                        onClick = { downloadSvgDesign(ctx, imageUrl, mode) },
+                        onClick = { downloadSvgDesign(scope, ctx, imageUrl, mode) },
                         modifier = Modifier.weight(1f).height(46.dp),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -2314,31 +2533,69 @@ private fun CreativeImageResultCard(
     if (zoom) ZoomDialog(imageUrl, { zoom = false })
 }
 
-/** Exact SVG wrapper generator & save to Downloads (G9-017, matching CreativelyAI.tsx lines 3705-3713). */
-internal fun downloadSvgDesign(ctx: Context, imageUrl: String, mode: String) {
+/** SVG export to Downloads (G9-017): embeds the image bytes as a data URL so the file is self-contained. */
+internal fun downloadSvgDesign(scope: CoroutineScope, ctx: Context, imageUrl: String, mode: String) {
     if (imageUrl.isBlank()) return
-    val svgContent = """<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><image href="$imageUrl" width="1024" height="1024"/></svg>"""
-    val fileName = "creative-ai-$mode-${System.currentTimeMillis()}.svg"
-    runCatching {
-        val values = android.content.ContentValues().apply {
-            put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-            put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/svg+xml")
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+    scope.launch(Dispatchers.IO) {
+        fun toastOk() = scope.launch(Dispatchers.Main) {
+            android.widget.Toast.makeText(ctx, if (Lang.en) "SVG saved to Downloads" else "انحفظ ملف SVG بالتنزيلات", android.widget.Toast.LENGTH_SHORT).show()
+        }
+        fun toastFail() = scope.launch(Dispatchers.Main) {
+            android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't save SVG" else "ما قدرنا نحفظ ملف SVG", android.widget.Toast.LENGTH_SHORT).show()
+        }
+        try {
+            val (bytes, mime) = svgSourceBytes(ctx, imageUrl)
+            val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+            val svgContent = """<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><image href="data:${escapeXmlAttr(mime)};base64,${escapeXmlAttr(b64)}" width="1024" height="1024"/></svg>"""
+            val fileName = "creative-ai-$mode-${System.currentTimeMillis()}.svg"
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, fileName)
+                put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "image/svg+xml")
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                    put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS)
+                }
             }
-        }
-        val collection = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-            android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
-        } else {
-            android.provider.MediaStore.Files.getContentUri("external")
-        }
-        ctx.contentResolver.insert(collection, values)?.let { uri ->
+            val collection = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            } else {
+                android.provider.MediaStore.Files.getContentUri("external")
+            }
+            val uri = ctx.contentResolver.insert(collection, values)
+                ?: throw IllegalStateException("MediaStore insert returned null")
             ctx.contentResolver.openOutputStream(uri)?.use { it.write(svgContent.toByteArray(Charsets.UTF_8)) }
+                ?: throw IllegalStateException("Cannot open output stream")
+            toastOk()
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            toastFail()
         }
-        android.widget.Toast.makeText(ctx, if (Lang.en) "SVG saved to Downloads" else "انحفظ ملف SVG بالتنزيلات", android.widget.Toast.LENGTH_SHORT).show()
-    }.onFailure {
-        android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't save SVG" else "ما قدرنا نحفظ ملف SVG", android.widget.Toast.LENGTH_SHORT).show()
     }
+}
+
+/** Fetch raw image bytes + mime for SVG embedding; throws when the source cannot be read. */
+private fun svgSourceBytes(ctx: Context, imageUrl: String): Pair<ByteArray, String> {
+    if (imageUrl.startsWith("data:")) {
+        val mime = imageUrl.substringAfter("data:").substringBefore(";").takeIf { it.contains("/") } ?: "image/png"
+        val bytes = android.util.Base64.decode(imageUrl.substringAfter(",", ""), android.util.Base64.DEFAULT)
+        if (bytes.isEmpty()) throw IllegalStateException("Empty data URL")
+        return bytes to mime
+    }
+    if (imageUrl.startsWith("file://")) {
+        val f = File(java.net.URI(imageUrl))
+        if (!f.isFile || f.length() == 0L) throw IllegalStateException("Local file missing")
+        return f.readBytes() to "image/png"
+    }
+    if (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")) {
+        videoBlobHttp.newCall(Request.Builder().url(imageUrl).build()).execute().use { resp ->
+            if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}")
+            val bytes = resp.body?.bytes() ?: throw IllegalStateException("Empty body")
+            if (bytes.isEmpty()) throw IllegalStateException("Empty body")
+            val mime = resp.header("Content-Type")?.substringBefore(";")?.takeIf { it.contains("/") } ?: "image/png"
+            return bytes to mime
+        }
+    }
+    throw IllegalStateException("Unsupported image URL")
 }
 
 /** Brand Kit 10-item selection grid (G9-019). */
@@ -2797,7 +3054,7 @@ private fun BrandKitConfigSheet(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun FormField(f: JSONObject, df: MutableMap<String, Any>, busy: Boolean = false) {
-    val id = f.optString("id"); val opts = f.optJSONArray("options")?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.orEmpty()
+    val id = f.optString("id"); val opts = safeFormOptions(f)
     Column(Modifier.padding(vertical = 6.dp)) {
         when {
             // G9-032: Interactive 5-guide Billboard Size Picker + Live 3D Billboard Simulator
@@ -2812,8 +3069,9 @@ private fun BrandKitConfigSheet(
             }
             f.optString("type") in listOf("radio", "select") -> {
                 Text(f.label(), color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 8.dp))
-                val pairs = opts.map { o -> o.label() to o.label() }
-                val sel = (df[id] as? String) ?: pairs.firstOrNull()?.first.orEmpty()
+                val pairs = opts.map { o -> formOptionValue(o) to o.label() }
+                val sel = (df[id] as? String)?.takeIf { v -> pairs.any { it.first == v } }
+                    ?: pairs.firstOrNull()?.first.orEmpty()
                 if (df[id] == null && pairs.isNotEmpty()) df[id] = pairs.first().first
                 Seg(pairs, sel) { df[id] = it }
             }
@@ -2821,8 +3079,10 @@ private fun BrandKitConfigSheet(
                 Text(f.label(), color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 6.dp))
                 @Suppress("UNCHECKED_CAST") val cur = (df[id] as? List<String>).orEmpty()
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    opts.forEach { o -> val l = o.label()
-                        CChip(l in cur, l) { df[id] = if (l in cur) cur - l else cur + l } }
+                    opts.forEach { o ->
+                        val v = formOptionValue(o); val l = o.label()
+                        CChip(v in cur, l) { df[id] = if (v in cur) cur - v else cur + v }
+                    }
                 }
             }
             else -> {
@@ -3178,7 +3438,7 @@ private fun Billboard3DSimulator(df: Map<String, Any>, activeGuide: BillboardSiz
     }
 
     val billboardType = (df["billboardType"] as? String).orEmpty()
-    val isIlluminatedType = !billboardType.contains("بدون إضاءة") && !billboardType.contains("Banner", ignoreCase = true)
+    val isIlluminatedType = billboardType != "banner" && !billboardType.contains("بدون إضاءة") && !billboardType.contains("Banner", ignoreCase = true)
     val shouldGlow = simNight && isIlluminatedType
 
     val inf = rememberInfiniteTransition(label = "billboardSim")
@@ -3604,7 +3864,7 @@ private fun CreativelyGallery(preview: Boolean, onBack: () -> Unit = {}) {
             coroutineScope {
                 launch {
                     try {
-                        val arr = runCatching { JSONObject(Backend.get("/api/creatively/gallery")).optJSONArray("designs") ?: JSONArray() }.getOrDefault(JSONArray())
+                        val arr = runCatching { JSONObject(Backend.get(CreativelyEndpoints.GALLERY)).optJSONArray("designs") ?: JSONArray() }.getOrDefault(JSONArray())
                         globalDesigns = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
                     } finally {
                         isGalleryLoading = false
@@ -4338,15 +4598,32 @@ internal fun downloadDesign(ctx: Context, url: String, isVideo: Boolean) {
 
 /** §H1 stub: a sketch sheet. Full pen/shapes/eraser rail ships next; this opens the surface so Creatively can grow into it. */
 /** §H1 doodle rail: pen colours, thickness, undo, clear; paths drawn on canvas. */
-@Composable fun DoodlePad(onDone: (String) -> Unit) {
-    data class InkStroke(val path: androidx.compose.ui.graphics.Path, val color: Color, val width: Float)
-    val strokes = remember { mutableStateListOf<InkStroke>() }
-    var cur by remember { mutableStateOf<InkStroke?>(null) }
+@Composable fun DoodlePad(onDone: (text: String, imageDataUrl: String?) -> Unit) {
+    val strokes = remember { mutableStateListOf<DoodleStroke>() }
+    val curPoints = remember { mutableStateListOf<Offset>() }
+    var curStyle by remember { mutableStateOf<DoodleStroke?>(null) }
     val inkC = Ink; val fieldC = Field; val paperC = Paper; val mutedC = Muted
     var color by remember { mutableStateOf(inkC) }
     var thick by remember { mutableStateOf(4f) }
     var erase by remember { mutableStateOf(false) }
+    var canvasW by remember { mutableIntStateOf(0) }
+    var canvasH by remember { mutableIntStateOf(0) }
     val palette = listOf(inkC, Color(0xFFE11D48), Color(0xFF2563EB), Color(0xFF059669), Color(0xFFF59E0B), Color(0xFFFFFFFF))
+    fun strokeStyle(): DoodleStroke {
+        val c = if (erase) fieldC else color
+        return DoodleStroke(emptyList(), c.toArgb(), if (erase) thick * 3f else thick)
+    }
+    fun drawStroke(scope: androidx.compose.ui.graphics.drawscope.DrawScope, s: DoodleStroke) {
+        if (s.points.isEmpty()) return
+        val path = androidx.compose.ui.graphics.Path().apply {
+            moveTo(s.points[0].x, s.points[0].y)
+            for (i in 1 until s.points.size) lineTo(s.points[i].x, s.points[i].y)
+        }
+        val c = Color(s.colorArgb)
+        with(scope) {
+            drawPath(path, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = s.widthPx, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        }
+    }
     Column(Modifier.fillMaxWidth().tile(20.dp).padding(16.dp)) {
         Text(if (Lang.en) "Sketch a frame" else "ارسم إطاراً", color = Ink, fontWeight = FontWeight.SemiBold)
         Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -4360,33 +4637,45 @@ internal fun downloadDesign(ctx: Context, url: String, isVideo: Boolean) {
                     .padding(horizontal = 10.dp, vertical = 6.dp), color = if (thick == w) paperC else inkC, fontSize = 12.sp) }
             Spacer(Modifier.weight(1f))
             IconButton({ if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) }, enabled = strokes.isNotEmpty()) { Icon(Icons.Outlined.Undo, null, tint = inkC) }
-            IconButton({ strokes.clear(); cur = null }, enabled = strokes.isNotEmpty() || cur != null) { Icon(Icons.Outlined.Delete, null, tint = mutedC) }
+            IconButton({ strokes.clear(); curPoints.clear(); curStyle = null }, enabled = strokes.isNotEmpty() || curPoints.isNotEmpty()) { Icon(Icons.Outlined.Delete, null, tint = mutedC) }
         }
         Box(Modifier.fillMaxWidth().padding(top = 12.dp).aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(fieldC)
+            .onSizeChanged { canvasW = it.width; canvasH = it.height }
             .pointerInput(color, thick, erase, fieldC) {
                 detectDragGestures(
                     onDragStart = { off ->
-                        val p = androidx.compose.ui.graphics.Path().apply { moveTo(off.x, off.y) }
-                        cur = InkStroke(p, if (erase) fieldC else color, if (erase) thick * 3f else thick)
+                        curPoints.clear()
+                        curPoints.add(off)
+                        curStyle = strokeStyle()
                     },
                     onDrag = { change, _ ->
                         change.consume()
-                        cur?.path?.lineTo(change.position.x, change.position.y)
+                        curPoints.add(change.position)
                     },
-                    onDragEnd = { cur?.let { strokes.add(it) }; cur = null },
-                    onDragCancel = { cur = null })
+                    onDragEnd = {
+                        curStyle?.let { st -> if (curPoints.isNotEmpty()) strokes.add(st.copy(points = curPoints.toList())) }
+                        curPoints.clear(); curStyle = null
+                    },
+                    onDragCancel = { curPoints.clear(); curStyle = null })
             }) {
-            var tick by remember { mutableIntStateOf(0) }
-            // Force recomposition while drawing
-            LaunchedEffect(cur) { while (cur != null) { tick++; kotlinx.coroutines.delay(16) } }
-            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                @Suppress("UNUSED_EXPRESSION") tick
-                strokes.forEach { s -> drawPath(s.path, s.color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = s.width, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)) }
-                cur?.let { s -> drawPath(s.path, s.color, style = androidx.compose.ui.graphics.drawscope.Stroke(width = s.width, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)) }
+            if (curPoints.isNotEmpty()) {
+                // Force recomposition while drawing: snapshot read of the in-progress points.
+                @Suppress("UNUSED_EXPRESSION") curPoints.size
             }
-            if (strokes.isEmpty() && cur == null) Text(if (Lang.en) "Draw here" else "ارسم هنا", Modifier.align(Alignment.Center), color = Muted)
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                strokes.forEach { s -> drawStroke(this, s) }
+                curStyle?.let { st -> if (curPoints.isNotEmpty()) drawStroke(this, st.copy(points = curPoints.toList())) }
+            }
+            if (strokes.isEmpty() && curPoints.isEmpty()) Text(if (Lang.en) "Draw here" else "ارسم هنا", Modifier.align(Alignment.Center), color = Muted)
         }
-        Button({ onDone(if (Lang.en) "Animate my doodle" else "حرّك رسمتي") }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) {
+        Button({
+            val text = if (Lang.en) "Animate my doodle" else "حرّك رسمتي"
+            val dataUrl = runCatching {
+                doodleStrokesToPngBytes(strokes.toList(), canvasW, canvasH, fieldC.toArgb())
+                    ?.let { "data:image/png;base64," + android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
+            }.getOrNull()
+            onDone(text, dataUrl)
+        }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) {
             Text(if (Lang.en) "Animate" else "حرّك") }
     }
 }
@@ -4408,6 +4697,11 @@ private fun adminFeatureLabel(ctx: Context, key: String): String = when {
     else -> key
 }
 
+/** Human, scrubbed admin-action error: server messages go through [humanError]; local/internal failures show the fallback. */
+private fun adminActionError(e: Throwable, fallbackEn: String, fallbackAr: String): String =
+    if (e is ApiError) humanError(e, fallbackAr = fallbackAr, fallbackEn = fallbackEn)
+    else if (Lang.en) fallbackEn else fallbackAr
+
 /** Complete Admin Panel matching CreativelyAI.tsx lines 1574-1930 (G9-035, G9-052, G9-036, G9-050). */
 @Composable
 private fun CreativelyAdminScreen(
@@ -4425,6 +4719,8 @@ private fun CreativelyAdminScreen(
     var adminError by remember { mutableStateOf<String?>(null) }
     var isLoadingAdmin by remember { mutableStateOf(!preview) }
     var adminTab by remember { mutableStateOf("users") } // "users" | "costs"
+    var codesError by remember { mutableStateOf<String?>(null) }
+    var codesLoading by remember { mutableStateOf(false) }
 
     var adminCodes by remember {
         mutableStateOf(
@@ -4435,28 +4731,41 @@ private fun CreativelyAdminScreen(
         )
     }
 
+    /** Admin access is decided by the server (requireAdmin): a 401/403 here keeps the panel locked.
+     *  Also the single refresh path for the codes list; [codesLoading] drops overlapping requests. */
     fun loadAdminCodes() {
         if (preview) {
             isAdminLoggedIn = true
             isLoadingAdmin = false
             return
         }
+        if (codesLoading) return
+        codesLoading = true
         isLoadingAdmin = true
         adminError = null
+        codesError = null
         scope.launch {
-            runCatching { CreativeAdminApi.listCodes() }
-                .onSuccess { list ->
-                    adminCodes = list
-                    isAdminLoggedIn = true
-                }
-                .onFailure { e ->
+            try {
+                adminCodes = CreativeAdminApi.listCodes()
+                isAdminLoggedIn = true
+            } catch (ce: kotlinx.coroutines.CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                val code = (e as? ApiError)?.code
+                if (code == 401 || code == 403) {
                     isAdminLoggedIn = false
-                    adminError = when ((e as? ApiError)?.code) {
-                        401, 403 -> if (Lang.en) "This panel is for admins only." else "هاد اللوح للأدمن فقط."
-                        else -> e.message ?: if (Lang.en) "Couldn't load admin codes." else "ما قدرنا نحمّل أكواد الأدمن."
-                    }
+                    adminCodes = emptyList()
+                    adminError = if (Lang.en) "This panel is for admins only." else "هاد اللوح للأدمن فقط."
+                } else if (isAdminLoggedIn) {
+                    // Already verified by the server: keep the panel, show why the refresh failed.
+                    codesError = adminActionError(e, "Couldn't load admin codes.", "ما قدرنا نحمّل أكواد الأدمن.")
+                } else {
+                    adminError = adminActionError(e, "Couldn't load admin codes.", "ما قدرنا نحمّل أكواد الأدمن.")
                 }
-            isLoadingAdmin = false
+            } finally {
+                codesLoading = false
+                isLoadingAdmin = false
+            }
         }
     }
 
@@ -4565,7 +4874,7 @@ private fun CreativelyAdminScreen(
                         textAlign = TextAlign.Center,
                     )
                     Text(
-                        if (Lang.en) "Admin access is checked on the server." else "صلاحية الأدمن بتتأكد من الخادم.",
+                        WebData.t(ctx, "creative.adminRoleNote", if (Lang.en) "Admin access is checked on the server." else "صلاحية الأدمن بتتأكد من الخادم."),
                         color = CreativeTw.Slate400,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
@@ -4577,7 +4886,7 @@ private fun CreativelyAdminScreen(
                         Text(e, color = CreativeTw.Red500, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                     }
                     Button(
-                        onClick = { loadAdminCodes() },
+                        onClick = { if (!isLoadingAdmin) loadAdminCodes() },
                         enabled = !isLoadingAdmin,
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         shape = RoundedCornerShape(12.dp),
@@ -4846,11 +5155,11 @@ private fun CreativelyAdminScreen(
                             }
                         }
 
-                        // Indigo-600 Create Code Button
+                        // Indigo-600 Create Code Button (server is the source of truth; only the preview mock creates codes locally)
                         Button(
                             onClick = {
                                 val nm = newCodeName.trim()
-                                if (nm.isEmpty()) return@Button
+                                if (nm.isEmpty() || isLoadingAdmin) return@Button
                                 val lim = (newCodeLimit.toIntOrNull() ?: 10).coerceAtLeast(1)
                                 if (preview) {
                                     val created = AdminCodeItem("PREVIEW-$lim-${nm.hashCode().and(0xffff)}", nm, lim, 0, newCodeFeatures)
@@ -4861,17 +5170,20 @@ private fun CreativelyAdminScreen(
                                 }
                                 isLoadingAdmin = true
                                 adminError = null
+                                codesError = null
                                 scope.launch {
-                                    runCatching { CreativeAdminApi.createCode(nm, lim) }
-                                        .onSuccess { created ->
-                                            adminCodes = listOf(created) + adminCodes.filter { it.code != created.code }
-                                            newCodeName = ""
-                                            newCodeLimit = "10"
-                                        }
-                                        .onFailure { e ->
-                                            adminError = e.message ?: if (Lang.en) "Couldn't create the code." else "ما قدرنا ننشئ الكود."
-                                        }
-                                    isLoadingAdmin = false
+                                    try {
+                                        val created = CreativeAdminApi.createCode(nm, lim)
+                                        adminCodes = listOf(created) + adminCodes.filter { it.code != created.code }
+                                        newCodeName = ""
+                                        newCodeLimit = "10"
+                                    } catch (ce: kotlinx.coroutines.CancellationException) {
+                                        throw ce
+                                    } catch (e: Exception) {
+                                        codesError = adminActionError(e, "Couldn't create the code.", "ما قدرنا ننشئ الكود.")
+                                    } finally {
+                                        isLoadingAdmin = false
+                                    }
                                 }
                             },
                             enabled = !isLoadingAdmin && newCodeName.isNotBlank(),
@@ -4932,6 +5244,17 @@ private fun CreativelyAdminScreen(
                             }
                         }
                     }
+                }
+
+                codesError?.let { e ->
+                    Text(
+                        e,
+                        modifier = Modifier.fillMaxWidth(),
+                        color = CreativeTw.Rose400,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
                 }
 
                 // Codes List or Empty State
@@ -5006,22 +5329,23 @@ private fun CreativelyAdminScreen(
                                                     }
                                                     Surface(
                                                         onClick = {
-                                                            if (preview) {
-                                                                adminCodes = adminCodes.filterNot { it.code == codeObj.code }
-                                                                codeToDelete = null
-                                                                return@Surface
-                                                            }
+                                                            val prev = adminCodes
+                                                            adminCodes = prev.filterNot { it.code == codeObj.code }
+                                                            codeToDelete = null
+                                                            codesError = null
+                                                            if (preview) return@Surface
                                                             isLoadingAdmin = true
                                                             scope.launch {
-                                                                runCatching { CreativeAdminApi.deleteCode(codeObj.code) }
-                                                                    .onSuccess {
-                                                                        adminCodes = adminCodes.filterNot { it.code == codeObj.code }
-                                                                        codeToDelete = null
-                                                                    }
-                                                                    .onFailure { e ->
-                                                                        adminError = e.message ?: if (Lang.en) "Couldn't delete the code." else "ما قدرنا نحذف الكود."
-                                                                    }
-                                                                isLoadingAdmin = false
+                                                                try {
+                                                                    CreativeAdminApi.deleteCode(codeObj.code)
+                                                                } catch (ce: kotlinx.coroutines.CancellationException) {
+                                                                    throw ce
+                                                                } catch (e: Exception) {
+                                                                    adminCodes = prev
+                                                                    codesError = adminActionError(e, "Couldn't delete the code.", "ما قدرنا نحذف الكود.")
+                                                                } finally {
+                                                                    isLoadingAdmin = false
+                                                                }
                                                             }
                                                         },
                                                         shape = RoundedCornerShape(8.dp),

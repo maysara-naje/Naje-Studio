@@ -12,6 +12,46 @@ if (hasGoogleServicesJson) {
 // during codegen. Extra properties take precedence, so compile in a Kotlin daemon with its own heap.
 extra["kotlin.compiler.execution.strategy"] = "daemon"
 extra["kotlin.daemon.jvmargs"] = "-Xmx5g"
+// The real google-services.json is gitignored and provisioned per-environment.
+// When it is absent (clean checkout, CI without secrets), generate a clearly-dummy
+// placeholder so the Google Services plugin can run for debug builds and unit tests.
+// Release/production runs must still provision the real file; Firebase calls made
+// with the placeholder will fail at runtime by design.
+val providePlaceholderGoogleServices by tasks.registering {
+  group = "build"
+  description = "Writes a dummy app/google-services.json when no real one is present (never overwrites)."
+  doLast {
+    val candidates = listOf(
+      file("src/debug/google-services.json"),
+      file("src/release/google-services.json"),
+      file("src/main/google-services.json"),
+      file("google-services.json"),
+    )
+    if (candidates.none { it.isFile }) {
+      file("google-services.json").writeText(
+        """
+        {
+          "project_info": {"project_number": "0", "project_id": "naje-local-placeholder", "storage_bucket": "naje-local-placeholder.appspot.com"},
+          "client": [{
+            "client_info": {"mobilesdk_app_id": "1:0:android:0000000000000000000000", "android_client_info": {"package_name": "com.qelva.naje"}},
+            "oauth_client": [
+              {"client_id": "LOCAL_PLACEHOLDER_DO_NOT_USE", "client_type": 1, "android_info": {"package_name": "com.qelva.naje", "certificate_hash": "0000000000000000000000000000000000000000"}},
+              {"client_id": "LOCAL_PLACEHOLDER_DO_NOT_USE", "client_type": 3}
+            ],
+            "api_key": [{"current_key": "LOCAL_PLACEHOLDER_DO_NOT_USE"}],
+            "services": {"appinvite_service": {"other_platform_oauth_client": []}}
+          }],
+          "configuration_version": "1"
+        }
+        """.trimIndent(),
+      )
+      logger.warn("WARNING: no google-services.json found; wrote a LOCAL_PLACEHOLDER so the build can proceed. Firebase features will not work until the real file is provisioned.")
+    }
+  }
+}
+tasks.matching { it.name.matches(Regex("process.*GoogleServices")) }.configureEach {
+  dependsOn(providePlaceholderGoogleServices)
+}
 val lp = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
 android {
   namespace = "com.qelva.naje"; compileSdk = 36

@@ -660,11 +660,11 @@ object Backend {
             listOf("text", "content", "reply", "output").firstNotNullOfOrNull { k -> j.optString(k).takeIf { it.isNotBlank() } } ?: raw
         }.getOrElse { if (it is ApiError) throw it else raw }
     }
-    suspend fun creatively(body: JSONObject) = call("/api/creatively/generate", body)
-    suspend fun videoStatus(op: String) = call("/api/creatively/video-status", JSONObject().put("operationName", op)).also { st ->
+    suspend fun creatively(body: JSONObject) = call(CreativelyEndpoints.GENERATE, body)
+    suspend fun videoStatus(op: String) = call(CreativelyEndpoints.VIDEO_STATUS, JSONObject().put("operationName", op)).also { st ->
         if (st.optBoolean("refunded", false) && st.isNull("newBalance")) warmScope.launch { LiveBalance.refresh() }
     }
-    fun videoDownloadUrl(op: String) = BuildConfig.API_BASE + "/api/creatively/video-download?operationName=" + java.net.URLEncoder.encode(op, "UTF-8")
+    fun videoDownloadUrl(op: String) = CreativelyEndpoints.videoDownload(op)
     /** Authenticated media download for sharing: same Firebase Bearer header as [raw], with connect/read
      *  timeouts from the shared client and a hard [maxBytes] cap so a huge file never OOMs the share flow. */
     suspend fun downloadToFile(url: String, dest: java.io.File, maxBytes: Long = 200L * 1024 * 1024): java.io.File {

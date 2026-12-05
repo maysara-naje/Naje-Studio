@@ -557,6 +557,8 @@ object BotApprovalDeepLink {
         val uri = runCatching {
             Uri.parse(if (link.startsWith("/")) "https://naje.local$link" else link)
         }.getOrNull() ?: return null
+        // Non-hierarchical uris (naje:bot, mailto:, tel:) throw on getQueryParameter — never an approval link.
+        if (!uri.isHierarchical) return null
 
         val botId = uri.getQueryParameter("botId")?.takeIf { it.isNotBlank() }
             ?: uri.getQueryParameter("bot_id")?.takeIf { it.isNotBlank() }

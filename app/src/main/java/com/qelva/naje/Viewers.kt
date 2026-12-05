@@ -117,16 +117,27 @@ object Viewer {
     fun close() { url = null; name = null }
 }
 
-/** Local copy of a file:// or http(s) url, inside cacheDir/docs (FileProvider-shared). */
+/** Stable SHA-256 cache key for a viewer url (32 hex chars — no 32-bit hash collisions). */
+internal fun cacheKeyForUrl(url: String): String =
+    java.security.MessageDigest.getInstance("SHA-256")
+        .digest(url.toByteArray()).joinToString("") { "%02x".format(it) }.take(32)
+
+/** Local copy of a file:// or http(s) url, inside cacheDir/docs (FileProvider-shared).
+ * Server media goes through [Backend] so protected attachments carry the session token. */
 suspend fun localCopy(ctx: Context, url: String): File = withContext(Dispatchers.IO) {
     if (url.startsWith("file://")) return@withContext File(url.removePrefix("file://"))
-    val ext = fileKind(url).ifBlank { "bin" }
+    val resolved = if (url.startsWith("/")) BuildConfig.API_BASE.trimEnd('/') + url else url
+    require(resolved.startsWith("http://") || resolved.startsWith("https://")) { "unsupported viewer url" }
+    val ext = fileKind(resolved).ifBlank { "bin" }
     val dir = File(ctx.cacheDir, "docs").apply { mkdirs() }
-    val f = File(dir, "v_" + Integer.toHexString(url.hashCode()) + "." + ext)
+    val f = File(dir, "v_" + cacheKeyForUrl(resolved) + "." + ext)
     if (f.exists() && f.length() > 0) return@withContext f
-    val c = java.net.URL(url).openConnection() as java.net.HttpURLConnection
-    c.connectTimeout = 15000; c.readTimeout = 60000
-    try { c.inputStream.use { i -> f.outputStream().use { o -> i.copyTo(o) } } } catch (e: Exception) { f.delete(); throw e } finally { c.disconnect() }
+    val bytes = Backend.getBytes(resolved)
+    val tmp = File(f.parentFile, f.name + ".part")
+    try {
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(f)) { tmp.copyTo(f, overwrite = true); tmp.delete() }
+    } catch (e: Exception) { tmp.delete(); throw e }
     f
 }
 
@@ -155,7 +166,7 @@ private fun ViewerScreen(url: String, name0: String?) {
     LaunchedEffect(url, tick) { err = false; file = null; runCatching { localCopy(ctx, url) }.onSuccess { file = it }.onFailure { err = true } }
     val dark = isVideoK(kind) || isAudioK(kind)
     Column(Modifier.fillMaxSize().background(if (dark) Color.Black else Color(0xFFF1F5F9)).statusBarsPadding().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Tile).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ Viewer.close() }) { Icon(Icons.Outlined.Close, if (Lang.en) "Close" else "إغلاق", tint = Ink) }
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(name0 ?: url.substringBefore('?').substringAfterLast('/').take(60), color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -297,7 +308,7 @@ fun FileCard(url: String, name: String, modifier: Modifier = Modifier) {
     val k = fileKind(url)
     val icon = when { k == "pdf" -> Icons.Outlined.PictureAsPdf; k == "docx" || k == "doc" -> Icons.Outlined.Description; isVideoK(k) -> Icons.Outlined.Movie; isAudioK(k) -> Icons.Outlined.Audiotrack; else -> Icons.Outlined.InsertDriveFile }
     val kindLbl = when { isVideoK(k) -> if (Lang.en) "Video" else "فيديو"; isAudioK(k) -> if (Lang.en) "Audio" else "صوت"; else -> if (Lang.en) "Document" else "مستند" }
-    Row(modifier.fillMaxWidth().heightIn(min = 70.dp).clip(RoundedCornerShape(16.dp)).border(BorderStroke(1.dp, Line), RoundedCornerShape(16.dp)).background(Color.White)
+    Row(modifier.fillMaxWidth().heightIn(min = 70.dp).clip(RoundedCornerShape(16.dp)).border(BorderStroke(1.dp, Line), RoundedCornerShape(16.dp)).background(Tile)
         .clickable { Viewer.open(url, name) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFE0F2FE)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color(0xFF0369A1), modifier = Modifier.size(24.dp)) }
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {

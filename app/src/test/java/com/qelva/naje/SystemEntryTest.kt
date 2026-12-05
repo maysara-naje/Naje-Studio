@@ -143,6 +143,34 @@ class SystemEntryTest {
         assertFalse(ShareIntake.sendsAutomatically)
     }
 
+    @Test fun chatIdKeepsOriginalCase() {
+        assertEquals("AbC123XyZ", SystemEntry.classify("https://naje-ai.qelvaai.com/chat/AbC123XyZ")?.chatId)
+        assertEquals("open-text", SystemEntry.classify("https://naje-ai.qelvaai.com/chat/AbC123XyZ")?.kind)
+        assertEquals("AbC123XyZ", SystemEntry.classify("naje://chat/AbC123XyZ")?.chatId)
+        assertEquals("AbC123XyZ", SystemEntry.classify("naje://chat?chat=AbC123XyZ")?.chatId)
+        // Head matching stays case-insensitive while the id keeps its case.
+        assertEquals("open-text", SystemEntry.classify("https://naje-ai.qelvaai.com/CHAT/AbC123")?.kind)
+        assertEquals("AbC123", SystemEntry.classify("https://naje-ai.qelvaai.com/CHAT/AbC123")?.chatId)
+    }
+
+    @Test fun nonHierarchicalAndForeignSchemesAreIgnored() {
+        assertEquals("ignore", SystemEntry.classify("naje:chat")?.kind)
+        assertEquals("ignore", SystemEntry.classify("mailto:someone@example.com")?.kind)
+        assertEquals("ignore", SystemEntry.classify("tel:+123456")?.kind)
+        assertEquals("ignore", SystemEntry.classify("content://media/external/images/1")?.kind)
+        assertEquals("ignore", SystemEntry.classify("ftp://files.example/x")?.kind)
+        assertNull(BotApprovalDeepLink.parseLink("naje:chat"))
+        assertNull(BotApprovalDeepLink.parseLink("mailto:someone@example.com"))
+    }
+
+    @Test fun screenNewAndChatWithoutLinkOpenChat() {
+        assertEquals("chat", SystemEntry.classify(null, "new")?.kind)
+        assertEquals("chat", SystemEntry.classify(null, "chat")?.kind)
+        assertEquals("chat", SystemEntry.classify("naje://chat?new=1", "new")?.kind)
+        assertNull(SystemEntry.classify(null, null))
+        assertNull(SystemEntry.classify(null, ""))
+    }
+
     @Test fun chatLinkRoundTripsIdsWithArabicAndSymbols() {
         val id = "chat/abc&مرحبا?1"
         val link = SystemEntry.chatLink(id, "build")

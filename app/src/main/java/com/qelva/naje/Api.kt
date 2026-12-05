@@ -479,6 +479,27 @@ object Backend {
             force = true
         }
     }
+    /** Authenticated GET of an absolute http(s) media url (viewer attachments). The bearer token is
+     * attached only when the url host matches the API host, so session tokens never leak to third-party
+     * hosts. Retries once after a 401 refresh. A missing body is a failure, not an empty array. */
+    suspend fun getBytes(url: String): ByteArray {
+        var force = false
+        while (true) {
+            val reqHost = runCatching { java.net.URI(url).host?.lowercase() }.getOrNull()
+            val apiHost = runCatching { java.net.URI(BuildConfig.API_BASE).host?.lowercase() }.getOrNull()
+            val b = Request.Builder().url(url)
+            val tok = token(force = force)
+            if (auth?.currentUser != null && tok.isNullOrBlank()) throw ApiError(tr(R.string.s_b0f5ce91), 401)
+            if (!tok.isNullOrBlank() && (apiHost == null || reqHost == apiHost)) b.header("Authorization", "Bearer $tok")
+            val bytes = exec(b.build(), CALL_CAP_S) { r ->
+                if (r.code == 401 && !force && auth?.currentUser != null) null
+                else if (!r.isSuccessful) throw ApiError(tr(R.string.dv_export_fail), r.code)
+                else r.body?.bytes() ?: throw ApiError(tr(R.string.dv_export_fail), r.code)
+            }
+            if (bytes != null) return bytes
+            force = true
+        }
+    }
     /** GC-045: Last Lite token cost (points) returned by `/v1/converse/turn` or `/v1/live/correct`. */
     @Volatile var lastConverseCostPoints: Double? = null
         private set

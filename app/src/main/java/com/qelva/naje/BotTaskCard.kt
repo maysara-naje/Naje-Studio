@@ -30,6 +30,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 /**
@@ -40,6 +42,37 @@ import kotlinx.coroutines.launch
  */
 
 private fun bt(ar: String, en: String): String = if (Lang.en) en else ar
+
+/**
+ * The actionable approval for an `ApprovalNeeded` stream event, or null when the event
+ * carries no usable server id. Never fabricate an `apr_<millis>` id: deciding on one
+ * always 404s, leaves the real approval pending, and collides on `key()` within one ms.
+ */
+internal fun actionableApproval(event: BotEvent.ApprovalNeeded): BotApprovalRequest? =
+    event.approval ?: event.approvalId.takeIf { it.isNotBlank() }?.let {
+        BotApprovalRequest(
+            id = it,
+            botId = event.botId.orEmpty(),
+            taskId = event.taskId.orEmpty(),
+            toolName = event.toolName,
+            summaryAr = event.action.ifBlank { event.reasonAr },
+            reasonAr = event.reasonAr,
+        )
+    }
+
+/**
+ * A single-task action (cancel/resume/approve/deny) that hits an undeployed endpoint
+ * must surface a local banner — never flip the screen-wide comingSoon flag, which would
+ * hide every live task behind the «قريباً» card.
+ */
+internal fun comingSoonBanner(r: BotApiResult.ComingSoon): BotArabicError = BotArabicError(
+    code = "endpoint_missing",
+    messageAr = r.messageAr.ifBlank { "هذه الميزة قريباً على حسابك." },
+    nextStepAr = "رح تتفعّل تلقائياً فور جاهزيتها على الخادم.",
+    messageEn = r.messageEn.ifBlank { "This feature is coming soon." },
+    nextStepEn = "It will activate automatically once available.",
+    retryable = false,
+)
 
 @Composable
 fun BotTaskCard(
@@ -93,7 +126,7 @@ fun BotTaskCard(
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = task.displayTitle(en),
+                    text = sanitizeBotCopy(task.displayTitle(en)),
                     color = Ink,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -189,7 +222,7 @@ fun BotTaskCard(
                 }
                 if (task.currentStep.isNotBlank()) {
                     Text(
-                        text = task.currentStep,
+                        text = sanitizeBotCopy(task.currentStep),
                         color = if (task.currentTool.isNotBlank()) W.muted else Ink,
                         fontSize = 13.sp,
                         lineHeight = 19.sp,
@@ -230,7 +263,7 @@ fun BotTaskCard(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = task.approvalReasonAr?.takeIf { it.isNotBlank() }
+                    text = sanitizeBotCopy(task.approvalReasonAr).takeIf { it.isNotBlank() }
                         ?: bt("المهمة بانتظار موافقتك قبل المتابعة.", "This task needs your approval before continuing."),
                     color = Ink,
                     fontSize = 12.sp,
@@ -343,7 +376,7 @@ private fun BotStepProgressRow(step: BotTaskStepProgress, en: Boolean) {
         )
         Spacer(Modifier.width(6.dp))
         Text(
-            text = step.title.ifBlank { step.toolName?.let { localizeBotToolName(it, en) }.orEmpty() },
+            text = sanitizeBotCopy(step.title.ifBlank { step.toolName?.let { localizeBotToolName(it, en) }.orEmpty() }),
             color = Ink,
             fontSize = 12.sp,
             maxLines = 1,
@@ -505,24 +538,30 @@ fun BotBetaSheet(
         scope.launch {
             loading = true
             bannerError = null
-            when (val res = BotApi.listTasks(botId = botId)) {
-                is BotApiResult.Success -> {
-                    comingSoon = false
-                    // Merge, newest-wins: a full replace would wipe live SSE
-                    // updates collected by the LaunchedEffect below.
-                    tasksById = mergeBotTasksPreferNewer(tasksById, res.data)
-                    val derivedSubs = res.data.mapNotNull { it.toSubagentRunOrNull() }
-                    if (derivedSubs.isNotEmpty()) {
-                        subagentsById = mergeSubagentRuns(subagentsById, derivedSubs)
+            try {
+                when (val res = BotApi.listTasks(botId = botId)) {
+                    is BotApiResult.Success -> {
+                        comingSoon = false
+                        // Merge, newest-wins: a full replace would wipe live SSE
+                        // updates collected by the LaunchedEffect below.
+                        tasksById = mergeBotTasksPreferNewer(tasksById, res.data)
+                        val derivedSubs = res.data.mapNotNull { it.toSubagentRunOrNull() }
+                        if (derivedSubs.isNotEmpty()) {
+                            subagentsById = mergeSubagentRuns(subagentsById, derivedSubs)
+                        }
+                    }
+                    is BotApiResult.ComingSoon -> {
+                        comingSoon = true
+                        comingSoonMsg = res.messageAr to res.messageEn
+                    }
+                    is BotApiResult.Error -> {
+                        bannerError = res.error
                     }
                 }
-                is BotApiResult.ComingSoon -> {
-                    comingSoon = true
-                    comingSoonMsg = res.messageAr to res.messageEn
-                }
-                is BotApiResult.Error -> {
-                    bannerError = res.error
-                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                bannerError = BotArabicErrors.resolve(code = null, rawMessage = e.message)
             }
             loading = false
         }
@@ -539,7 +578,13 @@ fun BotBetaSheet(
                 }
             }
         }
-        BotApi.streamEvents(botId = botId).collect { sig ->
+        try {
+            BotApi.streamEvents(botId = botId)
+                .catch { e ->
+                    streamState = "offline"
+                    if (bannerError == null) bannerError = BotArabicErrors.resolve(code = null, rawMessage = e.message)
+                }
+                .collect { sig ->
             when (sig) {
                 is BotStreamSignal.Connected -> {
                     streamState = "connected"
@@ -558,14 +603,7 @@ fun BotBetaSheet(
                         activeSecureForms = activeSecureForms.filterNot { it.formId == incoming.formId } + incoming
                     }
                     if (sig.event is BotEvent.ApprovalNeeded) {
-                        val incoming = sig.event.approval ?: BotApprovalRequest(
-                            id = sig.event.approvalId.ifBlank { "apr_${System.currentTimeMillis()}" },
-                            botId = sig.event.botId.orEmpty(),
-                            taskId = sig.event.taskId.orEmpty(),
-                            toolName = sig.event.toolName,
-                            summaryAr = sig.event.action.ifBlank { sig.event.reasonAr },
-                            reasonAr = sig.event.reasonAr,
-                        )
+                        val incoming = actionableApproval(sig.event) ?: return@collect
                         activeApprovals = upsertBotApproval(activeApprovals, incoming)
                         BotApprovalBadge.update(activeApprovals)
                     }
@@ -596,6 +634,12 @@ fun BotBetaSheet(
                     if (sig.terminal && tasksById.isEmpty()) bannerError = sig.error
                 }
             }
+                }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            streamState = "offline"
+            if (bannerError == null) bannerError = BotArabicErrors.resolve(code = null, rawMessage = e.message)
         }
     }
 
@@ -732,10 +776,7 @@ fun BotBetaSheet(
                                             activeApprovals = upsertBotApproval(activeApprovals, updated)
                                             BotApprovalBadge.update(activeApprovals)
                                         }
-                                        is BotApiResult.ComingSoon -> {
-                                            comingSoon = true
-                                            comingSoonMsg = r.messageAr to r.messageEn
-                                        }
+                                        is BotApiResult.ComingSoon -> bannerError = comingSoonBanner(r)
                                         is BotApiResult.Error -> bannerError = r.error
                                     }
                                     busyApprovalIds = busyApprovalIds - req.id
@@ -755,10 +796,7 @@ fun BotBetaSheet(
                                             activeApprovals = upsertBotApproval(activeApprovals, updated)
                                             BotApprovalBadge.update(activeApprovals)
                                         }
-                                        is BotApiResult.ComingSoon -> {
-                                            comingSoon = true
-                                            comingSoonMsg = r.messageAr to r.messageEn
-                                        }
+                                        is BotApiResult.ComingSoon -> bannerError = comingSoonBanner(r)
                                         is BotApiResult.Error -> bannerError = r.error
                                     }
                                     busyApprovalIds = busyApprovalIds - req.id
@@ -908,10 +946,7 @@ fun BotBetaSheet(
                                                     val updated = r.data ?: task.copy(status = BotTaskStatus.CANCELLED)
                                                     tasksById = tasksById + (task.id to updated)
                                                 }
-                                                is BotApiResult.ComingSoon -> {
-                                                    comingSoon = true
-                                                    comingSoonMsg = r.messageAr to r.messageEn
-                                                }
+                                                is BotApiResult.ComingSoon -> bannerError = comingSoonBanner(r)
                                                 is BotApiResult.Error -> bannerError = r.error
                                             }
                                             busyTaskIds = busyTaskIds - task.id
@@ -929,10 +964,7 @@ fun BotBetaSheet(
                                                     val updated = r.data ?: task.copy(status = BotTaskStatus.RUNNING, errorAr = null, errorCode = null)
                                                     tasksById = tasksById + (task.id to updated)
                                                 }
-                                                is BotApiResult.ComingSoon -> {
-                                                    comingSoon = true
-                                                    comingSoonMsg = r.messageAr to r.messageEn
-                                                }
+                                                is BotApiResult.ComingSoon -> bannerError = comingSoonBanner(r)
                                                 is BotApiResult.Error -> bannerError = r.error
                                             }
                                             busyTaskIds = busyTaskIds - task.id

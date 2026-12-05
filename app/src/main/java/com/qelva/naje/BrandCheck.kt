@@ -162,7 +162,7 @@ internal fun parseBrandCheck(j: JSONObject?): BrandCheckResult {
         }
         issues += BrandCheckIssue(
             severity = severity,
-            code = o.optString("code"),
+            code = issueText(o, "code"),
             messageAr = issueText(o, "message_ar", "message").ifBlank { bc("ملاحظة على التصميم.", "A note on the design.") },
             messageEn = issueText(o, "message_en"),
             box = parseBrandBoxNode(o),
@@ -190,9 +190,9 @@ private suspend fun brandCheckRequest(jobId: String): BrandCheckResult {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun BrandCheckChip(j: JSONObject, preview: Boolean, onTrack: ((String) -> Unit)?, onFix: ((String) -> Unit)?) {
-    if (j.optString("status") != "done") return
-    if (j.optString("id").isBlank()) return
-    var open by remember(j.optString("id")) { mutableStateOf(preview && PreviewFlags.sub == "check") }
+    if (issueText(j, "status") != "done") return
+    if (issueText(j, "id").isBlank()) return
+    var open by remember(issueText(j, "id")) { mutableStateOf(preview && PreviewFlags.sub == "check") }
     BrandToolChip(LuScan, bc("فحص الهوية", "Brand check")) { open = true }
     if (open) BrandCheckSheet(j, preview, onTrack, onFix) { open = false }
 }
@@ -200,7 +200,7 @@ internal fun BrandCheckChip(j: JSONObject, preview: Boolean, onTrack: ((String) 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BrandCheckSheet(j: JSONObject, preview: Boolean, onTrack: ((String) -> Unit)?, onFix: ((String) -> Unit)?, onClose: () -> Unit) {
-    val jobId = j.optString("id")
+    val jobId = issueText(j, "id")
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var fixing by remember { mutableStateOf(false) }
@@ -213,6 +213,7 @@ private fun BrandCheckSheet(j: JSONObject, preview: Boolean, onTrack: ((String) 
 
     androidx.compose.runtime.LaunchedEffect(jobId) {
         if (preview || result != null) return@LaunchedEffect
+        if (jobId.isBlank()) return@LaunchedEffect
         busy = true; err = null
         try {
             result = brandCheckRequest(jobId)

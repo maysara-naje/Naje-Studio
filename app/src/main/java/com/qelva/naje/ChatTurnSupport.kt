@@ -86,6 +86,34 @@ fun resolveSafeFile(dir: File, name: String): File {
     return target
 }
 
+/**
+ * Same guarantees as [resolveSafeFile], but never returns a path that already
+ * exists: when the sanitized name is taken (e.g. every message defaulting to
+ * `NajeAI_Document.pdf`), a time/counter suffix is appended so earlier
+ * documents are not overwritten.
+ */
+fun resolveUniqueSafeFile(dir: File, name: String): File {
+    dir.mkdirs()
+    val dirCanon = dir.canonicalFile
+    val prefix = dirCanon.path.let { if (it.endsWith(File.separator)) it else it + File.separator }
+    fun targetFor(n: String): File {
+        val t = File(dirCanon, sanitizeArtifactFileName(n)).canonicalFile
+        require(t.path.startsWith(prefix)) { "invalid_path" }
+        return t
+    }
+    val first = targetFor(name)
+    if (!first.exists()) return first
+    val safe = sanitizeArtifactFileName(name)
+    val dot = safe.lastIndexOf('.')
+    val stem = if (dot > 0) safe.substring(0, dot) else safe
+    val ext = if (dot > 0) safe.substring(dot) else ""
+    var i = 0
+    while (true) {
+        val t = targetFor(stem + "_" + System.currentTimeMillis() + "_" + (i++) + ext)
+        if (!t.exists()) return t
+    }
+}
+
 /** Pack one uploaded attachment for agent/chat `projectContext.sources`. */
 fun attachmentAsSource(a: Attachment, sizeFallback: String): JSONObject {
     val snippet = when {

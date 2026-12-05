@@ -3229,32 +3229,179 @@ private fun NajeDetailsWidget(raw: String, live: Boolean) {
  * NAJE-DIAGRAM / SVG — Sanitized Vector Diagram Card + Lightbox
  * ============================================================================ */
 
+/** Elements that may survive SVG sanitization. Everything else (script/style/image/a/animate/…) is dropped with its subtree. */
+internal val SVG_ALLOWED_ELEMENTS = setOf(
+    "svg", "g", "path", "rect", "circle", "ellipse", "line", "polyline", "polygon",
+    "text", "tspan", "defs", "lineargradient", "radialgradient", "stop",
+    "clippath", "use", "symbol", "marker", "title", "desc",
+)
+
+/** Presentation/geometry attributes that may survive. `style`, event handlers and URL-bearing attributes are handled separately. */
+internal val SVG_ALLOWED_ATTRS = setOf(
+    "viewbox", "width", "height", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy", "r",
+    "rx", "ry", "points", "d", "transform", "fill", "stroke", "stroke-width",
+    "stroke-linecap", "stroke-linejoin", "stroke-dasharray", "stroke-dashoffset",
+    "stroke-opacity", "fill-opacity", "fill-rule", "clip-rule", "opacity",
+    "font-size", "font-family", "font-weight", "font-style", "text-anchor",
+    "dominant-baseline", "textLength", "offset", "stop-color", "stop-opacity",
+    "gradientunits", "gradienttransform", "preserveaspectratio", "id", "transform-origin",
+)
+
+private val SVG_SAFE_VALUE_RX = Regex("^[a-zA-Z0-9#.,()%'\"\\s_\\-+]+$")
+private val SVG_URL_REF_RX = Regex("^url\\(#([^)\"']+)\\)$")
+
+/** Attributes the XML spec spells camelCase: the allowlist matches lowercase, output restores canon. */
+private val SVG_CANONICAL_ATTR_NAMES = mapOf(
+    "viewbox" to "viewBox",
+    "gradienttransform" to "gradientTransform",
+    "preserveaspectratio" to "preserveAspectRatio",
+    "textlength" to "textLength",
+)
+
+/** Keep only `url(#local)` references; any other url() (external file, data:) is dropped. */
+internal fun svgSafePaintValue(value: String): String? {
+    val v = value.trim()
+    if (!v.contains("url(", ignoreCase = true)) return v
+    val single = SVG_URL_REF_RX.matchEntire(v) ?: return null
+    if (single.groupValues[1].isBlank()) return null
+    return v
+}
+
+internal fun svgSafeAttrValue(name: String, value: String): String? {
+    val v = value.trim()
+    if (v.isEmpty()) return null
+    if (v.contains("javascript:", ignoreCase = true)) return null
+    if (name == "href" || name == "xlink:href") {
+        // Internal fragment refs only; external files and data: URLs are never linkable.
+        return if (v.startsWith("#") && v.length > 1 && !v.contains(Regex("\\s")) &&
+            !v.contains("javascript:", ignoreCase = true) && !v.contains("data:", ignoreCase = true)
+        ) v else null
+    }
+    if (name == "transform") {
+        if (!SVG_SAFE_VALUE_RX.matches(v)) return null
+        return v
+    }
+    if (name == "style") {
+        val kept = v.split(";").mapNotNull { decl ->
+            val kv = decl.split(":").map { it.trim() }
+            if (kv.size != 2) return@mapNotNull null
+            val prop = kv[0].lowercase()
+            if (prop !in SVG_ALLOWED_ATTRS || prop == "id") return@mapNotNull null
+            val propVal = svgSafePaintValue(kv[1]) ?: return@mapNotNull null
+            if (!SVG_SAFE_VALUE_RX.matches(propVal)) return@mapNotNull null
+            "$prop:$propVal"
+        }
+        if (kept.isEmpty()) return null
+        return kept.joinToString(";")
+    }
+    if (name in setOf("fill", "stroke", "clip-path", "mask", "filter", "color")) {
+        return svgSafePaintValue(v)
+    }
+    return v
+}
+
+private fun svgEscapeText(t: String): String =
+    t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+private fun svgEscapeAttr(v: String): String =
+    v.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;")
+
+private fun svgLocalName(node: org.w3c.dom.Node): String {
+    val local = node.localName?.substringAfter(':')?.lowercase()
+    if (!local.isNullOrBlank()) return local
+    return node.nodeName.substringAfter(':').lowercase()
+}
+
+private fun appendSanitizedSvgNode(node: org.w3c.dom.Node, out: StringBuilder, isRoot: Boolean) {
+    when (node.nodeType) {
+        org.w3c.dom.Node.TEXT_NODE, org.w3c.dom.Node.CDATA_SECTION_NODE -> {
+            val t = node.nodeValue ?: return
+            if (t.isBlank()) return
+            out.append(svgEscapeText(t))
+            return
+        }
+        org.w3c.dom.Node.ELEMENT_NODE -> Unit
+        else -> return // comments, PIs: dropped
+    }
+    val tag = svgLocalName(node)
+    if (tag !in SVG_ALLOWED_ELEMENTS) return // disallowed element + subtree dropped
+    out.append('<').append(tag)
+    if (isRoot) out.append(" xmlns=\"http://www.w3.org/2000/svg\"")
+    val attrs = node.attributes
+    if (attrs != null) {
+        for (i in 0 until attrs.length) {
+            val a = attrs.item(i)
+            val name = a.nodeName.substringAfter(':').lowercase()
+            if (name.startsWith("on")) continue
+            if (name == "xmlns" || name.startsWith("xmlns:")) continue
+            if (name !in SVG_ALLOWED_ATTRS && name != "href" && name != "xlink:href" && name != "style") continue
+            val safe = svgSafeAttrValue(name, a.nodeValue ?: continue) ?: continue
+            val outName = if (name == "xlink:href") "href" else SVG_CANONICAL_ATTR_NAMES[name] ?: name
+            out.append(' ').append(outName)
+                .append("=\"").append(svgEscapeAttr(safe)).append('"')
+        }
+    }
+    val kids = node.childNodes
+    var hasContent = false
+    val inner = StringBuilder()
+    for (i in 0 until kids.length) {
+        val before = inner.length
+        appendSanitizedSvgNode(kids.item(i), inner, false)
+        if (inner.length != before) hasContent = true
+    }
+    if (!hasContent) {
+        out.append("/>")
+    } else {
+        out.append('>').append(inner).append("</").append(tag).append('>')
+    }
+}
+
+/**
+ * Parses SVG with a real XML parser (namespace-aware, DOCTYPE/external entities disabled) and
+ * re-emits only allowlisted elements/attributes. Returns null when the input is not an SVG
+ * document or fails safe parsing — callers must refuse to render/download, never fall back.
+ */
 internal fun sanitizeSvgMarkup(rawSvg: String): String? {
     val s = rawSvg.trim()
     val startMatch = Regex("<svg[\\s>]", RegexOption.IGNORE_CASE).find(s) ?: return null
     val endIdx = s.lastIndexOf("</svg>", ignoreCase = true)
     if (endIdx <= startMatch.range.first) return null
-    var svg = s.substring(startMatch.range.first, endIdx + 6)
-    svg = svg
-        .replace(Regex("<script\\b[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("<foreignObject\\b[\\s\\S]*?</foreignObject>", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("<iframe\\b[\\s\\S]*?</iframe>", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("\\son[a-z]+\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s>]+)", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("javascript\\s*:", RegexOption.IGNORE_CASE), "")
-    Regex("<svg\\b([^>]*)>", RegexOption.IGNORE_CASE).find(svg)?.let { m ->
-        var cleanedAttrs = m.groupValues[1]
-            .replace(Regex("\\bstyle\\s*=\\s*(?:\"[^\"]*\"|'[^']*')", RegexOption.IGNORE_CASE), "")
-            .trim()
-        if (!Regex("\\bviewBox\\s*=", RegexOption.IGNORE_CASE).containsMatchIn(cleanedAttrs)) {
-            val w = Regex("\\bwidth\\s*=\\s*[\"']?(\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE).find(cleanedAttrs)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.takeIf { it > 0 } ?: 800.0
-            val h = Regex("\\bheight\\s*=\\s*[\"']?(\\d+(?:\\.\\d+)?)", RegexOption.IGNORE_CASE).find(cleanedAttrs)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.takeIf { it > 0 } ?: 450.0
-            cleanedAttrs = "$cleanedAttrs viewBox=\"0 0 ${w.roundToInt()} ${h.roundToInt()}\"".trim()
+    val svg = s.substring(startMatch.range.first, endIdx + 6)
+    return try {
+        val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+        factory.isNamespaceAware = true
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        factory.setFeature("http://xml.org/sax/features/external-general-entities", false)
+        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+        factory.isXIncludeAware = false
+        factory.isExpandEntityReferences = false
+        val builder = factory.newDocumentBuilder()
+        builder.setErrorHandler(object : org.xml.sax.ErrorHandler {
+            override fun warning(e: org.xml.sax.SAXParseException) = Unit
+            override fun error(e: org.xml.sax.SAXParseException) { throw e }
+            override fun fatalError(e: org.xml.sax.SAXParseException) { throw e }
+        })
+        val doc = builder.parse(org.xml.sax.InputSource(java.io.StringReader(svg)))
+        val root = doc.documentElement ?: return null
+        if (svgLocalName(root) != "svg") return null
+        val out = StringBuilder()
+        appendSanitizedSvgNode(root, out, true)
+        val clean = out.toString()
+        if (clean.length < 10) return null
+        // Preserve the old auto-viewBox behavior for SVGs that only carry width/height.
+        if (!clean.contains("viewBox", ignoreCase = true)) {
+            val w = Regex("\\bwidth\\s*=\\s*\"([\\d.]+)").find(clean)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.takeIf { it > 0 }
+            val h = Regex("\\bheight\\s*=\\s*\"([\\d.]+)").find(clean)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.takeIf { it > 0 }
+            if (w != null && h != null) {
+                return clean.replaceFirst(">", " viewBox=\"0 0 ${w.toInt()} ${h.toInt()}\">")
+            }
         }
-        val replacement = "<svg $cleanedAttrs style=\"width:100%;height:auto;max-height:460px;display:block;\">"
-        svg = svg.replaceRange(m.range, replacement)
+        clean
+    } catch (_: Exception) {
+        null
     }
-    return svg
 }
+
 
 private data class ParsedNajeDiagram(
     val title: String?,
@@ -3495,6 +3642,13 @@ private fun NajeDiagramBlock(raw: String, live: Boolean) {
  * NAJE-POLL — Interactive Single-Choice Poll Card
  * ============================================================================ */
 
+/** Send state of a poll choice: the "sent" label appears only after the dispatch callback returns. */
+internal enum class PollSendState { IDLE, SENDING, SENT, FAILED }
+
+/** Options lock while a send is in flight or acknowledged; a failed send unlocks them for retry. */
+internal fun pollOptionsLocked(state: PollSendState): Boolean =
+    state == PollSendState.SENDING || state == PollSendState.SENT
+
 @Composable
 private fun NajeInteractivePollBlock(
     raw: String,
@@ -3522,6 +3676,7 @@ private fun NajeInteractivePollBlock(
     }
     val (question, options, badge) = parsed
     var selectedOption by rememberSaveable(raw) { mutableStateOf<String?>(null) }
+    var sendState by rememberSaveable(raw) { mutableStateOf(PollSendState.IDLE) }
     val shape = RoundedCornerShape(18.dp)
     val dir = if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl
 
@@ -3557,7 +3712,7 @@ private fun NajeInteractivePollBlock(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 options.forEach { opt ->
                     val isChosen = selectedOption == opt
-                    val disabled = selectedOption != null
+                    val disabled = pollOptionsLocked(sendState)
                     val optShape = RoundedCornerShape(12.dp)
                     Row(
                         modifier = Modifier
@@ -3569,7 +3724,10 @@ private fun NajeInteractivePollBlock(
                             .alpha(if (disabled && !isChosen) 0.55f else 1f)
                             .clickable(enabled = !disabled) {
                                 selectedOption = opt
-                                onSelectOption(opt)
+                                sendState = PollSendState.SENDING
+                                runCatching { onSelectOption(opt) }
+                                    .onSuccess { sendState = PollSendState.SENT }
+                                    .onFailure { sendState = PollSendState.FAILED }
                             }
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -3602,14 +3760,36 @@ private fun NajeInteractivePollBlock(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val okColor = if (IsDark) Color(0xFF34D399) else Color(0xFF047857)
-                    Icon(Icons.Outlined.CheckCircle, null, Modifier.size(14.dp), tint = okColor)
-                    Text(
-                        text = L("تم إرسال اختيارك: «$chosen»", "Your choice was sent: «$chosen»"),
-                        color = okColor,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    when (sendState) {
+                        PollSendState.SENDING -> {
+                            Text(
+                                text = L("جارٍ إرسال اختيارك…", "Sending your choice…"),
+                                color = Muted,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        PollSendState.SENT -> {
+                            val okColor = if (IsDark) Color(0xFF34D399) else Color(0xFF047857)
+                            Icon(Icons.Outlined.CheckCircle, null, Modifier.size(14.dp), tint = okColor)
+                            Text(
+                                text = L("تم إرسال اختيارك: «$chosen»", "Your choice was sent: «$chosen»"),
+                                color = okColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        PollSendState.FAILED -> {
+                            val errColor = if (IsDark) Color(0xFFF87171) else Color(0xFFB91C1C)
+                            Text(
+                                text = L("تعذر إرسال اختيارك — اضغط على خيارك لإعادة المحاولة", "Could not send your choice — tap your option to retry"),
+                                color = errColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        PollSendState.IDLE -> Unit
+                    }
                 }
             }
         }
@@ -3620,7 +3800,7 @@ private fun NajeInteractivePollBlock(
  * NAJE-ASSESSMENT — Interactive Personality / Exploratory Assessment Card
  * ============================================================================ */
 
-private data class AssessmentQuestionItem(
+internal data class AssessmentQuestionItem(
     val number: String,
     val title: String,
     val scenario: String,
@@ -3628,23 +3808,95 @@ private data class AssessmentQuestionItem(
     val starterTags: List<String> = emptyList(),
 )
 
-private val DEFAULT_PERSONALITY_QUESTIONS: List<AssessmentQuestionItem> = listOf(
-    AssessmentQuestionItem("01", "الدور الغريزي", "تخيل أنك في وضع طارئ أو أزمة مفاجئة مع مجموعة من الناس. أي دور ستلعبه غريزيًا وتلقائيًا دون تفكير؟ (جندي، قائد، طبيب، معالج، مهندس، مخطط، مفاوض، مستشار... أو دور لم يخطر ببال أحد؟)", "الدور الذي سألعبه تلقائيًا هو... لأنني...", listOf("قائد يمسك زمام الأمور", "مخطط يحلل بهدوء", "معالج يحتوي الهلع", "جندي ينفذ فورًا", "مفاوض يمتص التوتر")),
-    AssessmentQuestionItem("02", "الغرفة المغلقة", "دخلت غرفة لا يوجد فيها أحد، وعلى طاولتها مرآة ورسالة وصندوق مغلق. قيل لك إن شيئًا واحدًا منها سيكشف حقيقة عن نفسك لم تكن تعرفها. ماذا ستختار؟ وماذا تتوقع أن تجد؟", "سأختار... لأنني أتوقع أن أكتشف...", listOf("المرآة لرؤية صورتي الحقيقية", "الرسالة لمعرفة كلام غائب", "الصندوق المغلق لفك لغز خفي")),
-    AssessmentQuestionItem("03", "الشخص الذي ظلمك", "شخص أساء إليك في الماضي، ثم عاد إليك في وقت أصبح فيه بحاجة حقيقية لمساعدتك. لا يوجد أحد يراقب موقفك. ماذا ستفعل؟ وما الذي سيحكم قرارك؟", "سأساعده، سأرفض، سأواجهه أولًا... ما السبب الحقيقي؟", listOf("أساعده احترامًا لمبادئي", "أرفض ليتحمل نتيجة أفعاله", "أواجهه بما فعل ثم أقرر", "أشترط اعتذارًا صريحًا")),
-    AssessmentQuestionItem("04", "أمام الجميع", "تحدثت أمام مجموعة من الناس، وفهم الجميع كلامك بطريقة خاطئة، وأصبحوا يحكمون عليك بناءً على ذلك. لديك فرصة واحدة لتوضيح موقفك. كيف ستتصرف؟", "سأشرح موقفي، سأصمت، سأغادر، سأواجههم...", listOf("أشرح بحزم وهدوء لمرة واحدة", "أصمت لأن التبرير ضعف", "أواجه سوء الظن مباشرة", "أنسحب وأترك الأيام توضح")),
-    AssessmentQuestionItem("05", "الثمن الخفي للنجاح", "عُرضت عليك فرصة تحقق بها أكبر أحلامك، لكنها تتطلب منك التنازل عن مبدأ أخلاقي تؤمن به. لن يعرف أحد أنك تنازلت عنه. ماذا ستقرر؟ وأين تضع حدودك؟", "الشيء الذي لا يمكن أن أتنازل عنه هو...", listOf("كرامتي ونزاهتي خط أحمر", "المبادئ تُكيّف بحسب الثمن والغاية", "أرفض تمامًا بلا تردد", "أحاول الالتفاف دون تنازل")),
-    AssessmentQuestionItem("06", "حين ينهار الفريق", "أنت ضمن فريق يعمل على مشروع مهم، وفجأة فشل المشروع، وبدأ الجميع يلوم بعضهم بعضًا. لا أحد يعرف ماذا يفعل. ما أول شيء ستفعله؟ وأي دور ستأخذه تلقائيًا؟", "سأجمع الفريق، سأبحث عن السبب، سأتحمل المسؤولية، سأعيد توزيع الأدوار...", listOf("إيقاف اللوم والتركيز على الحل", "تحمل المسؤولية لحماية الجميع", "تشخيص الخطأ الفني ببرود", "إعادة هيكلة المهام فورًا")),
-    AssessmentQuestionItem("07", "لقاء نفسك القديمة", "تخيّل أنك قابلت نفسك قبل خمس سنوات. لديك خمس دقائق فقط لتقول له شيئًا واحدًا. ماذا ستقول؟ وما الشيء الذي ستمنعه من فعله؟", "سأقول له... وأتمنى لو أنه يعرف...", listOf("لا تخف وكن أجرأ", "توقف عن إرضاء الجميع", "اختر من تثق به بعناية", "استمر فكل تعب سيؤتي ثماره")),
-    AssessmentQuestionItem("08", "الحقيقة المؤلمة", "هناك شخص يعرفك جيدًا، اقترب منك وقال: أستطيع أن أخبرك بحقيقة واحدة عن نفسك تتجنب مواجهتها. ما الحقيقة التي تتوقع أن يقولها؟", "ربما سيخبرني أنني...", listOf("أقسو على نفسي أكثر من اللازم", "أخاف من الضعف أو إظهار حاجتي", "أتردد في اتخاذ قرارات حاسمة", "أهرب من المواجهة")),
-    AssessmentQuestionItem("09", "الخيانة الصامتة", "اكتشفت أن شخصًا تثق به كان يخفي عنك جانبًا كبيرًا من حياته، لكنه لم يؤذك مباشرة. هل تتغير نظرتك إليه؟ وهل ستمنحه فرصة لتفسير نفسه؟", "أول شيء سأشعر به... وبعدها سأفعل...", listOf("تسقط الثقة تمامًا", "أسمع أسبابه بهدوء", "أتقبل حق خصوصيته بشرط الصدق", "أضع مسافة أمان جديدة")),
-    AssessmentQuestionItem("10", "السلطة المطلقة", "أصبحت مسؤولًا عن مدينة كاملة لمدة سنة. لا يوجد أحد يملي عليك قراراتك، لكن كل قرار سيؤثر في حياة الناس. ما أول ثلاثة أشياء ستغيرها؟ وما الشيء الذي سترفض فعله مهما تعرضت للضغط؟", "أول قرار... والثاني... والثالث...", listOf("العدالة ومحاربة المحسوبية", "إعادة بناء التعليم والصحة", "رفض الظلم الفردي بحجة الصالح العام")),
-    AssessmentQuestionItem("11", "الشيء الذي تحسده", "رأيت شخصًا يمتلك صفة لا تملكها، وشعرت بشيء من الغيرة تجاهه. ما الصفة التي قد تثير هذا الشعور لديك؟ ولماذا تعني لك الكثير؟", "أغبط من يمتلك... لأنني أشعر أن...", listOf("الهدوء النفسي وتجاهل آراء الناس", "الجرأة المطلقة في التعبير", "القدرة على التسامح والنسيان بسرعة", "الانضباط الحديدي")),
-    AssessmentQuestionItem("12", "اختفاء الضجيج", "استيقظت يومًا واكتشفت أنك أصبحت وحيدًا في عالم هادئ، لا أحد ينتظر منك شيئًا، ولا توجد توقعات أو مسؤوليات اجتماعية. كيف ستعيش يومك؟ وما أول شيء ستفتقده؟", "سأبدأ يومي بـ... وأكثر ما سأفتقده...", listOf("سأتنفس بحرية لأول مرة", "سأفتقد دفء العلاقات والحوار", "سأمارس شغفي دون إثبات شيء لأحد", "سأشعر بالوحشة والفراغ")),
-    AssessmentQuestionItem("13", "القرار الذي لا رجعة فيه", "أمامك طريقان: الأول آمن ومستقر لكنه لا يشبه طموحاتك، والثاني مجهول وقد يغير حياتك بالكامل، لكنه يحمل احتمال الفشل. كيف ستختار؟ وما الذي قد يجعلك تتراجع؟", "سأختار... لأن... والشيء الذي قد يخيفني هو...", listOf("أختار المجهول لأن الندم أسوأ من الفشل", "أختار الأمان أولاً ثم أوسع طموحي", "أحسب المخاطرة ثم أقفز", "المسؤولية تجاه أهلي قد تعيقني")),
-    AssessmentQuestionItem("14", "ما وراء القناع", "تخيّل أن شخصًا استطاع رؤية أفكارك دون أن يسمع كلماتك، وعرف كل ما تخفيه من طموحات ومخاوف وتناقضات. ما أكثر شيء ستخشى أن يراه؟ وما أكثر شيء تتمنى أن يفهمه؟", "أخشى أن يرى... وأتمنى أن يفهم...", listOf("أخشى أن يرى قلقي المستمر", "أتمنى أن يفهم نقاء نواياي رغم قلة كلماتي", "أخشى أن يرى خوفي من الخذلان", "أتمنى أن يدرك عمق معاناتي بصمت")),
-    AssessmentQuestionItem("15", "بعد مئة عام", "تخيّل أن مئة سنة مرت، ولم يعد أحد يعرفك شخصيًا، لكن بقيت آثار أفعالك. ماذا تتمنى أن يكون قد بقي منك؟ وما الجملة التي تتمنى أن يقولها شخص عنك بعد رحيلك؟", "أتمنى أن يبقى... وأن يقولوا عني...", listOf("أثر طيب خفف عن غيري", "«كان إنسانًا صادقًا لم يساوم على مبادئه»", "عمل علمي أو معرفي ينتفع به", "«ترك أثرًا لا يُمحى»")),
+
+
+internal data class AssessmentBlockData(
+    val title: String,
+    val badge: String,
+    val questions: List<AssessmentQuestionItem>,
 )
+
+/**
+ * Parses a server assessment payload. Returns null when the payload is not valid JSON or carries
+ * fewer than 5 usable questions. Production never substitutes fixture data for real questions:
+ * an incomplete payload is a load error, not a different test.
+ */
+internal fun parseAssessmentBlock(raw: String): AssessmentBlockData? {
+    val j = parseLooseJson(raw) ?: return null
+    val arr = j.optJSONArray("questions") ?: return null
+    val qs = (0 until arr.length()).mapNotNull { idx ->
+        val it = arr.optJSONObject(idx) ?: return@mapNotNull null
+        val scenario = it.optString("scenario").ifBlank { it.optString("q") }.trim()
+        val qTitle = it.optString("title").trim()
+        if (scenario.isBlank() && qTitle.isBlank()) return@mapNotNull null
+        val tagsArr = it.optJSONArray("starterTags")
+        val tags = if (tagsArr != null) {
+            (0 until tagsArr.length()).mapNotNull { ti -> tagsArr.optString(ti).trim().takeIf { s -> s.isNotBlank() } }
+        } else emptyList()
+        AssessmentQuestionItem(
+            number = it.optString("number").trim().ifBlank { String.format(java.util.Locale.US, "%02d", idx + 1) },
+            title = qTitle.ifBlank { L("سؤال استكشافي", "Question") },
+            scenario = scenario.ifBlank { qTitle },
+            placeholder = it.optString("placeholder").trim(),
+            starterTags = tags,
+        )
+    }
+    if (qs.size < 5) return null
+    return AssessmentBlockData(
+        title = j.optString("title").trim(),
+        badge = j.optString("badge").trim(),
+        questions = qs,
+    )
+}
+
+/**
+ * Storage key bound to the exact question set (FNV-1a of the raw payload): different tests —
+ * even with the same title — never share answers, and neither do two chats.
+ */
+internal fun assessmentStorageKey(raw: String, title: String): String {
+    var h = 2166136261L.toInt()
+    raw.forEach { ch -> h = h xor ch.code; h *= 16777619 }
+    val digest = java.lang.Long.toString(h.toLong() and 0xffffffffL, 36)
+    val slug = title.replace(Regex("\\s+"), "_").take(48).ifBlank { "test" }
+    return "naje_assessment_answers_" + slug + "_" + digest
+}
+
+/** Session-only answers: saved instance state (survives rotation), never SharedPreferences. */
+private val AssessmentAnswersSaver = androidx.compose.runtime.saveable.Saver<
+    androidx.compose.runtime.snapshots.SnapshotStateMap<Int, String>, ArrayList<String>>(
+    save = { state -> ArrayList(state.toSortedMap().values.toList()) },
+    restore = { saved ->
+        androidx.compose.runtime.mutableStateMapOf<Int, String>().apply {
+            saved.forEachIndexed { i, v -> put(i, v) }
+        }
+    },
+)
+
+@Composable
+private fun AssessmentLoadError(onRetry: (String) -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier = Modifier
+            .padding(vertical = 8.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(glassFill())
+            .border(1.dp, glassLine(), shape)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = L("تعذر تحميل الاختبار — الأسئلة غير مكتملة", "Could not load the test — the questions are incomplete"),
+            color = Ink,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        TextButton({ onRetry(L("أعد توليد الاختبار من فضلك", "Please regenerate the test")) }) {
+            Text(L("إعادة التوليد", "Regenerate"), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
 
 @Composable
 private fun NajeAssessmentBlock(
@@ -3652,53 +3904,21 @@ private fun NajeAssessmentBlock(
     live: Boolean,
     onSubmitAnswers: (String) -> Unit,
 ) {
-    val parsed = remember(raw) {
-        val j = parseLooseJson(raw) ?: return@remember null
-        val title = j.optString("title").trim().ifBlank { L("ما وراء الشخصية", "Beyond the Persona") }
-        val badge = j.optString("badge").trim().ifBlank { L("اختبار استكشافي", "Exploratory Test") }
-        val arr = j.optJSONArray("questions")
-        val qs = if (arr != null) {
-            (0 until arr.length()).mapNotNull { idx ->
-                val it = arr.optJSONObject(idx) ?: return@mapNotNull null
-                val scenario = it.optString("scenario").ifBlank { it.optString("q") }.trim()
-                val qTitle = it.optString("title").trim()
-                if (scenario.isBlank() && qTitle.isBlank()) return@mapNotNull null
-                val tagsArr = it.optJSONArray("starterTags")
-                val tags = if (tagsArr != null) {
-                    (0 until tagsArr.length()).mapNotNull { ti -> tagsArr.optString(ti).trim().takeIf { s -> s.isNotBlank() } }
-                } else emptyList()
-                AssessmentQuestionItem(
-                    number = it.optString("number").trim().ifBlank { String.format(java.util.Locale.US, "%02d", idx + 1) },
-                    title = qTitle.ifBlank { L("سؤال استكشافي", "Question") },
-                    scenario = scenario.ifBlank { qTitle },
-                    placeholder = it.optString("placeholder").trim(),
-                    starterTags = tags,
-                )
-            }
-        } else emptyList()
-        Triple(title, badge, if (qs.size >= 5) qs else DEFAULT_PERSONALITY_QUESTIONS)
-    }
+    val parsed = remember(raw) { parseAssessmentBlock(raw) }
     if (parsed == null) {
         if (live) NajeWidgetStreamingSkeleton(L("جاري تجهيز الاختبار الاستكشافي...", "Preparing assessment..."))
+        else AssessmentLoadError(onRetry = onSubmitAnswers)
         return
     }
-    val (title, badge, questions) = parsed
+    val title = parsed.title.ifBlank { L("ما وراء الشخصية", "Beyond the Persona") }
+    val badge = parsed.badge.ifBlank { L("اختبار استكشافي", "Exploratory Test") }
+    val questions = parsed.questions
     val totalCount = questions.size.coerceAtLeast(1)
-    val ctx = LocalContext.current
-    val storageKey = remember(title) { "naje_assessment_answers_" + title.replace(Regex("\\s+"), "_") }
-    val answers = remember(storageKey) {
-        mutableStateMapOf<Int, String>().apply {
-            runCatching {
-                val saved = ctx.getSharedPreferences("naje_assessment_prefs", android.content.Context.MODE_PRIVATE).getString(storageKey, null)
-                if (!saved.isNullOrBlank()) {
-                    val o = JSONObject(saved)
-                    o.keys().forEach { k ->
-                        k.toIntOrNull()?.let { idx -> put(idx, o.optString(k)) }
-                    }
-                }
-            }
-        }
-    }
+    // Keyed by the exact question set: different tests - even with the same title - never share answers.
+    val storageKey = remember(raw) { assessmentStorageKey(raw, title) }
+    // Session-only answers: saved instance state (survives rotation), never SharedPreferences,
+    // so sensitive answers leave no plaintext trace on disk.
+    val answers = rememberSaveable(storageKey, saver = AssessmentAnswersSaver) { mutableStateMapOf<Int, String>() }
     var currentIndex by rememberSaveable(storageKey) { mutableIntStateOf(0) }
     var showSummary by rememberSaveable(storageKey) { mutableStateOf(false) }
     var isSubmitted by rememberSaveable(storageKey) { mutableStateOf(false) }
@@ -3711,18 +3931,8 @@ private fun NajeAssessmentBlock(
         }
     }
 
-    fun persistAnswers() {
-        runCatching {
-            val o = JSONObject()
-            answers.forEach { (k, v) -> o.put(k.toString(), v) }
-            ctx.getSharedPreferences("naje_assessment_prefs", android.content.Context.MODE_PRIVATE)
-                .edit().putString(storageKey, o.toString()).apply()
-        }
-    }
-
     fun updateAnswer(idx: Int, text: String) {
         answers[idx] = text
-        persistAnswers()
     }
 
     fun handleSubmit() {
@@ -3813,10 +4023,6 @@ private fun NajeAssessmentBlock(
                                     currentIndex = 0
                                     showSummary = false
                                     isSubmitted = false
-                                    runCatching {
-                                        ctx.getSharedPreferences("naje_assessment_prefs", android.content.Context.MODE_PRIVATE)
-                                            .edit().remove(storageKey).apply()
-                                    }
                                 }
                             }
                             .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -4187,6 +4393,13 @@ private fun NajeAssessmentBlock(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                Text(
+                    text = L("لا نحفظ إجاباتك — تبقى لجلسة الاختبار فقط. والتحليل للاستكشاف الذاتي وليس تشخيصاً طبياً.", "We don't store your answers — they last for this test session only. The analysis is for self-exploration, not a medical diagnosis."),
+                    color = Muted,
+                    fontSize = 10.5.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -4205,6 +4418,21 @@ private val CLARIFY_FENCE_RX = Regex("(?:```|~~~)(?:naje-clarify|clarification)\
 private val CLARIFY_Q_FENCE_RX = Regex("^(?:###?\\s*)?(\\d+)[.\\-)]\\s+(.+)$")
 private val CLARIFY_Q_PROSE_RX = Regex("^(?:###?\\s*)?(\\d+)[.\\-)]\\s+(.+\\?|.+\\؟)$")
 private val CLARIFY_OPT_RX = Regex("^[-*•]\\s+(.+)$")
+
+/**
+ * Build/agent intent signals required before plain prose (numbered questions + bullets) may
+ * become an execution card. Ordinary answers (surveys, lessons, explanations) lack these words,
+ * so they stay prose. Fenced/structured payloads never need this gate.
+ */
+internal val CLARIFY_BUILD_INTENT_RX = Regex(
+    "(تنفيذ|نفذ|وكيل|وكلاء|مستودع|خطة التنفيذ|جهز الخطة|مهمة برمجية|انشئ|ابن لي|برمج|نفذها|deploy|agent|github|pull request|\\brepo\\b|\\bcommit\\b|\\bbuild\\b|implement)",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun proseHasBuildIntent(text: String): Boolean = CLARIFY_BUILD_INTENT_RX.containsMatchIn(text)
+
+internal fun userShowsBuildIntent(userPrompt: String?): Boolean =
+    !userPrompt.isNullOrBlank() && CLARIFY_BUILD_INTENT_RX.containsMatchIn(userPrompt)
 
 private fun parseClarifyQuestionsFromLines(raw: String, requireQuestionMark: Boolean): List<ClarificationQuestion> {
     val out = mutableListOf<ClarificationQuestion>()
@@ -4331,8 +4559,10 @@ internal fun extractClarificationSpecFromText(
         return ClarificationExtractionResult(defaultGithubClarificationSpec(), content)
     }
 
+    // Prose fallback: only when the text itself (or the user's prompt) shows build/agent intent.
+    // Ordinary numbered prose (surveys, lessons, explanations) must stay prose, never an execution card.
     val parsedQuestions = parseClarifyQuestionsFromLines(content, requireQuestionMark = true)
-    if (parsedQuestions.size in 2..5) {
+    if (parsedQuestions.size in 2..5 && (proseHasBuildIntent(content) || userShowsBuildIntent(userPrompt))) {
         return ClarificationExtractionResult(
             spec = ClarificationFlowSpec(
                 heading = L("خليني أحدد لك التنفيذ المناسب", "Let me pin down the right implementation"),
@@ -4397,6 +4627,7 @@ data class SkillWorkPlan(
 
 data class SkillWorkQuote(
     val amount: Int,
+    /** Epoch-ms. -1 = server did not send an expiry: treat as already expired, never as valid. */
     val expiresAt: Long,
 )
 
@@ -4408,6 +4639,9 @@ data class SkillWork(
     val message: String? = null,
     val expected: Int? = null,
     val reservedCredits: Int? = null,
+    /** Explicit server refund proof. Null/absent = no refund claimed: UI must not promise one. */
+    val refundStatus: String? = null,
+    val refundedCredits: Int? = null,
     val steps: List<String> = emptyList(),
     val plan: SkillWorkPlan? = null,
     val quote: SkillWorkQuote? = null,
@@ -4433,7 +4667,7 @@ data class SkillWork(
                 if (q.has("amount") || q.has("expiresAt")) {
                     SkillWorkQuote(
                         amount = q.optInt("amount", 0),
-                        expiresAt = q.optLong("expiresAt", Long.MAX_VALUE),
+                        expiresAt = q.optLong("expiresAt", -1L),
                     )
                 } else null
             }
@@ -4445,6 +4679,8 @@ data class SkillWork(
                 message = j.optString("message").trim().takeIf { it.isNotBlank() },
                 expected = if (j.has("expected") && !j.isNull("expected")) j.optInt("expected") else null,
                 reservedCredits = if (j.has("reservedCredits") && !j.isNull("reservedCredits")) j.optInt("reservedCredits") else null,
+                refundStatus = j.optString("refundStatus").trim().takeIf { it.isNotBlank() },
+                refundedCredits = if (j.has("refundedCredits") && !j.isNull("refundedCredits")) j.optInt("refundedCredits") else null,
                 steps = steps,
                 plan = plan,
                 quote = quote,
@@ -4469,17 +4705,41 @@ private data class WorkFileViewState(
     val note: String? = null,
     /** Client-side polling failure (network errors exhausted / deadline). Retryable. */
     val pollError: String? = null,
+    val refundStatus: String? = null,
+    val refundedCredits: Int? = null,
 )
 
-private fun workStatusLabel(status: String): String = when (status) {
+/** Neutral status text: never promises a refund. Refund is shown only via [workRefundNote] on explicit server proof. */
+internal fun workStatusLabel(status: String): String = when (status) {
     "QUEUED" -> L("بالدور", "Queued")
     "LEASED" -> L("شغّال", "Running")
     "SUCCEEDED" -> L("خلصت", "Completed")
-    "BLOCKED" -> L("توقف، ورجعتلك النقاط", "Blocked — credits refunded")
-    "FAILED" -> L("فشل، ورجعتلك النقاط", "Failed — credits refunded")
+    "BLOCKED" -> L("توقف", "Blocked")
+    "FAILED" -> L("فشل", "Failed")
     "CANCELLED", "CANCELED" -> L("انلغى", "Cancelled")
     "INVALID" -> L("معرّف مهمة غير صالح", "Invalid job id")
     else -> status.ifBlank { L("بالدور", "Queued") }
+}
+
+/**
+ * Refund note for FAILED/BLOCKED work. Returns a proven-refund note only when the server
+ * says `refundStatus=REFUNDED`; otherwise a neutral "check your balance" note. Null for other states.
+ */
+internal fun workRefundNote(status: String?, refundStatus: String?, refundedCredits: Int?): String? {
+    if (status != "FAILED" && status != "BLOCKED") return null
+    if (refundStatus == "REFUNDED") {
+        val n = refundedCredits?.takeIf { it > 0 }
+        return if (n != null) L("ورجعتلك $n نقاط", "Refunded $n credits")
+        else L("رجعت النقاط", "Credits refunded")
+    }
+    return L("فشل التنفيذ. إذا انخصمت نقاط، راجع تفاصيل الرصيد.", "Execution failed. If credits were charged, check your balance details.")
+}
+
+/** A quote with no server expiry (or a past one) is expired: the user must request a fresh quote. */
+internal fun isQuoteExpired(quote: SkillWorkQuote?, nowMs: Long): Boolean {
+    if (quote == null) return true
+    if (quote.expiresAt <= 0) return true
+    return nowMs > quote.expiresAt
 }
 
 /** Declared client-side cap for in-app artifact downloads (streamed with an exact cut-off). */
@@ -4643,6 +4903,8 @@ private fun WorkFileGrid(jobId: String, expected: Int? = null) {
                     error = data.optString("error").trim().takeIf { it.isNotBlank() },
                     steps = steps,
                     note = data.optString("note").trim().takeIf { it.isNotBlank() },
+                    refundStatus = data.optString("refundStatus").trim().takeIf { it.isNotBlank() },
+                    refundedCredits = if (data.has("refundedCredits") && !data.isNull("refundedCredits")) data.optInt("refundedCredits") else null,
                 )
                 if (st in doneStates) break
             } else {
@@ -4805,6 +5067,9 @@ private fun WorkFileGrid(jobId: String, expected: Int? = null) {
         if (failed && !view.error.isNullOrBlank()) {
             Text(view.error!!, color = Muted, fontSize = 13.sp)
         }
+        workRefundNote(view.status, view.refundStatus, view.refundedCredits)?.let { refundNote ->
+            Text(refundNote, color = Muted, fontSize = 12.5.sp)
+        }
         if (!done && !failed && view.pollError != null && view.status != "INVALID") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -4880,7 +5145,12 @@ fun SkillWorkCard(
     onCancel: () -> Unit,
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var answered by remember(work.jobId, work.status, work.quote?.expiresAt) { mutableStateOf(false) }
+    // Keyed by job + quoted price only: a server re-emit of the same approval (new expiresAt,
+    // status flicker) must NOT re-enable the buttons. A new price is a new quote and resets.
+    var answered by remember(work.jobId, work.quote?.amount) { mutableStateOf(false) }
+    // Immediate in-flight lock: tapping Start/Cancel disables both buttons until the request lands.
+    // (The server must still enforce a single AWAITING_APPROVAL -> APPROVED/CANCELLED transition.)
+    var inFlight by remember(work.jobId, work.quote?.amount) { mutableStateOf(false) }
     val waiting = work.status == "AWAITING_APPROVAL"
 
     LaunchedEffect(waiting) {
@@ -4891,8 +5161,8 @@ fun SkillWorkCard(
         }
     }
 
-    val expired = work.quote != null && now > work.quote.expiresAt
-    val canAnswer = waiting && isLatest && !expired && !answered
+    val expired = isQuoteExpired(work.quote, now)
+    val canAnswer = waiting && isLatest && !expired && !answered && !inFlight
     val settled = work.status in setOf("SUCCEEDED", "FAILED", "BLOCKED", "CANCELED", "CANCELLED", "AWAITING_APPROVAL")
     val moving = !work.status.isNullOrBlank() && !settled
     val planSteps = work.plan?.steps.orEmpty()
@@ -4921,6 +5191,13 @@ fun SkillWorkCard(
                 Box(Modifier.size(6.dp).clip(CircleShape).background(Ink).breathe())
             }
 
+            if (waiting && expired && work.quote == null) {
+                Text(
+                    text = L("انتهت صلاحية العرض — اطلب عرض سعر جديد", "Quote expired — request a new quote"),
+                    color = Muted,
+                    fontSize = 12.5.sp,
+                )
+            }
             if (waiting && work.quote != null) {
                 val quoteShape = RoundedCornerShape(14.dp)
                 Column(
@@ -4976,6 +5253,7 @@ fun SkillWorkCard(
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             answered = true
+                                            inFlight = true
                                             onCancel()
                                         }
                                         .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -4990,6 +5268,7 @@ fun SkillWorkCard(
                                         .background(Ink)
                                         .clickable {
                                             answered = true
+                                            inFlight = true
                                             onApprove()
                                         }
                                         .padding(horizontal = 14.dp, vertical = 7.dp),
@@ -4997,7 +5276,7 @@ fun SkillWorkCard(
                             }
                         } else {
                             Text(
-                                text = if (expired) L("انتهت صلاحية العرض", "Quote expired") else L("تم الرد", "Answered"),
+                                text = if (expired) L("انتهت صلاحية العرض — اطلب عرض سعر جديد", "Quote expired — request a new quote") else L("تم الرد", "Answered"),
                                 color = Muted,
                                 fontSize = 12.sp,
                             )
@@ -5005,7 +5284,7 @@ fun SkillWorkCard(
                     }
                     if (canAnswer) {
                         Text(
-                            text = L("ما بينخصم شي قبل ما تضغط ابدأ، وبترجع النقاط إذا ما طلع الملف.", "Nothing is charged until you tap Start, and credits are refunded if no file is produced."),
+                            text = L("ما بينخصم شي قبل ما تضغط ابدأ. وإذا فشل التنفيذ بعد الخصم، راجع تفاصيل الرصيد.", "Nothing is charged until you tap Start. If execution fails after a charge, check your balance details."),
                             color = Muted,
                             fontSize = 12.sp,
                             lineHeight = 18.sp,
@@ -5014,6 +5293,9 @@ fun SkillWorkCard(
                 }
             }
 
+            workRefundNote(work.status, work.refundStatus, work.refundedCredits)?.let { refundNote ->
+                Text(refundNote, color = Muted, fontSize = 12.5.sp)
+            }
             if (!work.jobId.isNullOrBlank()) {
                 WorkFileGrid(jobId = work.jobId, expected = work.expected)
             }
@@ -5209,17 +5491,18 @@ internal fun classifyStageAction(d: JSONObject, stageId: String): StageActionDec
         }
         "attach" -> {
             val dataUrl = d.optString("data").takeIf { it.isNotEmpty() } ?: return StageActionDecision.Ignore
-            if (dataUrl.length > MAX_STAGE_DATA_LEN) {
+            if (stageDataUrlTooLarge(dataUrl) || dataUrl.length > MAX_STAGE_DATA_LEN) {
                 return StageActionDecision.Reject(L("المرفق أكبر من الحد المسموح", "Attachment is over the size limit"))
             }
+            val mime = normalizeStageAttachMime(d.optString("mime").ifBlank { "image/png" })
+                ?: return StageActionDecision.Reject(L("نوع الملف غير مدعوم للإرفاق", "File type is not supported for attach"))
             val name = sanitizeStageFileName(d.optString("filename").ifBlank { "naje-result.png" }, "naje-result.png")
-            val mime = d.optString("mime").ifBlank { "image/png" }
             val prompt = if (d.has("text") && d.opt("text") is String) d.optString("text").take(MAX_STAGE_TEXT_LEN) else ""
             StageActionDecision.Sensitive(action = "attach", text = prompt, data = dataUrl, filename = name, mime = mime)
         }
         "download" -> {
             val payload = d.optString("data").takeIf { it.isNotEmpty() } ?: return StageActionDecision.Ignore
-            if (payload.length > MAX_STAGE_DATA_LEN) {
+            if (stageDataUrlTooLarge(payload) || payload.length > MAX_STAGE_DATA_LEN) {
                 return StageActionDecision.Reject(L("الملف أكبر من الحد المسموح", "File is over the size limit"))
             }
             val name = sanitizeStageFileName(d.optString("filename").ifBlank { "naje-export.txt" }, "naje-export.txt")
@@ -5240,10 +5523,49 @@ object StageRuntime {
     val saved = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
     /** naje.send(text) / naje.ask(text): the chat that shows the stage sets this to its own send. */
     var send: ((String) -> Unit)? = null
+        private set
     /** naje.toast: routes to Android Snackbar inside WebChatScreen (Toast fallback elsewhere). */
     var toast: ((String, StageToastKind) -> Unit)? = null
+        private set
     /** naje.attach: attaches generated stage asset into the chat composer. */
     var attach: ((name: String, mimeType: String, dataUrl: String, prompt: String) -> Unit)? = null
+        private set
+    /** Scope that owns the current handlers (see bind/unbind). Stale screens must not clear a newer chat's handlers. */
+    var scopeId: String? = null
+        private set
+
+    /**
+     * Bind one chat's handlers. Replaces any previous binding: the newest visible chat wins,
+     * and [unbindStageHandlers] only clears when the scope (and the exact lambdas) still match,
+     * so a late dispose from an old screen cannot steal or drop the live chat's handlers.
+     */
+    fun bindStageHandlers(
+        scopeId: String,
+        send: ((String) -> Unit)?,
+        toast: ((String, StageToastKind) -> Unit)?,
+        attach: ((name: String, mimeType: String, dataUrl: String, prompt: String) -> Unit)?,
+    ) {
+        this.scopeId = scopeId
+        this.send = send
+        this.toast = toast
+        this.attach = attach
+    }
+
+    fun unbindStageHandlers(
+        scopeId: String,
+        send: ((String) -> Unit)? = null,
+        toast: ((String, StageToastKind) -> Unit)? = null,
+        attach: ((name: String, mimeType: String, dataUrl: String, prompt: String) -> Unit)? = null,
+    ) {
+        if (this.scopeId != scopeId) return
+        if (send != null && this.send !== send) return
+        if (toast != null && this.toast !== toast) return
+        if (attach != null && this.attach !== attach) return
+        this.scopeId = null
+        this.send = null
+        this.toast = null
+        this.attach = null
+    }
     fun readSavedState(c: android.content.Context, stageId: String): JSONObject {
         saved[stageId]?.let { return it }
         val raw = runCatching { c.getSharedPreferences(STATE_PREFS, android.content.Context.MODE_PRIVATE).getString(stageId, null) }.getOrNull()
@@ -5283,6 +5605,18 @@ object StageRuntime {
 /** The files/images of the user turn a stage answers (MessageBubble.stageAttachments): https/data URLs only. */
 val LocalStageAttachments = androidx.compose.runtime.compositionLocalOf<List<JSONObject>> { emptyList() }
 
+/**
+ * Chat-scoped stage handlers. The visible chat provides these; [StageRuntime] globals are only
+ * the fallback for hosts without a chat scope. Preferring the scoped handlers keeps a stage from
+ * an old/background chat from sending text or attachments into the wrong conversation.
+ */
+internal data class StageHandlers(
+    val send: ((String) -> Unit)? = null,
+    val toast: ((String, StageToastKind) -> Unit)? = null,
+    val attach: ((name: String, mimeType: String, dataUrl: String, prompt: String) -> Unit)? = null,
+)
+internal val LocalStageHandlers = androidx.compose.runtime.compositionLocalOf { StageHandlers() }
+
 private fun Color.toCssHex(): String {
     val argb = toArgb()
     val a = (argb ushr 24) and 0xff
@@ -5291,6 +5625,23 @@ private fun Color.toCssHex(): String {
     val b = argb and 0xff
     return if (a == 255) String.format(java.util.Locale.US, "#%02x%02x%02x", r, g, b)
     else String.format(java.util.Locale.US, "rgba(%d,%d,%d,%.3f)", r, g, b, a / 255.0)
+}
+
+/** Max data-URL length accepted from a stage (~15MB encoded, ~11MB decoded). Larger payloads are refused before any decode. */
+internal const val STAGE_DATA_URL_MAX_CHARS = 15_000_000
+
+internal fun stageDataUrlTooLarge(payload: String): Boolean = payload.length > STAGE_DATA_URL_MAX_CHARS
+
+/**
+ * MIME types a stage may attach into the composer. SVG/HTML are excluded: active content must
+ * not slip silently into the chat as an "attached result".
+ */
+internal fun normalizeStageAttachMime(rawMime: String): String? {
+    val m = rawMime.substringBefore(';').trim().lowercase()
+    if (m == "image/svg+xml" || m == "application/svg+xml" || m == "text/html") return null
+    if (m.startsWith("image/")) return m
+    if (m in setOf("application/pdf", "text/plain", "text/csv", "text/markdown", "application/json")) return m
+    return null
 }
 
 private val STAGE_DATA_URL_RX = Regex(
@@ -5308,43 +5659,72 @@ private fun downloadStagePayload(
     main: android.os.Handler,
     onToast: (String, StageToastKind) -> Unit,
 ) {
-    val dataMatch = STAGE_DATA_URL_RX.matchEntire(payload)
-    val mime: String
-    val bytes: ByteArray
-    if (dataMatch != null) {
-        mime = dataMatch.groupValues[1].lowercase()
-        val meta = dataMatch.groupValues[2]
-        val body = dataMatch.groupValues[3]
-        bytes = runCatching {
-            if (meta.contains("base64", ignoreCase = true)) android.util.Base64.decode(body.trim(), android.util.Base64.DEFAULT)
-            else java.net.URLDecoder.decode(body, "UTF-8").toByteArray(Charsets.UTF_8)
-        }.getOrNull() ?: return
-    } else if (!STAGE_UNSAFE_SCHEME_RX.containsMatchIn(payload)) {
-        mime = if (STAGE_SAFE_MIME_RX.containsMatchIn(rawMime)) rawMime else "text/plain;charset=utf-8"
-        bytes = payload.toByteArray(Charsets.UTF_8)
-    } else {
-        return
-    }
-    // Bound in-memory stage downloads (the bridge path pre-checks this in
-    // classifyStageAction; the diagram path sends small sanitized SVG).
-    if (bytes.size > MAX_STAGE_DATA_LEN) {
-        main.post { onToast(L("الملف أكبر من الحد المسموح", "File is over the size limit"), StageToastKind.INFO) }
+    // Cheap length gate on the caller thread: never regex/decode a huge payload on the main thread.
+    if (stageDataUrlTooLarge(payload)) {
+        main.post { onToast(if (Lang.en) "File is too large to download" else "الملف كبير جداً ولا يمكن تنزيله", StageToastKind.INFO) }
         return
     }
 
     AppScope.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-        val baseMime = mime.substringBefore(';').ifBlank { "application/octet-stream" }
+        val dataMatch = STAGE_DATA_URL_RX.matchEntire(payload)
+        val mime: String
+        val bytes: ByteArray
+        if (dataMatch != null) {
+            mime = dataMatch.groupValues[1].lowercase()
+            val meta = dataMatch.groupValues[2]
+            val body = dataMatch.groupValues[3]
+            bytes = runCatching {
+                if (meta.contains("base64", ignoreCase = true)) android.util.Base64.decode(body.trim(), android.util.Base64.DEFAULT)
+                else java.net.URLDecoder.decode(body, "UTF-8").toByteArray(Charsets.UTF_8)
+            }.getOrNull()
+                ?: run {
+                    main.post { onToast(if (Lang.en) "Could not download this file" else "تعذر تنزيل هذا الملف", StageToastKind.INFO) }
+                    return@launch
+                }
+        } else if (!STAGE_UNSAFE_SCHEME_RX.containsMatchIn(payload)) {
+            mime = if (STAGE_SAFE_MIME_RX.containsMatchIn(rawMime)) rawMime else "text/plain;charset=utf-8"
+            bytes = payload.toByteArray(Charsets.UTF_8)
+        } else {
+            return@launch
+        }
+        // Bound in-memory stage downloads (the bridge path pre-checks this in
+        // classifyStageAction; the diagram path sends small sanitized SVG).
+        if (bytes.size > MAX_STAGE_DATA_LEN) {
+            main.post { onToast(L("الملف أكبر من الحد المسموح", "File is over the size limit"), StageToastKind.INFO) }
+            return@launch
+        }
+        // Active content must never be saved as-is: HTML downloads as .txt, SVG is re-sanitized first.
+        val baseMime = mime.substringBefore(';').trim().lowercase().ifBlank { "application/octet-stream" }
+        var outName = safeName
+        var outMime = baseMime
+        var outBytes = bytes
+        if (baseMime == "text/html") {
+            outMime = "text/plain;charset=utf-8"
+            outName = safeName.replace(Regex("\\.html?$", RegexOption.IGNORE_CASE), ".txt")
+                .let { renamed -> if (renamed == safeName) "$safeName.txt" else renamed }
+        } else if (baseMime == "image/svg+xml" || baseMime == "application/svg+xml") {
+            val clean = runCatching { sanitizeSvgMarkup(bytes.toString(Charsets.UTF_8)) }.getOrNull()
+            if (clean == null) {
+                main.post { onToast(if (Lang.en) "This file was blocked for safety" else "تم حظر هذا الملف لأسباب تتعلق بالسلامة", StageToastKind.INFO) }
+                return@launch
+            }
+            outBytes = clean.toByteArray(Charsets.UTF_8)
+        }
+        if (outBytes.size > MAX_STAGE_DATA_LEN) {
+            main.post { onToast(L("الملف أكبر من الحد المسموح", "File is over the size limit"), StageToastKind.INFO) }
+            return@launch
+        }
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             val savedToDownloads = runCatching {
                 val values = android.content.ContentValues().apply {
-                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safeName)
-                    put(android.provider.MediaStore.Downloads.MIME_TYPE, baseMime)
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, outName)
+                    put(android.provider.MediaStore.Downloads.MIME_TYPE, outMime)
                     put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
                 }
                 val uri = c.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
                 // Only mark the entry complete after every byte landed; a null stream or
                 // a partial write deletes the entry instead of reporting success.
-                if (!writeBytesToStream({ c.contentResolver.openOutputStream(uri, "w") }, bytes)) {
+                if (!writeBytesToStream({ c.contentResolver.openOutputStream(uri, "w") }, outBytes)) {
                     runCatching { c.contentResolver.delete(uri, null, null) }
                     return@runCatching false
                 }
@@ -5354,20 +5734,20 @@ private fun downloadStagePayload(
                 true
             }.getOrDefault(false)
             if (savedToDownloads) {
-                main.post { onToast(if (Lang.en) "Downloaded $safeName" else "تم تنزيل $safeName", StageToastKind.SUCCESS) }
+                main.post { onToast(if (Lang.en) "Downloaded $outName" else "تم تنزيل $outName", StageToastKind.SUCCESS) }
                 return@launch
             }
         }
         runCatching {
             val dir = java.io.File(c.cacheDir, "docs").apply { mkdirs() }
-            val f = java.io.File(dir, safeName).apply { writeBytes(bytes) }
+            val f = java.io.File(dir, outName).apply { writeBytes(outBytes) }
             val uri = androidx.core.content.FileProvider.getUriForFile(c, c.packageName + ".files", f)
             val intent = android.content.Intent.createChooser(
                 android.content.Intent(android.content.Intent.ACTION_SEND)
-                    .setType(baseMime)
+                    .setType(outMime)
                     .putExtra(android.content.Intent.EXTRA_STREAM, uri)
                     .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                safeName,
+                outName,
             ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             c.startActivity(intent)
         }
@@ -5384,6 +5764,9 @@ internal class StageHeight(
     private val onToast: ((String, StageToastKind) -> Unit)? = null,
     private val onRequestConfirm: ((StagePendingAction) -> Unit)? = null,
     private val rateLimiter: StageActionRateLimiter = StageActionRateLimiter(),
+    /** Chat-scoped handlers (preferred); the StageRuntime globals are the fallback. */
+    private val onSend: ((String) -> Unit)? = null,
+    private val onAttach: ((name: String, mimeType: String, dataUrl: String, prompt: String) -> Unit)? = null,
 ) {
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private fun showToast(c: android.content.Context, msg: String, kind: StageToastKind) {
@@ -5404,7 +5787,7 @@ internal class StageHeight(
     private fun executeSensitiveOp(c: android.content.Context, op: StageActionDecision.Sensitive) {
         when (op.action) {
             "send" -> {
-                val sender = StageRuntime.send
+                val sender = onSend ?: StageRuntime.send
                 if (sender != null) {
                     sender(op.text)
                     onCloseFull?.invoke()
@@ -5413,13 +5796,22 @@ internal class StageHeight(
                 }
             }
             "attach" -> {
-                val attacher = StageRuntime.attach
+                if (stageDataUrlTooLarge(op.data)) {
+                    showToast(c, L("الملف كبير جداً ولا يمكن إرفاقه", "File is too large to attach"), StageToastKind.INFO)
+                    return
+                }
+                val safeMime = normalizeStageAttachMime(op.mime)
+                if (safeMime == null) {
+                    showToast(c, L("نوع الملف غير مدعوم للإرفاق", "File type is not supported for attach"), StageToastKind.INFO)
+                    return
+                }
+                val attacher = onAttach ?: StageRuntime.attach
                 if (attacher != null) {
-                    attacher(op.filename, op.mime, op.data, op.text)
+                    attacher(op.filename, safeMime, op.data, op.text)
                     onCloseFull?.invoke()
                     showToast(c, L("تم إرفاق النتيجة في صندوق الدردشة", "Result attached to chat box"), StageToastKind.SUCCESS)
                 } else {
-                    showToast(c, L("تعذر الإرفاق", "Could not attach"), StageToastKind.INFO)
+                    showToast(c, L("تعذر الإرفاق هنا", "Cannot attach here"), StageToastKind.INFO)
                 }
             }
             "download" -> downloadStagePayload(c, op.data, op.filename, op.mime, main) { msg, kind -> showToast(c, msg, kind) }
@@ -5491,6 +5883,8 @@ internal class StageHeight(
     onPreview: (String) -> Unit,
     onCloseFull: (() -> Unit)? = null,
     onToast: (String, StageToastKind) -> Unit,
+    onSend: ((String) -> Unit)? = null,
+    onAttach: ((name: String, mimeType: String, dataUrl: String, prompt: String) -> Unit)? = null,
 ) {
     var epoch by remember { mutableIntStateOf(0) }
     // Bounded renderer recovery: repeated crashes of the same content stop auto-reloading
@@ -5503,6 +5897,8 @@ internal class StageHeight(
     val closeState by rememberUpdatedState(onCloseFull)
     val toastState by rememberUpdatedState(onToast)
     val netHosts by rememberUpdatedState(allowedNetHosts)
+    val sendState by rememberUpdatedState(onSend)
+    val attachState by rememberUpdatedState(onAttach)
     if (renderDead) {
         Column(
             modifier = modifier
@@ -5548,6 +5944,8 @@ internal class StageHeight(
                         onCloseFull = { closeState?.invoke() },
                         onToast = { m, k -> toastState(m, k) },
                         onRequestConfirm = { pendingAction = it },
+                        onSend = if (sendState != null) ({ t: String -> sendState?.invoke(t) }) else null,
+                        onAttach = if (attachState != null) ({ n: String, m: String, d: String, p: String -> attachState?.invoke(n, m, d, p) }) else null,
                     ),
                     "NajeStage",
                 )
@@ -5702,6 +6100,7 @@ internal fun stageFullFresh(reset: Int, resetAtOpen: Int): Boolean = reset != re
     val shape = RoundedCornerShape(16.dp)
     val fullSnackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val scopedToastHandler = LocalStageHandlers.current.toast
     fun dispatchToast(msg: String, kind: StageToastKind) {
         if (full) {
             scope.launch {
@@ -5713,7 +6112,7 @@ internal fun stageFullFresh(reset: Int, resetAtOpen: Int): Boolean = reset != re
                 )
             }
         } else {
-            val handler = StageRuntime.toast
+            val handler = scopedToastHandler ?: StageRuntime.toast
             if (handler != null) handler(msg, kind)
             else android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
         }
@@ -5754,6 +6153,7 @@ internal fun stageFullFresh(reset: Int, resetAtOpen: Int): Boolean = reset != re
         Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
         // Single live WebView: the inline one is parked while fullscreen owns the stage (same stageId).
         if (!full) key(reset) {
+            val scoped = LocalStageHandlers.current
             StageWeb(
                 html = html,
                 hostPayload = hostPayload,
@@ -5763,7 +6163,9 @@ internal fun stageFullFresh(reset: Int, resetAtOpen: Int): Boolean = reset != re
                 onHeight = { height = it },
                 onPreview = { previewSrc = it },
                 onCloseFull = null,
-                onToast = ::dispatchToast,
+                onToast = { m, k -> dispatchToast(m, k) },
+                onSend = scoped.send,
+                onAttach = scoped.attach,
             )
         }
     }
@@ -5819,6 +6221,7 @@ internal fun stageFullFresh(reset: Int, resetAtOpen: Int): Boolean = reset != re
                     }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
                     key(reset) {
+                        val scopedFull = LocalStageHandlers.current
                         StageWeb(
                             html = fullHtml,
                             hostPayload = hostPayload,
@@ -5828,7 +6231,9 @@ internal fun stageFullFresh(reset: Int, resetAtOpen: Int): Boolean = reset != re
                             onHeight = { },
                             onPreview = { previewSrc = it },
                             onCloseFull = { closeFull() },
-                            onToast = ::dispatchToast,
+                            onToast = { m, k -> dispatchToast(m, k) },
+                            onSend = scopedFull.send,
+                            onAttach = scopedFull.attach,
                         )
                     }
                 }
@@ -5957,7 +6362,8 @@ internal fun quizReviewMessage(qs: JSONArray, answers: Map<Int, Int>, score: Int
 
 /** Learn with NAJE quiz: one question at a time, the right answer explains itself, a score at the end. */
 @Composable fun QuizCard(j: JSONObject) {
-    val qs = j.optJSONArray("questions") ?: return; val reply = LocalReply.current; val view = rememberView()
+    val qs = j.optJSONArray("questions") ?: return; if (qs.length() == 0) return
+    val reply = LocalReply.current; val view = rememberView()
     var i by rememberSaveable { mutableIntStateOf(0) }; var pick by rememberSaveable { mutableIntStateOf(-1) }; var score by rememberSaveable { mutableIntStateOf(0) }
     val answers = remember { mutableStateMapOf<Int, Int>() }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).tile(18.dp).padding(16.dp)) {
@@ -5987,11 +6393,14 @@ internal fun quizReviewMessage(qs: JSONArray, answers: Map<Int, Int>, score: Int
 /** Flashcards: tap to flip (a real 3D turn, snapped when reduce-motion is on), swipe-free next/prev. */
 @Composable fun FlashCards(j: JSONObject) {
     val cs = j.optJSONArray("cards") ?: return; if (cs.length() == 0) return
+    val count = cs.length()
     var i by rememberSaveable { mutableIntStateOf(0) }; var back by remember(i) { mutableStateOf(false) }
     var known by rememberSaveable { mutableIntStateOf(0) }; var unknown by rememberSaveable { mutableIntStateOf(0) }
+    // Restored index (rotation / state restore / shorter content) may be out of range: clamp, never crash or blank the card.
+    LaunchedEffect(count) { if (i > count - 1) i = (count - 1).coerceAtLeast(0) }
     val calm = reducedMotion()
     val rot by animateFloatAsState(if (back) 180f else 0f, if (calm) snap() else tween(280, easing = FastOutSlowInEasing), label = "flip")
-    val c = cs.optJSONObject(i) ?: return
+    val c = cs.optJSONObject(i.coerceIn(0, count - 1)) ?: return
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Box(Modifier.fillMaxWidth().heightIn(min = 150.dp).graphicsLayer { rotationY = rot; cameraDistance = 14 * density }.tile(18.dp).clickable { back = !back }.padding(20.dp), contentAlignment = Alignment.Center) {
             Text(if (rot <= 90f) c.optString("front") else c.optString("back"), color = Ink, fontSize = if (rot <= 90f) 18.sp else 15.sp, lineHeight = 24.sp,

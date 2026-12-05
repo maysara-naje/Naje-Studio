@@ -1566,13 +1566,17 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             android.widget.Toast.makeText(ctx, if (Lang.en) "Too many attachments." else "عدد المرفقات كبير جداً.", android.widget.Toast.LENGTH_SHORT).show()
             return@rememberUpdatedState
         }
-        if (dataUrl.length > StageBridgeGuard.MAX_DATA_URL_CHARS) {
-            android.widget.Toast.makeText(ctx, tr(R.string.s_f54beaa5), android.widget.Toast.LENGTH_SHORT).show()
+        if (stageDataUrlTooLarge(dataUrl) || dataUrl.length > StageBridgeGuard.MAX_DATA_URL_CHARS) {
+            stageToastNow(if (Lang.en) "File is too large to attach" else "الملف كبير جداً ولا يمكن إرفاقه", StageToastKind.INFO)
             return@rememberUpdatedState
         }
         val fid = System.nanoTime()
         val safeName = name.ifBlank { "naje-result.png" }
-        val mimeNorm = mime.ifBlank { "image/png" }
+        val mimeNorm = normalizeStageAttachMime(mime.ifBlank { "image/png" })
+        if (mimeNorm == null) {
+            stageToastNow(if (Lang.en) "File type is not supported for attach" else "نوع الملف غير مدعوم للإرفاق", StageToastKind.INFO)
+            return@rememberUpdatedState
+        }
         files.add(JSONObject().put("id", fid).put("name", safeName).put("mimeType", mimeNorm).put("loading", true))
         prog[fid] = 0f
         if (prompt.isNotBlank() && input.isBlank()) input = prompt.take(StageBridgeGuard.MAX_SEND_CHARS)
@@ -1650,18 +1654,13 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         }
         loads[fid] = jobAttach
     }
-    androidx.compose.runtime.DisposableEffect(Unit) {
+    val stageScopeId = remember { "stage-" + System.nanoTime().toString(36) }
+    androidx.compose.runtime.DisposableEffect(stageScopeId) {
         val f: (String) -> Unit = { t -> stageSendNow(t) }
         val t: (String, StageToastKind) -> Unit = { m, k -> stageToastNow(m, k) }
         val a: (String, String, String, String) -> Unit = { n, m, d, p -> stageAttachNow(n, m, d, p) }
-        StageRuntime.send = f
-        StageRuntime.toast = t
-        StageRuntime.attach = a
-        onDispose {
-            if (StageRuntime.send === f) StageRuntime.send = null
-            if (StageRuntime.toast === t) StageRuntime.toast = null
-            if (StageRuntime.attach === a) StageRuntime.attach = null
-        }
+        StageRuntime.bindStageHandlers(stageScopeId, f, t, a)
+        onDispose { StageRuntime.unbindStageHandlers(stageScopeId, f, t, a) }
     }
     // G2-104 preview support: show active work inside header bot icon (BgHeaderIcon) when previewing thinking/steer/trace.
     DisposableEffect(preview, PreviewFlags.screen) {
@@ -1709,6 +1708,13 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     androidx.compose.runtime.CompositionLocalProvider(
                         LocalStageAttachments provides remember(m.id, i, msgs.size) { stageAttsFor(msgs, i) },
                         LocalMsgId provides m.id,
+                        LocalStageHandlers provides remember {
+                            StageHandlers(
+                                send = { t -> stageSendNow(t) },
+                                toast = { m, k -> stageToastNow(m, k) },
+                                attach = { n, m, d, p -> stageAttachNow(n, m, d, p) },
+                            )
+                        },
                         LocalReply provides { send(it) },
                         LocalQueuedActions provides rememberQueuedActions(msgs, queued, held,
                             onStop = { job?.cancel(); busy = false; activity = null; detached = false; if (held.isNotEmpty()) { queued.addAll(0, held.toList()); held.clear() }; syncBgWork() },

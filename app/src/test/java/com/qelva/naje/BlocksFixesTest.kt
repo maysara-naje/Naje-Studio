@@ -1,5 +1,6 @@
 package com.qelva.naje
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,9 +23,8 @@ class BlocksFixesTest {
     @Before
     fun setUp() {
         Lang.en = true
-        StageRuntime.send = null
-        StageRuntime.attach = null
-        StageRuntime.toast = null
+        StageRuntime.bindStageHandlers("test-reset", null, null, null)
+        StageRuntime.unbindStageHandlers("test-reset")
     }
 
     // [1] strict fence JSON: full object only, no surrounding-text swallowing.
@@ -370,14 +370,7 @@ class BlocksFixesTest {
         assertFalse(isWorkJobIdValid("job id"))
         assertFalse(isWorkJobIdValid("a".repeat(65)))
     }
-}
-package com.qelva.naje
 
-import org.json.JSONArray
-
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
-class BlocksFixesTest {
     private fun form(vararg fields: JSONObject) = JSONArray(fields.toList())
 
     private fun field(id: String?, label: String, required: Boolean) =

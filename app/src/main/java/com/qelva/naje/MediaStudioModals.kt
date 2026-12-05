@@ -496,10 +496,7 @@ fun VideoSettingsPanel(
                                     "veo-pro" to "Naje Video Pro (10-30s)",
                                     "veo-ultra" to "Naje Video Ultra (40s)",
                                 ),
-                                onChange = { v ->
-                                    st.videoModel = v
-                                    normalizeVideo(st)
-                                },
+                                onChange = { v -> trySetVideoModel(st, v) },
                             )
                         }
                     },
@@ -523,7 +520,8 @@ fun VideoSettingsPanel(
                                     if (isLite) {
                                         st.videoRes = "720p"
                                     } else {
-                                        val need = needVideo(0, r)
+                                        val sec = videoSecs(st.videoDur) ?: st.videoDur.toIntOrNull() ?: 4
+                                        val need = needVideo(sec, r, st.videoModel)
                                         if (locked(need)) PayGate.show = true else st.videoRes = r
                                     }
                                 },
@@ -538,8 +536,8 @@ fun VideoSettingsPanel(
                                 value = st.videoDur,
                                 options = durOpts,
                                 onChange = { d ->
-                                    val sec = d.toIntOrNull() ?: 4
-                                    val need = needVideo(sec, st.videoRes)
+                                    val sec = videoSecs(d) ?: return@NajeSelectField
+                                    val need = needVideo(sec, st.videoRes, st.videoModel)
                                     if (locked(need)) PayGate.show = true else st.videoDur = d
                                 },
                             )

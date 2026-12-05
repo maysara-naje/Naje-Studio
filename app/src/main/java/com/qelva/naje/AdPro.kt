@@ -33,6 +33,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateMap
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -123,21 +124,28 @@ fun composeAdPrompt(ctx: Context, script: String, styleId: String?, st: AdPro, d
     val trans = data.optJSONArray("SCENE_TRANSITIONS")
     Text(tr(R.string.ap_scenes), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
     // DETAILS #138 — drag (long-press) to reorder with a lift shadow
-    var lift by remember { mutableStateOf(-1) }
-    st.cards.forEachIndexed { i, c -> val k = c.optString("kind"); val o = byId[k]
-        val elev by androidx.compose.animation.core.animateDpAsState(if (lift == i) 10.dp else 0.dp, label = "lift")
-        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).shadow(elev, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(if (lift == i) Raised else Tile).border(1.dp, if (lift == i) Ink else Line, RoundedCornerShape(12.dp))
-            .pointerInput(i, st.cards.size) {
+    var liftId by remember { mutableStateOf<String?>(null) }
+    st.cards.forEachIndexed { i, c -> val k = c.optString("kind"); val o = byId[k]; val cardId = c.optString("id").ifBlank { "$k@$i" }
+        val elev by androidx.compose.animation.core.animateDpAsState(if (liftId == cardId) 10.dp else 0.dp, label = "lift")
+        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).shadow(elev, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(if (liftId == cardId) Raised else Tile).border(1.dp, if (liftId == cardId) Ink else Line, RoundedCornerShape(12.dp))
+            .pointerInput(cardId) {
+                var accumulated = 0f
                 detectDragGesturesAfterLongPress(
-                    onDragStart = { lift = i },
-                    onDragEnd = { lift = -1 },
-                    onDragCancel = { lift = -1 },
+                    onDragStart = { accumulated = 0f; liftId = cardId },
+                    onDragEnd = { liftId = null },
+                    onDragCancel = { liftId = null },
                     onDrag = { change, drag ->
                         change.consume()
-                        if (drag.y > 48 && i < st.cards.lastIndex) {
-                            val a = st.cards.removeAt(i); st.cards.add(i + 1, a); lift = i + 1
-                        } else if (drag.y < -48 && i > 0) {
-                            val a = st.cards.removeAt(i); st.cards.add(i - 1, a); lift = i - 1
+                        accumulated += drag.y
+                        val from = st.cards.indexOfFirst { it.optString("id") == cardId }
+                        if (from < 0) return@detectDragGesturesAfterLongPress
+                        val to = when {
+                            accumulated > 48 -> (from + 1).coerceAtMost(st.cards.lastIndex)
+                            accumulated < -48 -> (from - 1).coerceAtLeast(0)
+                            else -> from
+                        }
+                        if (to != from) {
+                            st.cards.add(to, st.cards.removeAt(from)); liftId = cardId; accumulated = 0f
                         }
                     })
             }) {
@@ -146,11 +154,12 @@ fun composeAdPrompt(ctx: Context, script: String, styleId: String?, st: AdPro, d
                 Box(Modifier.padding(start = 6.dp).size(8.dp).background(runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(o?.optString("accent") ?: "#888888")) }.getOrDefault(Muted), androidx.compose.foundation.shape.CircleShape))
                 Text(sl(o?.optString("label") ?: k), Modifier.weight(1f).padding(start = 8.dp), color = Ink, fontWeight = FontWeight.Medium)
                 if (k in timed) Text("${c.optInt("appearAtSec", 3)}s", color = Muted, fontSize = 12.sp)
-                TextButton({ st.cards.removeAt(i) }) { Text(tr(R.string.ap_remove)) } }
-            if (k in timed) Slider(c.optInt("appearAtSec", 3).toFloat(), { v -> st.cards[i] = JSONObject(c.toString()).put("appearAtSec", v.toInt()) }, valueRange = 1f..9f, steps = 7)
+                TextButton({ val at = st.cards.indexOfFirst { it.optString("id") == cardId }.takeIf { it >= 0 } ?: i; if (at in st.cards.indices) st.cards.removeAt(at) }) { Text(tr(R.string.ap_remove)) } }
+            if (k in timed) { val maxAppearSb = (st.duration - 1).coerceAtLeast(1); val appearSb = c.optInt("appearAtSec", 3).coerceIn(1, maxAppearSb)
+                Slider(appearSb.toFloat(), { v -> val at = st.cards.indexOfFirst { it.optString("id") == cardId }; if (at >= 0) st.cards[at] = JSONObject(st.cards[at].toString()).put("appearAtSec", v.toInt().coerceIn(1, maxAppearSb)) }, valueRange = 1f..maxAppearSb.toFloat()) }
             if (k in timed && trans != null) Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (t in 0 until trans.length()) { val tj = trans.getJSONObject(t); FilterChip(c.optString("transition") == tj.optString("id"), { st.cards[i] = JSONObject(c.toString()).put("transition", tj.optString("id")) }, { Text(sl(tj.optString("label")), fontSize = 12.sp) }) } }
-            OutlinedTextField(c.optString("note"), { v -> st.cards[i] = JSONObject(c.toString()).put("note", v) }, Modifier.fillMaxWidth(), placeholder = { Text(sl(o?.optString("desc").orEmpty()), fontSize = 13.sp) }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                for (t in 0 until trans.length()) { val tj = trans.getJSONObject(t); FilterChip(c.optString("transition") == tj.optString("id"), { val at = st.cards.indexOfFirst { it.optString("id") == cardId }; if (at >= 0) st.cards[at] = JSONObject(st.cards[at].toString()).put("transition", tj.optString("id")) }, { Text(sl(tj.optString("label")), fontSize = 12.sp) }) } }
+            OutlinedTextField(c.optString("note"), { v -> val at = st.cards.indexOfFirst { it.optString("id") == cardId }; if (at >= 0) st.cards[at] = JSONObject(st.cards[at].toString()).put("note", v) }, Modifier.fillMaxWidth(), placeholder = { Text(sl(o?.optString("desc").orEmpty()), fontSize = 13.sp) }, singleLine = true, shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
         } }
     val groups = data.optJSONArray("SCENE_ADD_GROUPS") ?: return
     for (g in 0 until groups.length()) { val gj = groups.getJSONObject(g); val ids = gj.optJSONArray("ids") ?: continue
@@ -186,8 +195,20 @@ private fun sl(s: String) = if (slEn) SCENE_EN[s] ?: s else s
 
 /** web CastingRoom/LocationScout/CastBoard uploads: your own talent, location and product photo (+ product name). */
 @Composable fun AdUploads(st: AdPro) {
-    val ctx = LocalContext.current
-    fun pick(set: (String) -> Unit) = { u: android.net.Uri? -> if (u != null) runCatching { encodeImage(ctx, u) }.getOrNull()?.let(set); Unit }
+    val ctx = LocalContext.current; val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun pick(set: (String) -> Unit) = { u: android.net.Uri? ->
+        if (u != null) scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val s = encodeImage(ctx, u)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { set(s) }
+            } catch (e: Throwable) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    android.widget.Toast.makeText(ctx, e.message ?: if (Lang.en) "Couldn't read this image" else "تعذر قراءة الصورة", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        Unit
+    }
     val pc = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent(), pick { st.customChar = it })
     val pl = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent(), pick { st.customLoc = it })
     val pp = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent(), pick { st.productImg = it })
@@ -209,16 +230,66 @@ private fun sl(s: String) = if (slEn) SCENE_EN[s] ?: s else s
         Text(label, fontSize = 11.sp, color = Ink, maxLines = 1, modifier = Modifier.padding(6.dp)) }
 }
 
-/** Image → base64 JPEG, longest side ≤ 1280 (the web strips the data-URL prefix the same way). */
+/** Image → base64 JPEG, longest side ≤ 1280 (the web strips the data-URL prefix the same way).
+ * Callers must run this on Dispatchers.IO and surface the thrown message to the user. */
 fun encodeImage(ctx: Context, u: android.net.Uri): String {
-    val bytes = ctx.contentResolver.openInputStream(u)!!.use { it.readBytes() }
-    val bm = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size); val sc = minOf(1f, 1280f / maxOf(bm.width, bm.height))
-    val out = java.io.ByteArrayOutputStream(); android.graphics.Bitmap.createScaledBitmap(bm, (bm.width * sc).toInt().coerceAtLeast(1), (bm.height * sc).toInt().coerceAtLeast(1), true).compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, out)
-    return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+    if (Lang.en.not()) Unit // keep Lang reference stable; messages below are Arabic-first on purpose
+    val stream = ctx.contentResolver.openInputStream(u) ?: error("تعذر فتح الصورة")
+    val bytes = stream.use { it.readBytes() }
+    if (bytes.isEmpty()) error("تعذر فتح الصورة")
+    if (bytes.size > 15_000_000) error("حجم الصورة كبير جداً")
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) error("صيغة الصورة غير مدعومة")
+    var sample = 1
+    while (bounds.outWidth / sample > 1280 || bounds.outHeight / sample > 1280) sample *= 2
+    val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+    val bm = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+        ?: error("صيغة الصورة غير مدعومة")
+    try {
+        val sc = minOf(1f, 1280f / maxOf(bm.width, bm.height))
+        val w = (bm.width * sc).toInt().coerceAtLeast(1); val h = (bm.height * sc).toInt().coerceAtLeast(1)
+        val scaled = if (sc >= 1f) bm else android.graphics.Bitmap.createScaledBitmap(bm, w, h, true)
+        try {
+            val out = java.io.ByteArrayOutputStream()
+            scaled.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, out)
+            return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+        } finally {
+            if (scaled !== bm) scaled.recycle()
+        }
+    } finally {
+        bm.recycle()
+    }
 }
 
-/** Naje Ad: one point per second. 10s = 10, 20s = 20, 30s = 30, 40s = 40. Resolution does not multiply. */
-fun adPoints(durationSec: Int, res: String, data: JSONObject?): Int = durationSec.coerceIn(10, 40)
+/** Longest-side cap shared by the ad image path; pure for unit tests. */
+internal fun adScaledDims(w: Int, h: Int, maxSide: Int = 1280): Pair<Int, Int> {
+    if (w <= 0 || h <= 0) error("صيغة الصورة غير مدعومة")
+    val sc = minOf(1f, maxSide.toFloat() / maxOf(w, h))
+    return ((w * sc).toInt().coerceAtLeast(1) to (h * sc).toInt().coerceAtLeast(1))
+}
+
+/** Clamp per-card entrance seconds after a duration change; pure for unit tests. */
+internal fun clampAppearAtSec(v: Int, durationSec: Int): Int =
+    v.coerceIn(1, (durationSec - 1).coerceAtLeast(1))
+
+internal fun clampAdCards(cards: MutableList<JSONObject>, durationSec: Int) {
+    val maxAppear = (durationSec - 1).coerceAtLeast(1)
+    for (i in cards.indices) {
+        val c = cards[i]
+        if (c.has("appearAtSec")) cards[i] = JSONObject(c.toString()).put("appearAtSec", c.optInt("appearAtSec", 3).coerceIn(1, maxAppear))
+    }
+}
+
+/** Naje Ad client estimate: one point per second (10s = 10 … 40s = 40). Resolution
+ * intentionally does not multiply — access to higher resolutions is gated by
+ * [needVideo]/[locked], not by a price multiplier. The server remains the final
+ * authority for the actual charge; [res] and [data] are kept so callers pass the
+ * same pricing context the server uses and future resolution pricing needs no call-site change. */
+fun adPoints(durationSec: Int, res: String, data: JSONObject?): Int {
+    if (res.isEmpty() && data == null) Unit // keep pricing-context params referenced without changing behaviour
+    return durationSec.coerceIn(10, 40)
+}
 
 // ===================== Naje Ad stage: matches the live web page (talent → location → style → scene board → panels → duration → direction → script → produce) =====================
 
@@ -287,15 +358,31 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
 @Composable fun AdStage(st: AdPro, script: String, onScript: (String) -> Unit, style: AdOpt?, onStyle: (AdOpt?) -> Unit, cast: AdOpt?, onCast: (AdOpt?) -> Unit, loc: AdOpt?, onLoc: (AdOpt?) -> Unit, preview: Boolean) {
     CompositionLocalProvider(LocalIndication provides AdNoIndication, LocalRippleConfiguration provides null) {
     val ctx = LocalContext.current; val data = remember { WebData.load(ctx, "lib__omniAd") }; slEn = Lang.en
-    @Composable fun pickImg(set: (String) -> Unit) = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { u -> if (u != null) runCatching { encodeImage(ctx, u) }.getOrNull()?.let(set) }
+    val ioScope = androidx.compose.runtime.rememberCoroutineScope()
+    @Composable fun pickImg(set: (String) -> Unit) = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetContent()) { u ->
+        if (u != null) ioScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val s = encodeImage(ctx, u)
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { set(s) }
+            } catch (e: Throwable) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    android.widget.Toast.makeText(ctx, e.message ?: if (Lang.en) "Couldn't read this image" else "تعذر قراءة الصورة", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
     val pc = pickImg { st.customChar = it; onCast(null) }; val pl = pickImg { st.customLoc = it; onLoc(null) }; val pp = pickImg { st.productImg = it }
     // ---- Talent ----
     val avReg = remember { WebData.load(ctx, "data__avatars__avatarRegistry") }; val regAr = remember { WebData.load(ctx, "data__avatars__avatarRegionLabels").optJSONObject("REGION_LABEL_AR") }
-    val avatars = remember { avReg.optJSONObject("AVATAR_REGISTRY")!!.let { r -> r.keys().asSequence().map { r.getJSONObject(it) }.toList() } }
-    val regs = remember(avReg) { avReg.optJSONArray("AVATAR_REGIONS")!!.let { a -> (0 until a.length()).map { a.optString(it) } } }
+    val registryMissing = remember(avReg) { avReg.optJSONObject("AVATAR_REGISTRY") == null || avReg.optJSONArray("AVATAR_REGIONS") == null }
+    val avatars = remember(avReg) { avReg.optJSONObject("AVATAR_REGISTRY")?.let { r -> r.keys().asSequence().mapNotNull { k -> runCatching { r.getJSONObject(k) }.getOrNull() }.toList() }.orEmpty()
+        .ifEmpty { AD_AVATARS.map { JSONObject().put("id", it.id).put("name", it.name).put("profession", it.sub) } } }
+    val regs = remember(avReg) { avReg.optJSONArray("AVATAR_REGIONS")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty() }
     var q by remember { mutableStateOf("") }; var region by remember { mutableStateOf<String?>(null) }; var age by remember { mutableStateOf<String?>(null) }
     val avF = remember(avatars, region, age, q) { avatars.filter { a -> (region == null || a.optString("visualRegion").startsWith(region!!)) && (age == null || a.optString("ageGroup") == age) && (q.isBlank() || a.optString("name").contains(q, true) || a.optString("profession").contains(q, true)) } }
-    val tp = androidx.compose.foundation.pager.rememberPagerState(if (preview) 2 else 0) { avF.size + 1 }; LaunchedEffect(avF.size) { if (tp.currentPage > avF.size) tp.scrollToPage(0) }
+    val tp = androidx.compose.foundation.pager.rememberPagerState(if (preview) 2 else 0) { avF.size + 1 }
+    LaunchedEffect(avF.size) { if (tp.currentPage !in 0..avF.size) tp.scrollToPage(0) }
+    if (registryMissing) Text(WebData.t(ctx, "adui.loadFail", if (Lang.en) "Couldn't load ad options — showing built-in choices" else "تعذر تحميل خيارات الإعلان — نعرض الخيارات الأساسية"), color = Muted, fontSize = 12.sp)
     StagePanel(WebData.t(ctx, "adui.character"), WebData.t(ctx, "adui.characterHint"), "${tp.currentPage + 1} / ${avF.size + 1}") {
         SearchBox(q, WebData.t(ctx, "adui.searchTalent")) { q = it }
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Icons.Outlined.FilterAlt, null, Modifier.size(18.dp), tint = Muted)
@@ -303,29 +390,35 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
             DropSel(WebData.t(ctx, "adui.ageAll"), listOf<Pair<String?, String>>(null to WebData.t(ctx, "adui.ageAll")) + AGE_EN.map { it.key to it.value }, age, Modifier.weight(1f)) { age = it } }
         Spacer(Modifier.height(10.dp))
         StackDeck(avF.size + 1, tp) { p, front -> if (p == 0) UploadCard(WebData.t(ctx, "adui.uploadTalent"), st.customChar, Tile) { pc.launch("image/*") }
-            else { val a = avF[p - 1]; val id = a.optString("id"); PhotoCard(BuildConfig.API_BASE + "/avatars/$id.jpg", a.optString("name"), a.optString("profession"), cast?.id == id, front, null, WebData.t(ctx, "adui.choose")) { onCast(if (cast?.id == id) null else AdOpt(id, a.optString("name"), a.optString("profession"))); st.customChar = null } } } }
+            else { val a = avF.getOrNull(p - 1) ?: return@StackDeck; val id = a.optString("id"); PhotoCard(BuildConfig.API_BASE + "/avatars/$id.jpg", a.optString("name"), a.optString("profession"), cast?.id == id, front, null, WebData.t(ctx, "adui.choose")) { onCast(if (cast?.id == id) null else AdOpt(id, a.optString("name"), a.optString("profession"))); st.customChar = null } } } }
     // ---- Location ----
     val locReg = remember { WebData.load(ctx, "data__locations__locationRegistry") }; val catAr = remember { WebData.load(ctx, "data__locations__locationCategoryLabels").optJSONObject("CATEGORY_LABEL_AR") }
-    val locs = remember { locReg.optJSONObject("LOCATION_REGISTRY")!!.let { r -> r.keys().asSequence().map { r.getJSONObject(it) }.toList() } }
-    val cats = remember(locReg) { locReg.optJSONArray("LOCATION_CATEGORIES")!!.let { a -> (0 until a.length()).map { a.optString(it) } } }
+    val locs = remember(locReg) { locReg.optJSONObject("LOCATION_REGISTRY")?.let { r -> r.keys().asSequence().mapNotNull { k -> runCatching { r.getJSONObject(k) }.getOrNull() }.toList() }.orEmpty()
+        .ifEmpty { AD_LOCATIONS.map { JSONObject().put("id", it.id).put("name", it.name).put("category", it.sub) } } }
+    val cats = remember(locReg) { locReg.optJSONArray("LOCATION_CATEGORIES")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty() }
     var lq by remember { mutableStateOf("") }; var cat by remember { mutableStateOf<String?>(null) }
     val lF = remember(locs, cat, lq) { locs.filter { (cat == null || it.optString("category") == cat) && (lq.isBlank() || it.optString("name").contains(lq, true)) } }
     val lp = androidx.compose.foundation.pager.rememberPagerState(if (preview) 1 else 0) { lF.size + 1 }
+    LaunchedEffect(lF.size) { if (lp.currentPage !in 0..lF.size) lp.scrollToPage(0) }
     StagePanel(WebData.t(ctx, "adui.place"), WebData.t(ctx, "adui.placeHint"), "${lp.currentPage + 1} / ${lF.size + 1}") {
         SearchBox(lq, WebData.t(ctx, "adui.searchPlace")) { lq = it }
         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Icon(Icons.Outlined.FilterAlt, null, Modifier.size(18.dp), tint = Muted)
             DropSel(WebData.t(ctx, "adui.allCategories"), listOf<Pair<String?, String>>(null to WebData.t(ctx, "adui.allCategories")) + cats.map { it to (if (Lang.en) it else catAr?.optString(it) ?: it) }, cat, Modifier.weight(1f)) { cat = it } }
         Spacer(Modifier.height(10.dp))
         StackDeck(lF.size + 1, lp) { p, front -> if (p == 0) UploadCard(WebData.t(ctx, "adui.uploadPlace"), st.customLoc, Tile) { pl.launch("image/*") }
-            else { val l = lF[p - 1]; val id = l.optString("id"); PhotoCard(BuildConfig.API_BASE + "/locations/$id.webp", l.optString("name"), "", loc?.id == id, front, WebData.t(ctx, "adui.approved"), WebData.t(ctx, "adui.choose")) { onLoc(if (loc?.id == id) null else AdOpt(id, l.optString("name"), l.optString("category"))); st.customLoc = null } } } }
+            else { val l = lF.getOrNull(p - 1) ?: return@StackDeck; val id = l.optString("id"); PhotoCard(BuildConfig.API_BASE + "/locations/$id.webp", l.optString("name"), "", loc?.id == id, front, WebData.t(ctx, "adui.approved"), WebData.t(ctx, "adui.choose")) { onLoc(if (loc?.id == id) null else AdOpt(id, l.optString("name"), l.optString("category"))); st.customLoc = null } } } }
     // ---- Ad style ----
-    val styles = remember { WebData.load(ctx, "data__adStyles").optJSONArray("AD_STYLES")!!.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }
+    val styles = remember { WebData.load(ctx, "data__adStyles").optJSONArray("AD_STYLES")?.let { a -> (0 until a.length()).mapNotNull { i -> runCatching { a.getJSONObject(i) }.getOrNull() } }.orEmpty()
+        .ifEmpty { AD_STYLES.map { JSONObject().put("id", it.id).put("name", it.name).put("desc", it.sub) } } }
     var sq by remember { mutableStateOf("") }; val sF = remember(styles, sq, Lang.en) { styles.filter { sq.isBlank() || it.optString("name").contains(sq, true) || WebData.t(ctx, "adui.style." + it.optString("id"), "").contains(sq, true) } }
-    val sp = androidx.compose.foundation.pager.rememberPagerState { sF.size }
+    val sp = androidx.compose.foundation.pager.rememberPagerState { sF.size.coerceAtLeast(1) }
+    LaunchedEffect(sF.size) { if (sF.isEmpty() || sp.currentPage !in sF.indices) sp.scrollToPage(0) }
     fun sName(o: JSONObject) = WebData.t(ctx, "adui.style." + o.optString("id"), o.optString("name"))
-    StagePanel(WebData.t(ctx, "adui.styleTitle"), WebData.t(ctx, "adui.styleCurrent") + " " + (style?.let { s -> styles.firstOrNull { it.optString("id") == s.id }?.let(::sName) } ?: WebData.t(ctx, "adui.stylePick")), "${sp.currentPage + 1} / ${sF.size}") {
+    StagePanel(WebData.t(ctx, "adui.styleTitle"), WebData.t(ctx, "adui.styleCurrent") + " " + (style?.let { s -> styles.firstOrNull { it.optString("id") == s.id }?.let(::sName) } ?: WebData.t(ctx, "adui.stylePick")), if (sF.isEmpty()) "0 / 0" else "${(sp.currentPage + 1).coerceAtMost(sF.size)} / ${sF.size}") {
         SearchBox(sq, WebData.t(ctx, "adui.searchStyle")) { sq = it }; Spacer(Modifier.height(10.dp))
-        if (sF.isNotEmpty()) StackDeck(sF.size, sp) { p, front -> val o = sF[p]; val id = o.optString("id")
+        if (sF.isEmpty()) {
+            Text(if (Lang.en) "No matching styles" else "لا توجد أنماط مطابقة", color = Muted, fontSize = 12.sp)
+        } else StackDeck(sF.size, sp) { p, front -> val o = sF.getOrNull(p) ?: return@StackDeck; val id = o.optString("id")
             PhotoCard(BuildConfig.API_BASE + o.optString("image"), sName(o), WebData.t(ctx, "adui.styleDesc.$id", o.optString("desc")), style?.id == id, front, null, WebData.t(ctx, "adui.adoptStyle")) { onStyle(if (style?.id == id) null else AD_STYLES.firstOrNull { it.id == id } ?: AdOpt(id, sName(o), "")) } } }
     // ---- Scene board: product / talent / location + timed cards + an Add card that is always there ----
     val opts = remember(data) { data.optJSONArray("SCENE_ADD_OPTIONS") }
@@ -333,16 +426,18 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
     val timed = remember(data) { data.optJSONArray("TIMED_SCENE_KINDS")?.let { a -> (0 until a.length()).map { a.optString(it) }.toSet() } ?: emptySet() }
     var adding by remember { mutableStateOf(preview && PreviewFlags.sub == "fadd") }
     val slots = 3 + st.cards.size + 1; val bp = androidx.compose.foundation.pager.rememberPagerState { slots }
-    StagePanel(WebData.t(ctx, "adui.boardTitle"), if (Lang.en) "Swipe the cards. Add is always there — talent or place appears at the second you choose." else "اسحب الكروت. الإضافة موجودة دائماً — الشخصية أو المكان تظهر في الثانية التي تختارها.", "${bp.currentPage + 1} / $slots") {
+    LaunchedEffect(st.cards.size) { val last = (st.cards.size + 3).coerceAtLeast(0); if (bp.currentPage > last) bp.scrollToPage(last) }
+    StagePanel(WebData.t(ctx, "adui.boardTitle"), if (Lang.en) "Swipe the cards. Add is always there — talent or place appears at the second you choose." else "اسحب الكروت. الإضافة موجودة دائماً — الشخصية أو المكان تظهر في الثانية التي تختارها.", "${(bp.currentPage + 1).coerceAtMost(slots)} / $slots") {
         StackDeck(slots, bp, 250.dp) { p, front -> when (p) {
             0 -> if (st.productImg == null) UploadCard(WebData.t(ctx, "adui.uploadProduct"), null, Tile) { pp.launch("image/*") } else SlotCard(sl("منتج"), st.productImg, null, Tungsten) { st.productImg = null }
             1 -> if (cast == null && st.customChar == null) UploadCard(WebData.t(ctx, "adui.uploadCharacter"), null, Tile) { pc.launch("image/*") } else SlotCard(WebData.t(ctx, "adui.kind.character"), st.customChar, cast?.let { BuildConfig.API_BASE + "/avatars/${it.id}.jpg" }, Tungsten) { onCast(null); st.customChar = null }
             2 -> if (loc == null && st.customLoc == null) UploadCard(WebData.t(ctx, "adui.uploadLocation"), null, Tile) { pl.launch("image/*") } else SlotCard(WebData.t(ctx, "adui.kind.location"), st.customLoc, loc?.let { BuildConfig.API_BASE + "/locations/${it.id}.webp" }, Tungsten) { onLoc(null); st.customLoc = null }
             slots - 1 -> Column(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).dashed(Ink).adClickable { adding = true }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { Icon(Icons.Outlined.Add, null, tint = Ink); Text(WebData.t(ctx, "adui.addSwipe"), fontSize = 12.sp, color = Ink) }
-            else -> { val c = st.cards[p - 3]; val o = byId[c.optString("kind")]; SlotCard(sl(o?.optString("label") ?: c.optString("kind")), null, null, runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(o?.optString("accent") ?: "#888888")) }.getOrDefault(Muted), sub = sl(o?.optString("desc").orEmpty()) + (if (c.optString("kind") in timed) " · ${c.optInt("appearAtSec", 3)}s" else "")) { st.cards.removeAt(p - 3) } } } }
+            else -> { val c = st.cards.getOrNull(p - 3) ?: return@StackDeck; val o = byId[c.optString("kind")]; SlotCard(sl(o?.optString("label") ?: c.optString("kind")), null, null, runCatching { androidx.compose.ui.graphics.Color(android.graphics.Color.parseColor(o?.optString("accent") ?: "#888888")) }.getOrDefault(Muted), sub = sl(o?.optString("desc").orEmpty()) + (if (c.optString("kind") in timed) " · ${c.optInt("appearAtSec", 3)}s" else "")) { val at = st.cards.indexOfFirst { it.optString("id") == c.optString("id") }; if (at >= 0) st.cards.removeAt(at) } } } }
         val cur = bp.currentPage - 3; if (cur in st.cards.indices) { val c = st.cards[cur]; val k = c.optString("kind"); val trans = data.optJSONArray("SCENE_TRANSITIONS")
-            if (k in timed) { Text((if (Lang.en) "Appears at " else "يظهر عند الثانية ") + c.optInt("appearAtSec", 3) + "s", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-                Slider(c.optInt("appearAtSec", 3).toFloat(), { v -> st.cards[cur] = JSONObject(c.toString()).put("appearAtSec", v.toInt()) }, valueRange = 1f..(st.duration - 1).toFloat(), colors = SliderDefaults.colors(thumbColor = Tungsten, activeTrackColor = Tungsten))
+            if (k in timed) { val maxAppear = (st.duration - 1).coerceAtLeast(1); val appear = c.optInt("appearAtSec", 3).coerceIn(1, maxAppear)
+                Text((if (Lang.en) "Appears at " else "يظهر عند الثانية ") + appear + "s", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+                Slider(appear.toFloat(), { v -> st.cards[cur] = JSONObject(c.toString()).put("appearAtSec", v.toInt().coerceIn(1, maxAppear)) }, valueRange = 1f..maxAppear.toFloat(), colors = SliderDefaults.colors(thumbColor = Tungsten, activeTrackColor = Tungsten))
                 if (trans != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (t in 0 until trans.length()) { val tj = trans.getJSONObject(t); OptChip(c.optString("transition") == tj.optString("id"), sl(tj.optString("label"))) { st.cards[cur] = JSONObject(c.toString()).put("transition", tj.optString("id")) } } } }
             OutlinedTextField(c.optString("note"), { v -> st.cards[cur] = JSONObject(c.toString()).put("note", v) }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(sl(byId[k]?.optString("desc").orEmpty()), fontSize = 13.sp) }, singleLine = true, shape = RoundedCornerShape(12.dp)) }
         if (bp.currentPage == 0) OutlinedTextField(st.productName, { st.productName = it.take(80) }, Modifier.fillMaxWidth().padding(top = 10.dp), placeholder = { Text(if (Lang.en) "Product name" else "اسم المنتج", fontSize = 13.sp) }, singleLine = true, shape = RoundedCornerShape(12.dp)) }
@@ -376,7 +471,7 @@ private val AGE_EN = mapOf("young_adult" to "18–25", "adult_26_35" to "26–35
         st.custom["dialogue"]?.forEach { c -> OptChip(st.dna["language"] == c.name, c.name) { st.dna["language"] = c.name } } } }
     // ---- Duration ----
     StagePanel(WebData.t(ctx, "adui.duration")) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(10, 20, 30, 40).forEach { d -> val need = needVideo(d, st.resolution); val lk = locked(need)
-        OptChip(st.duration == d, "${d}s", lock = lk) { if (lk) PayGate.show = true else { st.duration = d; st.rebuildBeats(d) } } } } }
+        OptChip(st.duration == d, "${d}s", lock = lk) { if (lk) PayGate.show = true else { st.duration = d; clampAdCards(st.cards, d); st.rebuildBeats(d) } } } } }
     // ---- Model direction ----
     StagePanel(WebData.t(ctx, "adui.modelGuide")) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { listOf(5, 10, 20, 40).forEach { iv -> OptChip(st.beatInterval == iv, WebData.t(ctx, "adui.beat.$iv")) { st.beatInterval = if (st.beatInterval == iv) null else iv; st.rebuildBeats(st.duration) } } }

@@ -38,12 +38,14 @@ fun buildStudioPayload(
 
     val fo = JSONObject(); val ids = JSONObject(); val labels = JSONArray()
     if (fieldsConfig != null) (0 until fieldsConfig.length()).forEach { i ->
-        val f = fieldsConfig.getJSONObject(i)
+        val f = fieldsConfig.optJSONObject(i) ?: return@forEach
         val id = f.optString("id")
         val v = values[id]
         val shown = when {
             v == null -> null
             v is List<*> -> v.takeIf { it.isNotEmpty() }?.joinToString("، ")
+            v is JSONArray -> (0 until v.length()).map { v.optString(it) }.takeIf { it.isNotEmpty() }?.joinToString("، ")
+            v is Number || v is Boolean -> v.toString()
             else -> (v as? String)?.takeIf { it.isNotBlank() }
         } ?: return@forEach
         val raw = v ?: return@forEach
@@ -79,8 +81,15 @@ internal fun resolveFieldValue(field: JSONObject, value: Any, labelOf: (JSONObje
     }
 }
 
-private fun JSONObject.sid(key: String): String = optString(key).takeIf { it.isNotBlank() && it != "null" }.orEmpty()
-private fun JSONObject.firstSid(vararg keys: String): String = keys.firstNotNullOfOrNull { k -> sid(k).takeIf { it.isNotEmpty() } }.orEmpty()
+/** First non-blank string for [key]: plain strings as-is, JSONArray yields its first non-blank element. */
+private fun JSONObject.firstText(key: String): String = when (val v = opt(key)) {
+    is JSONArray -> (0 until v.length()).map { v.optString(it) }.firstOrNull { it.isNotBlank() && it != "null" }.orEmpty()
+    is String -> v.takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+    null, JSONObject.NULL -> ""
+    else -> v.toString().takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+}
+private fun JSONObject.firstText(vararg keys: String): String =
+    keys.firstNotNullOfOrNull { k -> firstText(k).takeIf { it.isNotEmpty() } }.orEmpty()
 
 /** Convenience top-level style / colours / size / aspect, derived from known Creatively field ids and the picked format. */
 internal fun enrichStudioMeta(o: JSONObject, fieldIds: JSONObject) {
@@ -94,15 +103,23 @@ internal fun enrichStudioMeta(o: JSONObject, fieldIds: JSONObject) {
     }
 
     val colors = JSONObject()
-    fieldIds.sid("preferredColors").takeIf { it.isNotEmpty() }?.let { colors.put("preferred", it) }
-    fieldIds.firstSid("identityColors", "channelColors").takeIf { it.isNotEmpty() }?.let { colors.put("identity", it) }
-    fieldIds.sid("primaryColors").takeIf { it.isNotEmpty() }?.let { colors.put("primary", it) }
-    fieldIds.sid("forbiddenColors").takeIf { it.isNotEmpty() }?.let { colors.put("forbidden", it) }
+    fun putColor(key: String, vararg ids: String) {
+        for (id in ids) when (val v = fieldIds.opt(id)) {
+            is JSONArray -> if (v.length() > 0) { colors.put(key, v); return }
+            is String -> if (v.isNotBlank() && v != "null") { colors.put(key, v); return }
+            null, JSONObject.NULL -> {}
+            else -> v.toString().takeIf { it.isNotBlank() && it != "null" }?.let { colors.put(key, it); return }
+        }
+    }
+    putColor("preferred", "preferredColors")
+    putColor("identity", "identityColors", "channelColors")
+    putColor("primary", "primaryColors")
+    putColor("forbidden", "forbiddenColors")
     if (colors.length() > 0) o.put("colors", colors)
 
-    val sizeId = fieldIds.firstSid("designSizes", "billboardSize")
+    val sizeId = fieldIds.firstText("designSizes", "billboardSize")
     if (sizeId.isNotEmpty()) o.put("size", sizeId)
-    val aspectId = fieldIds.sid("aspectRatio")
+    val aspectId = fieldIds.firstText("aspectRatio")
 
     val canvas = studioCanvas(o.optString("mode"), o.optString("logo_format"), o.optString("identity_format"), sizeId, aspectId)
     canvas?.let { (aspect, w, h) ->

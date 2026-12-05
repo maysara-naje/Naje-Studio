@@ -1029,6 +1029,19 @@ fun BotComputerControlsContent(
         }
         clearNotices()
         scope.launch {
+            if (status.held == null && initialHeld == null) {
+                // Hold state is unknown (probe failed or never confirmed): block the toggle
+                // instead of guessing from a null that would flip to the wrong lock.
+                errorNotice = BotArabicError(
+                    code = "hold_unknown",
+                    messageAr = "تعذّر تأكيد حالة السيطرة على الشاشة.",
+                    nextStepAr = "حدّث الحالة أولاً ثم أعد المحاولة.",
+                    messageEn = "Could not confirm the screen hold state.",
+                    nextStepEn = "Refresh the status first, then try again.",
+                    retryable = false,
+                )
+                return@launch
+            }
             busyAction = "hold"
             when (val res = BotApi.setComputerHeld(nextHeld, status.sessionId ?: sessionId)) {
                 is BotApiResult.Success -> {

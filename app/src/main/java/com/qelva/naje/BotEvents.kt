@@ -225,6 +225,14 @@ object BotArabicErrors {
             retryable = false,
         ),
         BotArabicError(
+            code = "invalid_response",
+            messageAr = "رجع الخادم رداً غير صالح.",
+            nextStepAr = "حدّث القائمة وتحقق قبل إعادة المحاولة.",
+            messageEn = "The server returned an invalid response.",
+            nextStepEn = "Refresh and verify before retrying.",
+            retryable = false,
+        ),
+        BotArabicError(
             code = "tool_not_found",
             messageAr = "الأداة المطلوبة غير متوفرة حالياً.",
             nextStepAr = "جرّب إعادة صياغة الطلب أو استخدم أداة بديلة.",

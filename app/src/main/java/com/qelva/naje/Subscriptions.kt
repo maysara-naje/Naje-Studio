@@ -18,7 +18,9 @@ import org.json.JSONObject
 private val AR_MONTHS = listOf("كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول")
 private val EN_MONTHS = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 fun walletDate(ms: Long): String {
-    val c = java.util.Calendar.getInstance().apply { timeInMillis = ms }
+    // Gregorian always: Calendar.getInstance() follows the device locale calendar (e.g. Hijri on
+    // Arabic devices), which garbles the year and can index AR_MONTHS out of bounds.
+    val c = java.util.GregorianCalendar().apply { timeInMillis = ms }
     val d = c.get(java.util.Calendar.DAY_OF_MONTH); val m = c.get(java.util.Calendar.MONTH); val y = c.get(java.util.Calendar.YEAR)
     return if (Lang.en) "$d ${EN_MONTHS[m]} $y" else "$d ${AR_MONTHS[m]} $y"
 }

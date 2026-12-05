@@ -678,7 +678,7 @@ private object BrandSamples {
     }
     fun confirmBrief(r: BrandFeed.Ready) {
         val br = session.brief ?: return
-        if (busy || r.started) return
+        if (busy || r.started || r.jobId != null) return
         r.started = true; busy = true; err = null
         val label = session.briefText.ifBlank { br.summary }
         scope.launch {
@@ -710,6 +710,7 @@ private object BrandSamples {
                     err = b("ما قدرنا نبدأ التصميم. جرّب مرة ثانية.", "Couldn't start the design. Try again.")
                     return@onSuccess
                 }
+                r.jobId = jid
                 job = JSONObject().put("id", jid).put("status", "running").put("brief", label).put("instruction", JSONObject.NULL).put("version", 1).put("events", JSONArray())
                     .apply { extractComputerSessionId(j)?.let { put("computerSessionId", it) } }
                 session.brief = null; quote = null; region = null; selecting = false
@@ -832,7 +833,7 @@ private object BrandSamples {
     }
 
     // Save the whole conversation (feed, job thread, reactions, job id) whenever it changes; restore the job by id on reopen.
-    val saveSig = listOf(session.feed.size, session.feed.sumOf { (if (it is BrandFeed.Ask && it.answered) 1 else 0) + (if (it is BrandFeed.Ready && it.stale) 2 else 0) + ((it as? BrandFeed.UserMsg)?.reaction?.hashCode() ?: 0) },
+    val saveSig = listOf(session.feed.size, session.feed.sumOf { (if (it is BrandFeed.Ask && it.answered) 1 else 0) + (if (it is BrandFeed.Ready && it.stale) 2 else 0) + (if (it is BrandFeed.Ready && it.started) 4 else 0) + ((it as? BrandFeed.Ready)?.jobId?.hashCode() ?: 0) + ((it as? BrandFeed.UserMsg)?.reaction?.hashCode() ?: 0) },
         talk.size, reacts.toMap().hashCode(), job?.optString("id"), session.brief?.id).joinToString("|")
     LaunchedEffect(saveSig) {
         if (preview || (session.feed.isEmpty() && job == null && talk.isEmpty())) return@LaunchedEffect
@@ -904,7 +905,8 @@ private object BrandSamples {
         var j: JSONObject? = null
         for (attempt in 0 until 4) { j = runCatching { normJob(Backend.v1Get("/brand/jobs/$jid")) }.getOrNull(); if (j != null) break; delay(1500) }
         if (j == null) {
-            clearStarted()
+            // Job state unknown (offline): keep the persisted started/jobId so «start» stays off; Retry resumes via failedJobId.
+            busy = false
             failedJobId = jid
             err = b("ما قدرنا نسترجع حالة التصميم. اضغط إعادة المحاولة للمتابعة.", "Couldn't restore design status. Tap Retry to resume.")
             return@LaunchedEffect

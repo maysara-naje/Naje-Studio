@@ -3699,8 +3699,15 @@ fun htmlRequestBlocked(scheme: String?, host: String?): Boolean {
 
 private fun pubAppName(): String = BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: BuildPub.name ?: if (Lang.en) "My app" else "تطبيقي"
 
-fun isVideoUrl(u: String) = Regex("(?i)\\.(mp4|webm|mov|m4v)(\\?|$)").containsMatchIn(u)
-fun isAudioUrl(u: String) = Regex("(?i)\\.(mp3|wav|m4a|ogg|aac)(\\?|$)").containsMatchIn(u)
+/** File path a media url points at: the decoded `p=` object path for proxied links like
+ *  /api/media-gcs?p=generated_media%2F…mp4&u=…, otherwise the url without its query. */
+fun mediaPathOf(u: String): String {
+    val q = u.substringAfter('?', "")
+    val p = q.split('&').firstOrNull { it.startsWith("p=") }?.removePrefix("p=")
+    return if (!p.isNullOrBlank()) runCatching { java.net.URLDecoder.decode(p, "UTF-8") }.getOrDefault(p) else u.substringBefore('?').substringBefore('#')
+}
+fun isVideoUrl(u: String) = Regex("(?i)\\.(mp4|webm|mov|m4v)(\\?|$)").containsMatchIn(u) || Regex("(?i)\\.(mp4|webm|mov|m4v)$").containsMatchIn(mediaPathOf(u))
+fun isAudioUrl(u: String) = Regex("(?i)\\.(mp3|wav|m4a|ogg|aac)(\\?|$)").containsMatchIn(u) || Regex("(?i)\\.(mp3|wav|m4a|ogg|aac)$").containsMatchIn(mediaPathOf(u))
 
 /** Inline video result: plays right in the thread (system controls), first frame as the poster. */
 @Composable fun InlineVideo(url: String) {

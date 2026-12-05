@@ -51,7 +51,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
-fun fileKind(u: String): String = u.substringBefore('?').substringAfterLast('.', "").lowercase().take(5)
+fun fileKind(u: String): String = mediaPathOf(u).substringAfterLast('/').substringAfterLast('.', "").lowercase().take(5)
 fun isDocUrl(u: String): Boolean = fileKind(u) in setOf("pdf", "docx", "doc", "xlsx", "pptx", "txt", "md", "csv", "zip")
 private fun isVideoK(k: String) = k in setOf("mp4", "webm", "mov", "m4v")
 private fun isAudioK(k: String) = k in setOf("mp3", "wav", "m4a", "ogg", "aac")

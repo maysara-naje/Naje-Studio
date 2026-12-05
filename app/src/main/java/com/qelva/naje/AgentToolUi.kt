@@ -849,6 +849,16 @@ class AgentActivityFeed {
         return true
     }
 
+    data class ApprovalSnapshot(
+        val id: String,
+        val prevDecided: AgentApprovalChoice?,
+        val prevRowStatus: AgentToolStatus?,
+        val prevRowEndedAt: Long?,
+        val prevDecisionState: AgentDecisionState = AgentDecisionState.IDLE,
+        val prevDecisionError: String? = null,
+        val toolCallId: String? = null,
+    )
+
     /**
      * Confirms a decision ONLY after the server acknowledges it. Callers must
      * call [markDecisionSending] first and [failDecision]/[revertApproval] when
@@ -890,6 +900,39 @@ class AgentActivityFeed {
             decisionState = AgentDecisionState.IDLE,
             decisionError = null,
         )
+    }
+
+    fun decideApprovalWithSnapshot(id: String, choice: AgentApprovalChoice): ApprovalSnapshot {
+        val prevApproval = approvals.firstOrNull { it.id == id }
+        val rowKey = prevApproval?.toolCallId ?: id
+        val prevRow = rows.firstOrNull { it.id == rowKey }
+        val snap = ApprovalSnapshot(
+            id = id,
+            prevDecided = prevApproval?.decided,
+            prevRowStatus = prevRow?.status,
+            prevRowEndedAt = prevRow?.endedAt,
+            prevDecisionState = prevApproval?.decisionState ?: AgentDecisionState.IDLE,
+            prevDecisionError = prevApproval?.decisionError,
+            toolCallId = prevApproval?.toolCallId,
+        )
+        decideApproval(id, choice)
+        return snap
+    }
+
+    fun restoreApproval(snapshot: ApprovalSnapshot) {
+        val i = approvals.indexOfFirst { it.id == snapshot.id }
+        if (i >= 0) approvals[i] = approvals[i].copy(
+            decided = snapshot.prevDecided,
+            decisionState = snapshot.prevDecisionState,
+            decisionError = snapshot.prevDecisionError,
+        )
+        val rowKey = snapshot.toolCallId
+            ?: approvals.firstOrNull { it.id == snapshot.id }?.toolCallId
+            ?: snapshot.id
+        val ri = rows.indexOfFirst { it.id == rowKey }
+        if (ri >= 0 && snapshot.prevRowStatus != null) {
+            rows[ri] = rows[ri].copy(status = snapshot.prevRowStatus, endedAt = snapshot.prevRowEndedAt)
+        }
     }
 
     fun decidePlan(state: String, note: String = "") {
@@ -1020,6 +1063,15 @@ fun agentApprovalResponseConfirmed(sentId: String, choice: AgentApprovalChoice, 
 }
 
 object AgentToolApi {
+    internal fun approvalPaths(id: String): List<String> = listOf(agentApprovalHttpPath(id))
+
+    internal fun approvalBody(path: String, choice: AgentApprovalChoice): JSONObject =
+        if (path.startsWith("/api/bot/approvals/")) {
+            agentApprovalDecisionBody(choice)
+        } else {
+            JSONObject().put("decision", choice.wire).put("choice", choice.wire)
+        }
+
     /**
      * Posts an exec-approval decision to the single canonical route
      * (`POST /api/bot/approvals/:id`). Never retries alternate paths: a second
@@ -1063,6 +1115,88 @@ object AgentToolApi {
         agentRewindBody(point, sessionId, projectId)
         return false
     }
+}
+
+/**
+ * Shared wired [AgentTranscriptSection] using fail-closed server confirmation for
+ * approvals (sending/succeeded/failed), rollback + toast for plan decisions, and
+ * suspending rewind returning server confirmation.
+ */
+@Composable
+fun BoundAgentTranscriptSection(
+    feed: AgentActivityFeed,
+    flags: AgentUiFlagsSnapshot,
+    preview: Boolean,
+    scope: kotlinx.coroutines.CoroutineScope,
+    ctx: android.content.Context,
+    sessionId: String = "",
+    projectId: String = "",
+) {
+    AgentTranscriptSection(
+        feed = feed,
+        flags = flags,
+        onApprovalDecision = { approval, choice ->
+            if (preview) {
+                feed.decideApproval(approval.id, choice)
+            } else if (feed.markDecisionSending(approval.id)) scope.launch {
+                if (AgentToolApi.decideApproval(approval.id, choice)) {
+                    feed.decideApproval(approval.id, choice)
+                } else {
+                    feed.failDecision(
+                        approval.id,
+                        if (Lang.en) "Could not send the decision right now. Try again."
+                        else "تعذّر إرسال قرارك حالياً. أعد المحاولة.",
+                    )
+                }
+            }
+        },
+        onPlanApprove = { plan, text ->
+            val previous = feed.plan
+            feed.decidePlan("approved")
+            if (!preview) scope.launch {
+                if (!AgentToolApi.decidePlan(plan, "approved", text)) {
+                    feed.restorePlan(previous)
+                    android.widget.Toast.makeText(
+                        ctx,
+                        if (Lang.en) "Plan approval isn't available for this session yet." else "اعتماد الخطة غير متاح لهذه الجلسة بعد.",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        },
+        onPlanEdit = { plan, text ->
+            val previous = feed.plan
+            feed.editPlan(text)
+            if (!preview) scope.launch {
+                if (!AgentToolApi.decidePlan(plan, plan.state, text)) {
+                    feed.restorePlan(previous)
+                    android.widget.Toast.makeText(
+                        ctx,
+                        if (Lang.en) "Plan editing isn't available for this session yet." else "تعديل الخطة غير متاح لهذه الجلسة بعد.",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        },
+        onPlanCancel = { plan ->
+            val previous = feed.plan
+            feed.decidePlan("cancelled")
+            if (!preview) scope.launch {
+                if (!AgentToolApi.decidePlan(plan, "cancelled")) {
+                    feed.restorePlan(previous)
+                    android.widget.Toast.makeText(
+                        ctx,
+                        if (Lang.en) "Plan cancellation isn't available for this session yet." else "إلغاء الخطة غير متاح لهذه الجلسة بعد.",
+                        android.widget.Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        },
+        onRewind = { point ->
+            if (preview) true
+            else AgentToolApi.rewind(point, sessionId, projectId)
+        },
+    )
 }
 
 // ── Compose surfaces ─────────────────────────────────────────────────────────

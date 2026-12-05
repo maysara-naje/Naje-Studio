@@ -1772,7 +1772,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         stopReq = false; held.clear(); clearPendingUsers(); detached = false
                         liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""
                         steps[i] = steps[i].copy(status = "pending")
-                        write(JSONObject().put("status", "cancelled").put("checkpoint", JSONObject().put("index", i).put("title", "user_stop").put("at", System.currentTimeMillis()))))
+                        write(JSONObject().put("status", "cancelled").put("checkpoint", JSONObject().put("index", i).put("title", "user_stop").put("at", System.currentTimeMillis())))
                         upd(steps.toList(), tr(R.string.bg_cancelled)); busy = false; persist()
                         throw kotlinx.coroutines.CancellationException("user-stop")
                     }
@@ -2055,58 +2055,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 } }
                 val agentFlagsNow = AgentUiFlags.snapshot()
                 if (agentFlagsNow.anyEnabled && agentFeed.hasContent) item("agent-tools") {
-                    AgentTranscriptSection(
+                    BoundAgentTranscriptSection(
                         feed = agentFeed,
                         flags = agentFlagsNow,
-                        onApprovalDecision = { approval, choice ->
-                            if (preview) {
-                                agentFeed.decideApproval(approval.id, choice)
-                            } else if (agentFeed.markDecisionSending(approval.id)) scope.launch {
-                                if (AgentToolApi.decideApproval(approval.id, choice)) {
-                                    agentFeed.decideApproval(approval.id, choice)
-                                } else {
-                                    agentFeed.failDecision(
-                                        approval.id,
-                                        if (Lang.en) "Could not send the decision right now. Try again."
-                                        else "تعذّر إرسال قرارك حالياً. أعد المحاولة.",
-                                    )
-                                }
-                            }
-                        },
-                        onPlanApprove = { plan, text ->
-                            val previous = agentFeed.plan
-                            agentFeed.decidePlan("approved")
-                            if (!preview) scope.launch {
-                                if (!AgentToolApi.decidePlan(plan, "approved", text)) {
-                                    agentFeed.restorePlan(previous)
-                                    android.widget.Toast.makeText(ctx, if (Lang.en) "Plan approval isn't available for this session yet." else "اعتماد الخطة غير متاح لهذه الجلسة بعد.", android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
-                        onPlanEdit = { plan, text ->
-                            val previous = agentFeed.plan
-                            agentFeed.editPlan(text)
-                            if (!preview) scope.launch {
-                                if (!AgentToolApi.decidePlan(plan, plan.state, text)) {
-                                    agentFeed.restorePlan(previous)
-                                    android.widget.Toast.makeText(ctx, if (Lang.en) "Plan editing isn't available for this session yet." else "تعديل الخطة غير متاح لهذه الجلسة بعد.", android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
-                        onPlanCancel = { plan ->
-                            val previous = agentFeed.plan
-                            agentFeed.decidePlan("cancelled")
-                            if (!preview) scope.launch {
-                                if (!AgentToolApi.decidePlan(plan, "cancelled")) {
-                                    agentFeed.restorePlan(previous)
-                                    android.widget.Toast.makeText(ctx, if (Lang.en) "Plan cancellation isn't available for this session yet." else "إلغاء الخطة غير متاح لهذه الجلسة بعد.", android.widget.Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        },
-                        onRewind = { point ->
-                            if (preview) true
-                            else AgentToolApi.rewind(point, remoteId ?: localId, workspaceId.orEmpty())
-                        },
+                        preview = preview,
+                        scope = scope,
+                        ctx = ctx,
+                        sessionId = remoteId ?: localId,
+                        projectId = workspaceId.orEmpty(),
                     )
                 }
                 // Show the Build summary/preview card ONLY when a build/edit job has finished cleanly

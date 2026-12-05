@@ -110,8 +110,6 @@ fun formatThinkingDepth(level: String): String = when (level) {
     else -> "Medium"
 }
 
-internal data class PendingSpend(val reason: String, val isShort: Boolean, val proceed: () -> Unit)
-
 internal object StageBridgeGuard {
     const val MAX_ATTACH_BYTES = 15_000_000 - 1
     const val MAX_DATA_URL_CHARS = MAX_ATTACH_BYTES * 4 / 3 + 512
@@ -357,7 +355,6 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         PreviewFlags.screen == "msgcost" -> 9880.0
         else -> LiveBalance.value
     } else LiveBalance.value
-    var spendAsk by remember(chatIdIn) { mutableStateOf<PendingSpend?>(null) }
     LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); LiveBalance.refresh() } }
     // DETAILS #289 — blink logo when returning with a finished reply waiting
     val lifeOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -752,7 +749,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             }
         }
     }
-    fun send(t0: String, resend: Boolean = false, ack: Boolean = false, forceModel: String? = null, asIs: Boolean = false, retryMessageId: Long? = null, spendConfirmed: Boolean = false) {
+    fun send(t0: String, resend: Boolean = false, ack: Boolean = false, forceModel: String? = null, asIs: Boolean = false, retryMessageId: Long? = null) {
         val raw = t0.trim(); if (raw.isEmpty()) return
         SessionGreeting.shown = true
         if (!preview && studioLocked(type)) { paywall = true; return }
@@ -784,22 +781,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             AppScope.scope.launch {
                 UserTier.load()
                 val still = firstTopupBlock(type, st, forceModel)
-                if (still == null) send(t0, resend, ack, forceModel, asIs, retryMessageId, spendConfirmed)
+                if (still == null) send(t0, resend, ack, forceModel, asIs, retryMessageId)
                 else { runCatching { Haptic.reject(view) }; msgs.add(firstTopupCard(still).toMsg()) }
             }
             return
-        }
-        val spend = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }
-        if (spend != null && !spendConfirmed && !preview && SpendGuard.holdFirst { send(t0, resend, ack, forceModel, asIs, retryMessageId, spendConfirmed = true) }) return
-        if (spend != null && !spendConfirmed && !preview) {
-            SpendGuard.ask(spend, currentBalance)?.let { r ->
-                spendAsk = PendingSpend(
-                    reason = r,
-                    isShort = currentBalance != null && currentBalance < spend,
-                    proceed = { send(t0, resend, ack, forceModel, asIs, retryMessageId, spendConfirmed = true) },
-                )
-                return
-            }
         }
         // Queued follow-up messages while a job is running: show as pending under the user bubble; never insert auto/system ack replies.
         val aboutRunning = !detached || Regex("(?i)(غيّر|غير |عدّل|عدل |بدّل|بدل |ضيف|أضف|اضف|احذف|شيل|الملف|التقرير|المستند|الصورة|الفيديو|وقّف|وقف|كنسل|الغي|ألغ|\\b(change|edit|add|remove|make it|the (file|report|doc|document|pdf|image|video)|stop|cancel)\\b)").containsMatchIn(raw)
@@ -1929,7 +1914,6 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     SnackbarHost(stageSnackbar, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp).padding(bottom = dockH))
     CompositionLocalProvider(LocalNajeScreenBg provides (if (temp) Paper else null)) {
     Column(Modifier.align(Alignment.BottomCenter).asDock(dock).najeComposerSurround()) {
-        spendAsk?.let { ps -> SpendConfirm(ps.reason, ps.isShort, { spendAsk = null; ps.proceed() }, { spendAsk = null; PayGate.show = true }) { spendAsk = null } }
         pendingStageSend?.let { prompt ->
             AlertDialog(
                 onDismissRequest = { pendingStageSend = null },

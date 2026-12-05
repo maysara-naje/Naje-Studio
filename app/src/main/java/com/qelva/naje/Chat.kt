@@ -776,7 +776,6 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
             return }
         if (attachments.any { it.loading || it.error != null }) return
-        if (!preview && studio?.id == "agent" && SpendGuard.holdFirst { send(raw) }) return
         applyPendingEdit()
         if (qMsg != null) quote = null
         val pending = attachments.toList(); attachments.clear(); val names = attachNames.toList(); if (studio?.id != "source") attachNames.clear()

@@ -139,7 +139,7 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
     val ready = Billing.hasStoreProduct(p.id)
     val featured = !p.badge.isNullOrBlank()
     val sh = RoundedCornerShape(20.dp)
-    val price = Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usd}"
+    val price = Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usdFallback}"
     val cta = Modifier.fillMaxWidth().padding(top = 14.dp).height(46.dp)
     val ctaShape = RoundedCornerShape(14.dp)
     Column(Modifier.fillMaxWidth().planGlass(sh, featured).padding(horizontal = 20.dp, vertical = 18.dp)) {

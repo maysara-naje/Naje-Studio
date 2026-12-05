@@ -255,7 +255,7 @@ class GenSettings {
         else { textDocType = v; if (v != "none") docFormat = v }
     }
     fun summary(type: String): List<Pair<String, Boolean>> = when (type) {
-        "image" -> listOf(modelLabel(type) to true, (IMAGE_PRESETS.firstOrNull { it.id == imagePreset && it.id.isNotEmpty() }?.label ?: aspect) to false, (if (imageQuality == "hd") "2K" else "1K") to false)
+        "image" -> listOf(modelLabel(type) to true, (IMAGE_PRESETS.firstOrNull { it.id == imagePreset && it.id.isNotEmpty() }?.label ?: aspect) to false, (when (imageQuality) { "ultra" -> "4K"; "hd" -> "2K"; else -> "1K" }) to false)
         "video" -> listOf(modelLabel(type) to true, videoRes to false, tr(R.string.s_7405b8bf, videoDur) to false, videoAspect to false)
         "voice" -> listOf(modelLabel(type) to true, (if (voiceMode == "dual") tr(R.string.s_e7777cdd, spk1Name, spk2Name) else displayVoiceName()) to false, (DELIVERY.firstOrNull { it.id == delivery }?.label ?: delivery) to false)
         "ui" -> listOf(modelLabel(type) to true, (if (uiMode == "plan") tr(R.string.s_660cb876) else tr(R.string.s_871d4b43)) to false)
@@ -3181,7 +3181,8 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
 @Composable
 /** §B5: model sheet — NAJE name, purpose, tiny plan badge, trailing point cost + per-model power selector (Low/Medium/High/Max, matching NajeModelTierSelector.tsx). No provider names. */
 fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Tile, dragHandle = { NajeGrabber() }) {
-    data class ModelRow(val id: String, val name: String, val purpose: String, val badge: String?, val cost: String, val set: () -> Boolean)
+    /** need mirrors the badge (Core+ → 2, Pro+ → 3, Ultra → 4); same locked() policy as MediaDock. The server still enforces. */
+    data class ModelRow(val id: String, val name: String, val purpose: String, val badge: String?, val cost: String, val need: Int = 0, val set: () -> Boolean)
     fun loc(ar: String, en: String) = if (Lang.en) en else ar
     val isTextLike = UserFlags.type(type) !in listOf("image", "video", "voice")
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
@@ -3190,18 +3191,18 @@ fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottom
             "image" -> listOf(
                 ModelRow("lite", "Naje Imagine Lite", loc("مسودات سريعة", "Quick drafts"), null, GenPricing.fmt(GenPricing.imageBase("lite"))) { st.imageModel = "lite"; st.imageQuality = "standard"; true },
                 ModelRow("spectra", "Naje Imagine", loc("توازن الدقة واللون", "Balance of fidelity and colour"), null, GenPricing.fmt(GenPricing.imageBase("spectra"))) { st.imageModel = "spectra"; true },
-                ModelRow("nova", "Naje Imagine Pro", loc("واقعية سينمائية", "Cinematic realism"), loc("Pro وفوق", "Pro+"), GenPricing.fmt(GenPricing.imageBase("nova"))) { st.imageModel = "nova"; true })
+                ModelRow("nova", "Naje Imagine Pro", loc("واقعية سينمائية", "Cinematic realism"), loc("Pro وفوق", "Pro+"), GenPricing.fmt(GenPricing.imageBase("nova")), 3) { st.imageModel = "nova"; true })
             "video" -> listOf(
                 ModelRow("veo", "Naje Video Lite", loc("مشاهد سريعة 720p", "Quick 720p scenes"), null, GenPricing.fmtPer(GenPricing.videoPerSecond("veo", "720p"))) { trySetVideoModel(st, "veo") },
-                ModelRow("core", "Naje Video Core", loc("حتى 4K", "Up to 4K"), loc("Core وفوق", "Core+"), GenPricing.fmtPer(GenPricing.videoPerSecond("core", "720p"))) { trySetVideoModel(st, "core") },
-                ModelRow("veo-pro", "Naje Video Pro", loc("لقطات أطول", "Longer takes"), loc("Pro وفوق", "Pro+"), GenPricing.fmtPer(GenPricing.videoPerSecond("veo-pro", "720p"))) { trySetVideoModel(st, "veo-pro") },
-                ModelRow("veo-ultra", "Naje Video Ultra", loc("أعلى قدرة", "Highest power"), "Ultra", GenPricing.fmtPer(GenPricing.videoPerSecond("veo-ultra", "720p"))) { trySetVideoModel(st, "veo-ultra") })
+                ModelRow("core", "Naje Video Core", loc("حتى 4K", "Up to 4K"), loc("Core وفوق", "Core+"), GenPricing.fmtPer(GenPricing.videoPerSecond("core", "720p")), 2) { trySetVideoModel(st, "core") },
+                ModelRow("veo-pro", "Naje Video Pro", loc("لقطات أطول", "Longer takes"), loc("Pro وفوق", "Pro+"), GenPricing.fmtPer(GenPricing.videoPerSecond("veo-pro", "720p")), 3) { trySetVideoModel(st, "veo-pro") },
+                ModelRow("veo-ultra", "Naje Video Ultra", loc("أعلى قدرة", "Highest power"), "Ultra", GenPricing.fmtPer(GenPricing.videoPerSecond("veo-ultra", "720p")), 4) { trySetVideoModel(st, "veo-ultra") })
             "voice" -> VOICE_TIERS.map { o ->
-                ModelRow(o.id, o.label, if (o.id == "pro") loc("أداء صوتي أغنى", "Richer delivery") else loc("صوت طبيعي وسريع", "Natural and fast"), if (o.id == "pro") loc("Pro وفوق", "Pro+") else null, "—") { st.voiceTier = o.id; true }
+                ModelRow(o.id, o.label, if (o.id == "pro") loc("أداء صوتي أغنى", "Richer delivery") else loc("صوت طبيعي وسريع", "Natural and fast"), if (o.id == "pro") loc("Pro وفوق", "Pro+") else null, "—", if (o.id == "pro") 3 else 0) { st.voiceTier = o.id; true }
             }
             else -> {
                 TEXT_TIERS.map { o ->
-                    ModelRow(o.id, o.label, o.hint, when (o.id) { "max", "pro" -> loc("Pro وفوق", "Pro+"); "ultra" -> "Ultra"; else -> null }, "—") {
+                    ModelRow(o.id, o.label, o.hint, when (o.id) { "max", "pro" -> loc("Pro وفوق", "Pro+"); "ultra" -> "Ultra"; else -> null }, "—", when (o.id) { "ultra" -> 4; "max", "pro" -> 3; else -> 0 }) {
                         st.setTierAndPower(type, o.id); true
                     }
                 }
@@ -3216,6 +3217,7 @@ fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottom
         }
         rows.forEach { r ->
             val on = r.id == sel
+            val gated = locked(r.need)
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -3223,7 +3225,7 @@ fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottom
                     .clip(RoundedCornerShape(14.dp))
                     .background(Tile)
                     .border(if (on) 1.5.dp else 1.dp, if (on) Ink else Line, RoundedCornerShape(14.dp))
-                    .clickable { if (r.set()) dismiss() }
+                    .clickable { if (gated) PayGate.show = true else if (r.set()) dismiss() }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -3252,8 +3254,11 @@ fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottom
                                     .background(if (picked) Ink else Field)
                                     .border(1.dp, if (picked) Ink else Line, RoundedCornerShape(10.dp))
                                     .clickable {
-                                        st.setTierAndPower(type, r.id, opt.id)
-                                        dismiss()
+                                        if (gated) PayGate.show = true
+                                        else {
+                                            st.setTierAndPower(type, r.id, opt.id)
+                                            dismiss()
+                                        }
                                     }
                                     .padding(horizontal = 6.dp, vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -3307,8 +3312,18 @@ fun SettingsSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBot
                     }
                 }
                 if (st.imagePreset.isEmpty()) OptRow(tr(R.string.s_b8a494a8), ASPECTS, st.aspect) { st.aspect = it }
-                OptRow(tr(R.string.s_931ded96), if (st.imageModel == "lite") IMAGE_QUALITY.take(1) else IMAGE_QUALITY, st.imageQuality) { st.imageQuality = it } }
-            "video" -> { OptRow(tr(R.string.s_ccac5b98), VIDEO_RES, st.videoRes) { st.videoRes = it }; OptRow(tr(R.string.s_71aec9a4), VIDEO_DUR, st.videoDur) { st.videoDur = it }
+                OptRow(tr(R.string.s_931ded96), if (st.imageModel == "lite") IMAGE_QUALITY.take(1) else IMAGE_QUALITY, st.imageQuality) { q ->
+                    if (locked(needImage(q))) PayGate.show = true else st.imageQuality = q
+                } }
+            "video" -> {
+                val resOpts = videoResFor(st.videoModel).map { Opt(it.first, it.second) }
+                val durOpts = videoDursFor(st.videoModel).map { Opt(it, durLabel(it)) }
+                OptRow(tr(R.string.s_ccac5b98), resOpts, st.videoRes) { id ->
+                    if (locked(needVideo(0, id))) PayGate.show = true else st.videoRes = id
+                }
+                OptRow(tr(R.string.s_71aec9a4), durOpts, st.videoDur) { d ->
+                    if (locked(needVideo(d.toIntOrNull() ?: 0, st.videoRes))) PayGate.show = true else st.videoDur = d
+                }
                 OptRow(tr(R.string.s_b8a494a8), ASPECTS.take(3).drop(1), st.videoAspect) { st.videoAspect = it } }
             "voice" -> { OptRow(tr(R.string.s_d303b201), listOf(Opt("single", tr(R.string.s_3706518d)), Opt("dual", tr(R.string.s_709c4080))), st.voiceMode) { st.voiceMode = it }
                 OptRow(tr(R.string.s_74b99649), DELIVERY, st.delivery) { st.delivery = it }

@@ -177,7 +177,9 @@ private fun brandMotionStageLabel(stage: String?, progress: Int): String = when 
 
 private fun brandMotionError(raw: String?): String? {
     val clean = raw?.trim()?.takeIf { it.isNotEmpty() && !it.equals("null", ignoreCase = true) } ?: return null
-    return brand(clean)
+    // Same scrubbing as every other brand surface: no provider/model names,
+    // no raw network or tech tokens — one short localized line on suspicion.
+    return brandKitSafeMessage(clean, "تعذّر إكمال الحركة", "Could not finish the motion.")
 }
 
 /** True when this finished Brand job can seed a logo reveal. */
@@ -279,10 +281,12 @@ internal fun BrandRevealSheet(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
-                if (e.code == 404 || e.code == 405 || e.code == 501) {
+                // A create call 404s when the referenced kit/asset is gone, not
+                // when the route is gone. Only 405/501 hides the motion pack.
+                if (brandRouteGone(e)) {
                     BrandMotionFlags.hidePack(); onClose()
                 } else {
-                    err = brandKitSafeError(e, "ما قدرنا نبدأ الحركة.", "Couldn't start the motion.")
+                    err = brandKitSafeError(e, "الشغل أو الطقم غير موجود.", "This job or kit is gone.")
                 }
             } catch (e: Exception) {
                 err = brandKitSafeError(e, "ما قدرنا نبدأ الحركة.", "Couldn't start the motion.")
@@ -655,7 +659,9 @@ internal fun BrandHybridSheet(preview: Boolean, onClose: () -> Unit, onStarted: 
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
-                if (e.code == 404 || e.code == 405 || e.code == 501) {
+                // A 404 here usually means the video file or kit is gone, not
+                // the route. Only 405/501 hides the hybrid feature.
+                if (brandRouteGone(e)) {
                     BrandMotionFlags.hideHybrid(); onClose()
                 } else {
                     err = brandHybridError(e)

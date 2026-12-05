@@ -65,6 +65,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.SubcomposeAsyncImage
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -833,9 +835,15 @@ fun parseBotPageShareState(json: JSONObject?): BotPageShareState {
 fun parseBotPageBlocks(arr: JSONArray?): List<BotPageBlock> {
     if (arr == null || arr.length() == 0) return emptyList()
     val out = mutableListOf<BotPageBlock>()
+    // Server/bot content repeats ids; LazyColumn keys must be unique or Compose
+    // throws. First use keeps the id, repeats get a stable "#n" suffix.
+    val seenIds = HashMap<String, Int>()
     for (i in 0 until arr.length()) {
         val obj = arr.optJSONObject(i) ?: continue
-        val bid = obj.pStr("id", "blockId").ifBlank { "blk_$i" }
+        val rawBid = obj.pStr("id", "blockId").ifBlank { "blk_$i" }
+        val dup = seenIds.getOrDefault(rawBid, 0)
+        seenIds[rawBid] = dup + 1
+        val bid = if (dup == 0) rawBid else "$rawBid#$dup"
         when (val type = obj.pStr("type", "kind").lowercase()) {
             "heading", "h1", "h2", "h3", "title" -> {
                 val lvl = when (type) {
@@ -1336,25 +1344,38 @@ fun BotPageViewerDialog(
     var comingSoon by remember(pageId) { mutableStateOf<Pair<String, String>?>(null) }
     var errorBanner by remember(pageId) { mutableStateOf<BotArabicError?>(null) }
     var zoomImageUrl by remember(pageId) { mutableStateOf<String?>(null) }
+    // Unkeyed on purpose: survives a pageId change so the previous page's
+    // request is cancelled instead of overwriting the new page.
+    var loadJob by remember { mutableStateOf<Job?>(null) }
 
     fun loadPage() {
         if (preview) return
-        scope.launch {
+        // Single-flight: an older request must not overwrite a newer page.
+        loadJob?.cancel()
+        loadJob = scope.launch {
             loading = true
             errorBanner = null
-            when (val res = BotApi.getPage(pageId)) {
-                is BotApiResult.Success -> {
-                    page = res.data
-                    comingSoon = null
+            try {
+                when (val res = BotApi.getPage(pageId)) {
+                    is BotApiResult.Success -> {
+                        page = res.data
+                        comingSoon = null
+                    }
+                    is BotApiResult.ComingSoon -> {
+                        if (page == null) comingSoon = res.messageAr to res.messageEn
+                    }
+                    is BotApiResult.Error -> {
+                        if (page == null) errorBanner = res.error
+                    }
                 }
-                is BotApiResult.ComingSoon -> {
-                    if (page == null) comingSoon = res.messageAr to res.messageEn
-                }
-                is BotApiResult.Error -> {
-                    if (page == null) errorBanner = res.error
-                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                // BotApi is fail-closed, but a bug must show a banner, never crash the viewer.
+                if (page == null) errorBanner = BotArabicErrors.resolve(rawMessage = t.message)
+            } finally {
+                loading = false
             }
-            loading = false
         }
     }
 
@@ -1400,18 +1421,25 @@ fun BotPageViewerDialog(
                     shareBusy = true
                     errorBanner = null
                     scope.launch {
-                        when (val res = BotApi.sharePage(cur.id)) {
-                            is BotApiResult.Success -> {
-                                page = cur.copy(share = res.data)
-                                comingSoon = null
-                                Toast.makeText(ctx, bp("تم إنشاء رابط المشاركة", "Share link created"), Toast.LENGTH_SHORT).show()
+                        try {
+                            when (val res = BotApi.sharePage(cur.id)) {
+                                is BotApiResult.Success -> {
+                                    page = cur.copy(share = res.data)
+                                    comingSoon = null
+                                    Toast.makeText(ctx, bp("تم إنشاء رابط المشاركة", "Share link created"), Toast.LENGTH_SHORT).show()
+                                }
+                                is BotApiResult.ComingSoon -> {
+                                    comingSoon = res.messageAr to res.messageEn
+                                }
+                                is BotApiResult.Error -> errorBanner = res.error
                             }
-                            is BotApiResult.ComingSoon -> {
-                                comingSoon = res.messageAr to res.messageEn
-                            }
-                            is BotApiResult.Error -> errorBanner = res.error
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (t: Throwable) {
+                            errorBanner = BotArabicErrors.resolve(rawMessage = t.message)
+                        } finally {
+                            shareBusy = false
                         }
-                        shareBusy = false
                     }
                 },
                 onRequestRevokeShare = { confirmRevoke = true },
@@ -1438,9 +1466,16 @@ fun BotPageViewerDialog(
                     page = updated
                     if (!preview) {
                         scope.launch {
-                            when (val res = BotApi.updatePageChecklistItem(cur.id, blockId, itemId, checked)) {
-                                is BotApiResult.Success -> res.data?.let { page = it }
-                                else -> Unit
+                            // Optimistic UI above stays; a failure must not crash the viewer.
+                            try {
+                                when (val res = BotApi.updatePageChecklistItem(cur.id, blockId, itemId, checked)) {
+                                    is BotApiResult.Success -> res.data?.let { page = it }
+                                    else -> Unit
+                                }
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (_: Throwable) {
+                                Unit
                             }
                         }
                     }
@@ -1485,17 +1520,24 @@ fun BotPageViewerDialog(
                         }
                         shareBusy = true
                         scope.launch {
-                            when (val res = BotApi.revokePageShare(cur.id)) {
-                                is BotApiResult.Success -> {
-                                    page = cur.copy(share = res.data.copy(shared = false, shareId = null, shareUrl = null))
-                                    Toast.makeText(ctx, bp("تم إلغاء رابط المشاركة", "Share link revoked"), Toast.LENGTH_SHORT).show()
+                            try {
+                                when (val res = BotApi.revokePageShare(cur.id)) {
+                                    is BotApiResult.Success -> {
+                                        page = cur.copy(share = res.data.copy(shared = false, shareId = null, shareUrl = null))
+                                        Toast.makeText(ctx, bp("تم إلغاء رابط المشاركة", "Share link revoked"), Toast.LENGTH_SHORT).show()
+                                    }
+                                    is BotApiResult.ComingSoon -> {
+                                        comingSoon = res.messageAr to res.messageEn
+                                    }
+                                    is BotApiResult.Error -> errorBanner = res.error
                                 }
-                                is BotApiResult.ComingSoon -> {
-                                    comingSoon = res.messageAr to res.messageEn
-                                }
-                                is BotApiResult.Error -> errorBanner = res.error
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (t: Throwable) {
+                                errorBanner = BotArabicErrors.resolve(rawMessage = t.message)
+                            } finally {
+                                shareBusy = false
                             }
-                            shareBusy = false
                         }
                     },
                 ) {
@@ -2214,24 +2256,37 @@ fun BotArtifactViewerDialog(
     var showSource by remember(artifactId) { mutableStateOf(false) }
     var reloadEpoch by remember(artifactId) { mutableIntStateOf(0) }
 
+    // Unkeyed on purpose: survives an artifactId change so the previous
+    // artifact's request is cancelled instead of overwriting the new one.
+    var loadJob by remember { mutableStateOf<Job?>(null) }
+
     fun loadArtifact() {
         if (preview || artifactId.isBlank()) return
-        scope.launch {
+        loadJob?.cancel()
+        loadJob = scope.launch {
             loading = true
             errorBanner = null
-            when (val res = BotApi.getArtifact(artifactId)) {
-                is BotApiResult.Success -> {
-                    artifact = res.data
-                    comingSoon = null
+            try {
+                when (val res = BotApi.getArtifact(artifactId)) {
+                    is BotApiResult.Success -> {
+                        artifact = res.data
+                        comingSoon = null
+                    }
+                    is BotApiResult.ComingSoon -> {
+                        if (artifact == null) comingSoon = res.messageAr to res.messageEn
+                    }
+                    is BotApiResult.Error -> {
+                        if (artifact == null) errorBanner = res.error
+                    }
                 }
-                is BotApiResult.ComingSoon -> {
-                    if (artifact == null) comingSoon = res.messageAr to res.messageEn
-                }
-                is BotApiResult.Error -> {
-                    if (artifact == null) errorBanner = res.error
-                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                // BotApi is fail-closed, but a bug must show a banner, never crash the viewer.
+                if (artifact == null) errorBanner = BotArabicErrors.resolve(rawMessage = t.message)
+            } finally {
+                loading = false
             }
-            loading = false
         }
     }
 
@@ -2869,28 +2924,57 @@ fun BotPagesLibrarySheet(
     var comingSoonArtifacts by remember { mutableStateOf<Pair<String, String>?>(null) }
     var errorBanner by remember { mutableStateOf<BotArabicError?>(null) }
 
+    // Single-flight across botId changes: an older refresh must neither
+    // overwrite a newer bot's lists nor clear its spinner.
+    var loadJob by remember { mutableStateOf<Job?>(null) }
+    var reqId by remember { mutableIntStateOf(0) }
+
     fun refresh() {
         if (preview) return
-        scope.launch {
+        loadJob?.cancel()
+        val my = ++reqId
+        loadJob = scope.launch {
             loading = true
             errorBanner = null
-            when (val pr = BotApi.listPages(botId = botId)) {
-                is BotApiResult.Success -> {
-                    pages = pr.data
-                    comingSoonPages = null
+            try {
+                when (val pr = BotApi.listPages(botId = botId)) {
+                    is BotApiResult.Success -> {
+                        if (my != reqId) return@launch
+                        pages = pr.data
+                        comingSoonPages = null
+                    }
+                    is BotApiResult.ComingSoon -> {
+                        if (my != reqId) return@launch
+                        comingSoonPages = pr.messageAr to pr.messageEn
+                    }
+                    is BotApiResult.Error -> {
+                        if (my != reqId) return@launch
+                        errorBanner = pr.error
+                    }
                 }
-                is BotApiResult.ComingSoon -> comingSoonPages = pr.messageAr to pr.messageEn
-                is BotApiResult.Error -> errorBanner = pr.error
-            }
-            when (val ar = BotApi.listArtifacts(botId = botId)) {
-                is BotApiResult.Success -> {
-                    artifacts = ar.data
-                    comingSoonArtifacts = null
+                when (val ar = BotApi.listArtifacts(botId = botId)) {
+                    is BotApiResult.Success -> {
+                        if (my != reqId) return@launch
+                        artifacts = ar.data
+                        comingSoonArtifacts = null
+                    }
+                    is BotApiResult.ComingSoon -> {
+                        if (my != reqId) return@launch
+                        comingSoonArtifacts = ar.messageAr to ar.messageEn
+                    }
+                    is BotApiResult.Error -> {
+                        if (my != reqId) return@launch
+                        if (errorBanner == null) errorBanner = ar.error
+                    }
                 }
-                is BotApiResult.ComingSoon -> comingSoonArtifacts = ar.messageAr to ar.messageEn
-                is BotApiResult.Error -> if (errorBanner == null) errorBanner = ar.error
+            } catch (e: CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                // BotApi is fail-closed, but a bug must show a banner, never crash the sheet.
+                if (my == reqId) errorBanner = BotArabicErrors.resolve(rawMessage = t.message)
+            } finally {
+                if (my == reqId) loading = false
             }
-            loading = false
         }
     }
 
@@ -2917,6 +3001,7 @@ fun BotPagesLibrarySheet(
             onOpenArtifact = { art ->
                 Viewer.openArtifact(artifactId = art.id, initial = art, preview = preview)
             },
+            onDismissError = { errorBanner = null },
         )
     }
 }
@@ -2934,6 +3019,7 @@ fun BotPagesLibraryContent(
     onRefresh: () -> Unit,
     onOpenPage: (BotPageDocument) -> Unit,
     onOpenArtifact: (BotArtifactDocument) -> Unit,
+    onDismissError: (() -> Unit)? = null,
 ) {
     val en = Lang.en
     Column(
@@ -3020,6 +3106,12 @@ fun BotPagesLibraryContent(
                 Column(Modifier.weight(1f)) {
                     Text(error.message(en), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text(error.nextStep(en), color = W.muted, fontSize = 12.sp)
+                }
+                val dismissError = onDismissError
+                if (dismissError != null) {
+                    IconButton(onClick = dismissError, modifier = Modifier.testTag("bot_pages_error_dismiss")) {
+                        Icon(Icons.Outlined.Close, contentDescription = bp("إغلاق الخطأ", "Dismiss error"), tint = W.muted, modifier = Modifier.size(18.dp))
+                    }
                 }
             }
         }

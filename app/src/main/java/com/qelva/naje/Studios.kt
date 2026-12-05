@@ -303,7 +303,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
                 if (isBuild) {
                     androidx.compose.animation.AnimatedVisibility(BuildView.tab == "settings", Modifier.matchParentSize(),
                         enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {
-                        NajeBuildSettingsUi(Modifier.fillMaxSize(), preview = preview, onPreview = { BuildView.tab = "preview" }, onCode = { BuildView.tab = "code" })
+                        NajeBuildSettingsUi(Modifier.fillMaxSize(), preview = preview, onPreview = { BuildView.tab = "preview" }, onCode = { BuildView.tab = "code" }, onBack = { BuildView.tab = "chat" })
                     }
                 }
             } } }

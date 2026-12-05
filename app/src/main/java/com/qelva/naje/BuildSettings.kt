@@ -106,7 +106,7 @@ internal class BsLoad(val data: JSONObject?, val loading: Boolean, val error: St
 private val SECTIONS = listOf("overview" to ("نظرة عامة" to "Overview"), "design" to ("التصميم" to "Design"), "publish" to ("النشر والنطاق" to "Publish"), "seo" to ("SEO ومشاركة" to "SEO"),
     "versions" to ("النسخ والرجوع" to "Versions"), "analytics" to ("الإحصاءات" to "Analytics"), "ai" to ("الذكاء وقواعد المشروع" to "AI & rules"))
 
-@Composable fun NajeBuildSettingsUi(modifier: Modifier = Modifier, preview: Boolean = false, onPreview: () -> Unit = {}, onCode: () -> Unit = {}, startSection: String = "overview") {
+@Composable fun NajeBuildSettingsUi(modifier: Modifier = Modifier, preview: Boolean = false, onPreview: () -> Unit = {}, onCode: () -> Unit = {}, onBack: () -> Unit = onPreview, startSection: String = "overview") {
     val ctx = LocalContext.current
     var section by remember { mutableStateOf(startSection) }
     val pid: String? = if (preview) "bp_preview" else BuildPub.projectId(ctx)
@@ -133,7 +133,7 @@ private val SECTIONS = listOf("overview" to ("نظرة عامة" to "Overview"),
             if (pid == null) {
                 BsCard { Text(L("ابنِ موقعك أول وبعدها بتظهر كل الإعدادات هون", "Build your site first and every setting shows up here"), color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text(L("التصميم والنشر والنطاق وSEO والنسخ والإحصاءات مرتبطة بمشروعك الحقيقي.", "Design, publishing, SEO, versions and analytics are tied to your real project."), color = W.muted, fontSize = 12.sp)
-                    BsBtn(L("ارجع للمحادثة", "Back to chat"), onPreview, primary = true) }
+                    BsBtn(L("ارجع للمحادثة", "Back to chat"), onBack, primary = true) }
             } else when (section) {
                 "overview" -> BsOverview(pid, preview)
                 "design" -> BsDesign(pid, preview)

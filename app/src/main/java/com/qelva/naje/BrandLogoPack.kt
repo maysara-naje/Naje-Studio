@@ -66,14 +66,25 @@ internal object BrandLogoPackFlags {
     var routeOk by mutableStateOf(true)
     private var loadedFor: String? = null
 
-    suspend fun load() {
-        val uid = Backend.uid ?: return
-        if (loadedFor == uid) return
-        val flags = runCatching { JSONObject(Backend.get("/api/me/flags")) }.getOrNull()
-        val me = runCatching { Backend.v1Get("/me") }.getOrNull()
+    suspend fun load() { loadFor(Backend.uid) }
+
+    /** True on a definitive answer, so a network failure is retried on the next call instead of hiding the pack for the rest of the session. */
+    internal suspend fun loadFor(
+        uid: String?,
+        fetchFlags: suspend () -> JSONObject? = { brandFlagsNet { JSONObject(Backend.get("/api/me/flags")) } },
+        fetchMe: suspend () -> JSONObject? = { brandFlagsNet { Backend.v1Get("/me") } },
+    ): Boolean {
+        if (uid == null) return false
+        if (loadedFor == uid) return true
+        val flags = fetchFlags()
+        val me = fetchMe()
         on = brandFlagOn(flags, "brandLogoPack", "NAJE_BRAND_LOGO_PACK", "brand_logo_pack", "logoPack") ||
             brandFlagOn(me, "brandLogoPack", "NAJE_BRAND_LOGO_PACK", "brand_logo_pack", "logoPack")
-        loadedFor = uid
+        // Cache only when both sources answered or the flag was found on: a single failed
+        // source with the other saying off must retry instead of locking the pack off.
+        val definitive = (flags != null && me != null) || on
+        if (definitive) loadedFor = uid
+        return definitive
     }
 
     fun hideRoute() { routeOk = false }

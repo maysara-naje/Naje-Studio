@@ -74,11 +74,11 @@ internal object BrandKitFlags {
 
     suspend fun load() { loadFor(Backend.uid) }
 
-    /** True when at least one flag source answered, so a network failure is retried on the next call instead of hiding the feature for the rest of the process. */
+    /** True on a definitive answer, so a network failure is retried on the next call instead of hiding the feature for the rest of the session. */
     internal suspend fun loadFor(
         uid: String?,
-        fetchFlags: suspend () -> JSONObject? = { runCatching { JSONObject(Backend.get("/api/me/flags")) }.getOrNull() },
-        fetchMe: suspend () -> JSONObject? = { runCatching { Backend.v1Get("/me") }.getOrNull() },
+        fetchFlags: suspend () -> JSONObject? = { brandFlagsNet { JSONObject(Backend.get("/api/me/flags")) } },
+        fetchMe: suspend () -> JSONObject? = { brandFlagsNet { Backend.v1Get("/me") } },
     ): Boolean {
         if (uid == null) return false
         if (loadedFor == uid) return true
@@ -87,9 +87,11 @@ internal object BrandKitFlags {
         val switches = brandKitSwitches(flags, me)
         kits = switches.kits
         directions = switches.directions
-        val reached = flags != null || me != null
-        if (reached) loadedFor = uid
-        return reached
+        // Cache only when both sources answered or a flag was found on: a single failed
+        // source with the other saying off must retry instead of locking the feature off.
+        val definitive = (flags != null && me != null) || switches.kits || switches.directions
+        if (definitive) loadedFor = uid
+        return definitive
     }
 
     internal fun resetForTest() {
@@ -106,6 +108,15 @@ internal fun brandKitSwitches(flags: JSONObject?, me: JSONObject?): BrandKitSwit
     directions = brandFlagOn(flags, "brandDirections", "NAJE_BRAND_DIRECTIONS", "brand_directions") ||
         brandFlagOn(me, "brandDirections", "NAJE_BRAND_DIRECTIONS", "brand_directions"),
 )
+
+/** Network fetch that never swallows coroutine cancellation; any other failure becomes null so the caller retries later. */
+internal suspend inline fun <T> brandFlagsNet(crossinline block: suspend () -> T): T? = try {
+    block()
+} catch (e: CancellationException) {
+    throw e
+} catch (_: Exception) {
+    null
+}
 
 /** True when a config/me (or nested flags) object turns a kit flag on. Missing keys stay off. */
 internal fun brandFlagOn(j: JSONObject?, vararg keys: String): Boolean {

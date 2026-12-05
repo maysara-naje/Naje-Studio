@@ -146,6 +146,66 @@ class BotComputerUseTest {
     }
 
     @Test
+    fun shotMergeDedupesByIdWithoutComparingPayloadsAndCapsPerMessage() {
+        val shot = { id: String ->
+            BotComputerShot(id = id, image = "data:image/jpeg;base64," + "A".repeat(100), captionAr = "ل", captionEn = "s")
+        }
+        var list = emptyList<BotComputerShot>()
+        list = mergeBotComputerShotsForMsg(list, shot("s1"))
+        list = mergeBotComputerShotsForMsg(list, shot("s2"))
+        list = mergeBotComputerShotsForMsg(list, shot("s1"))
+        // Re-adding s1 moves it last without duplicating.
+        assertEquals(listOf("s2", "s1"), list.map { it.id })
+
+        var capped = emptyList<BotComputerShot>()
+        repeat(5) { i -> capped = mergeBotComputerShotsForMsg(capped, shot("k$i")) }
+        assertEquals(3, capped.size)
+        assertEquals(listOf("k2", "k3", "k4"), capped.map { it.id })
+    }
+
+    @Test
+    fun oversizedBase64ScreenshotsAreRejectedAtThumbnailCap() {
+        val huge = "A".repeat(400_001)
+        assertNull(
+            parseBotComputerEvent(
+                JSONObject("""{"type":"computer.screenshot","imageBase64":"$huge"}"""),
+            ),
+        )
+        assertTrue(
+            parseBotComputerEvent(
+                JSONObject("""{"type":"computer.screenshot","imageBase64":"data:image/jpeg;base64,AAAA"}"""),
+            ) is BotComputerFeedEvent.Shot,
+        )
+    }
+
+    @Test
+    fun feedCapsTotalShotMessagesAndEvictsOldestFirst() {
+        BotComputerUseFeed.conversationReset()
+        try {
+            repeat(13) { i ->
+                val msgId = (i + 1).toLong()
+                BotComputerUseFeed.ingestChatEvent(
+                    JSONObject("""{"type":"computer.screenshot","imageUrl":"https://cdn.example.com/shot$msgId.png"}"""),
+                    msgId,
+                )
+            }
+            // Oldest message evicted once the 12-message cap is exceeded.
+            assertTrue(BotComputerUseFeed.shotsFor(1L).isEmpty())
+            assertEquals(1, BotComputerUseFeed.shotsFor(13L).size)
+            // Per-message cap still holds with repeated shots on one message.
+            repeat(5) { i ->
+                BotComputerUseFeed.ingestChatEvent(
+                    JSONObject("""{"type":"computer.screenshot","imageUrl":"https://cdn.example.com/extra$i.png"}"""),
+                    13L,
+                )
+            }
+            assertEquals(3, BotComputerUseFeed.shotsFor(13L).size)
+        } finally {
+            BotComputerUseFeed.conversationReset()
+        }
+    }
+
+    @Test
     fun downloadApprovalGetsArabicReason() {
         val download = parseBotComputerEvent(
             JSONObject("""{"type":"computer.approval","approvalId":"apr_3","action":"download","target":"setup.exe"}"""),

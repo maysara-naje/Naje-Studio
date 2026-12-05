@@ -67,6 +67,9 @@ object LastChat {
         p(ctx).edit().putLong("leftAt", System.currentTimeMillis()).apply()
     }
 
+    /** Sign-out wipe: the next account must not restore the previous chat/tab. */
+    fun clear(ctx: Context) { p(ctx).edit().clear().apply() }
+
     fun clearIfMatch(ctx: Context, id: String) {
         if (id.isBlank()) return
         val sp = p(ctx)

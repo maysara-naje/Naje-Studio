@@ -15,6 +15,9 @@ object LiveBalance {
 
     fun set(b: Double?) { if (b != null && b.isFinite()) value = b }
 
+    /** Sign-out wipe so the next account never flashes the previous balance. */
+    fun clear() { value = null }
+
     suspend fun refresh() { runCatching { Backend.balance() }.onSuccess { set(it) } }
 
     /** Plain text for the drawer (GC-060, matches BalanceTopDropdown): integers without decimals, fractions with 2 decimals, locale independent. */

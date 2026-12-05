@@ -727,6 +727,8 @@ object Caps {
     suspend fun reload() = load(force = true)
     /** 503 bots_offline from any /api/bots* — hide the section; never toast as connection error. */
     fun markBotsOffline() { bots = false; botsCompute = false }
+    /** Sign-out wipe: the next account must re-fetch its own capabilities. */
+    fun clear() { live = false; learn = false; build = false; forms = true; bots = false; botsCompute = false; loaded = false }
 }
 
 object LiveCall {
@@ -741,8 +743,10 @@ object UserFlags {
     /** nov27-12a: server `meteredBilling` boolean (separate from NAJE_CAPS). Off = the usage section, budget card and nudges stay hidden. */
     var metered by mutableStateOf(false)
     private var forUid: String? = null
-    suspend fun load() { val u = Backend.uid ?: run { admin = false; motion = false; metered = false; forUid = null; return }; if (forUid == u) return
+    suspend fun load() { val u = Backend.uid ?: run { clear(); return }; if (forUid == u) return
         runCatching { JSONObject(Backend.get("/api/me/flags")) }.onSuccess { j -> admin = j.optBoolean("admin"); motion = j.optBoolean("motion"); metered = j.optBoolean("meteredBilling"); forUid = u } }
+    /** Sign-out wipe: no admin/motion doors for the next account on this device. */
+    fun clear() { admin = false; motion = false; metered = false; forUid = null }
     fun type(t: String) = t
 }
 /** original = the raw speech-to-text line when Naje Lite corrected it (tap shows it). */

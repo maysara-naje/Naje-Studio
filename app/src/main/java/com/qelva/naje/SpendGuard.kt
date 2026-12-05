@@ -21,6 +21,8 @@ object SpendGuard {
     fun holdFirst(task: () -> Unit): Boolean = false
     private fun key() = "spend_" + (Backend.uid ?: "anon")
     fun load(ctx: Context) { cap = ctx.getSharedPreferences(key(), 0).getInt("cap", 0) }
+    /** Sign-out wipe: drop any pending prompt and sheet for the previous account. */
+    fun clear() { pending = null; sheet = false; cap = 0; autoAllow = true; mode = "auto" }
     fun save(ctx: Context) { ctx.getSharedPreferences(key(), 0).edit().putBoolean("auto", autoAllow).putInt("cap", cap).apply() }
     /** Always returns null; metering and short-balance handling live on the server. */
     fun ask(cost: Double, balance: Double?): String? = null

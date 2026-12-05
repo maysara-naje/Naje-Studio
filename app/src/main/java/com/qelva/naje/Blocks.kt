@@ -3163,6 +3163,14 @@ internal val SVG_ALLOWED_ATTRS = setOf(
 private val SVG_SAFE_VALUE_RX = Regex("^[a-zA-Z0-9#.,()%'\"\\s_\\-+]+$")
 private val SVG_URL_REF_RX = Regex("^url\\(#([^)\"']+)\\)$")
 
+/** Attributes the XML spec spells camelCase: the allowlist matches lowercase, output restores canon. */
+private val SVG_CANONICAL_ATTR_NAMES = mapOf(
+    "viewbox" to "viewBox",
+    "gradienttransform" to "gradientTransform",
+    "preserveaspectratio" to "preserveAspectRatio",
+    "textlength" to "textLength",
+)
+
 /** Keep only `url(#local)` references; any other url() (external file, data:) is dropped. */
 internal fun svgSafePaintValue(value: String): String? {
     val v = value.trim()
@@ -3241,7 +3249,8 @@ private fun appendSanitizedSvgNode(node: org.w3c.dom.Node, out: StringBuilder, i
             if (name == "xmlns" || name.startsWith("xmlns:")) continue
             if (name !in SVG_ALLOWED_ATTRS && name != "href" && name != "xlink:href" && name != "style") continue
             val safe = svgSafeAttrValue(name, a.nodeValue ?: continue) ?: continue
-            out.append(' ').append(if (name == "xlink:href") "href" else name)
+            val outName = if (name == "xlink:href") "href" else SVG_CANONICAL_ATTR_NAMES[name] ?: name
+            out.append(' ').append(outName)
                 .append("=\"").append(svgEscapeAttr(safe)).append('"')
         }
     }
@@ -3704,7 +3713,7 @@ private fun NajeInteractivePollBlock(
  * NAJE-ASSESSMENT — Interactive Personality / Exploratory Assessment Card
  * ============================================================================ */
 
-private data class AssessmentQuestionItem(
+internal data class AssessmentQuestionItem(
     val number: String,
     val title: String,
     val scenario: String,
@@ -4323,6 +4332,21 @@ private val CLARIFY_Q_FENCE_RX = Regex("^(?:###?\\s*)?(\\d+)[.\\-)]\\s+(.+)$")
 private val CLARIFY_Q_PROSE_RX = Regex("^(?:###?\\s*)?(\\d+)[.\\-)]\\s+(.+\\?|.+\\؟)$")
 private val CLARIFY_OPT_RX = Regex("^[-*•]\\s+(.+)$")
 
+/**
+ * Build/agent intent signals required before plain prose (numbered questions + bullets) may
+ * become an execution card. Ordinary answers (surveys, lessons, explanations) lack these words,
+ * so they stay prose. Fenced/structured payloads never need this gate.
+ */
+internal val CLARIFY_BUILD_INTENT_RX = Regex(
+    "(تنفيذ|نفذ|وكيل|وكلاء|مستودع|خطة التنفيذ|جهز الخطة|مهمة برمجية|انشئ|ابن لي|برمج|نفذها|deploy|agent|github|pull request|\\brepo\\b|\\bcommit\\b|\\bbuild\\b|implement)",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun proseHasBuildIntent(text: String): Boolean = CLARIFY_BUILD_INTENT_RX.containsMatchIn(text)
+
+internal fun userShowsBuildIntent(userPrompt: String?): Boolean =
+    !userPrompt.isNullOrBlank() && CLARIFY_BUILD_INTENT_RX.containsMatchIn(userPrompt)
+
 private fun parseClarifyQuestionsFromLines(raw: String, requireQuestionMark: Boolean): List<ClarificationQuestion> {
     val out = mutableListOf<ClarificationQuestion>()
     var currNumber = 0
@@ -4448,8 +4472,10 @@ internal fun extractClarificationSpecFromText(
         return ClarificationExtractionResult(defaultGithubClarificationSpec(), content)
     }
 
+    // Prose fallback: only when the text itself (or the user's prompt) shows build/agent intent.
+    // Ordinary numbered prose (surveys, lessons, explanations) must stay prose, never an execution card.
     val parsedQuestions = parseClarifyQuestionsFromLines(content, requireQuestionMark = true)
-    if (parsedQuestions.size in 2..5) {
+    if (parsedQuestions.size in 2..5 && (proseHasBuildIntent(content) || userShowsBuildIntent(userPrompt))) {
         return ClarificationExtractionResult(
             spec = ClarificationFlowSpec(
                 heading = L("خليني أحدد لك التنفيذ المناسب", "Let me pin down the right implementation"),
@@ -5532,6 +5558,7 @@ private fun stageTitle(raw: String): String? {
     val shape = RoundedCornerShape(16.dp)
     val fullSnackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val scopedToastHandler = LocalStageHandlers.current.toast
     fun dispatchToast(msg: String, kind: StageToastKind) {
         if (full) {
             scope.launch {
@@ -5543,8 +5570,7 @@ private fun stageTitle(raw: String): String? {
                 )
             }
         } else {
-            val scopedToast = LocalStageHandlers.current.toast
-            val handler = scopedToast ?: StageRuntime.toast
+            val handler = scopedToastHandler ?: StageRuntime.toast
             if (handler != null) handler(msg, kind)
             else android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
         }
@@ -5593,7 +5619,7 @@ private fun stageTitle(raw: String): String? {
                 onHeight = { height = it },
                 onPreview = { previewSrc = it },
                 onCloseFull = null,
-                onToast = ::dispatchToast,
+                onToast = { m, k -> dispatchToast(m, k) },
                 onSend = scoped.send,
                 onAttach = scoped.attach,
             )
@@ -5659,7 +5685,7 @@ private fun stageTitle(raw: String): String? {
                             onHeight = { },
                             onPreview = { previewSrc = it },
                             onCloseFull = { full = false },
-                            onToast = ::dispatchToast,
+                            onToast = { m, k -> dispatchToast(m, k) },
                             onSend = scopedFull.send,
                             onAttach = scopedFull.attach,
                         )

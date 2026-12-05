@@ -119,6 +119,60 @@ class BotUsageTest {
     }
 
     @Test
+    fun budgetAlertNeverInventsSoftStopFromThresholdOrLevel() {
+        // 100% usage with NO explicit stop flag: alert level, but no stop and no
+        // stop wording in the default summary, and no invented upgrade prompt.
+        val full = parseBotUsageAlertState(
+            JSONObject("""{"alerts":{"percentUsed":100,"level":"limit_100"}}"""),
+        )
+        assertEquals(BotBudgetAlertLevel.LIMIT_100, full.level)
+        assertFalse(full.softStopped)
+        assertFalse(full.upgradeRecommended)
+        assertFalse(full.summaryMessage(en = false).contains("الإيقاف المؤقت"))
+        assertFalse(full.summaryMessage(en = true).contains("Soft stop"))
+        assertTrue(full.summaryMessage(en = false).contains("١٠٠٪"))
+
+        // A 100% item threshold alone is an alert, not a stop.
+        val itemOnly = parseBotUsageAlertState(
+            JSONObject("""{"alerts":{"items":[{"id":"a1","threshold":100,"message":"limit hit"}]}}"""),
+        )
+        assertFalse(itemOnly.softStopped)
+        assertFalse(itemOnly.items.single().softStop)
+        assertEquals(BotBudgetAlertLevel.LIMIT_100, itemOnly.items.single().level)
+        assertEquals(BotBudgetAlertLevel.LIMIT_100, itemOnly.level)
+
+        // Bare message-only items with no threshold/level/flag are not an active alert.
+        val noise = parseBotUsageAlertState(
+            JSONObject("""{"alerts":{"items":[{"id":"n1","message":"hello"}]}}"""),
+        )
+        assertEquals(BotBudgetAlertLevel.OK, noise.level)
+        assertFalse(noise.softStopped)
+        assertFalse(noise.hasActiveAlert)
+
+        // Explicit stop flag still means stop: level, wording, and upgrade CTA stay.
+        val stopped = parseBotUsageAlertState(
+            JSONObject("""{"alerts":{"percentUsed":100,"softStopped":true}}"""),
+        )
+        assertTrue(stopped.softStopped)
+        assertTrue(stopped.hasActiveAlert)
+        assertEquals(BotBudgetAlertLevel.LIMIT_100, stopped.level)
+        assertTrue(stopped.summaryMessage(en = false).contains("الإيقاف المؤقت"))
+        assertTrue(stopped.summaryMessage(en = true).contains("Soft stop"))
+
+        // Upgrade prompt only from the explicit server flag — not from WARN_80/LIMIT_100.
+        val warn80 = parseBotUsageAlertState(
+            JSONObject("""{"alerts":{"percentUsed":82,"level":"warn_80"}}"""),
+        )
+        assertEquals(BotBudgetAlertLevel.WARN_80, warn80.level)
+        assertFalse(warn80.softStopped)
+        assertFalse(warn80.upgradeRecommended)
+        val warn80Flagged = parseBotUsageAlertState(
+            JSONObject("""{"alerts":{"percentUsed":82,"level":"warn_80","upgradeRecommended":true}}"""),
+        )
+        assertTrue(warn80Flagged.upgradeRecommended)
+    }
+
+    @Test
     fun parseServerDrivenBotPlansNeverInventsMissingLimitsOrPrices() {
         val json = JSONObject(
             """

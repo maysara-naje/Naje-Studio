@@ -248,16 +248,26 @@ data class BotUsageAlertState(
     val items: List<BotUsageAlertItem> = emptyList(),
 ) {
     val hasActiveAlert: Boolean
-        get() = softStopped || level != BotBudgetAlertLevel.OK || items.isNotEmpty()
+        get() = softStopped || level != BotBudgetAlertLevel.OK
 
     fun summaryMessage(en: Boolean = Lang.en): String {
         val explicit = if (en) messageEn.ifBlank { messageAr } else messageAr.ifBlank { messageEn }
         if (explicit.isNotBlank()) return explicit
         return when (level) {
-            BotBudgetAlertLevel.LIMIT_100 -> if (en) {
-                "You've reached 100% of your bot plan budget. Soft stop is active — upgrade your plan to keep running."
+            // LIMIT_100 is a budget-level alert; only claim an actual stop when the
+            // server explicitly set softStopped — never invent it from the threshold.
+            BotBudgetAlertLevel.LIMIT_100 -> if (softStopped) {
+                if (en) {
+                    "You've reached 100% of your bot plan budget. Soft stop is active — upgrade your plan to keep running."
+                } else {
+                    "وصلت إلى ١٠٠٪ من حد باقة البوت. تم تفعيل الإيقاف المؤقت — يمكنك الترقية للمتابعة فوراً."
+                }
             } else {
-                "وصلت إلى ١٠٠٪ من حد باقة البوت. تم تفعيل الإيقاف المؤقت — يمكنك الترقية للمتابعة فوراً."
+                if (en) {
+                    "You've reached 100% of your bot plan budget for this period."
+                } else {
+                    "وصلت إلى ١٠٠٪ من حد باقة البوت لهذه الفترة."
+                }
             }
             BotBudgetAlertLevel.WARN_80 -> if (en) {
                 "You've used 80% of your bot plan budget for this period."
@@ -666,7 +676,8 @@ fun parseBotUsageAlertState(json: JSONObject?): BotUsageAlertState {
             for (i in 0 until itemsArr.length()) {
                 val o = itemsArr.optJSONObject(i) ?: continue
                 val th = o.optFiniteInt("threshold", "thresholdPct", "threshold_pct", "percent", "pct")
-                val soft = o.optBoolOrNull("softStop", "soft_stop", "softStopped") == true || (th != null && th >= 100)
+                // Never infer a stop from the threshold: only an explicit server flag counts.
+                val soft = o.optBoolOrNull("softStop", "soft_stop", "softStopped") == true
                 val itemLevel = BotBudgetAlertLevel.fromWire(o.optCleanStr("level", "severity", "state"))
                     ?: BotBudgetAlertLevel.fromPercent(th?.toDouble(), soft)
                 val msgAr = sanitizeBotCopy(o.optCleanStr("messageAr", "message_ar", "message", "text"))
@@ -691,8 +702,10 @@ fun parseBotUsageAlertState(json: JSONObject?): BotUsageAlertState {
         }
     }
 
-    // Infer triggered thresholds from percentUsed or softStopped if server only reported percentUsed
-    val effectiveSoftStop = softStopped || items.any { it.softStop } || levelFromWire == BotBudgetAlertLevel.LIMIT_100
+    // Infer triggered thresholds from percentUsed if server only reported percentUsed.
+    // softStopped comes ONLY from the explicit wire flag above — a 100% alert level
+    // or a 100% item threshold is not a stop.
+    val effectiveSoftStop = softStopped
     if (pct != null) {
         if (pct >= 50.0 && triggeredMap[50]?.first != true) triggeredMap[50] = true to null
         if (pct >= 80.0 && triggeredMap[80]?.first != true) triggeredMap[80] = true to null
@@ -722,8 +735,9 @@ fun parseBotUsageAlertState(json: JSONObject?): BotUsageAlertState {
     val msgEn = sanitizeBotCopy(alertsObj.optCleanStr("messageEn", "message_en", "summaryEn", "summary_en"))
     val upgAr = sanitizeBotCopy(alertsObj.optCleanStr("upgradeMessageAr", "upgrade_message_ar", "upgradeAr"))
     val upgEn = sanitizeBotCopy(alertsObj.optCleanStr("upgradeMessageEn", "upgrade_message_en", "upgradeEn"))
+    // Explicit server signal only: never invent an upgrade prompt from the alert level.
     val upgradeRec = alertsObj.optBoolOrNull("upgradeRecommended", "upgrade_recommended", "suggestUpgrade")
-        ?: (resolvedLevel == BotBudgetAlertLevel.WARN_80 || resolvedLevel == BotBudgetAlertLevel.LIMIT_100)
+        ?: false
 
     return BotUsageAlertState(
         percentUsed = pct,

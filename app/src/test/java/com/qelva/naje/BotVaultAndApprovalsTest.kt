@@ -160,6 +160,56 @@ class BotVaultAndApprovalsTest {
     }
 
     @Test
+    fun unknownApprovalStatusFailsClosedAndNeverShowsActions() {
+        // Explicit pending states stay actionable.
+        listOf("pending", "waiting", "waiting_approval", "open", "requested", " Pending ").forEach { raw ->
+            val s = BotApprovalStatus.fromWire(raw)
+            assertEquals("pending expected for [$raw]", BotApprovalStatus.PENDING, s)
+            assertTrue(s.isPending)
+            assertTrue(s.isActionable)
+        }
+        // Missing field: legacy pending-list payloads predate the status field.
+        assertEquals(BotApprovalStatus.PENDING, BotApprovalStatus.fromWire(null))
+        assertEquals(BotApprovalStatus.PENDING, BotApprovalStatus.fromWire(""))
+        assertEquals(BotApprovalStatus.PENDING, BotApprovalStatus.fromWire("   "))
+
+        // Any explicit but unrecognized state (failed/executing/running/partial/…) is
+        // UNKNOWN: not pending, not actionable, and shown with a non-pending label.
+        listOf("failed", "error", "running", "executing", "partial", "in_progress", "foobar", "sent_ok_x").forEach { raw ->
+            val s = BotApprovalStatus.fromWire(raw)
+            assertEquals("UNKNOWN expected for [$raw]", BotApprovalStatus.UNKNOWN, s)
+            assertFalse(s.isPending)
+            assertFalse(s.isActionable)
+        }
+        assertEquals("حالة غير معروفة", BotApprovalStatus.UNKNOWN.label(en = false))
+        assertEquals("Unknown status", BotApprovalStatus.UNKNOWN.label(en = true))
+
+        // Known terminal states stay resolved too.
+        listOf("approved", "denied", "expired").forEach { raw ->
+            val s = BotApprovalStatus.fromWire(raw)
+            assertFalse(s.isPending)
+            assertFalse(s.isActionable)
+        }
+
+        // Unknown items never inflate the pending count and sort as resolved.
+        val approvals = listOf(
+            BotApprovalRequest(id = "a1", status = BotApprovalStatus.PENDING),
+            BotApprovalRequest(id = "a2", status = BotApprovalStatus.fromWire("executing")),
+            BotApprovalRequest(id = "a3", status = BotApprovalStatus.fromWire("failed")),
+        )
+        assertEquals(1, countPendingBotApprovals(approvals))
+        assertTrue(BotApprovalFilter.PENDING.matches(approvals[0]))
+        assertFalse(BotApprovalFilter.PENDING.matches(approvals[1]))
+        assertTrue(BotApprovalFilter.RESOLVED.matches(approvals[1]))
+        assertTrue(BotApprovalFilter.RESOLVED.matches(approvals[2]))
+
+        // End-to-end through the JSON parser: an executing approval is not actionable.
+        val parsed = parseBotApprovalRequest(JSONObject("""{"approvalId":"apr_x","status":"executing"}"""))!!
+        assertEquals(BotApprovalStatus.UNKNOWN, parsed.status)
+        assertFalse(parsed.status.isActionable)
+    }
+
+    @Test
     fun pushDeepLinkParserExtractsPendingApprovalFromLinkAndIntent() {
         val fromScheme = BotApprovalDeepLink.parseLink("naje://bot/approvals/apr_901?botId=bot_a&taskId=bt_3")
         assertNotNull(fromScheme)

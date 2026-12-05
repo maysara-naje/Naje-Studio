@@ -182,9 +182,12 @@ val LuPanelLeft: ImageVector by lazy { lu("panel-left", "M5 3H19A2 2 0 0 1 21 5V
 val LuBell: ImageVector by lazy { lu("bell", "M10.268 21a2 2 0 0 0 3.464 0", "M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326") }
 val LuAlertTriangle: ImageVector by lazy { lu("alert-triangle", "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3", "M12 9v4", "M12 17h.01") }
 
-/** G2-111: Scrub underlying provider/model names from reasoning & liveActivity strings (matches NajeReasoningIndicator.tsx:86 + standing rule). */
+/** G2-111: Scrub underlying provider/model names from reasoning & liveActivity strings (matches NajeReasoningIndicator.tsx:86 + standing rule).
+ *  Covers bare names, snake_case / kebab-case / dotted model IDs (gemini_pro, deepseek-chat, vertex_ai),
+ *  spaced forms (Vertex AI) and vendor/model paths (nvidia/llama-3.1-nemotron). Longer ID alternatives
+ *  precede bare names so `gemini-pro` never degrades to a bare `gemini` + leftover suffix. */
 private val PROVIDER_NAME_REGEX = Regex(
-    """\b(?:Google\s*ADK|naje_adk_computer_agent|gemini-[a-z0-9.\-]+|gemini|grok-[a-z0-9.\-]+|grok|veo-[a-z0-9.\-]+|imagen-[a-z0-9.\-]+|imagen|openai|gpt-[a-z0-9.\-]+|claude-[a-z0-9.\-]+|anthropic)\b""",
+    """\b(?:Google\s*ADK|naje_adk_computer_agent|gemini[-_][a-z0-9.\-]+|gemini|vertex[-_\s]?ai|vertex|nvidia(?:\/[a-z0-9.\-_]+)?|nim|nemotron(?:[-_][a-z0-9.\-]+)?|kimi(?:[-_][a-z0-9.\-]+)?|deepseek(?:[-_][a-z0-9.\-]+)?|grok[-_][a-z0-9.\-]+|grok|veo[-_][a-z0-9.\-]+|imagen[-_][a-z0-9.\-]+|imagen|openai|gpt[-_][a-z0-9.\-]+|claude[-_][a-z0-9.\-]+|anthropic)\b""",
     RegexOption.IGNORE_CASE,
 )
 
@@ -298,17 +301,33 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
         // Live line (round 2): if the server is running a mission for this user, show what Naje is actually doing now
         // (mission title + the running step, from autonoma_missions). Only when nothing runs do the capability phrases rotate.
         var now by remember { mutableStateOf<String?>(if (PreviewFlags.sub == "now") (if (Lang.en) "Working on: Perfume landing page · step 2 of 3 · Generating product images" else "عم يشتغل على: صفحة هبوط للعطر · خطوة ٢ من ٣ · توليد صور المنتج") else null) }
-        LaunchedEffect(Unit) { if (PreviewFlags.screen == null) while (true) {
-            val uid = Backend.uid
-            if (uid != null) runCatching { Backend.fsQuery("autonoma_missions", mapOf("ownerId" to uid), 20) }.onSuccess { all ->
-                val m = all.filter { it.optString("status") == "executing" && System.currentTimeMillis() - it.optLong("updatedAt") < 45 * 60 * 1000 }.maxByOrNull { it.optLong("updatedAt") }
-                now = m?.let { r -> val st = r.optJSONArray("steps") ?: org.json.JSONArray(); val n = st.length()
-                    val i = (0 until n).firstOrNull { st.getJSONObject(it).optString("status") == "running" }
-                    val title = r.optString("missionTitle").ifBlank { r.optString("title") }.take(48)
-                    val step = i?.let { st.getJSONObject(it).optString("title").take(48) }.orEmpty()
-                    buildString { append(if (Lang.en) "Working on: " else "عم يشتغل على: "); append(title)
-                        if (i != null) { append(if (Lang.en) " · step ${i + 1} of $n" else " · خطوة ${i + 1} من $n"); if (step.isNotBlank()) append(" · $step") } } } }
-            kotlinx.coroutines.delay(8000) } }
+        // Cost guard: poll only while RESUMED, server-side status filter, small limit,
+        // 30 s cadence backing off to 60 s after consecutive empty polls.
+        val welcomeLife = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(Unit) {
+            if (PreviewFlags.screen != null) return@LaunchedEffect
+            var emptyStreak = 0
+            while (true) {
+                val resumed = welcomeLife.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+                val uid = Backend.uid
+                if (resumed && uid != null) runCatching {
+                    Backend.fsQuery("autonoma_missions", mapOf("ownerId" to uid, "status" to "executing"), 5)
+                }.recoverCatching {
+                    // Composite ownerId+status filter may lack a Firestore index; fall back to ownerId only.
+                    Backend.fsQuery("autonoma_missions", mapOf("ownerId" to uid), 5)
+                }.onSuccess { all ->
+                    val all = all.filter { it.optString("status") == "executing" }
+                    val m = all.filter { System.currentTimeMillis() - it.optLong("updatedAt") < 45 * 60 * 1000 }.maxByOrNull { it.optLong("updatedAt") }
+                    emptyStreak = if (m == null) emptyStreak + 1 else 0
+                    now = m?.let { r -> val st = r.optJSONArray("steps") ?: org.json.JSONArray(); val n = st.length()
+                        val i = (0 until n).firstOrNull { st.getJSONObject(it).optString("status") == "running" }
+                        val title = r.optString("missionTitle").ifBlank { r.optString("title") }.take(48)
+                        val step = i?.let { st.getJSONObject(it).optString("title").take(48) }.orEmpty()
+                        buildString { append(if (Lang.en) "Working on: " else "عم يشتغل على: "); append(title)
+                            if (i != null) { append(if (Lang.en) " · step ${i + 1} of $n" else " · خطوة ${i + 1} من $n"); if (step.isNotBlank()) append(" · $step") } } } }
+                kotlinx.coroutines.delay(if (emptyStreak >= 3) 60_000 else 30_000)
+            }
+        }
         if (now != null) Row(Modifier.padding(top = 10.dp).clip(CircleShape).background(Tw.zinc100).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             val pulse by rememberInfiniteTransition(label = "now").animateFloat(.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "dot")
             Box(Modifier.size(6.dp).graphicsLayer { alpha = if (still) 1f else pulse }.clip(CircleShape).background(Tw.ink)); Spacer(Modifier.width(8.dp))
@@ -841,6 +860,9 @@ data class UiBillingReceipt(
     val currency: String = "نقطة",
     val breakdown: UiBillingBreakdown = UiBillingBreakdown(),
     val newBalance: Double? = null,
+    /** True only when the server explicitly confirms atomic ledger reconciliation
+     *  (`reconciled` / `reconciledWithLedger` / `reconciled_with_ledger` / `ledgerCommitted`). */
+    val reconciled: Boolean = false,
 ) {
     companion object {
         fun fromJson(o: JSONObject?): UiBillingReceipt? {
@@ -861,11 +883,15 @@ data class UiBillingReceipt(
             val codeTokens = numI(codeObj, "tokens").let { if (it > 0) it else ((codeIn ?: 0) + (codeOut ?: 0)) }
             val newBal = if (!o.isNull("newBalance")) o.optDouble("newBalance").takeIf { !it.isNaN() } else null
             val ts = o.optLong("timestamp", 0L).let { if (it > 0L) it else System.currentTimeMillis() }
+            val ledger = o.optJSONObject("ledger") ?: o.optJSONObject("ledgerAudit")
+            fun flag(vararg keys: String): Boolean =
+                keys.any { k -> (!o.isNull(k) && o.optBoolean(k, false)) || (ledger != null && !ledger.isNull(k) && ledger.optBoolean(k, false)) }
             return UiBillingReceipt(
                 receiptId = o.optString("receiptId").ifBlank { "rcpt-ui" },
                 timestamp = ts,
                 grandTotal = numD(o, "grandTotal"),
                 currency = o.optString("currency").ifBlank { "نقطة" },
+                reconciled = flag("reconciled", "reconciledWithLedger", "reconciled_with_ledger", "ledgerCommitted", "atomicCommitted"),
                 breakdown = UiBillingBreakdown(
                     code = UiBillingCodeBreakdown(
                         tokens = codeTokens,
@@ -1359,13 +1385,25 @@ fun UiBillingReceiptCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(LuCheckCircle2, null, Modifier.size(10.dp), tint = Color(0xFF10B981))
-                        Text(
-                            if (en) "Atomically reconciled in Firestore ledger." else "تم اعتماد الخصم ذرياً في دفتر حسابات فايرستور دون تكرار.",
-                            color = metaCol,
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                        )
+                        // The atomic-reconciliation claim is shown only when the server explicitly
+                        // confirms it; otherwise a neutral receipt-issued line avoids false certainty.
+                        if (receipt.reconciled) {
+                            Icon(LuCheckCircle2, null, Modifier.size(10.dp), tint = Color(0xFF10B981))
+                            Text(
+                                if (en) "Atomically reconciled in Firestore ledger." else "تم اعتماد الخصم ذرياً في دفتر حسابات فايرستور دون تكرار.",
+                                color = metaCol,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        } else {
+                            Icon(LuCheckCircle2, null, Modifier.size(10.dp), tint = metaCol)
+                            Text(
+                                if (en) "Receipt issued — ledger confirmation pending." else "تم إصدار الإيصال — بانتظار تأكيد الخصم في الدفتر.",
+                                color = metaCol,
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                            )
+                        }
                     }
                 }
             }
@@ -1937,7 +1975,7 @@ fun ChatOptionsMenuSheet(
                 optRow(LuHouse, if (en) "Add to home" else "إضافة إلى الشاشة الرئيسية") {
                     showMenuSheet = false
                     dismiss()
-                    pinShortcut(ctx, chatId, displayTitle)
+                    toastPinResult(ctx, pinShortcut(ctx, chatId, displayTitle))
                 }
 
                 if (hasMessages) {
@@ -2332,11 +2370,27 @@ fun ChatOptionsMenuSheet(
     Box(modifier.height(36.dp).clip(RoundedCornerShape(12.dp)).background(when { danger -> W.rose; primary -> W.ink; else -> W.zinc100 }).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Text(label, color = if (primary || danger) (if (danger) Color.White else W.inverse) else W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
 
-private fun pinShortcut(ctx: android.content.Context, id: String?, title: String) = runCatching {
-    val sm = ctx.getSystemService(android.content.pm.ShortcutManager::class.java) ?: return@runCatching
-    if (!sm.isRequestPinShortcutSupported) return@runCatching
-    val i = android.content.Intent(ctx, MainActivity::class.java).setAction(android.content.Intent.ACTION_VIEW).putExtra("naje_link", "/chat?chat=" + (id ?: ""))
-    sm.requestPinShortcut(android.content.pm.ShortcutInfo.Builder(ctx, "chat_" + (id ?: "new")).setShortLabel(title.take(24)).setIcon(android.graphics.drawable.Icon.createWithResource(ctx, R.mipmap.ic_launcher)).setIntent(i).build(), null)
+/** Result of an "Add to home screen" pin request (surfaces silently-failing launchers to the user). */
+enum class PinShortcutResult { PINNED, UNSUPPORTED, FAILED }
+
+private fun pinShortcut(ctx: android.content.Context, id: String?, title: String): PinShortcutResult = runCatching {
+    val sm = ctx.getSystemService(android.content.pm.ShortcutManager::class.java) ?: return@runCatching PinShortcutResult.UNSUPPORTED
+    if (!sm.isRequestPinShortcutSupported) return@runCatching PinShortcutResult.UNSUPPORTED
+    // Never build a shortcut to `/chat?chat=` (empty id) — fall back to the home route.
+    val link = if (id.isNullOrBlank()) "/chat" else "/chat?chat=$id"
+    val i = android.content.Intent(ctx, MainActivity::class.java).setAction(android.content.Intent.ACTION_VIEW).putExtra("naje_link", link)
+    sm.requestPinShortcut(android.content.pm.ShortcutInfo.Builder(ctx, "chat_" + (id?.takeIf { it.isNotBlank() } ?: "new")).setShortLabel(title.take(24)).setIcon(android.graphics.drawable.Icon.createWithResource(ctx, R.mipmap.ic_launcher)).setIntent(i).build(), null)
+    PinShortcutResult.PINNED
+}.getOrDefault(PinShortcutResult.FAILED)
+
+/** Toast feedback for the pin request (silent `requestPinShortcut` leaves users guessing otherwise). */
+private fun toastPinResult(ctx: android.content.Context, res: PinShortcutResult) {
+    val msg = when (res) {
+        PinShortcutResult.PINNED -> if (Lang.en) "Shortcut request sent — confirm it on your home screen." else "تم إرسال طلب الاختصار — أكّده من شاشتك الرئيسية."
+        PinShortcutResult.UNSUPPORTED -> if (Lang.en) "Your launcher doesn't support pinning shortcuts." else "مشغّل جهازك ما بيدعم تثبيت الاختصارات."
+        PinShortcutResult.FAILED -> if (Lang.en) "Couldn't create the shortcut. Try sharing the link instead." else "ما قدرنا ننشئ الاختصار. جرّب مشاركة الرابط بدلاً من ذلك."
+    }
+    android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
 }
 
 // ───────────────────────── Drawer ─────────────────────────
@@ -2357,9 +2411,10 @@ private fun pinShortcut(ctx: android.content.Context, id: String?, title: String
     val u = Backend.auth?.currentUser
     val name = if (preview) "Mahmoud" else (u?.displayName?.takeIf { it.isNotBlank() } ?: u?.email?.substringBefore("@") ?: tr(R.string.s_c0f5269a))
     val email = if (preview) "mahmud@example.com" else (u?.email ?: "")
-    // Metering v3: the live balance lives only here. One fetch when the drawer opens, then a 3 s poll while it stays open.
+    // Metering v3: the live balance lives only here. One fetch when the drawer opens (TTL-guarded);
+    // streams, purchases and deductions push fresh values via LiveBalance.set, so no polling loop.
     val bal: Double? = if (preview) (LiveBalance.value ?: 9880.0) else LiveBalance.value
-    LaunchedEffect(open) { if (!preview && open) { while (true) { LiveBalance.refresh(); kotlinx.coroutines.delay(3000) } } }
+    LaunchedEffect(open) { if (!preview && open) LiveBalance.refreshIfStale() }
     Row(Modifier.fillMaxWidth().najeGlass(16.dp, 6.dp).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box { Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF27272A)), contentAlignment = Alignment.Center) { Text(name.take(1).uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
             Box(Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(8.dp).clip(CircleShape).background(Color.White).padding(1.dp).clip(CircleShape).background(W.emerald)) }
@@ -2575,7 +2630,14 @@ fun formatNajeErrorJson(ctx: android.content.Context, rawError: String): String 
                 .put("emoji", "shield")
                 .put("icon", "shield")
                 .put("intro", if (en) "This tool was paused or blocked by safety policies or resource limits." else "توقّف تشغيل الأداة بسبب سياسات الأمان أو قيود الموارد.")
-                .put("explanation", if (errStr.length > 200) errStr.take(200) + "..." else errStr)
+                // Never surface the raw server error to the user: fixed localized copy only.
+                // The raw text stays in `errorStr` for the admin-only dev log (scrubbed at display time).
+                .put("explanation", if (en) {
+                    "The tool could not run because of its current access or resource limits."
+                } else {
+                    "ما قدرنا نشغّل الأداة بسبب صلاحياتها أو حدود الموارد الحالية."
+                })
+                .put("supportCode", "capability_unknown")
                 .put("solutions", JSONArray(if (en) listOf(
                     "Check that the capability package is enabled.",
                     "Use Standard quality for lighter execution.",
@@ -2665,6 +2727,7 @@ fun formatRefundedErrorJson(rawError: String): String {
             WebData.t(ctx, "chatui.errCard.s2", if (en) "Check your internet connection." else "تأكّد من اتصال الإنترنت عندك."),
         )
         var errorStr = ""
+        var supportCode = ""
         runCatching {
             val clean = jsonContent.trimStart().removePrefix("__NAJE_ERROR_JSON__:")
             val o = JSONObject(clean)
@@ -2677,14 +2740,16 @@ fun formatRefundedErrorJson(rawError: String): String {
                 if (list.isNotEmpty()) solutions = list
             }
             o.optString("errorStr").takeIf { it.isNotBlank() }?.let { errorStr = it }
+            o.optString("supportCode").takeIf { it.isNotBlank() }?.let { supportCode = it }
         }.onFailure { errorStr = jsonContent }
-        listOf(title, iconKey, intro, explanation, errorStr) to solutions
+        listOf(title, iconKey, intro, explanation, errorStr, supportCode) to solutions
     }
     val title = parsed.first[0]
     val iconKey = parsed.first[1]
     val intro = parsed.first[2]
     val explanation = parsed.first[3]
     val errorStr = parsed.first[4]
+    val supportCode = parsed.first[5]
     val solutions = parsed.second
 
     val bg = if (IsDark) Color(0x334C0519) else Color(0xCCFFF1F2)
@@ -2830,32 +2895,41 @@ fun formatRefundedErrorJson(rawError: String): String {
             }
         }
 
-        // WhatsApp Support CTA (non-admin)
+        // WhatsApp Support CTA (non-admin): explicit confirm step. Only the localized user-facing
+        // copy plus a safe classification code ever leaves the app — never the raw server error,
+        // and the name/email go out only if the user keeps them checked.
         if (!UserFlags.admin) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(hair))
             val rawPhone = "+970567929170"
+            var waConfirm by remember { mutableStateOf(false) }
+            var waIncludeName by remember { mutableStateOf(true) }
+            var waIncludeEmail by remember { mutableStateOf(true) }
+            // Safe support payload: user-facing localized strings only (scrubbed), plus a
+            // classification code the support team can map — the raw `errorStr` never leaves the app.
+            val waCode = supportCode.ifBlank { iconKey.ifBlank { "unknown" } }
+            val u = Backend.auth?.currentUser
+            val unknown = WebData.t(ctx, "shared.unknownPerson", if (en) "Unknown" else "غير معروف")
+            fun waBody(includeName: Boolean, includeEmail: Boolean): String {
+                val tpl = WebData.t(
+                    ctx, "chatui.errCard.whatsappBody",
+                    if (en) "Hello NAJE support team\nI hit a technical error:\n\n*Error title:* {{title}}\n*Statement:* {{intro}}\n*Diagnosis:* {{explanation}}\n*Code:* {{code}}\n*User name:* {{name}}\n*Email:* {{email}}"
+                    else "مرحبا فريق دعم ناجي\nعم أواجه مشكلة فنية بالتطبيق:\n\n*عنوان الخطأ:* {{title}}\n*البيان:* {{intro}}\n*التشخيص:* {{explanation}}\n*الرمز:* {{code}}\n*الاسم:* {{name}}\n*البريد:* {{email}}",
+                )
+                return tpl
+                    .replace("{{title}}", sanitizeReasoningText(title))
+                    .replace("{{intro}}", sanitizeReasoningText(intro))
+                    .replace("{{explanation}}", sanitizeReasoningText(explanation))
+                    .replace("{{code}}", waCode)
+                    .replace("{{name}}", if (includeName) (u?.displayName?.ifBlank { null } ?: unknown) else unknown)
+                    .replace("{{email}}", if (includeEmail) (u?.email?.ifBlank { null } ?: unknown) else unknown)
+            }
             Row(
                 Modifier
                     .fillMaxWidth()
                     .pressScale(.97f)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color(0xFF059669))
-                    .clickable {
-                        val u = Backend.auth?.currentUser
-                        val unknown = WebData.t(ctx, "shared.unknownPerson", if (en) "Unknown" else "غير معروف")
-                        val tpl = WebData.t(
-                            ctx, "chatui.errCard.whatsappBody",
-                            if (en) "Hello NAJE support team\nI hit a technical error:\n\n*Error title:* {{title}}\n*Statement:* {{intro}}\n*Diagnosis:* {{explanation}}\n*User name:* {{name}}\n*Email:* {{email}}"
-                            else "مرحبا فريق دعم ناجي\nعم أواجه مشكلة فنية بالتطبيق:\n\n*عنوان الخطأ:* {{title}}\n*البيان:* {{intro}}\n*التشخيص:* {{explanation}}\n*الاسم:* {{name}}\n*البريد:* {{email}}",
-                        )
-                        val body = tpl
-                            .replace("{{title}}", title)
-                            .replace("{{intro}}", intro)
-                            .replace("{{explanation}}", explanation)
-                            .replace("{{name}}", u?.displayName?.ifBlank { null } ?: unknown)
-                            .replace("{{email}}", u?.email?.ifBlank { null } ?: unknown)
-                        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/970567929170?text=" + Uri.encode(body)))) }
-                    }
+                    .clickable { waConfirm = true }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
@@ -2865,6 +2939,52 @@ fun formatRefundedErrorJson(rawError: String): String {
                 Text(
                     WebData.t(ctx, "chatui.errCard.whatsappCta", if (en) "Contact NAJE support on WhatsApp" else "تواصل مع دعم ناجي على واتس آب") + " ($rawPhone)",
                     color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+                )
+            }
+            if (waConfirm) {
+                AlertDialog(
+                    onDismissRequest = { waConfirm = false },
+                    title = { Text(if (en) "Share diagnostics on WhatsApp?" else "مشاركة التشخيص عبر واتساب؟") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                if (en) "This opens WhatsApp with the text below. The raw technical error never leaves the app — only this summary and code \"$waCode\". Uncheck anything you prefer not to share."
+                                else "رح يفتح واتساب مع النص التالي. الخطأ التقني الخام ما بيطلع من التطبيق أبداً — فقط هالملخص والرمز \"$waCode\". شيل الصح عن أي شي ما بدك تشاركه.",
+                                fontSize = 12.sp,
+                            )
+                            Box(
+                                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(diagBg)
+                                    .border(1.dp, hair, RoundedCornerShape(8.dp)).padding(10.dp)
+                                    .heightIn(max = 160.dp).verticalScroll(rememberScrollState()),
+                            ) {
+                                Text(waBody(waIncludeName, waIncludeEmail), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = waIncludeName, onCheckedChange = { waIncludeName = it })
+                                Text(
+                                    (if (en) "Include my name" else "تضمين اسمي") + " (" + (u?.displayName?.ifBlank { null } ?: unknown) + ")",
+                                    Modifier.clickable { waIncludeName = !waIncludeName }.padding(start = 4.dp), fontSize = 12.sp,
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = waIncludeEmail, onCheckedChange = { waIncludeEmail = it })
+                                Text(
+                                    (if (en) "Include my email" else "تضمين بريدي") + " (" + (u?.email?.ifBlank { null } ?: unknown) + ")",
+                                    Modifier.clickable { waIncludeEmail = !waIncludeEmail }.padding(start = 4.dp), fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            waConfirm = false
+                            val body = waBody(waIncludeName, waIncludeEmail)
+                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/970567929170?text=" + Uri.encode(body)))) }
+                        }) { Text(if (en) "Open WhatsApp" else "افتح واتساب") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { waConfirm = false }) { Text(if (en) "Cancel" else "إلغاء") }
+                    },
                 )
             }
         }
@@ -2898,7 +3018,8 @@ fun formatRefundedErrorJson(rawError: String): String {
                             .border(1.dp, if (IsDark) Color(0xFF1F2937) else Color(0xFF4B5563), RoundedCornerShape(12.dp))
                             .padding(12.dp),
                     ) {
-                        Text(errorStr, Modifier.fillMaxWidth().padding(end = 32.dp).verticalScroll(rememberScrollState()), color = if (IsDark) Color(0xFF9CA3AF) else Color(0xFF1F2937), fontSize = 10.sp, fontFamily = FontFamily.Monospace, lineHeight = 14.sp)
+                        // Admin-only channel: scrub provider/model names even here before display.
+                        Text(sanitizeReasoningText(errorStr), Modifier.fillMaxWidth().padding(end = 32.dp).verticalScroll(rememberScrollState()), color = if (IsDark) Color(0xFF9CA3AF) else Color(0xFF1F2937), fontSize = 10.sp, fontFamily = FontFamily.Monospace, lineHeight = 14.sp)
                         Box(
                             Modifier
                                 .align(Alignment.TopEnd)
@@ -2906,7 +3027,7 @@ fun formatRefundedErrorJson(rawError: String): String {
                                 .background(if (IsDark) Color(0xCC111827) else Color.White)
                                 .border(1.dp, if (IsDark) Color(0xFF1F2937) else Color(0xFF4B5563), RoundedCornerShape(8.dp))
                                 .clickable {
-                                    clip.setText(AnnotatedString(errorStr.ifBlank { jsonContent }))
+                                    clip.setText(AnnotatedString(sanitizeReasoningText(errorStr).ifBlank { jsonContent }))
                                     copied = true
                                     scope.launch { kotlinx.coroutines.delay(2000); copied = false }
                                 }
@@ -3094,13 +3215,13 @@ private val StealthGhostEyes: ImageVector by lazy {
                 // Points
                 Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     val points = if (en) listOf(
-                        "No History Saved:" to "Messages exist only in your current session and are not stored in database history.",
+                        "No History Saved:" to "Messages exist only in your current session and are not added to your chat history.",
                         "Automatic Deletion:" to "Tapping Close or leaving the chat clears everything permanently.",
-                        "Complete Privacy:" to "Conversations are never used for model training or search indexing.",
+                        "Session Only:" to "Messages are not added to your chat list and disappear from this session when closed.",
                     ) else listOf(
-                        "ما في حفظ بالسجل:" to "الرسائل بتضل موجودة بس خلال جلستك، وما بتنسجل بقاعدة البيانات ولا بتنضاف لقائمة محادثاتك.",
+                        "ما في حفظ بالسجل:" to "الرسائل بتضل موجودة بس خلال جلستك، وما بتنضاف لقائمة محادثاتك.",
                         "حذف تلقائي:" to "لما تكبس «إغلاق» أو تطلع من المحادثة، بتختفي فوراً وما فيك ترجّعها.",
-                        "خصوصية كاملة:" to "نصوص هالمحادثة المؤقتة ما بتنستخدم لأي تدريب أو فهرسة بحث.",
+                        "ضمن الجلسة فقط:" to "الرسائل ما بتنضاف لسجل محادثاتك، وبتنحذف من هالجلسة بس تتسكر.",
                     )
                     points.forEach { (label, body) ->
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -3492,7 +3613,8 @@ private fun fmtDocNumber(v: Double): String {
 }
 
 // ───────────────────────── G2-067 Image Settings Inline Drop-up Panel (ImageChatPanel.tsx) ─────────────────────────
-private val IMAGE_PRESET_TO_ASPECT = mapOf(
+// internal for the preset/aspect consistency unit test.
+internal val IMAGE_PRESET_TO_ASPECT = mapOf(
     "fb_cover" to "16:9",
     "fb_post" to "1:1",
     "ig_square" to "1:1",
@@ -3508,17 +3630,20 @@ private val IMAGE_PRESET_TO_ASPECT = mapOf(
     "tt_video" to "9:16",
 )
 
-private val IMAGE_PANEL_PRESETS = listOf(
+// internal for the preset/aspect consistency unit test.
+internal val IMAGE_PANEL_PRESETS = listOf(
     "fb_cover" to "Facebook Cover (16:9)",
     "fb_post" to "Facebook Post (1:1)",
     "ig_square" to "Instagram Square (1:1)",
     "ig_portrait" to "Instagram Portrait (4:5)",
     "ig_story" to "Instagram Story / Reel (9:16)",
+    // tw_header / li_cover render at 16:9 end-to-end (IMAGE_PRESET_TO_ASPECT): the labels must not
+    // advertise 3:1 / 4:1, which this client cannot produce (IMAGE_ASPECT_IDS has neither).
     "tw_post" to "X / Twitter Post (16:9)",
-    "tw_header" to "X / Twitter Header (3:1)",
+    "tw_header" to "X / Twitter Header (16:9)",
     "yt_thumb" to "YouTube Thumbnail (16:9)",
     "yt_cover" to "YouTube Channel Art (16:9)",
-    "li_cover" to "LinkedIn Cover (4:1)",
+    "li_cover" to "LinkedIn Cover (16:9)",
     "li_post" to "LinkedIn Post (1:1)",
     "sc_story" to "Snapchat Story (9:16)",
     "tt_video" to "TikTok Video Background (9:16)",
@@ -3852,6 +3977,78 @@ fun insertNextSpeakerLineText(
     }
     return "$input$prefix"
 }
+
+/** Last explicitly-named speaker in `textBeforeCursor` (speaker display name, or null when none yet). */
+fun getLastDialogueSpeaker(
+    textBeforeCursor: String,
+    speaker1Name: String,
+    speaker2Name: String,
+    ctx: android.content.Context? = null,
+): String? {
+    val s1Fallback = ctx?.let { WebData.t(it, "chatui.sampleName1", "عمر") } ?: "عمر"
+    val s2Fallback = ctx?.let { WebData.t(it, "chatui.sampleName2", "سارة") } ?: "سارة"
+    val s1 = speaker1Name.trim().ifEmpty { s1Fallback }
+    val s2 = speaker2Name.trim().ifEmpty { s2Fallback }
+    for (line in textBeforeCursor.split('\n').asReversed()) {
+        val trimmed = line.trim()
+        if (trimmed.isEmpty()) continue
+        val colonIdx = trimmed.indexOf(':')
+        if (colonIdx != -1) {
+            val speakerPart = trimmed.substring(0, colonIdx).trim().lowercase(java.util.Locale.ROOT)
+            if (s1.isNotEmpty() && speakerPart == s1.lowercase(java.util.Locale.ROOT)) return s1
+            if (s2.isNotEmpty() && speakerPart == s2.lowercase(java.util.Locale.ROOT)) return s2
+        }
+    }
+    return null
+}
+
+/**
+ * Cursor-aware insertion of a speaker line: the speaker is computed from the text *before*
+ * the cursor and the `Speaker: ` line is inserted *at* the cursor (replacing any selection).
+ * Returns the new text plus the cursor offset right after the inserted prefix.
+ * `sameSpeaker = false` inserts the next speaker (Enter); `true` repeats the last one (Shift+Enter).
+ */
+fun insertSpeakerLineAt(
+    input: String,
+    cursorStart: Int,
+    cursorEnd: Int,
+    speaker1Name: String,
+    speaker2Name: String,
+    sameSpeaker: Boolean,
+    ctx: android.content.Context? = null,
+): Pair<String, Int> {
+    val from = cursorStart.coerceIn(0, input.length)
+    val to = cursorEnd.coerceIn(0, input.length)
+    val at = minOf(from, to)
+    val head = input.take(at)
+    val tail = input.drop(maxOf(from, to))
+    val speaker = if (sameSpeaker) {
+        getLastDialogueSpeaker(head, speaker1Name, speaker2Name, ctx)
+            ?: getNextDialogueSpeaker(head, speaker1Name, speaker2Name, ctx)
+    } else {
+        getNextDialogueSpeaker(head, speaker1Name, speaker2Name, ctx)
+    }
+    val insertion = (if (head.isEmpty() || head.endsWith('\n')) "" else "\n") + "$speaker: "
+    return (head + insertion + tail) to (head.length + insertion.length)
+}
+
+/** Cursor-aware next-speaker insertion (Enter in dual-dialogue mode). */
+fun insertNextSpeakerLineAt(
+    input: String,
+    cursor: Int,
+    speaker1Name: String,
+    speaker2Name: String,
+    ctx: android.content.Context? = null,
+): Pair<String, Int> = insertSpeakerLineAt(input, cursor, cursor, speaker1Name, speaker2Name, sameSpeaker = false, ctx)
+
+/** Cursor-aware same-speaker insertion (Shift+Enter in dual-dialogue mode). */
+fun insertSameSpeakerLineAt(
+    input: String,
+    cursor: Int,
+    speaker1Name: String,
+    speaker2Name: String,
+    ctx: android.content.Context? = null,
+): Pair<String, Int> = insertSpeakerLineAt(input, cursor, cursor, speaker1Name, speaker2Name, sameSpeaker = true, ctx)
 
 /** G2-115: Exact mirror of TextChatPanel.tsx `voiceDualTurnStats` (turns + parseDualScriptLines errors). */
 data class VoiceDualTurnStats(
@@ -4238,14 +4435,15 @@ val INFOGRAPHIC_TRIGGER_REGEX = Regex(
 
 // ───────────────────────── G2-101 Infographic Templates Modal ─────────────────────────
 
-private data class InfographicTemplateSpec(
+internal data class InfographicTemplateSpec(
     val id: String,
     val fallbackName: String,
     val fallbackDesc: String,
     val samplePrompt: String,
 )
 
-private val INFOGRAPHIC_TEMPLATES = listOf(
+// internal so tests can assert template-id stability for onSelectTemplate.
+internal val INFOGRAPHIC_TEMPLATES = listOf(
     InfographicTemplateSpec(
         id = "infographic_mixed_hybrid",
         fallbackName = "دمج ذكي شامل (Mixed Hybrid)",
@@ -4525,11 +4723,26 @@ private fun catIg(ctx: android.content.Context, id: String, field: String, fallb
     }
 }
 
-/** Exact 1:1 port of TextChatPanel.tsx Infographic Starter Templates Modal (lines 2871-2974). */
+/**
+ * Combines the user's existing composer text with a template description prompt.
+ * The user's own data is never discarded: an empty box yields the template prompt alone,
+ * otherwise the template prompt is appended after a blank line for review before sending.
+ */
+fun combineTemplatePrompt(userText: String, templatePrompt: String): String {
+    val user = userText.trim()
+    val tpl = templatePrompt.trim()
+    if (user.isEmpty()) return tpl
+    if (tpl.isEmpty()) return user
+    return "$user\n\n$tpl"
+}
+
+/** Exact 1:1 port of TextChatPanel.tsx Infographic Starter Templates Modal (lines 2871-2974).
+ *  Selecting a card fills the composer draft (reviewable text) — it does not execute generation
+ *  by itself, so the CTA copy must say "use description", never "transform instantly". */
 @Composable fun InfographicTemplatesModal(
     isOpen: Boolean,
     onClose: () -> Unit,
-    onSelectPrompt: (String) -> Unit,
+    onSelectTemplate: (templateId: String, prompt: String) -> Unit,
 ) {
     if (!isOpen) return
     val ctx = LocalContext.current
@@ -4540,8 +4753,8 @@ private fun catIg(ctx: android.content.Context, id: String, field: String, fallb
     val headerBg = if (dark) Color(0x66030712) else Color(0x80F9FAFB)
     val cardBg = if (dark) Color(0x66030712) else Color(0x80F9FAFB)
     val titleText = WebData.t(ctx, "chatui.infographicStudioTitle", if (en) "Infographic studio — The Designer" else "استوديو الإنفوجرافيك — «المصمم»")
-    val descText = WebData.t(ctx, "chatui.infographicStudioDesc", if (en) "Pick a template or visual structure to start now — NAJE keeps color harmony and creative blending automatic." else "اختر قالباً أو هيكلاً بصرياً للبدء فوراً — يلتزم ناجي بالتناغم اللوني والدمج الإبداعي تلقائياً")
-    val useNowText = WebData.t(ctx, "chatui.useTemplateNow", if (en) "Use this template now" else "استخدام القالب فوراً")
+    val descText = WebData.t(ctx, "chatui.infographicStudioDesc", if (en) "Pick a template description to draft from — review the text, add your data, then send." else "اختر وصف قالب لتجهيز مسودة — راجع النص وأضف بياناتك ثم أرسل")
+    val useNowText = WebData.t(ctx, "chatui.useTemplateNow", if (en) "Use template description" else "استخدام وصف القالب")
 
     val shown = remember { Animatable(0f) }
     val still = LocalStill.current
@@ -4642,7 +4855,7 @@ private fun catIg(ctx: android.content.Context, id: String, field: String, fallb
                                             .clip(RoundedCornerShape(16.dp))
                                             .background(cardBg)
                                             .border(1.dp, borderCol, RoundedCornerShape(16.dp))
-                                            .clickable { onSelectPrompt(tpl.samplePrompt) }
+                                            .clickable { onSelectTemplate(tpl.id, tpl.samplePrompt) }
                                             .padding(12.dp),
                                         verticalArrangement = Arrangement.SpaceBetween,
                                     ) {

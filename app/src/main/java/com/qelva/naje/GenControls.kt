@@ -492,15 +492,17 @@ internal class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPosit
     }
 }
 
-private val WEB_IMAGE_PRESETS = listOf(
+// internal for the preset/aspect consistency unit test.
+internal val WEB_IMAGE_PRESETS = listOf(
     "fb_cover" to "Facebook Cover (16:9)", "fb_post" to "Facebook Post (1:1)",
     "ig_square" to "Instagram Square (1:1)", "ig_portrait" to "Instagram Portrait (4:5)", "ig_story" to "Instagram Story / Reel (9:16)",
-    "tw_post" to "X / Twitter Post (16:9)", "tw_header" to "X / Twitter Header (3:1)",
+    "tw_post" to "X / Twitter Post (16:9)", "tw_header" to "X / Twitter Header (16:9)",
     "yt_thumb" to "YouTube Thumbnail (16:9)", "yt_cover" to "YouTube Channel Art (16:9)",
-    "li_cover" to "LinkedIn Cover (4:1)", "li_post" to "LinkedIn Post (1:1)",
+    "li_cover" to "LinkedIn Cover (16:9)", "li_post" to "LinkedIn Post (1:1)",
     "sc_story" to "Snapchat Story (9:16)", "tt_video" to "TikTok Video Background (9:16)",
 )
-private val WEB_PRESET_RATIO = mapOf(
+// internal for the preset/aspect consistency unit test.
+internal val WEB_PRESET_RATIO = mapOf(
     "fb_cover" to "16:9", "fb_post" to "1:1", "ig_square" to "1:1", "ig_portrait" to "4:5", "ig_story" to "9:16",
     "tw_post" to "16:9", "tw_header" to "16:9", "yt_thumb" to "16:9", "yt_cover" to "16:9",
     "li_cover" to "16:9", "li_post" to "1:1", "sc_story" to "9:16", "tt_video" to "9:16",

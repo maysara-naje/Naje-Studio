@@ -282,7 +282,11 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
             return true
         }
         "naje-skill-work" -> {
-            val j = remember(body) { parseLooseJson(body) } ?: return live
+            val j = remember(body) { parseLooseJson(body) }
+            if (j == null) {
+                if (live) NajeWidgetStreamingSkeleton(L("جاري تجهيز المهمة...", "Preparing task..."))
+                return live
+            }
             val sw = remember(j) { SkillWork.fromJson(j) }
             val reply = LocalReply.current
             SkillWorkCard(
@@ -327,15 +331,20 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
     return true
 }
 
-private fun parseLooseJson(raw: String): JSONObject? {
+/**
+ * Strict fence-body JSON parser. Only accepts a complete JSON object and nothing else:
+ * surrounding prose, code examples with braces, or trailing text must NOT be swallowed
+ * (previously indexOf/lastIndexOf slicing turned "explanation + JSON + explanation" into
+ * JSON-only and hid the text, or mis-settled naje-doc into the markdown path). Callers
+ * already handle null as "still streaming / not JSON" (skeleton or fallback card), so a
+ * null here never renders a silent gap. Tolerates one streaming artifact: trailing commas.
+ */
+internal fun parseLooseJson(raw: String): JSONObject? {
     val t = raw.trim()
     if (t.isEmpty()) return null
-    val start = t.indexOf('{')
-    val end = t.lastIndexOf('}')
-    if (start < 0 || end <= start) return null
-    val slice = t.substring(start, end + 1)
-    runCatching { return JSONObject(slice) }
-    val cleaned = slice.replace(Regex(",\\s*([}\\]])"), "$1")
+    if (!(t.startsWith("{") && t.endsWith("}"))) return null
+    runCatching { return JSONObject(t) }
+    val cleaned = t.replace(Regex(",\\s*([}\\]])"), "$1")
     return runCatching { JSONObject(cleaned) }.getOrNull()
 }
 
@@ -782,13 +791,35 @@ internal fun NajeSemanticIcon(
  * G3-045: SMART VISUAL SLOT (safeReplyPhoto + Cache/Inflight/Semaphore + Auth)
  * ============================================================================ */
 
+/** True for IPv4/IPv6 literals (with or without brackets). Such hosts bypass DNS-based
+ * protections and are never valid public image origins for model/user-supplied URLs. */
+internal fun isIpLiteralHost(host: String): Boolean {
+    val h = host.trim().lowercase().removePrefix("[").removeSuffix("]")
+    if (h.isEmpty()) return false
+    if (Regex("^[0-9a-f:]+$").matches(h) && h.contains(':')) return true // IPv6
+    val parts = h.split('.')
+    if (parts.size != 4) return false
+    return parts.all { p -> p.isNotEmpty() && p.length <= 3 && p.all { c -> c.isDigit() } && p.toIntOrNull() in 0..255 }
+}
+
 internal fun safeReplyPhoto(url: String?): Boolean {
     val u = url?.trim() ?: return false
     if (u.startsWith("/api/media/", ignoreCase = true)) return true
     if (!u.startsWith("https://", ignoreCase = true)) return false
     if (Regex("javascript\\s*:|data:text/html", RegexOption.IGNORE_CASE).containsMatchIn(u)) return false
-    val host = runCatching { java.net.URI(u).host?.lowercase() }.getOrNull()?.takeIf { it.isNotBlank() } ?: return false
-    if (host == "localhost" || host == "0.0.0.0" || host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("169.254.") || host.endsWith(".local")) return false
+    val uri = runCatching { java.net.URI(u) }.getOrNull() ?: return false
+    // Strict scheme + authority check: no credentials in the URL and no odd ports.
+    if (uri.scheme?.lowercase() != "https") return false
+    if (!uri.userInfo.isNullOrEmpty()) return false
+    val port = uri.port
+    if (port != -1 && port != 443) return false
+    val host = uri.host?.lowercase()?.takeIf { it.isNotBlank() } ?: return false
+    // No IP literals (they dodge DNS policy) and no loopback/link-local/private names.
+    // Note: a public hostname that DNS-resolves to a private IP cannot be detected here
+    // (no network on this path); Coil follows redirects, so server-vended image hosts
+    // remain the trust boundary for fetched bytes.
+    if (isIpLiteralHost(host)) return false
+    if (host == "localhost" || host == "0.0.0.0" || host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("169.254.") || host.endsWith(".local") || host.endsWith(".localhost") || host.endsWith(".internal")) return false
     return true
 }
 
@@ -803,6 +834,43 @@ internal data class ItemVisualDecision(
     val mode: String, // "photo" | "icon"
     val query: String? = null,
 )
+
+/** Max visual-search query length: titles can carry long personal text; the server only
+ * needs a short public description. */
+internal const val MAX_VISUAL_QUERY_LEN = 80
+
+private val VISUAL_QUERY_EMAIL_RX = Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")
+private val VISUAL_QUERY_PHONE_RX = Regex("(?:\\+?\\d[\\d\\s\\-.()]{6,}\\d)")
+private val VISUAL_QUERY_ID_RX = Regex("\\b(?:\\d[\\d\\s-]{7,}\\d|[A-Z]{1,3}-?\\d{4,})\\b")
+
+/** Bilingual signals that a title carries health/personal content which must never drive
+ * an automatic web-image query (explicit user figure requests are still honored). */
+private val VISUAL_SENSITIVE_RX = Regex(
+    "تشخيص|مرض|علاج|دواء|دوايا|تحليل|مريض|مريضة|عيادة|مستشفى|وصفة طبية|حمل|جنين|نفسية|اكتئاب|" +
+        "diagnos|disease|illness|treatment|therapy|patient|clinic|hospital|prescription|pregnan|symptom|syndrome|disorder|depress|anxiety|medical record",
+    RegexOption.IGNORE_CASE,
+)
+
+/**
+ * Strips PII (emails, phone/ID numbers) from a visual-search query and caps its length.
+ * Returns null when nothing safe remains. Never sends raw user text to the image endpoint.
+ */
+internal fun sanitizeVisualQuery(raw: String?): String? {
+    if (raw == null) return null
+    var q = raw.trim()
+    if (q.isEmpty()) return null
+    q = VISUAL_QUERY_EMAIL_RX.replace(q, " ")
+    q = VISUAL_QUERY_PHONE_RX.replace(q, " ")
+    q = VISUAL_QUERY_ID_RX.replace(q, " ")
+    q = q.replace(Regex("\\s+"), " ").trim()
+    if (q.length < 2) return null
+    if (q.length > MAX_VISUAL_QUERY_LEN) q = q.take(MAX_VISUAL_QUERY_LEN).trim()
+    return q.takeIf { it.length >= 2 }
+}
+
+/** True when the title looks personal/health-related: automatic web-image fetch stays off. */
+internal fun isSensitiveVisualTitle(title: String): Boolean =
+    VISUAL_SENSITIVE_RX.containsMatchIn(title)
 
 internal fun decideItemVisualMode(
     title: String,
@@ -821,14 +889,22 @@ internal fun decideItemVisualMode(
         return ItemVisualDecision("icon", null)
     }
     if (ev == "photo" || !explicitFig.isNullOrBlank()) {
-        val q = (explicitFig?.takeIf { it.isNotBlank() } ?: title).trim()
-        return if (q.length >= 2) ItemVisualDecision("photo", q) else ItemVisualDecision("icon", null)
+        // Explicit figure request (user/model asked for a photo): honor it, but still strip
+        // PII and cap the length before anything leaves the device.
+        val q = sanitizeVisualQuery(explicitFig?.takeIf { it.isNotBlank() } ?: title)
+        return if (q != null) ItemVisualDecision("photo", q) else ItemVisualDecision("icon", null)
     }
     val d = domain ?: classifyBlockDomain("$blockTitle $title ${body.orEmpty()} ${tag.orEmpty()}")
     if (d in setOf("travel_geo", "biology_med", "science_lab", "creative_media", "culinary")) {
-        val q = title.trim()
-        if (q.length >= 3 && !Regex("[{}\\[\\]<>`;()]").containsMatchIn(q)) {
-            return ItemVisualDecision("photo", q)
+        // Automatic fetch for user titles: only for generic, non-personal titles. Health /
+        // personal content never triggers a web query on its own (explicit requests above
+        // are unaffected).
+        val rawQ = title.trim()
+        if (!isSensitiveVisualTitle(rawQ)) {
+            val q = sanitizeVisualQuery(rawQ)
+            if (q != null && q.length >= 3 && !Regex("[{}\\[\\]<>`;()]").containsMatchIn(q)) {
+                return ItemVisualDecision("photo", q)
+            }
         }
     }
     return ItemVisualDecision("icon", null)
@@ -853,8 +929,9 @@ private object SmartVisualFetcher {
     }
 
     suspend fun fetch(query: String): ResolvedWebVisual? {
-        val clean = query.trim()
-        if (clean.length < 2) return null
+        // Defense in depth: strip PII / cap length again at the network boundary, even
+        // though decideItemVisualMode already sanitizes.
+        val clean = sanitizeVisualQuery(query) ?: return null
         val key = clean.lowercase()
         synchronized(cacheLock) {
             if (cache.containsKey(key)) return cache[key]
@@ -946,7 +1023,11 @@ internal fun useSmartItemVisual(
         )
     }
     val validInitial = remember(initialSrc) { initialSrc?.takeIf { safeReplyPhoto(it) } }
-    var resolved by remember(validInitial, initialSource, initialCredit, title) {
+    // resolved is keyed by the exact query it was fetched for and only published when the
+    // fetch still belongs to the latest composition (stale async write guard): while
+    // streaming, the title/query changes fast and a late fetch for an old query must never
+    // overwrite the visual of a newer item.
+    var resolved by remember(validInitial, initialSource, initialCredit, title, decision.query) {
         mutableStateOf(
             validInitial?.let {
                 ResolvedWebVisual(
@@ -959,13 +1040,19 @@ internal fun useSmartItemVisual(
         )
     }
     var imgFailed by remember(validInitial, decision.query) { mutableStateOf(false) }
+    // Latest query as seen by the current composition (not the one captured at effect launch).
+    val latestQuery by rememberUpdatedState(decision.query)
 
     LaunchedEffect(validInitial, live, decision.mode, decision.query) {
         imgFailed = false
         if (validInitial != null) return@LaunchedEffect
         val q = decision.query
         if (live || decision.mode != "photo" || q.isNullOrBlank()) return@LaunchedEffect
-        SmartVisualFetcher.fetch(q)?.let { hit -> resolved = hit }
+        val hit = SmartVisualFetcher.fetch(q)
+        // Cancellation of a restarted effect does not stop fetch (its runCatching swallows
+        // it) and there is no suspension point between fetch return and publish, so verify
+        // the result still belongs to the current query before publishing it.
+        if (hit != null && latestQuery == q) resolved = hit
     }
 
     val activePhoto = resolved?.takeIf { !imgFailed && safeReplyPhoto(it.url) }
@@ -4380,6 +4467,8 @@ private data class WorkFileViewState(
     val error: String? = null,
     val steps: List<String> = emptyList(),
     val note: String? = null,
+    /** Client-side polling failure (network errors exhausted / deadline). Retryable. */
+    val pollError: String? = null,
 )
 
 private fun workStatusLabel(status: String): String = when (status) {
@@ -4389,18 +4478,92 @@ private fun workStatusLabel(status: String): String = when (status) {
     "BLOCKED" -> L("توقف، ورجعتلك النقاط", "Blocked — credits refunded")
     "FAILED" -> L("فشل، ورجعتلك النقاط", "Failed — credits refunded")
     "CANCELLED", "CANCELED" -> L("انلغى", "Cancelled")
+    "INVALID" -> L("معرّف مهمة غير صالح", "Invalid job id")
     else -> status.ifBlank { L("بالدور", "Queued") }
 }
 
-private suspend fun fetchWorkArtifactBytes(id: String): Pair<ByteArray, String>? {
-    val user = Backend.auth?.currentUser ?: return null
+/** Declared client-side cap for in-app artifact downloads (streamed with an exact cut-off). */
+internal const val MAX_WORK_ARTIFACT_BYTES = 50L * 1024L * 1024L
+internal const val WORK_POLL_START_MS = 2_500L
+internal const val WORK_POLL_MAX_MS = 30_000L
+internal const val WORK_POLL_DEADLINE_MS = 10L * 60L * 1000L
+internal const val WORK_POLL_MAX_ERRORS = 5
+
+/** Exponential polling backoff for work status: 2.5s, 5s, 10s, 20s, then 30s flat. */
+internal fun pollDelayForAttempt(attempt: Int): Long {
+    var d = WORK_POLL_START_MS
+    repeat(attempt.coerceAtLeast(0).coerceAtMost(8)) { d = (d * 2).coerceAtMost(WORK_POLL_MAX_MS) }
+    return d
+}
+
+/**
+ * Accepts legacy 32-hex ids, UUIDs and reasonable server ids. Anything else (empty,
+ * path separators, overlong) is rejected so the card shows "invalid id" instead of
+ * polling a nonsense path forever. The id is interpolated into /api/work/$jobId, so
+ * only path-safe characters pass.
+ */
+internal fun isWorkJobIdValid(id: String): Boolean {
+    val t = id.trim()
+    if (t.isEmpty() || t.length > 64) return false
+    return Regex("^[A-Za-z0-9_-]{4,64}$").matches(t)
+}
+
+/** Reads at most capBytes; returns null (without keeping the bytes) when over the cap. */
+internal fun readCappedBytes(input: java.io.InputStream, capBytes: Long): ByteArray? {
+    val out = java.io.ByteArrayOutputStream()
+    val buf = ByteArray(8192)
+    var total = 0L
+    while (true) {
+        val n = input.read(buf)
+        if (n < 0) break
+        total += n
+        if (total > capBytes) return null
+        out.write(buf, 0, n)
+    }
+    return out.toByteArray()
+}
+
+/** Sealed fetch outcome so a failed download can tell the user why (never a silent gap). */
+internal sealed interface ArtifactFetchResult {
+    data class Ok(val bytes: ByteArray, val mime: String) : ArtifactFetchResult
+    data object Auth : ArtifactFetchResult
+    data object Network : ArtifactFetchResult
+    data object TooLarge : ArtifactFetchResult
+}
+
+internal fun mapArtifactHttpResult(code: Int): ArtifactFetchResult =
+    if (code == 401 || code == 403) ArtifactFetchResult.Auth else ArtifactFetchResult.Network
+
+/** Pre-check before downloading: Content-Length or already-known metadata over the cap. */
+internal fun checkArtifactSize(contentLength: Long, knownBytes: Long, capBytes: Long = MAX_WORK_ARTIFACT_BYTES): ArtifactFetchResult? {
+    if (contentLength > capBytes || knownBytes > capBytes) return ArtifactFetchResult.TooLarge
+    return null
+}
+
+/**
+ * Writes bytes through an opener lambda (ContentResolver output stream in production).
+ * Returns false when the stream is null or the write fails; deleting a partial
+ * MediaStore entry is the caller's job (it owns the uri).
+ */
+internal fun writeBytesToStream(open: () -> java.io.OutputStream?, bytes: ByteArray): Boolean {
+    return try {
+        val out = open() ?: return false
+        out.use { it.write(bytes); it.flush() }
+        true
+    } catch (t: Throwable) {
+        false
+    }
+}
+
+private suspend fun fetchWorkArtifactBytes(id: String): ArtifactFetchResult {
+    val user = Backend.auth?.currentUser ?: return ArtifactFetchResult.Auth
     val token = suspendCoroutine<String?> { cont ->
         user.getIdToken(false)
             .addOnSuccessListener { res -> cont.resume(res.token) }
             .addOnFailureListener { cont.resume(null) }
-    } ?: return null
+    } ?: return ArtifactFetchResult.Auth
     return withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val conn = (java.net.URL("${BuildConfig.API_BASE}/api/artifacts/$id").openConnection() as java.net.HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 15_000
@@ -4408,13 +4571,19 @@ private suspend fun fetchWorkArtifactBytes(id: String): Pair<ByteArray, String>?
                 setRequestProperty("Authorization", "Bearer $token")
             }
             try {
-                if (conn.responseCode !in 200..299) return@runCatching null
+                if (conn.responseCode !in 200..299) return@withContext mapArtifactHttpResult(conn.responseCode)
                 val mime = conn.contentType?.substringBefore(';')?.trim().orEmpty().ifBlank { "application/octet-stream" }
-                conn.inputStream.use { it.readBytes() } to mime
+                checkArtifactSize(conn.contentLengthLong, -1L)?.let { return@withContext it }
+                val bytes = conn.inputStream.use { readCappedBytes(it, MAX_WORK_ARTIFACT_BYTES) }
+                    ?: return@withContext ArtifactFetchResult.TooLarge
+                ArtifactFetchResult.Ok(bytes, mime)
             } finally {
                 conn.disconnect()
             }
-        }.getOrNull()
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            ArtifactFetchResult.Network
+        }
     }
 }
 
@@ -4424,13 +4593,23 @@ private fun WorkFileGrid(jobId: String, expected: Int? = null) {
     val scope = rememberCoroutineScope()
     var view by remember(jobId) { mutableStateOf(WorkFileViewState(expected = expected)) }
     var busyId by remember { mutableStateOf("") }
+    var retryTick by remember(jobId) { mutableIntStateOf(0) }
 
-    LaunchedEffect(jobId) {
-        if (!Regex("^[a-f0-9]{32}$").matches(jobId)) return@LaunchedEffect
+    LaunchedEffect(jobId, retryTick) {
+        // Unknown id shape: fail visibly instead of polling a nonsense path forever.
+        if (!isWorkJobIdValid(jobId)) {
+            view = WorkFileViewState(status = "INVALID", expected = expected)
+            return@LaunchedEffect
+        }
+        view = WorkFileViewState(expected = expected)
         val doneStates = setOf("SUCCEEDED", "FAILED", "BLOCKED", "CANCELLED", "CANCELED")
+        val startedAt = System.currentTimeMillis()
+        var attempt = 0
+        var errors = 0
         while (true) {
             val data = runCatching { Backend.call("/api/work/$jobId") }.getOrNull()
             if (data != null) {
+                errors = 0
                 val artsArr = data.optJSONArray("artifacts")
                 val artifacts = if (artsArr != null && artsArr.length() > 0) {
                     (0 until artsArr.length()).mapNotNull { i ->
@@ -4466,56 +4645,103 @@ private fun WorkFileGrid(jobId: String, expected: Int? = null) {
                     note = data.optString("note").trim().takeIf { it.isNotBlank() },
                 )
                 if (st in doneStates) break
+            } else {
+                errors++
+                if (errors >= WORK_POLL_MAX_ERRORS) {
+                    view = view.copy(pollError = L("تعذر تحديث الحالة، تحقق من الاتصال", "Could not refresh the status, check your connection"))
+                    break
+                }
             }
-            delay(2500)
+            if (System.currentTimeMillis() - startedAt > WORK_POLL_DEADLINE_MS) {
+                view = view.copy(pollError = L("انتهت مهلة انتظار المهمة", "Timed out waiting for the job"))
+                break
+            }
+            delay(pollDelayForAttempt(attempt++))
+        }
+    }
+
+    fun saveAndShareArtifact(bytes: ByteArray, mime: String, item: WorkArtifactItem, index: Int) {
+        val ext = mime.substringAfter('/', "bin").replace("jpeg", "jpg")
+        val safeName = (item.name.ifBlank { "naje-${index + 1}.$ext" })
+            .replace(Regex("[^\\p{L}\\p{N}._-]+"), "_").take(80).ifBlank { "naje-${index + 1}.$ext" }
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    val saved = runCatching {
+                        val values = android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safeName)
+                            put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
+                            put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+                        }
+                        val uri = ctx.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
+                        // Only mark the entry complete after every byte landed; a null
+                        // stream or a partial write deletes the entry and reports failure.
+                        if (!writeBytesToStream({ ctx.contentResolver.openOutputStream(uri, "w") }, bytes)) {
+                            runCatching { ctx.contentResolver.delete(uri, null, null) }
+                            return@runCatching false
+                        }
+                        values.clear()
+                        values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+                        ctx.contentResolver.update(uri, values, null, null)
+                        true
+                    }.getOrDefault(false)
+                    if (saved) {
+                        withContext(Dispatchers.Main) {
+                            android.widget.Toast.makeText(ctx, L("تم تنزيل $safeName", "Downloaded $safeName"), android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                        return@withContext
+                    }
+                    // MediaStore failed: fall through to the share-sheet fallback below.
+                }
+                val shared = runCatching {
+                    val dir = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }
+                    val f = java.io.File(dir, safeName).apply { writeBytes(bytes) }
+                    val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+                    val intent = android.content.Intent.createChooser(
+                        android.content.Intent(android.content.Intent.ACTION_SEND)
+                            .setType(mime)
+                            .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                            .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                        safeName,
+                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ctx.startActivity(intent)
+                }.isSuccess
+                if (!shared) {
+                    withContext(Dispatchers.Main) {
+                        android.widget.Toast.makeText(ctx, L("تعذر حفظ الملف", "Could not save the file"), android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }
         }
     }
 
     fun downloadArtifact(item: WorkArtifactItem, index: Int) {
         if (busyId.isNotEmpty()) return
+        // Known size from metadata: refuse immediately instead of streaming a huge file.
+        if (checkArtifactSize(-1L, item.byteSize) != null) {
+            android.widget.Toast.makeText(ctx, L("الملف أكبر من الحد المسموح للتنزيل", "File is over the download size limit"), android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
         busyId = item.id
         scope.launch {
             try {
-                val res = fetchWorkArtifactBytes(item.id) ?: return@launch
-                val (bytes, mime) = res
-                val ext = mime.substringAfter('/', "bin").replace("jpeg", "jpg")
-                val safeName = (item.name.ifBlank { "naje-${index + 1}.$ext" })
-                    .replace(Regex("[^\\p{L}\\p{N}._-]+"), "_").take(80).ifBlank { "naje-${index + 1}.$ext" }
-                withContext(Dispatchers.IO) {
-                    if (android.os.Build.VERSION.SDK_INT >= 29) {
-                        val saved = runCatching {
-                            val values = android.content.ContentValues().apply {
-                                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safeName)
-                                put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
-                                put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
-                            }
-                            val uri = ctx.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
-                            ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-                            values.clear()
-                            values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
-                            ctx.contentResolver.update(uri, values, null, null)
-                            true
-                        }.getOrDefault(false)
-                        if (saved) {
-                            withContext(Dispatchers.Main) {
-                                android.widget.Toast.makeText(ctx, L("تم تنزيل $safeName", "Downloaded $safeName"), android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                            return@withContext
-                        }
-                    }
-                    runCatching {
-                        val dir = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }
-                        val f = java.io.File(dir, safeName).apply { writeBytes(bytes) }
-                        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
-                        val intent = android.content.Intent.createChooser(
-                            android.content.Intent(android.content.Intent.ACTION_SEND)
-                                .setType(mime)
-                                .putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                            safeName,
-                        ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                        ctx.startActivity(intent)
-                    }
+                when (val res = fetchWorkArtifactBytes(item.id)) {
+                    is ArtifactFetchResult.Auth -> android.widget.Toast.makeText(
+                        ctx,
+                        L("انتهت الجلسة، سجّل الدخول وحاول مجدداً", "Session expired, sign in and try again"),
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    is ArtifactFetchResult.TooLarge -> android.widget.Toast.makeText(
+                        ctx,
+                        L("الملف أكبر من الحد المسموح للتنزيل", "File is over the download size limit"),
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    is ArtifactFetchResult.Network -> android.widget.Toast.makeText(
+                        ctx,
+                        L("تعذر التنزيل، تحقق من الاتصال وحاول مجدداً", "Download failed, check your connection and try again"),
+                        android.widget.Toast.LENGTH_LONG,
+                    ).show()
+                    is ArtifactFetchResult.Ok -> saveAndShareArtifact(res.bytes, res.mime, item, index)
                 }
             } finally {
                 busyId = ""
@@ -4578,6 +4804,31 @@ private fun WorkFileGrid(jobId: String, expected: Int? = null) {
         }
         if (failed && !view.error.isNullOrBlank()) {
             Text(view.error!!, color = Muted, fontSize = 13.sp)
+        }
+        if (!done && !failed && view.pollError != null && view.status != "INVALID") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = view.pollError!!,
+                    color = Muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = L("إعادة المحاولة", "Retry"),
+                    color = Ink,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, Line, RoundedCornerShape(8.dp))
+                        .clickable { retryTick++ }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
         }
         if (done && !view.note.isNullOrBlank()) {
             Text(view.note!!, color = Ink, fontSize = 13.sp)
@@ -4774,14 +5025,18 @@ private val stageCsp = """<meta http-equiv="Content-Security-Policy" content="de
 private val stageBridge = """<script>(function(){function h(){var n=Math.ceil(Math.max(document.body?document.body.scrollHeight:0,document.documentElement.scrollHeight));try{parent.postMessage({najeStage:1,h:n},'*')}catch(e){}try{if(window.NajeStage&&NajeStage.h)NajeStage.h(n)}catch(e){}}try{new ResizeObserver(h).observe(document.documentElement)}catch(e){}addEventListener('load',h);setTimeout(h,40)})();</script>"""
 
 /** Null while the document is still streaming or over the cap. Never run a half page. */
-private fun stageHtml(raw: String): String? {
+internal fun stageHtml(raw: String): String? {
     val src = raw.trim()
     if (src.length < 24 || src.length > 160_000 || !src.contains("</html>", ignoreCase = true)) return null
     var body = src
         .replace(Regex("""<script\b[^>]*\bsrc\s*=[^>]*>[\s\S]*?</script>""", RegexOption.IGNORE_CASE), "")
         .replace(Regex("""<iframe\b[\s\S]*?</iframe>""", RegexOption.IGNORE_CASE), "")
-        .replace(Regex("""</?(?:iframe|object|embed|base|meta|link)\b[^>]*>""", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("""</?(?:iframe|object|embed|base|meta|link|frame|frameset)\b[^>]*>""", RegexOption.IGNORE_CASE), "")
         .replace(Regex("""javascript\s*:""", RegexOption.IGNORE_CASE), "")
+        // Inline event handlers are a straight prompt-injection path into the NajeStage
+        // bridge; stagedoc.js wires interactivity via addEventListener instead, so static
+        // on* attributes are dropped here and in the page() runtime sanitizer alike.
+        .replace(Regex("""\son\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", RegexOption.IGNORE_CASE), "")
     body = when {
         Regex("</head>", RegexOption.IGNORE_CASE).containsMatchIn(body) -> body.replaceFirst(Regex("</head>", RegexOption.IGNORE_CASE), Regex.escapeReplacement(stageCsp + "</head>"))
         Regex("<head[^>]*>", RegexOption.IGNORE_CASE).containsMatchIn(body) -> Regex("<head[^>]*>", RegexOption.IGNORE_CASE).find(body)!!.let { m -> body.replaceRange(m.range, m.value + stageCsp) }
@@ -4798,6 +5053,181 @@ private fun stageHtml(raw: String): String? {
  * local three-naje.min.js for 3D stages (the CSP blocks every network script, so 3D never ran on Android before).
  */
 enum class StageToastKind { INFO, SUCCESS }
+
+/** Max renderer-restart attempts for one StageWeb before it gives up with an error card. */
+internal const val MAX_STAGE_RENDER_RETRIES = 2
+/** Backoff before a renderer restart grows linearly (1s, then 2s) to avoid a crash loop. */
+internal fun stageRenderBackoffMs(crashCount: Int): Long = 1000L * crashCount.coerceAtLeast(1)
+
+/**
+ * Runtime-output sanitizer for StageRuntime.page: the final document only exists inside
+ * the WebView (generated by stagedoc.js), so this JS runs on the output right before
+ * document.write and mirrors the stageHtml() policy — drop external scripts,
+ * sub-frames/objects, inline event handlers and javascript: URLs. Our own CSP meta and
+ * bridge script are injected afterwards, so injected markup cannot smuggle its own CSP.
+ */
+internal const val STAGE_DOC_SANITIZER_JS =
+    "d=d.replace(/<script\\b[^>]*\\bsrc\\s*=[^>]*>[\\s\\S]*?<\\/script\\s*>/gi,\"\");" +
+        "d=d.replace(/<\\/?(?:iframe|object|embed|base|link|meta|frame|frameset)\\b[^>]*>/gi,\"\");" +
+        "d=d.replace(/\\son\\w+\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s>]+)/gi,\"\");" +
+        "d=d.replace(/javascript\\s*:/gi,\"\");"
+
+/**
+ * Pure host-page builder behind StageRuntime.page (split out for tests): assembles the
+ * wrapper page that runs stageDocument(raw, host) and writes the sanitized result.
+ */
+internal fun buildStageHostPage(
+    raw: String,
+    host: JSONObject,
+    docJs: String,
+    threeJs: String?,
+    bridge: String = "<script>addEventListener('message',function(e){var d=e.data;if(!d||d.najeStage!==1)return;try{if(typeof d.h==='number'&&isFinite(d.h)&&d.h>0)NajeStage.h(Math.round(d.h));if(d.action)NajeStage.act(JSON.stringify(d))}catch(x){}});</script>",
+    cspMeta: String = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https: data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'\">",
+): String {
+    return "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>" +
+        (threeJs?.let { "<script id=\"naje-three-src\" type=\"text/plain\">" + it.replace("</script", "<\\/script", ignoreCase = true) + "</script>" } ?: "") +
+        "<script>" + docJs.replace("</script", "<\\/script", ignoreCase = true) + "</script>" +
+        "<script>(function(){var B=" + JSONObject.quote(bridge) + ";var CSP=" + JSONObject.quote(cspMeta) +
+        ";var raw=" + JSONObject.quote(raw) + ";var host=" + host +
+        ";var t=document.getElementById('naje-three-src');if(t)host.threeScript=t.textContent;" +
+        "var d=NajeStageDoc.stageDocument(raw,host);if(!d)return;d=String(d);" + STAGE_DOC_SANITIZER_JS +
+        "if(/<\\/head\\s*>/i.test(d)){d=d.replace(/<\\/head\\s*>/i,function(){return CSP+'</head>'})}" +
+        "else if(/<head[^>]*>/i.test(d)){d=d.replace(/<head[^>]*>/i,function(m){return m+CSP})}" +
+        "else if(/<html[^>]*>/i.test(d)){d=d.replace(/<html[^>]*>/i,function(m){return m+'<head>'+CSP+'</head>'})}" +
+        "else{d='<head>'+CSP+'</head>'+d}" +
+        "d=d.replace(/<\\/head\\s*>/i,function(){return B+'</head>'});" +
+        "document.open();document.write(d);document.close();})();</script></body></html>"
+}
+
+/**
+ * Decides whether a WebView subresource load may hit the network. Only the stage's own
+ * base host plus https hosts already present in the user turn's attachments (user-supplied
+ * images) are allowed; everything else — including arbitrary model-authored https pixels —
+ * is blocked. data/blob/about never touch the network.
+ */
+internal fun isStageSubresourceAllowed(scheme: String?, host: String?, allowedHosts: Set<String>): Boolean {
+    val s = scheme?.lowercase() ?: return false
+    if (s == "data" || s == "blob" || s == "about") return true
+    if (s != "https") return false
+    val h = host?.lowercase()?.trim().orEmpty()
+    if (h.isEmpty()) return false
+    if (h == "stage.invalid") return true
+    return h in allowedHosts
+}
+
+/** https hosts referenced by the answering turn's attachments (data: URLs carry no host). */
+internal fun stageAttachmentHosts(atts: List<JSONObject>): Set<String> {
+    val out = mutableSetOf<String>()
+    for (a in atts) {
+        val raw = a.optString("dataUrl").ifBlank { a.optString("url") }.ifBlank { a.optString("src") }.trim()
+        if (raw.startsWith("https://", ignoreCase = true)) {
+            runCatching { java.net.URI(raw).host?.lowercase() }.getOrNull()
+                ?.takeIf { it.isNotBlank() }?.let { out.add(it) }
+        }
+    }
+    return out
+}
+
+/** Cap for stage bridge text payloads (send text, attach prompt, toast). */
+internal const val MAX_STAGE_TEXT_LEN = 4000
+/** Cap for stage bridge data payloads (attach dataUrl, download payload) in chars. */
+internal const val MAX_STAGE_DATA_LEN = 15_000_000
+/** Sliding-window rate limit for sensitive bridge actions per stage instance. */
+internal const val MAX_STAGE_SENSITIVE_ACTIONS = 5
+internal const val STAGE_SENSITIVE_WINDOW_MS = 60_000L
+
+/** A sensitive bridge request waiting for explicit user confirmation in Compose UI. */
+internal data class StagePendingAction(
+    val action: String, // "send" | "attach" | "download"
+    val title: String,
+    val details: String,
+    val accept: () -> Unit,
+)
+
+/** Data-only verdict for one NajeStage.act call (execution stays in StageHeight). */
+internal sealed interface StageActionDecision {
+    data object Ignore : StageActionDecision
+    data class Toast(val text: String) : StageActionDecision
+    data class Copy(val text: String) : StageActionDecision
+    data class Preview(val src: String) : StageActionDecision
+    data class Save(val key: String, val value: Any?) : StageActionDecision
+    data class Sensitive(val action: String, val text: String, val data: String, val filename: String, val mime: String) : StageActionDecision
+    data class Reject(val message: String) : StageActionDecision
+}
+
+/** Sliding-window limiter for sensitive bridge actions; nowMs is injectable for tests. */
+internal class StageActionRateLimiter(
+    private val maxActions: Int = MAX_STAGE_SENSITIVE_ACTIONS,
+    private val windowMs: Long = STAGE_SENSITIVE_WINDOW_MS,
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+) {
+    private val hits = ArrayDeque<Long>()
+    @Synchronized fun tryAcquire(): Boolean {
+        val now = nowMs()
+        while (hits.isNotEmpty() && now - hits.first() > windowMs) hits.removeFirst()
+        if (hits.size >= maxActions) return false
+        hits.addLast(now)
+        return true
+    }
+}
+
+internal fun sanitizeStageFileName(rawName: String, fallback: String): String =
+    rawName.replace(Regex("[^\\p{L}\\p{N}._-]+"), "_").take(80).ifBlank { fallback }
+
+/**
+ * Classifies one NajeStage.act payload. Sensitive actions (send/attach/download execute
+ * real app behavior) return Sensitive so the UI must confirm; everything else stays
+ * immediate. Oversized data payloads are rejected, never truncated (truncation corrupts
+ * base64). Never exposes model/vendor names; messages are plain Arabic/English via L().
+ */
+internal fun classifyStageAction(d: JSONObject, stageId: String): StageActionDecision {
+    return when (d.optString("action")) {
+        "toast" -> {
+            val t = d.optString("text").trim().takeIf { it.isNotEmpty() } ?: return StageActionDecision.Ignore
+            StageActionDecision.Toast(t.take(MAX_STAGE_TEXT_LEN))
+        }
+        "copy" -> {
+            if (!d.has("text") || d.opt("text") !is String) return StageActionDecision.Ignore
+            val t = d.optString("text")
+            if (t.isEmpty()) return StageActionDecision.Ignore
+            StageActionDecision.Copy(t.take(100_000))
+        }
+        "preview" -> {
+            val src = d.optString("data")
+                .takeIf { Regex("^(?:data:image/|https?://)", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+                ?: return StageActionDecision.Ignore
+            StageActionDecision.Preview(src)
+        }
+        "save" -> {
+            val k = d.optString("key").takeIf { it.isNotEmpty() && stageId.isNotEmpty() }
+                ?: return StageActionDecision.Ignore
+            StageActionDecision.Save(k, d.opt("value"))
+        }
+        "send" -> {
+            val t = d.optString("text").trim().takeIf { it.isNotEmpty() } ?: return StageActionDecision.Ignore
+            StageActionDecision.Sensitive(action = "send", text = t.take(MAX_STAGE_TEXT_LEN), data = "", filename = "", mime = "")
+        }
+        "attach" -> {
+            val dataUrl = d.optString("data").takeIf { it.isNotEmpty() } ?: return StageActionDecision.Ignore
+            if (dataUrl.length > MAX_STAGE_DATA_LEN) {
+                return StageActionDecision.Reject(L("المرفق أكبر من الحد المسموح", "Attachment is over the size limit"))
+            }
+            val name = sanitizeStageFileName(d.optString("filename").ifBlank { "naje-result.png" }, "naje-result.png")
+            val mime = d.optString("mime").ifBlank { "image/png" }
+            val prompt = if (d.has("text") && d.opt("text") is String) d.optString("text").take(MAX_STAGE_TEXT_LEN) else ""
+            StageActionDecision.Sensitive(action = "attach", text = prompt, data = dataUrl, filename = name, mime = mime)
+        }
+        "download" -> {
+            val payload = d.optString("data").takeIf { it.isNotEmpty() } ?: return StageActionDecision.Ignore
+            if (payload.length > MAX_STAGE_DATA_LEN) {
+                return StageActionDecision.Reject(L("الملف أكبر من الحد المسموح", "File is over the size limit"))
+            }
+            val name = sanitizeStageFileName(d.optString("filename").ifBlank { "naje-export.txt" }, "naje-export.txt")
+            StageActionDecision.Sensitive(action = "download", text = "", data = payload, filename = name, mime = d.optString("mime"))
+        }
+        else -> StageActionDecision.Ignore
+    }
+}
 
 object StageRuntime {
     @Volatile private var docJs: String? = null
@@ -4845,12 +5275,9 @@ object StageRuntime {
         val host = JSONObject().put("dark", dark).put("dir", if (rtl) "rtl" else "ltr").put("stageId", id)
             .put("initialState", initial).put("palette", palette).put("attachments", org.json.JSONArray(attachments.take(8)))
         val three = if (needsThree(raw)) three(c) else null
-        return "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>" +
-            (three?.let { "<script id=\"naje-three-src\" type=\"text/plain\">" + it.replace("</script", "<\\/script", ignoreCase = true) + "</script>" } ?: "") +
-            "<script>" + js.replace("</script", "<\\/script", ignoreCase = true) + "</script>" +
-            "<script>(function(){var B=" + JSONObject.quote(BRIDGE) + ";var raw=" + JSONObject.quote(raw) + ";var host=" + host +
-            ";var t=document.getElementById('naje-three-src');if(t)host.threeScript=t.textContent;var d=NajeStageDoc.stageDocument(raw,host);if(!d)return;" +
-            "d=/<\\/head>/i.test(d)?d.replace(/<\\/head>/i,function(){return B+'<\\/head>'}):B+d;document.open();document.write(d);document.close();})();</script></body></html>"
+        // The generated document is sanitized + CSP-injected at runtime inside
+        // buildStageHostPage; never document.write() raw stageDocument output.
+        return buildStageHostPage(raw = raw, host = host, docJs = js, threeJs = three, bridge = BRIDGE, cspMeta = stageCsp)
     }
 }
 /** The files/images of the user turn a stage answers (MessageBubble.stageAttachments): https/data URLs only. */
@@ -4898,6 +5325,12 @@ private fun downloadStagePayload(
     } else {
         return
     }
+    // Bound in-memory stage downloads (the bridge path pre-checks this in
+    // classifyStageAction; the diagram path sends small sanitized SVG).
+    if (bytes.size > MAX_STAGE_DATA_LEN) {
+        main.post { onToast(L("الملف أكبر من الحد المسموح", "File is over the size limit"), StageToastKind.INFO) }
+        return
+    }
 
     AppScope.scope.launch(kotlinx.coroutines.Dispatchers.IO) {
         val baseMime = mime.substringBefore(';').ifBlank { "application/octet-stream" }
@@ -4909,7 +5342,12 @@ private fun downloadStagePayload(
                     put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
                 }
                 val uri = c.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching false
-                c.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                // Only mark the entry complete after every byte landed; a null stream or
+                // a partial write deletes the entry instead of reporting success.
+                if (!writeBytesToStream({ c.contentResolver.openOutputStream(uri, "w") }, bytes)) {
+                    runCatching { c.contentResolver.delete(uri, null, null) }
+                    return@runCatching false
+                }
                 values.clear()
                 values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
                 c.contentResolver.update(uri, values, null, null)
@@ -4937,13 +5375,15 @@ private fun downloadStagePayload(
 }
 
 /** Height + the v7 bridge actions (send/ask, toast, copy, download, preview, attach, save). Nothing else reaches the app. */
-class StageHeight(
+internal class StageHeight(
     private val onH: (Int) -> Unit,
     private val ctx: android.content.Context? = null,
     private val stageId: String = "",
     private val onPreview: ((String) -> Unit)? = null,
     private val onCloseFull: (() -> Unit)? = null,
     private val onToast: ((String, StageToastKind) -> Unit)? = null,
+    private val onRequestConfirm: ((StagePendingAction) -> Unit)? = null,
+    private val rateLimiter: StageActionRateLimiter = StageActionRateLimiter(),
 ) {
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private fun showToast(c: android.content.Context, msg: String, kind: StageToastKind) {
@@ -4959,44 +5399,84 @@ class StageHeight(
     @android.webkit.JavascriptInterface fun h(n: Int) {
         if (n > 0) main.post { onH(n.coerceIn(200, 1100)) }
     }
+
+    /** Executes an already user-confirmed sensitive op. Fullscreen closes only on real success. */
+    private fun executeSensitiveOp(c: android.content.Context, op: StageActionDecision.Sensitive) {
+        when (op.action) {
+            "send" -> {
+                val sender = StageRuntime.send
+                if (sender != null) {
+                    sender(op.text)
+                    onCloseFull?.invoke()
+                } else {
+                    showToast(c, L("تعذر الإرسال", "Could not send"), StageToastKind.INFO)
+                }
+            }
+            "attach" -> {
+                val attacher = StageRuntime.attach
+                if (attacher != null) {
+                    attacher(op.filename, op.mime, op.data, op.text)
+                    onCloseFull?.invoke()
+                    showToast(c, L("تم إرفاق النتيجة في صندوق الدردشة", "Result attached to chat box"), StageToastKind.SUCCESS)
+                } else {
+                    showToast(c, L("تعذر الإرفاق", "Could not attach"), StageToastKind.INFO)
+                }
+            }
+            "download" -> downloadStagePayload(c, op.data, op.filename, op.mime, main) { msg, kind -> showToast(c, msg, kind) }
+        }
+    }
+
     @android.webkit.JavascriptInterface fun act(json: String) {
         val d = runCatching { JSONObject(json) }.getOrNull() ?: return
         val c = ctx ?: return
-        main.post { when (d.optString("action")) {
-            "send" -> d.optString("text").trim().takeIf { it.isNotEmpty() }?.take(4000)?.let { t ->
-                StageRuntime.send?.invoke(t)
-                onCloseFull?.invoke()
+        val decision = classifyStageAction(d, stageId)
+        main.post {
+            when (decision) {
+                is StageActionDecision.Ignore -> Unit
+                is StageActionDecision.Reject -> showToast(c, decision.message, StageToastKind.INFO)
+                is StageActionDecision.Toast -> showToast(c, decision.text, StageToastKind.INFO)
+                is StageActionDecision.Copy -> {
+                    (c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
+                        ?.setPrimaryClip(android.content.ClipData.newPlainText("naje", decision.text))
+                    showToast(c, L("تم النسخ بنجاح", "Copied successfully"), StageToastKind.SUCCESS)
+                }
+                is StageActionDecision.Preview -> onPreview?.invoke(decision.src)
+                is StageActionDecision.Save -> StageRuntime.writeSavedState(c, stageId, decision.key, decision.value)
+                is StageActionDecision.Sensitive -> {
+                    // Any page script (including prompt-injected content) can call act(), so
+                    // send/attach/download never run straight from JS: rate-limit, then ask
+                    // the Compose UI for explicit confirmation. Fail closed when no UI is wired.
+                    if (!rateLimiter.tryAcquire()) {
+                        showToast(c, L("طلبات كثيرة، حاول بعد قليل", "Too many requests, try again shortly"), StageToastKind.INFO)
+                    } else {
+                        val op = decision
+                        val pending = when (op.action) {
+                            "send" -> StagePendingAction(
+                                action = "send",
+                                title = L("إرسال رسالة؟", "Send message?"),
+                                details = op.text.take(200),
+                                accept = { executeSensitiveOp(c, op) },
+                            )
+                            "attach" -> StagePendingAction(
+                                action = "attach",
+                                title = L("إرفاق النتيجة؟", "Attach result?"),
+                                details = op.filename,
+                                accept = { executeSensitiveOp(c, op) },
+                            )
+                            else -> StagePendingAction(
+                                action = "download",
+                                title = L("تنزيل الملف؟", "Download file?"),
+                                details = op.filename,
+                                accept = { executeSensitiveOp(c, op) },
+                            )
+                        }
+                        val handler = onRequestConfirm
+                        if (handler != null) handler(pending)
+                        else showToast(c, L("هذا الإجراء يتطلب تأكيداً", "This action needs confirmation"), StageToastKind.INFO)
+                    }
+                }
             }
-            "toast" -> d.optString("text").trim().takeIf { it.isNotEmpty() }?.let { t ->
-                showToast(c, t, StageToastKind.INFO)
-            }
-            "preview" -> d.optString("data").takeIf { Regex("^(?:data:image/|https?://)", RegexOption.IGNORE_CASE).containsMatchIn(it) }?.let { src ->
-                onPreview?.invoke(src)
-            }
-            "attach" -> d.optString("data").takeIf { it.isNotEmpty() }?.let { dataUrl ->
-                val name = d.optString("filename").ifBlank { "naje-result.png" }
-                val mime = d.optString("mime").ifBlank { "image/png" }
-                val prompt = if (d.has("text") && d.opt("text") is String) d.optString("text") else ""
-                StageRuntime.attach?.invoke(name, mime, dataUrl, prompt)
-                onCloseFull?.invoke()
-                showToast(c, L("تم إرفاق النتيجة في صندوق الدردشة", "Result attached to chat box"), StageToastKind.SUCCESS)
-            }
-            "copy" -> if (d.has("text") && d.opt("text") is String) {
-                val t = d.optString("text")
-                (c.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
-                    ?.setPrimaryClip(android.content.ClipData.newPlainText("naje", t.take(100_000)))
-                showToast(c, L("تم النسخ بنجاح", "Copied successfully"), StageToastKind.SUCCESS)
-            }
-            "download" -> d.optString("data").takeIf { it.isNotEmpty() }?.let { payload ->
-                val rawName = d.optString("filename").ifBlank { "naje-export.txt" }
-                val safeName = rawName.replace(Regex("[^\\p{L}\\p{N}._-]+"), "_").take(80).ifBlank { "naje-export.txt" }
-                downloadStagePayload(c, payload, safeName, d.optString("mime"), main) { msg, kind -> showToast(c, msg, kind) }
-            }
-            "save" -> d.optString("key").takeIf { it.isNotEmpty() && stageId.isNotEmpty() }?.let { k ->
-                StageRuntime.writeSavedState(c, stageId, k, d.opt("value"))
-            }
-            else -> Unit
-        } }
+        }
     }
 }
 
@@ -5006,17 +5486,48 @@ class StageHeight(
     hostPayload: String,
     modifier: Modifier,
     stageId: String = "",
+    allowedNetHosts: Set<String> = emptySet(),
     onHeight: (Int) -> Unit,
     onPreview: (String) -> Unit,
     onCloseFull: (() -> Unit)? = null,
     onToast: (String, StageToastKind) -> Unit,
 ) {
     var epoch by remember { mutableIntStateOf(0) }
+    // Bounded renderer recovery: repeated crashes of the same content stop auto-reloading
+    // and surface an error card with manual retry instead of looping forever.
+    var crashCount by remember { mutableIntStateOf(0) }
+    var renderDead by remember { mutableStateOf(false) }
+    var pendingAction by remember { mutableStateOf<StagePendingAction?>(null) }
     val heightState by rememberUpdatedState(onHeight)
     val previewState by rememberUpdatedState(onPreview)
     val closeState by rememberUpdatedState(onCloseFull)
     val toastState by rememberUpdatedState(onToast)
-    key(epoch) {
+    val netHosts by rememberUpdatedState(allowedNetHosts)
+    if (renderDead) {
+        Column(
+            modifier = modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(glassFill())
+                .border(1.dp, glassLine(), RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = L("تعطل عرض البيئة التفاعلية", "The interactive stage failed to render"),
+                color = Ink,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = L("المحتوى يسبب عطلاً متكرراً. يمكنك إعادة المحاولة.", "Its content keeps crashing the renderer. You can retry."),
+                color = Muted,
+                fontSize = 12.sp,
+            )
+            TextButton(onClick = { crashCount = 0; renderDead = false; epoch++ }) {
+                Text(L("إعادة المحاولة", "Retry"))
+            }
+        }
+    } else key(epoch) {
         androidx.compose.ui.viewinterop.AndroidView(factory = { c ->
             android.webkit.WebView(c).apply {
                 settings.javaScriptEnabled = true
@@ -5036,28 +5547,20 @@ class StageHeight(
                         onPreview = { previewState(it) },
                         onCloseFull = { closeState?.invoke() },
                         onToast = { m, k -> toastState(m, k) },
+                        onRequestConfirm = { pendingAction = it },
                     ),
                     "NajeStage",
                 )
+                // Single WebViewClient: assigning twice would silently drop the first one's
+                // policy, so every override lives here exactly once. Do not add a second
+                // assignment; extend this object instead.
                 webViewClient = object : android.webkit.WebViewClient() {
                     override fun shouldOverrideUrlLoading(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?) = true
                     override fun shouldInterceptRequest(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?): android.webkit.WebResourceResponse? {
-                        val scheme = r?.url?.scheme ?: return null
-                        if (scheme == "https" || scheme == "data" || scheme == "blob" || scheme == "about") return null
-                        return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
-                    }
-                    override fun onRenderProcessGone(view: android.webkit.WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
-                        (view.parent as? android.view.ViewGroup)?.removeView(view)
-                        view.destroy()
-                        android.os.Handler(android.os.Looper.getMainLooper()).post { epoch++ }
-                        return true
-                    }
-                }
-                webViewClient = object : android.webkit.WebViewClient() {
-                    override fun shouldOverrideUrlLoading(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?) = true
-                    override fun shouldInterceptRequest(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?): android.webkit.WebResourceResponse? {
-                        val scheme = r?.url?.scheme ?: return null
-                        if (scheme == "https" || scheme == "data" || scheme == "blob" || scheme == "about") return null
+                        // Independent of the page CSP: only data/blob/about and allowlisted
+                        // https hosts may load; arbitrary model-authored https (tracking
+                        // pixels, untrusted content) is blocked at the network layer.
+                        if (isStageSubresourceAllowed(r?.url?.scheme, r?.url?.host, netHosts)) return null
                         return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
                     }
                     override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
@@ -5073,7 +5576,13 @@ class StageHeight(
                     override fun onRenderProcessGone(view: android.webkit.WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
                         (view.parent as? android.view.ViewGroup)?.removeView(view)
                         view.destroy()
-                        android.os.Handler(android.os.Looper.getMainLooper()).post { epoch++ }
+                        val main = android.os.Handler(android.os.Looper.getMainLooper())
+                        if (crashCount >= MAX_STAGE_RENDER_RETRIES) {
+                            main.post { renderDead = true }
+                        } else {
+                            crashCount++
+                            main.postDelayed({ epoch++ }, stageRenderBackoffMs(crashCount))
+                        }
                         return true
                     }
                 }
@@ -5096,6 +5605,24 @@ class StageHeight(
                 )
             }
         }, onRelease = { it.destroy() })
+    }
+    val actionRequest = pendingAction
+    if (actionRequest != null) {
+        AlertDialog(
+            onDismissRequest = { pendingAction = null },
+            title = { Text(actionRequest.title) },
+            text = { Text(actionRequest.details) },
+            confirmButton = {
+                TextButton(onClick = { pendingAction = null; actionRequest.accept() }) {
+                    Text(L("تأكيد", "Confirm"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingAction = null }) {
+                    Text(L("إلغاء", "Cancel"))
+                }
+            },
+        )
     }
 }
 
@@ -5151,6 +5678,8 @@ private fun stageTitle(raw: String): String? {
         if (stageHtml(raw) == null) null
         else (StageRuntime.page(ctx, raw, dark, rtl, atts, paletteJson, fresh = reset > 0) ?: stageHtml(raw))
     }
+    // Subresource allowlist for the WebView client: user-turn attachment hosts only.
+    val allowedHosts = remember(atts) { stageAttachmentHosts(atts) }
     var full by remember { mutableStateOf(false) }
     var previewSrc by remember { mutableStateOf<String?>(null) }
     var height by remember { mutableIntStateOf(if (screenW < 520) 320 else 360) }
@@ -5214,6 +5743,7 @@ private fun stageTitle(raw: String): String? {
                 hostPayload = hostPayload,
                 modifier = Modifier.fillMaxWidth().height(height.dp),
                 stageId = sid,
+                allowedNetHosts = allowedHosts,
                 onHeight = { height = it },
                 onPreview = { previewSrc = it },
                 onCloseFull = null,
@@ -5277,6 +5807,7 @@ private fun stageTitle(raw: String): String? {
                             hostPayload = hostPayload,
                             modifier = Modifier.fillMaxWidth().weight(1f),
                             stageId = sid,
+                            allowedNetHosts = allowedHosts,
                             onHeight = { },
                             onPreview = { previewSrc = it },
                             onCloseFull = { full = false },

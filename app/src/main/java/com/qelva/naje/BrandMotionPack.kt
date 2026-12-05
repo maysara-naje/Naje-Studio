@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -121,6 +122,16 @@ private fun brandMotionActive(st: String?) = st in setOf("running", "queued", "p
 private fun brandMotionDone(st: String?) = st == "done" || st == "completed" || st == "ready"
 private fun brandMotionFailed(st: String?) = st == "failed" || st == "error" || st == "cancelled"
 
+/** Null-safe text read: `JSONObject.optString` stringifies JSON null to the literal "null". */
+internal fun bmStr(o: JSONObject?, vararg keys: String): String {
+    if (o == null) return ""
+    for (k in keys) {
+        val s = brandStr(o, k)
+        if (s.isNotEmpty()) return s
+    }
+    return ""
+}
+
 /** Reads a motion URL from the flat reply plus the wrappers the server may use. */
 internal fun brandMotionUrl(j: JSONObject?, vararg keys: String): String? {
     if (j == null) return null
@@ -134,7 +145,7 @@ internal fun brandMotionUrl(j: JSONObject?, vararg keys: String): String? {
     )
     for (root in roots) {
         for (k in keys) {
-            val s = normalizeMediaUrl(root.optString(k))
+            val s = normalizeMediaUrl(bmStr(root, k))
             if (s.startsWith("https://") || s.startsWith("http://")) return s
         }
     }
@@ -171,12 +182,12 @@ private fun brandMotionError(raw: String?): String? {
 
 /** True when this finished Brand job can seed a logo reveal. */
 internal fun brandMotionJobCanReveal(j: JSONObject): Boolean {
-    if (j.optString("status") != "done") return false
-    if (j.optString("id").isBlank()) return false
-    val kind = j.optString("kind").lowercase()
+    if (bmStr(j, "status") != "done") return false
+    if (bmStr(j, "id").isBlank()) return false
+    val kind = bmStr(j, "kind").lowercase()
     if (kind in setOf("logo", "kit", "identity", "brand")) return true
     if (j.optJSONObject("identity") != null) return true
-    return j.optString("kit_id").ifBlank { j.optString("kitId") }.isNotBlank()
+    return bmStr(j, "kit_id", "kitId").isNotBlank()
 }
 
 /** One row of reveal actions on a finished Brand result. Emits nothing when the flag is off or the job isn't a logo/kit. */
@@ -184,7 +195,7 @@ internal fun brandMotionJobCanReveal(j: JSONObject): Boolean {
 internal fun BrandMotionRevealRow(j: JSONObject, preview: Boolean, onStarted: (JSONObject) -> Unit) {
     if (!BrandMotionFlags.packVisible(preview)) return
     if (!brandMotionJobCanReveal(j)) return
-    var sheet by remember(j.optString("id")) { mutableStateOf<String?>(null) }
+    var sheet by remember(bmStr(j, "id")) { mutableStateOf<String?>(null) }
     Row(
         Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -244,10 +255,21 @@ internal fun BrandRevealSheet(
             bsToast(ctx, bm("معاينة: كشف الشعار", "Preview: Logo reveal"))
             return
         }
+        // Set synchronously (before launch): a second tap in the same frame must see busy == true.
+        busy = true
+        err = null
+        val idemKey = java.util.UUID.randomUUID().toString()
         scope.launch {
-            busy = true; err = null
             try {
-                val logoAsset = if (kitChoice == null) runCatching { brandMotionLogoAsset(job) }.getOrNull() else null
+                val logoAsset = if (kitChoice == null) {
+                    try {
+                        brandMotionLogoAsset(job)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null
+                    }
+                } else null
                 if (kitChoice == null && logoAsset == null) {
                     err = bm("ما في شعار جاهز لهالشغل. احفظ الطقم أو جرّب شغلاً فيه شعار.", "No logo is ready for this job. Save the kit or use a job that includes a logo.")
                     busy = false
@@ -261,6 +283,7 @@ internal fun BrandRevealSheet(
                     if (voice.isNotBlank()) put("voiceover", voice.trim().take(600))
                     kitChoice?.let { put("kit_id", it.id) }
                     if (logoAsset != null) put("assets", JSONArray().put(logoAsset))
+                    put("idempotencyKey", idemKey)
                 }
                 val created = Backend.v1("/brand/motion/brand-jobs", body)
                 onStarted(created)
@@ -382,34 +405,42 @@ internal fun BrandRevealSheet(
 internal fun BrandMotionJobCard(initial: JSONObject, preview: Boolean, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val id = initial.optString("id")
+    val id = bmStr(initial, "id")
     var job by remember(id) { mutableStateOf(initial) }
     var warning by remember(id) { mutableStateOf<String?>(null) }
     var cancelling by remember(id) { mutableStateOf(false) }
     var saved by remember(id) { mutableStateOf(false) }
+    // Bumped by «إعادة الفحص» to restart the polling LaunchedEffect below.
+    var pollEpoch by remember(id) { mutableIntStateOf(0) }
 
-    val status = job.optString("status")
+    val status = bmStr(job, "status")
     val progress = job.optInt("percent", job.optInt("progress", 0)).coerceIn(0, 100)
     val events = job.optJSONArray("events")
     val lastEvent = if (events != null && events.length() > 0) events.optJSONObject(events.length() - 1) else null
-    val stage = lastEvent?.optString("stage")?.takeIf { it.isNotBlank() && it != "null" } ?: job.optString("stage")
-    val stageText = lastEvent?.optString("text")?.takeIf { it.isNotBlank() && it != "null" }?.let(::brand)
-        ?: brandMotionStageLabel(stage ?: status, progress)
-    val packLabel = brandMotionPackLabel(job.optString("pack").takeIf { it.isNotBlank() } ?: job.optJSONObject("plan")?.optString("pack"))
+    val stage = bmStr(lastEvent, "stage").ifBlank { bmStr(job, "stage") }
+    val stageText = bmStr(lastEvent, "text").takeIf { it.isNotBlank() }?.let(::brand)
+        ?: brandMotionStageLabel(stage.ifBlank { status }, progress)
+    val packLabel = brandMotionPackLabel(bmStr(job, "pack").ifBlank { job.optJSONObject("plan")?.let { bmStr(it, "pack") } })
     val videoUrl = brandMotionUrl(job, "video_url", "mp4_url", "videoUrl")
     val gifUrl = brandMotionUrl(job, "gif_url", "gifUrl", "gif")
     val lottieUrl = brandMotionUrl(job, "lottie_url", "lottieUrl", "lottie")
     val posterUrl = brandMotionUrl(job, "poster_url", "thumb_url", "posterUrl")
-    val failure = brandMotionError(job.optString("error"))
+    val failure = brandMotionError(bmStr(job, "error"))
 
-    LaunchedEffect(id, preview) {
+    LaunchedEffect(id, preview, pollEpoch) {
         if (preview || id.isBlank()) return@LaunchedEffect
-        if (!brandMotionActive(job.optString("status"))) return@LaunchedEffect
+        if (!brandMotionActive(bmStr(job, "status"))) return@LaunchedEffect
         var delayMs = 2000L
         var misses = 0
         while (true) {
             delay(delayMs)
-            val res = runCatching { Backend.v1Get("/brand/motion/jobs/$id") }
+            val res = try {
+                Result.success(Backend.v1Get("/brand/motion/jobs/$id"))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
             val next = res.getOrNull()
             if (next == null) {
                 misses++
@@ -428,7 +459,7 @@ internal fun BrandMotionJobCard(initial: JSONObject, preview: Boolean, onClose: 
             misses = 0
             warning = null
             job = next
-            if (!brandMotionActive(next.optString("status"))) break
+            if (!brandMotionActive(bmStr(next, "status"))) break
             delayMs = 2000L
         }
     }
@@ -476,19 +507,25 @@ internal fun BrandMotionJobCard(initial: JSONObject, preview: Boolean, onClose: 
                 if (warning != null) {
                     WPill(bm("إعادة الفحص", "Check again"), primary = true, modifier = Modifier.weight(1f).height(36.dp)) {
                         warning = null
-                        scope.launch {
-                            runCatching { Backend.v1Get("/brand/motion/jobs/$id") }.onSuccess { job = it }
-                        }
+                        pollEpoch++
                     }
                 }
                 if (!preview && id.isNotBlank()) {
                     WPill(bm("إيقاف", "Cancel"), primary = false, modifier = Modifier.weight(1f).height(36.dp)) {
                         if (cancelling) return@WPill
+                        // Set synchronously (before launch): a second tap in the same frame must see cancelling == true.
+                        cancelling = true
+                        val idemKey = java.util.UUID.randomUUID().toString()
                         scope.launch {
-                            cancelling = true
-                            runCatching { Backend.v1("/brand/motion/jobs/$id/cancel", JSONObject()) }
-                                .onFailure { e -> warning = brandMotionError(e.message) ?: bm("تعذّر الإيقاف", "Cancel failed") }
-                            cancelling = false
+                            try {
+                                Backend.v1("/brand/motion/jobs/$id/cancel", JSONObject().put("idempotencyKey", idemKey))
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                warning = brandMotionError(e.message) ?: bm("تعذّر الإيقاف", "Cancel failed")
+                            } finally {
+                                cancelling = false
+                            }
                         }
                     }
                 }
@@ -554,13 +591,14 @@ private fun brandMotionPreviewVideos() = listOf(
     BrandMotionVideo("file_preview_v2", "لقطة-الافتتاح.mp4", 2_100_000, System.currentTimeMillis() - 86_400_000),
 )
 
-private fun brandMotionVideoFile(o: JSONObject): BrandMotionVideo? {
-    val id = o.optString("id").takeIf { it.isNotBlank() && it != "null" } ?: return null
-    val mime = o.optString("mime_type").ifBlank { o.optString("mime") }
-    val name = o.optString("name").ifBlank { o.optString("file_name") }.ifBlank { "video.mp4" }
+/** Test-visible for the JSON-null id/mime/name guards. */
+internal fun brandMotionVideoFile(o: JSONObject): BrandMotionVideo? {
+    val id = bmStr(o, "id").ifBlank { return null }
+    val mime = bmStr(o, "mime_type", "mime")
+    val name = bmStr(o, "name", "file_name").ifBlank { "video.mp4" }
     val looksVideo = mime.startsWith("video/") ||
         Regex("(?i)\\.(mp4|webm|mov|m4v)(\\?|$)").containsMatchIn(name) ||
-        Regex("(?i)\\.(mp4|webm|mov|m4v)(\\?|$)").containsMatchIn(o.optString("url"))
+        Regex("(?i)\\.(mp4|webm|mov|m4v)(\\?|$)").containsMatchIn(bmStr(o, "url"))
     if (!looksVideo) return null
     return BrandMotionVideo(id, name.take(80), o.optLong("bytes", 0L), o.optLong("created_at", 0L))
 }
@@ -632,12 +670,16 @@ internal fun BrandHybridSheet(preview: Boolean, onClose: () -> Unit, onStarted: 
             bsToast(ctx, bm("معاينة: طبقة الهوية", "Preview: Identity layer"))
             return
         }
+        // Set synchronously (before launch): a second tap in the same frame must see busy == true.
+        busy = true
+        err = null
+        val idemKey = java.util.UUID.randomUUID().toString()
         scope.launch {
-            busy = true; err = null
             try {
                 val body = JSONObject().put("video_file_id", vid)
                 kitChoice?.let { body.put("kit_id", it.id) }
                 if (cta.isNotBlank()) body.put("cta", cta.trim().take(120))
+                body.put("idempotencyKey", idemKey)
                 val created = Backend.v1("/brand/motion/hybrid", body)
                 onStarted(created)
                 onClose()
@@ -749,13 +791,16 @@ private fun brandHybridError(e: Throwable): String {
 
 // ───────────────────────── Logo asset & small helpers ─────────────────────────
 
+/** Inline logo uploads are capped at 2MB: Base64 inflates ~33% inside a JSON string, so 8MB risked OOM and HTTP 413. */
+private const val BRAND_MOTION_LOGO_CAP = 2_000_000
+
 /** Downloads the job's delivered logo and sends it as an inline SVG/PNG `logo` asset (no kit path). */
 private suspend fun brandMotionLogoAsset(job: JSONObject?): JSONObject? = withContext(Dispatchers.IO) {
     if (job == null) return@withContext null
     val pieces = runCatching { brandPieces(job) }.getOrDefault(emptyList())
     val items = pieces.flatMap { it.items }
     val chosen = items.firstOrNull { it.format == "svg" } ?: items.firstOrNull { it.raster }
-    val fallbackUrl = normalizeMediaUrl(job.optString("cover").ifBlank { job.optString("image_url") })
+    val fallbackUrl = normalizeMediaUrl(bmStr(job, "cover", "image_url"))
     val url = chosen?.let { normalizeMediaUrl(it.url) } ?: fallbackUrl
     if (!url.startsWith("https://") && !url.startsWith("http://")) return@withContext null
     val format = chosen?.format ?: "png"
@@ -765,7 +810,13 @@ private suspend fun brandMotionLogoAsset(job: JSONObject?): JSONObject? = withCo
         "webp" -> "image/webp"
         else -> "image/png"
     }
-    val bytes = runCatching { brandMotionFetch(url, 8_000_000) }.getOrNull() ?: return@withContext null
+    val bytes = try {
+        brandMotionFetch(url, BRAND_MOTION_LOGO_CAP)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    } ?: return@withContext null
     if (bytes.isEmpty()) return@withContext null
     val b64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
     val ext = if (mime == "image/svg+xml") "svg" else if (mime == "image/webp") "webp" else if (mime == "image/jpeg") "jpg" else "png"
@@ -777,16 +828,36 @@ private suspend fun brandMotionLogoAsset(job: JSONObject?): JSONObject? = withCo
         .put("data", "data:$mime;base64,$b64")
 }
 
-private fun brandMotionFetch(url: String, cap: Int): ByteArray {
-    val conn = URL(url).openConnection() as HttpURLConnection
+/**
+ * Authenticated, bounded logo fetch. Same-host (API) URLs carry the Firebase bearer
+ * token so `/api/media-blob/…` links stop failing; non-2xx replies and HTML bodies
+ * (auth redirects / error pages) are rejected instead of being Base64'd as a PNG.
+ */
+private suspend fun brandMotionFetch(url: String, cap: Int): ByteArray {
+    val safe = brandSafeMediaUrl(url) ?: throw IllegalArgumentException("bad_logo_url")
+    val apiHost = runCatching { java.net.URI(BuildConfig.API_BASE).host }.getOrNull()
+    val targetHost = runCatching { java.net.URI(safe).host }.getOrNull()
+    val conn = URL(safe).openConnection() as HttpURLConnection
+    if (apiHost != null && targetHost != null && targetHost.equals(apiHost, ignoreCase = true)) {
+        Backend.idToken()?.takeIf { it.isNotBlank() }?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+    }
     conn.connectTimeout = 15_000
     conn.readTimeout = 30_000
+    conn.instanceFollowRedirects = true
     try {
+        conn.connect()
+        val code = conn.responseCode
+        if (code !in 200..299) throw IllegalStateException("logo_http_$code")
+        val contentType = conn.contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+        if (contentType.isNotEmpty() && !contentType.startsWith("image/") && contentType != "application/octet-stream") {
+            throw IllegalStateException("logo_not_image")
+        }
         conn.inputStream.use { input ->
             val out = java.io.ByteArrayOutputStream()
             val buf = ByteArray(16 * 1024)
             var total = 0
             while (true) {
+                ensureActive()
                 val n = input.read(buf)
                 if (n <= 0) break
                 total += n

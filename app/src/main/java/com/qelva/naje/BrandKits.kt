@@ -302,7 +302,8 @@ internal fun brandKitPrivateUrl(raw: String): Boolean {
     return false
 }
 
-private fun jsonText(o: JSONObject?, key: String): String {
+/** Server text that may be a plain string, a `{text|ar|name}` object, or JSON null. Shared by the Brand files. */
+internal fun jsonText(o: JSONObject?, key: String): String {
     if (o == null) return ""
     val v = if (o.has(key)) o.opt(key) else return ""
     val s = when (v) {
@@ -327,8 +328,8 @@ private fun swatchesFrom(node: Any?): List<BrandSwatch> {
                 if (hex.startsWith("#") || Regex("""^[0-9a-fA-F]{3,8}$""").matches(hex)) out += BrandSwatch("", if (hex.startsWith("#")) hex else "#$hex", "")
             }
             is JSONObject -> {
-                val hex = v.optString("hex").ifBlank { v.optString("color") }.trim()
-                if (hex.isNotBlank() && hex != "null") out += BrandSwatch(jsonText(v, "name"), if (hex.startsWith("#")) hex else "#$hex", jsonText(v, "role"))
+                val hex = brandStr(v, "hex").ifBlank { brandStr(v, "color") }
+                if (hex.isNotBlank()) out += BrandSwatch(jsonText(v, "name"), if (hex.startsWith("#")) hex else "#$hex", jsonText(v, "role"))
             }
         }
     }
@@ -346,8 +347,8 @@ private fun fontsFrom(node: Any?): List<BrandFontSpec> {
         when (val v = arr.opt(i)) {
             is String -> if (v.isNotBlank() && v != "null") out += BrandFontSpec(v.trim(), "")
             is JSONObject -> {
-                val family = v.optString("family").ifBlank { v.optString("name") }.trim()
-                if (family.isNotBlank() && family != "null") out += BrandFontSpec(family, jsonText(v, "role"))
+                val family = brandStr(v, "family").ifBlank { brandStr(v, "name") }
+                if (family.isNotBlank()) out += BrandFontSpec(family, jsonText(v, "role"))
             }
         }
     }
@@ -671,8 +672,10 @@ internal suspend fun brandKitById(id: String): BrandKit? = brandKitFetch(id)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!current.isDefault) Text(bk("خليّه الافتراضي", "Make default"), Modifier.clip(RoundedCornerShape(12.dp)).border(1.dp, W.line, RoundedCornerShape(12.dp)).clickable(enabled = !busy) {
+                    if (busy) return@clickable
+                    // Set synchronously (before launch): a second tap in the same frame must see busy == true.
+                    busy = true; err = null
                     scope.launch {
-                        busy = true; err = null
                         val act = kitAct { Backend.v1("/brand/kits/${current.id}/default", JSONObject()) }
                         busy = false
                         if (act == KitAct.Hidden) { onGone(); return@launch }
@@ -693,8 +696,9 @@ internal suspend fun brandKitById(id: String): BrandKit? = brandKitFetch(id)
             val n = nameDraft.trim()
             if (n.isBlank() || busy) return@TextButton
             renaming = false
+            // Set synchronously (before launch): a second tap in the same frame must see busy == true.
+            busy = true
             scope.launch {
-                busy = true
                 val act = kitAct { Backend.v1Patch("/brand/kits/${current.id}", JSONObject().put("name", n)) }
                 busy = false
                 if (act == KitAct.Hidden) { onGone(); return@launch }
@@ -709,8 +713,10 @@ internal suspend fun brandKitById(id: String): BrandKit? = brandKitFetch(id)
         text = { Text(bk("ما برجع بعد الحذف.", "This can't be undone."), color = W.muted, fontSize = 13.sp) },
         confirmButton = { TextButton({
             askDelete = false
+            if (busy) return@TextButton
+            // Set synchronously (before launch): a second tap in the same frame must see busy == true.
+            busy = true
             scope.launch {
-                busy = true
                 val act = kitAct { Backend.v1Delete("/brand/kits/${current.id}") }
                 busy = false
                 if (act == KitAct.Fail) return@launch
@@ -763,7 +769,7 @@ private suspend fun kitAct(block: suspend () -> JSONObject): KitAct = try {
 @Composable fun BrandSaveKitPill(job: JSONObject) {
     if (!brandJobCanSaveKit(job)) return
     val scope = rememberCoroutineScope()
-    val id = job.optString("id")
+    val id = brandStr(job, "id")
     var busy by remember(id) { mutableStateOf(false) }
     var done by remember(id) { mutableStateOf(false) }
     val label = when {
@@ -774,17 +780,22 @@ private suspend fun kitAct(block: suspend () -> JSONObject): KitAct = try {
     Text(
         label,
         Modifier.padding(top = 8.dp).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = .16f)).clickable(enabled = !busy && !done) {
+            if (busy || done) return@clickable
+            // Set synchronously (before launch): a second tap in the same frame must see busy == true.
+            busy = true
             scope.launch {
-                busy = true
-                val name = job.optJSONObject("identity")?.optString("name")?.takeIf { it.isNotBlank() && it != "null" }
-                    ?: job.optString("brief").lineSequence().firstOrNull()?.trim()?.take(60)?.takeIf { it.isNotBlank() }
-                    ?: bk("طقم هوية", "Brand kit")
-                val act = kitAct { Backend.v1("/brand/kits", JSONObject().put("source_job_id", id).put("name", name.take(80))) }
-                busy = false
-                if (act != KitAct.Ok) return@launch
-                done = true
-                BrandKitFlags.bump()
-                BrandKitUi.say("انحفظ الطقم. بتلاقيه بطقومي.", "Kit saved. You'll find it in My kits.")
+                try {
+                    val name = jsonText(job.optJSONObject("identity"), "name")
+                        .ifBlank { brandStr(job, "brief").lineSequence().firstOrNull()?.trim()?.take(60).orEmpty() }
+                        .ifBlank { bk("طقم هوية", "Brand kit") }
+                    val act = kitAct { Backend.v1("/brand/kits", JSONObject().put("source_job_id", id).put("name", name.take(80))) }
+                    if (act != KitAct.Ok) return@launch
+                    done = true
+                    BrandKitFlags.bump()
+                    BrandKitUi.say("انحفظ الطقم. بتلاقيه بطقومي.", "Kit saved. You'll find it in My kits.")
+                } finally {
+                    busy = false
+                }
             }
         }.padding(horizontal = 10.dp, vertical = 6.dp).testTag("brand-save-kit"),
         color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,

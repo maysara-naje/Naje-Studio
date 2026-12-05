@@ -245,10 +245,8 @@ internal fun brandPackMockupLabel(role: String): String = when (brandPackRoleKey
 
 private fun brandPackJobKindOk(j: JSONObject): Boolean {
     if (j.optJSONObject("identity") != null) return true
-    return j.optString("kind").lowercase() in setOf("logo", "kit", "identity", "brand")
+    return packText(j, "kind").lowercase() in setOf("logo", "kit", "identity", "brand")
 }
-
-private val PACK_JOB_ID = Regex("""^[A-Za-z0-9_-]{1,80}$""")
 
 private fun packDownloadName(base: String, format: String): String {
     val safe = base.replace(Regex("[^\\p{L}\\p{N}._-]+"), "_").trim('_').ifBlank { "naje-logo" }.take(52)
@@ -295,7 +293,7 @@ private data class PackViewer(val title: String, val files: List<BrandPackFile>,
  */
 @Composable
 internal fun BrandLogoPackSection(job: JSONObject, onReload: (() -> Unit)? = null) {
-    val jobId = job.optString("id")
+    val jobId = packText(job, "id")
     val fixture = PreviewFlags.preview && PreviewFlags.sub == "gallery" &&
         (job.optJSONArray("variations")?.length() ?: 0) > 0
     if (!fixture && !(BrandLogoPackFlags.on && BrandLogoPackFlags.routeOk)) return
@@ -372,9 +370,11 @@ internal fun BrandLogoPackSection(job: JSONObject, onReload: (() -> Unit)? = nul
                     primary = !done, modifier = Modifier.height(36.dp),
                 ) {
                     if (busy || done) return@WPill
-                    val id = src.optString("id")
-                    if (!PACK_JOB_ID.matches(id)) return@WPill
+                    val id = packText(src, "id")
+                    // Same charset as kit ids; also rejects the literal "null" from JSON null.
+                    if (!brandKitIdOk(id)) return@WPill
                     val kitId = packText(src, "kit_id", "kitId").takeIf { brandKitIdOk(it) }
+                    // Set synchronously (before launch): a second tap in the same frame must see busy == true.
                     busy = true; err = null
                     scope.launch {
                         try {

@@ -220,6 +220,35 @@ data class BotSubagentCancelResult(
     val messageAr: String? = null,
 )
 
+/** Outcome of folding a subagent cancel response into UI state. */
+internal sealed class SubagentCancelOutcome {
+    data class Confirmed(val run: BotSubagentRun) : SubagentCancelOutcome()
+    data class NotConfirmed(val reverted: BotSubagentRun) : SubagentCancelOutcome()
+}
+
+/**
+ * Pure next-state for a ≤5s subagent cancel round-trip.
+ * A `cancelled=false` server reply reverts the optimistic cancelling card instead of
+ * announcing «تم الإيقاف» while the subagent is still running (and billing points).
+ */
+internal fun foldSubagentCancelResult(
+    optimistic: BotSubagentRun,
+    res: BotSubagentCancelResult,
+    nowMs: Long = System.currentTimeMillis(),
+): SubagentCancelOutcome {
+    if (!res.cancelled) {
+        return SubagentCancelOutcome.NotConfirmed(optimistic.copy(cancelling = false, cancelRequestedAtMs = null))
+    }
+    val confirmed = (res.updated ?: optimistic).copy(
+        status = BotTaskStatus.CANCELLED,
+        cancelling = false,
+        cancelRequestedAtMs = null,
+        statusLineAr = res.messageAr ?: "تم الإيقاف خلال ${(res.elapsedMs / 1000.0).coerceAtLeast(0.1).let { String.format(java.util.Locale.US, "%.1f", it) }}ث.",
+        updatedAt = nowMs,
+    )
+    return SubagentCancelOutcome.Confirmed(confirmed)
+}
+
 enum class BotTranscriptEntryKind(val wire: String) {
     MANAGER("manager"),
     SUBAGENT("subagent"),
@@ -542,12 +571,21 @@ fun parseBotTranscriptPage(
         ?: json.optJSONArray("items")
         ?: JSONArray()
 
+    // LazyColumn keys on entry ids must never repeat: tool_call/tool_result pairs
+    // routinely share one callId, so disambiguate duplicates within the page.
+    val usedIds = HashSet<String>(arr.length() * 2 + 1)
     val entries = buildList {
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
             val seq = obj.bsInt("seq", "index", "stepIndex")
-            val id = obj.bsStr("id", "entryId", "entry_id", "eventId", "callId")
+            val kindHint = obj.bsStr("kind", "type", "role", "event").ifBlank { "entry" }
+            var id = obj.bsStr("id", "entryId", "entry_id", "eventId", "callId")
                 .ifBlank { "entry_${requestedPage}_${seq ?: i}" }
+            if (!usedIds.add(id)) {
+                var dup = 1
+                while (!usedIds.add("${id}#${kindHint}_$dup")) dup++
+                id = "${id}#${kindHint}_$dup"
+            }
             val kind = BotTranscriptEntryKind.fromWire(
                 obj.bsStr("kind", "type", "role", "event"),
             )
@@ -653,7 +691,7 @@ fun BotUnifiedTask.toSubagentRunOrNull(): BotSubagentRun? {
         nextStepAr = nextStepAr,
         errorEn = errorEn,
         nextStepEn = nextStepEn,
-        hasTranscript = hasTranscript || true,
+        hasTranscript = hasTranscript || steps.isNotEmpty() || summaryAr.isNotBlank(),
         createdAt = createdAt,
         updatedAt = updatedAt,
     )
@@ -1856,7 +1894,8 @@ fun BotSubagentTranscriptSheet(
                         if (localFallbackEntries.isNotEmpty()) {
                             item {
                                 Text(
-                                    text = bs("آخر الخطوات المباشرة المستلمة", "Latest live steps received"),
+                                    // Honest label: this is the local step fallback, not the full server transcript.
+                                    text = bs("السجل الكامل غير متاح — آخر الخطوات المستلمة:", "Full transcript unavailable — latest received steps:"),
                                     color = W.muted,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -2208,15 +2247,17 @@ fun BotSubagentsPanel(
                     scope.launch {
                         when (val res = BotApi.cancelSubagent(run.id, deadlineMs = BOT_SUBAGENT_CANCEL_DEADLINE_MS)) {
                             is BotApiResult.Success -> {
-                                val confirmed = (res.data.updated ?: optimistic).copy(
-                                    status = BotTaskStatus.CANCELLED,
-                                    cancelling = false,
-                                    cancelRequestedAtMs = null,
-                                    statusLineAr = res.data.messageAr ?: "تم الإيقاف خلال ${(res.data.elapsedMs / 1000.0).coerceAtLeast(0.1).let { String.format(java.util.Locale.US, "%.1f", it) }}ث.",
-                                    updatedAt = System.currentTimeMillis(),
-                                )
-                                localOverrides = localOverrides + (run.id to confirmed)
-                                onSubagentUpdated(confirmed)
+                                when (val outcome = foldSubagentCancelResult(optimistic, res.data)) {
+                                    is SubagentCancelOutcome.Confirmed -> {
+                                        localOverrides = localOverrides + (run.id to outcome.run)
+                                        onSubagentUpdated(outcome.run)
+                                    }
+                                    is SubagentCancelOutcome.NotConfirmed -> {
+                                        localOverrides = localOverrides + (run.id to outcome.reverted)
+                                        onError(BotArabicErrors.resolve(code = "cancel_not_confirmed", serverErrorAr = res.data.messageAr))
+                                        return@launch
+                                    }
+                                }
                             }
                             is BotApiResult.ComingSoon -> {
                                 val reverted = optimistic.copy(cancelling = false, cancelRequestedAtMs = null)

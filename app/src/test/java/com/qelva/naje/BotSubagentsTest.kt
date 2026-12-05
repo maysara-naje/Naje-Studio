@@ -221,6 +221,87 @@ class BotSubagentsTest {
     }
 
     @Test
+    fun subagentHasTranscriptDerivedFromFlagStepsAndSummary() {
+        val bare = BotUnifiedTask(id = "t1", parentTaskId = "p", status = BotTaskStatus.RUNNING)
+        // No flag, no steps, no summary -> button hidden instead of an empty ComingSoon sheet
+        assertFalse(bare.toSubagentRunOrNull()?.hasTranscript ?: true)
+
+        val withSteps = bare.copy(steps = listOf(BotTaskStepProgress("s1", "خطوة", "shell", "done")))
+        assertTrue(withSteps.toSubagentRunOrNull()?.hasTranscript == true)
+
+        val withSummary = bare.copy(summaryAr = "خلاصة")
+        assertTrue(withSummary.toSubagentRunOrNull()?.hasTranscript == true)
+
+        val flagged = bare.copy(hasTranscript = true)
+        assertTrue(flagged.toSubagentRunOrNull()?.hasTranscript == true)
+    }
+
+    @Test
+    fun transcriptDuplicateCallIdsGetUniqueKeys() {
+        val page = parseBotTranscriptPage(
+            JSONObject(
+                """
+                {
+                  "subagentId": "sub_1",
+                  "page": 1,
+                  "entries": [
+                    {"id": "c1", "kind": "tool_call", "toolName": "web_search", "title": "بحث"},
+                    {"id": "c1", "kind": "tool_result", "toolName": "web_search", "text": "نتائج"}
+                  ]
+                }
+                """.trimIndent(),
+            ),
+            fallbackSubagentId = "sub_1",
+            requestedPage = 1,
+        )
+        // tool_call/tool_result pairs routinely share one callId: keys must still be unique for LazyColumn
+        assertEquals(2, page.entries.size)
+        assertEquals(2, page.entries.map { it.id }.toSet().size)
+        assertEquals(2, mergeTranscriptPages(emptyList(), page.entries).size)
+    }
+
+    @Test
+    fun foldSubagentCancelResultConfirmsAndReverts() {
+        val optimistic = BotSubagentRun(
+            id = "s", status = BotTaskStatus.RUNNING, cancelling = true, cancelRequestedAtMs = 123L,
+        )
+
+        // Server says still running: revert to a non-cancelling card, keep RUNNING (no fake «stopped»)
+        val denied = foldSubagentCancelResult(
+            optimistic,
+            BotSubagentCancelResult(id = "s", cancelled = false, elapsedMs = 200, messageAr = "لسا شغال"),
+            nowMs = 999L,
+        )
+        assertTrue(denied is SubagentCancelOutcome.NotConfirmed)
+        val reverted = (denied as SubagentCancelOutcome.NotConfirmed).reverted
+        assertFalse(reverted.cancelling)
+        assertNull(reverted.cancelRequestedAtMs)
+        assertEquals(BotTaskStatus.RUNNING, reverted.status)
+
+        // Server confirms: terminal CANCELLED card with the elapsed message
+        val ok = foldSubagentCancelResult(
+            optimistic,
+            BotSubagentCancelResult(id = "s", cancelled = true, elapsedMs = 1200),
+            nowMs = 999L,
+        )
+        assertTrue(ok is SubagentCancelOutcome.Confirmed)
+        val confirmed = (ok as SubagentCancelOutcome.Confirmed).run
+        assertEquals(BotTaskStatus.CANCELLED, confirmed.status)
+        assertFalse(confirmed.cancelling)
+        assertNull(confirmed.cancelRequestedAtMs)
+        assertEquals(999L, confirmed.updatedAt)
+        assertTrue(confirmed.statusLineAr.contains("1.2"))
+
+        // Server-provided message wins over the elapsed fallback
+        val withMsg = foldSubagentCancelResult(
+            optimistic,
+            BotSubagentCancelResult(id = "s", cancelled = true, elapsedMs = 300, messageAr = "تم الإيقاف."),
+            nowMs = 999L,
+        )
+        assertEquals("تم الإيقاف.", (withMsg as SubagentCancelOutcome.Confirmed).run.statusLineAr)
+    }
+
+    @Test
     fun subagentFeatureFlagDefaultsOffAndRespectsOverrides() {
         assertFalse(BotFeatureFlags.isSubagentsEnabled(emptyMap()))
         assertTrue(BotFeatureFlags.isSubagentsEnabled(mapOf("NAJE_BOT_RUNTIME" to true)))

@@ -300,6 +300,12 @@ fun keepLatn(s: String): String = buildString(s.length) {
 }
 fun bidiIsolate(s: String): String = if (s.isBlank()) s else "\u2068${keepLatn(s)}\u2069"
 
+/** Vendor/model names that must never reach the user inside a raw error line. Backstop for [humanError]: [brand] scrubs prose mentions but leaves versioned ids like "gemini-2.5" intact, so a match here shows the human fallback instead. */
+private val VENDOR_IN_ERROR = Regex(
+    """(?<![\w/])(?:gemini|vertex|imagen|veo|openai|chatgpt|gpt(?:-?\d[\w.]*)?|Muse|anthropic|deepseek|kimi|moonshot|nvidia|gro[kq]|xai|llama|mistral|qwen|elevenlabs|chirp|midjourney|sora|flux|google\s+(?:ai|cloud)|palm|bard|dall-?e|whisper|gemma|lyria|nano[-\s]?banana|جيميني|جيمناي)(?:[\s._-]*\d+(?:\.\d+)?)?(?![\w])""",
+    RegexOption.IGNORE_CASE,
+)
+
 /** DETAILS #176 — human first line, no codes. */
 fun humanError(t: Throwable, fallbackAr: String = "صار شي غلط — جرّب مرة ثانية", fallbackEn: String = "Something went wrong — try again"): String {
     val m = (t as? ApiError)?.message ?: t.message.orEmpty()
@@ -317,7 +323,10 @@ fun humanError(t: Throwable, fallbackAr: String = "صار شي غلط — جرّ
         m.contains('{') || m.contains("\"code\"") -> if (Lang.en) fallbackEn else fallbackAr
         m.firstOrNull()?.isDigit() == true -> if (Lang.en) fallbackEn else fallbackAr
         Regex("""(?i)^(error|code|http)\b""").containsMatchIn(m) -> if (Lang.en) fallbackEn else fallbackAr
-        else -> m
+        // Never surface a raw upstream line that names a model/provider (many
+        // humanError callers show the result directly, without brand()).
+        VENDOR_IN_ERROR.containsMatchIn(m) -> if (Lang.en) fallbackEn else fallbackAr
+        else -> brand(m).takeIf { !VENDOR_IN_ERROR.containsMatchIn(it) } ?: if (Lang.en) fallbackEn else fallbackAr
     }
 }
 

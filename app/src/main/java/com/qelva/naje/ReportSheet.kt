@@ -36,7 +36,11 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-private data class ReportReason(val id: String, val label: String)
+internal data class ReportReason(val id: String, val label: String)
+
+/** The wire value is always the stable reason id, never the translated label. */
+internal fun resolveReportReasonId(picked: String, reasons: List<ReportReason>): String =
+    reasons.firstOrNull { it.id == picked }?.id ?: picked
 
 private fun reportReasons() = listOf(
     ReportReason("incorrect", tr(R.string.cp_report_reason_wrong)),
@@ -84,7 +88,7 @@ fun ReportSheet(
     fun submit() {
         if (busy) return
         busy = true
-        val reason = reasons.firstOrNull { it.id == picked }?.label ?: picked
+        val reason = resolveReportReasonId(picked, reasons)
         scope.launch {
             val body = JSONObject()
                 .put("reason", reason)

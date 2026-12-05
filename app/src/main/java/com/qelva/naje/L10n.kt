@@ -109,6 +109,10 @@ private val BRAND = listOf(
     "Gemini Omni(?: \\d(?:\\.\\d)?)?" to "Naje Motion", "Gemini TTS" to "Naje Voice", "Imagen(?: \\d(?:\\.\\d)?)?(?: Pro)?" to "Naje Imagine",
     "Veo(?: \\d(?:\\.\\d)?)?" to "Naje Video", "Vertex(?: AI)?" to "Naje", "Google AI Studio" to "Naje", "Google AI" to "Naje", "Gemini(?: \\d(?:\\.\\d)?)?(?: (?:Pro|Flash|Lite))?" to "Naje",
     "OpenAI" to "Naje", "ChatGPT" to "Naje", "GPT-\\d\\w*" to "Naje", "Flux" to "Naje Imagine", "Midjourney" to "Naje Imagine", "Sora" to "Naje Video", "Claude" to "Naje",
+    "(?i:DeepSeek)(?:[\\s-]*[VR]\\d+(?:\\.\\d+)?)?" to "Naje", "(?i:Anthropic)" to "Naje",
+    "(?i:Kimi)(?:[\\s-]*K\\d+(?:\\.\\d+)?)?" to "Naje", "(?i:Moonshot)(?:\\s+AI)?" to "Naje", "(?i:NVIDIA)" to "Naje",
+    "(?i:Gro[kq])(?:\\s+Bot)?" to "Naje", "(?i:xAI)" to "Naje", "(?i:Llama)(?:\\s+\\d\\w*)?" to "Naje", "(?i:Mistral)" to "Naje",
+    "(?i:Qwen)\\d*\\w*" to "Naje", "(?i:ElevenLabs)" to "Naje", "Chirp" to "Naje", "(?i:Google\\s+Cloud)" to "Naje",
     "جيميني" to "ناجي", "جيمناي" to "ناجي"
 ).map { (a, b) -> Regex("(?<![\\w/._=-])(?:Naje )?$a(?![\\w/_=-]|\\.\\w)") to b }
 fun brand(s: String): String = if (s.isEmpty()) s else BRAND.fold(s) { acc, (r, b) -> r.replace(acc, b) }

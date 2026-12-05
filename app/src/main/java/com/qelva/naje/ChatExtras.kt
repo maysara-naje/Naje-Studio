@@ -1049,8 +1049,8 @@ fun WebChatMessageBubble(
                 m.quick.forEach { q -> SuggestionChip({ onQuick(q) }, { Text(q) }, Modifier.padding(end = 8.dp)) }
             }
         }
-        m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove) }
-        m.proposal?.optJSONArray("questions")?.takeIf { m.kind == "clarify" }?.let { ClarifyCard(it, busy, onQuick) }
+        m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove, m.id) }
+        m.proposal?.optJSONArray("questions")?.takeIf { m.kind == "clarify" }?.let { ClarifyCard(it, busy, onQuick, m.id) }
         if (m.steps.isNotEmpty() && !hasTimeline(m)) StepList(m.steps)
         if (wantsReceipt(m, parseUi(m.text).second != null)) CostReceipt(m, PreviewFlags.screen == "receipt-open")
         ReplyCostAffordance(m, isStreaming)

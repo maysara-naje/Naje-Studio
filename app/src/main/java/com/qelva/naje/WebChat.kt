@@ -1905,6 +1905,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     if (paywall) PaywallSheet { paywall = false }
     risk?.let { (p, r) -> TextRiskSheet(r, onPro = { risk = null; st.imageModel = "nova"; send(p, resend = true, ack = true, forceModel = "nova") }, onKeep = { risk = null; send(p, resend = true, ack = true) }) { risk = null } }
     if (showAttachSkills) SkillsSheet { showAttachSkills = false }
+    // Hoisted: one sheet for the whole screen (StepList rows only set StepsSheetState.open).
+    if (StepsSheetState.open != null) StepsSheet()
         if (showTmpl) TemplateSheet(if (type == "video") VIDEO_TEMPLATES else IMAGE_TEMPLATES, tmpl, { tmpl = it; showTmpl = false }, isVideo = type == "video") { showTmpl = false }
     NajeImageStudioDialog(
         isOpen = showImageStudioModal,

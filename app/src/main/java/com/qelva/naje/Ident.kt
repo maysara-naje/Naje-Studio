@@ -80,6 +80,21 @@ internal fun logoJpegDataUrl(bmp: Bitmap): String {
     if (s !== bmp) s.recycle()
     return "data:image/jpeg;base64," + Base64.encodeToString(o.toByteArray(), Base64.NO_WRAP)
 }
+/** Bounded stream read: never buffers more than [cap]+1 bytes, so a hostile or
+ *  gigantic logoRef URL cannot OOM the process before the cap applies. */
+internal fun readCapped(inp: java.io.InputStream, cap: Int): ByteArray {
+    val out = ByteArrayOutputStream()
+    val buf = ByteArray(32 * 1024)
+    var total = 0
+    while (true) {
+        val n = inp.read(buf, 0, minOf(buf.size, cap + 1 - total).coerceAtLeast(1))
+        if (n < 0) break
+        out.write(buf, 0, n)
+        total += n
+        if (total > cap) break
+    }
+    return out.toByteArray()
+}
 /** najeIdent duration options from pricing config (default 5/10s). */
 internal fun identDurations(): List<Int> {
     val a = runCatching { (GenPricing.cfg ?: GenPricing.defaultConfig()).optJSONObject("najeIdent")?.optJSONArray("durationOptionsSec") }.getOrNull()
@@ -151,7 +166,8 @@ internal fun identDurations(): List<Int> {
         return withContext(Dispatchers.IO) {
             runCatching {
                 val conn = java.net.URL(ref).openConnection().apply { connectTimeout = 15_000; readTimeout = 15_000 }
-                val bytes = conn.getInputStream().use { it.readBytes().take(IDENT_LOGO_NET_CAP).toByteArray() }
+                val bytes = conn.getInputStream().use { readCapped(it, IDENT_LOGO_NET_CAP) }
+                if (bytes.size > IDENT_LOGO_NET_CAP) throw IllegalStateException("logo too large")
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                 val o = BitmapFactory.Options().apply { inSampleSize = calcLogoSampleSize(bounds.outWidth, bounds.outHeight) }

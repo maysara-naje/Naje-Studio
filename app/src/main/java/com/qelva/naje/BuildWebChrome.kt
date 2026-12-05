@@ -42,10 +42,15 @@ import java.io.File
 
 /** Pure payload builders for the site-settings save (unit-tested). Server contract, verified against
  *  the settings screens: project name via PATCH /v1/build/projects/$pid (BsOverview),
- *  SEO title/description via POST /v1/build/projects/$pid/config {seo} (BsSeo). */
+ *  SEO title/description via POST /v1/build/projects/$pid/config {seo} (BsSeo),
+ *  language/direction via POST /v1/build/projects/$pid/design {lang, dir} (BsDesign merges partial updates). */
 internal fun buildProjectNamePayload(name: String): JSONObject = JSONObject().put("name", name)
 internal fun buildSiteSeoPayload(title: String, description: String): JSONObject =
     JSONObject().put("seo", JSONObject().put("title", title).put("description", description))
+/** Design language/direction update. The design endpoint merges partial updates
+ *  (BsDesign saves {tokens} alone), so sending only {lang, dir} never wipes tokens. */
+internal fun buildSiteDesignPayload(langAr: Boolean): JSONObject =
+    JSONObject().put("lang", if (langAr) "ar" else "en").put("dir", if (langAr) "rtl" else "ltr")
 /** Secrets save body: server keeps values hidden, so already-saved keys are sent with an empty
  *  value to mean "keep". Same contract as PubSecretsSheet. */
 internal fun buildSecretsPayload(rows: List<Pair<String, String>>): JSONObject =
@@ -457,9 +462,12 @@ internal fun applyWebViewViewport(wv: android.webkit.WebView, viewportWidth: Int
 @Composable fun NajeAppSettingsPaneUi(modifier: Modifier = Modifier, onPreview: () -> Unit = {}, onCode: () -> Unit = {}) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var siteTitle by remember { mutableStateOf(BuildView.title?.takeIf { it !in listOf("دردشة جديدة", "بناء المواقع والتطبيقات", "واجهات وتصاميم") } ?: BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: L("موقع ويب تفاعلي", "Interactive web app")) }
-    var siteDesc by remember { mutableStateOf(L("تطبيق ويب تفاعلي مبني بتقنيات حديثة ومتجاوب مع كافة الشاشات.", "An interactive web app built with modern tech, responsive on every screen.")) }
+    val defaultTitle = BuildView.title?.takeIf { it !in listOf("دردشة جديدة", "بناء المواقع والتطبيقات", "واجهات وتصاميم") } ?: BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: L("موقع ويب تفاعلي", "Interactive web app")
+    val defaultDesc = L("تطبيق ويب تفاعلي مبني بتقنيات حديثة ومتجاوب مع كافة الشاشات.", "An interactive web app built with modern tech, responsive on every screen.")
+    var siteTitle by remember { mutableStateOf(defaultTitle) }
+    var siteDesc by remember { mutableStateOf(defaultDesc) }
     var langAr by remember { mutableStateOf(true) }
+    var langTouched by remember { mutableStateOf(false) }
     var customDomain by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -488,6 +496,21 @@ internal fun applyWebViewViewport(wv: android.webkit.WebView, viewportWidth: Int
         }.onFailure { secErr = it.message }
         secLoading = false
     }
+    // Prefill from the server so re-entry shows saved values and the lang toggle
+    // reflects the design config (never overwrite what the user already typed).
+    LaunchedEffect(pid) {
+        if (pid == null) return@LaunchedEffect
+        runCatching { Backend.v1Get("/build/projects/$pid/config") }.onSuccess { cfg ->
+            cfg.optJSONObject("seo")?.let { seo ->
+                val st = seo.optString("title"); val sd = seo.optString("description")
+                if (st.isNotBlank() && siteTitle == defaultTitle) siteTitle = st
+                if (sd.isNotBlank() && siteDesc == defaultDesc) siteDesc = sd
+            }
+        }
+        runCatching { Backend.v1Get("/build/projects/$pid/design") }.onSuccess { d ->
+            if (!langTouched) langAr = d.optString("lang", if (langAr) "ar" else "en") != "en"
+        }
+    }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(if (IsDark) Color(0xFF0C0D12) else Color(0xFFF8FAFC)).padding(16.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -512,6 +535,7 @@ internal fun applyWebViewViewport(wv: android.webkit.WebView, viewportWidth: Int
                     runCatching {
                         if (name.isNotEmpty()) Backend.send("/v1/build/projects/$pid", buildProjectNamePayload(name), "PATCH")
                         Backend.v1("/build/projects/$pid/config", buildSiteSeoPayload(name, siteDesc.trim()))
+                        Backend.v1("/build/projects/$pid/design", buildSiteDesignPayload(langAr))
                     }.onSuccess {
                         if (name.isNotEmpty()) { BuildView.title = name; BuildPub.name = name }
                         saved = true
@@ -535,8 +559,8 @@ internal fun applyWebViewViewport(wv: android.webkit.WebView, viewportWidth: Int
             Text(L("لغة الموقع والاتجاه", "Language & direction"), color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LangChip(L("العربية (RTL)", "Arabic (RTL)"), langAr) { langAr = true }
-                LangChip("English (LTR)", !langAr) { langAr = false }
+                LangChip(L("العربية (RTL)", "Arabic (RTL)"), langAr) { langAr = true; langTouched = true }
+                LangChip("English (LTR)", !langAr) { langAr = false; langTouched = true }
             }
             Spacer(Modifier.height(12.dp))
             Text(L("وصف الموقع (Meta Description)", "Meta description"), color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Bold)

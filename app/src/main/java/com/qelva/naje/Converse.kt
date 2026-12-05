@@ -73,7 +73,7 @@ object Converse {
             Regex("شكرا?|مشكور|يسلمو|يعطيك|ممتاز|رائع|روعة|${WB_L}حلو(ة|ين)?$WB_R_AR|رهيب|مبدع|تحفة|عظيم|thanks|thank you|awesome|amazing|perfect|${WB_L}great$WB_R|${WB_L}love it$WB_R").containsMatchIn(low) -> "❤️"
             Regex("ههه|ضحك|مضحك|نكتة|lol|haha|lmao|😂|🤣").containsMatchIn(low) -> "😂"
             Regex("مبروك|نجحت|تخرجت|احتفال(ات)?|فزت|congrats|${WB_L}celebrat[\\p{L}]*$WB_R|${WB_L}won$WB_R|${WB_L}passed$WB_R").containsMatchIn(low) -> "🎉"
-            Regex("${WB_L}تمام$WB_R_AR|اوك|أوكي|حسناً|حسنا|موافق|اتفقنا|${WB_L}ماشي$WB_R_AR|${WB_L}ok$WB_R|${WB_L}okay$WB_R|${WB_L}got it$WB_R|${WB_L}sure$WB_R|${WB_L}sounds good$WB_R").containsMatchIn(low) -> "👍"
+            Regex("${WB_L}تمام$WB_R_AR|${WB_L}اوك$WB_R_AR|${WB_L}أوكي$WB_R_AR|حسناً|حسنا|موافق|اتفقنا|${WB_L}ماشي$WB_R_AR|${WB_L}ok$WB_R|${WB_L}okay$WB_R|${WB_L}got it$WB_R|${WB_L}sure$WB_R|${WB_L}sounds good$WB_R").containsMatchIn(low) -> "👍"
             Regex("فكرة|ابني|صمم|صمّم|أنشئ|انشئ|ارسم|اكتب|برمج|مشروع|${WB_L}build$WB_R|${WB_L}designs?$WB_R|${WB_L}create$WB_R|${WB_L}ideas?$WB_R|${WB_L}launch$WB_R").containsMatchIn(low) -> "🔥"
             Regex("هلا|مرحبا|مرحباً|السلام|أهلا|اهلا|صباح|مساء|${WB_L}hello$WB_R|${WB_L}hey$WB_R|${WB_L}hi$WB_R").containsMatchIn(low) -> "👋"
             Regex("ساعدني|مشكلة|خطأ|عاجل|سؤال|كيف|ليش|لماذا|${WB_L}help$WB_R|${WB_L}issue$WB_R|${WB_L}error$WB_R|${WB_L}how$WB_R|${WB_L}why$WB_R").containsMatchIn(low) -> "👀"

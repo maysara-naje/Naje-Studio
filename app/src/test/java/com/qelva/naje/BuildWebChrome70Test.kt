@@ -86,6 +86,8 @@ class BuildWebChrome70Test {
         assertEquals("❤️", Converse.suggestReaction("شكرا جزيلا"))
         assertNotEquals("❤️", Converse.suggestReaction("حلول"))
         assertEquals("👍", Converse.suggestReaction("تمام"))
+        assertEquals("👍", Converse.suggestReaction("اوك، اتفقنا"))
+        assertEquals("👍", Converse.suggestReaction("أوكي تمام"))
     }
 
     @Test
@@ -113,6 +115,16 @@ class BuildWebChrome70Test {
         assertEquals("desc", seo.getJSONObject("seo").getString("description"))
     }
 
+    @Test
+    fun designPayloadLanguageShapes() {
+        val ar = buildSiteDesignPayload(true)
+        assertEquals("ar", ar.getString("lang"))
+        assertEquals("rtl", ar.getString("dir"))
+        val en = buildSiteDesignPayload(false)
+        assertEquals("en", en.getString("lang"))
+        assertEquals("ltr", en.getString("dir"))
+    }
+
     // Finding 2: secrets payload keeps saved keys with empty values.
     @Test
     fun secretsPayloadShape() {
@@ -134,6 +146,17 @@ class BuildWebChrome70Test {
         assertEquals("720p", identResolution(JSONObject()))
         assertEquals("1080p", identResolution(JSONObject().put("resolution", "1080p")))
         assertEquals("720p", identResolution(JSONObject().put("resolution", "4k")))
+    }
+
+    // Finding 8: bounded download never buffers more than cap+1 bytes.
+    @Test
+    fun readCappedBoundsMemory() {
+        val small = readCapped(java.io.ByteArrayInputStream(ByteArray(100) { 7 }), 8 * 1024 * 1024)
+        assertEquals(100, small.size)
+        val big = readCapped(java.io.ByteArrayInputStream(ByteArray(2000) { 9 }), 1000)
+        assertEquals(1001, big.size)
+        val empty = readCapped(java.io.ByteArrayInputStream(ByteArray(0)), 1000)
+        assertEquals(0, empty.size)
     }
 
     // Finding 7: downscale math caps the long side at 512.

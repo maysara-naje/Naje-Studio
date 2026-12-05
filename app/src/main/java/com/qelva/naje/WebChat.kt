@@ -714,15 +714,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     }
     SystemEntry.bindComposer(onText = { input = it }, onFile = { takeUri(it, if (Lang.en) "File" else "ملف", "application/octet-stream") }, onCamera = { openCamera() })
     val dictation = rememberNajeDictation(input, ::setInput)
-    /** Naje Lite instant layer: local emoji reaction on the user's message (never inserts auto/system-like ack replies).
-     *  Local-only on purpose: the turn's own router (Backend.decide) already judges reactions server-side, so a second
-     *  network Converse.turn per message would only double LLM cost and input tokens on long threads. */
-    fun converseTurn(um: Msg, raw: String, starting: Boolean = false, running: Boolean = false, show: Boolean = true, reactionOnly: Boolean = false) {
-        val picked = Converse.suggestReaction(raw) ?: return
-        if (show && Reactions.map[um.id] == null) {
-            Reactions.set(appCtx, um, picked, fromNaje = true)
-        }
-    }
+    // NAJE reactions in WebChat come solely from the turn's server router (Backend.decide -> d.react):
+    // no duplicate per-message Converse.turn LLM call (WebChat-1-139) and no client-side suggestReaction
+    // emoji attributed to NAJE (BuildWebChrome-70).
     fun clearPendingUsers(matchText: String? = null, matchQuoteId: Long? = null) {
         for (idx in msgs.indices) {
             val m = msgs[idx]
@@ -885,11 +879,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 remoteUrl ?: f.optString("data").let { d -> if (d.startsWith("data:")) d else "data:${f.optString("mimeType")};base64,$d" }
             }
             val um = Msg("user", raw, media = upImgs, attach = fileNames.filterNot { nm -> files0.any { it.optString("name") == nm && it.optString("mimeType").startsWith("image/") } }, quote = q?.text?.take(140), quoteId = q?.id, fileBody = fileBody); msgs.add(um)
-            if (type == "text" || type == "general" || type == "image" || type == "video" || type == "voice") {
-                if (!preview) converseTurn(um, raw, starting = false, reactionOnly = true)
-            } else {
-                if (!preview) converseTurn(um, raw, starting = true)
-            } }; if (!asIs) input = ""; busy = true; activity = null
+        }; if (!asIs) input = ""; busy = true; activity = null
         slow = false; polling = false
         if (!preview && !temp) {
             val rid = remoteId
@@ -1434,7 +1424,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             if (handback && pending0.isBlank() && !chatReplyFromServer) {
                 val hist = msgs.filter { it.text.isNotBlank() && it.kind != "progress" && it.kind != "note" }.takeLast(8).map { (if (it.role == "user") "user" else "assistant") to it.text }
                 val spoke = Converse.turn(workerSection, hist, listOf(raw.take(400)), status = "done", hold = true, pending = null, statusLine = (if (cur.media.isNotEmpty()) "artifact ready. " else "") + cur.text.take(280))
-                spoke?.reply?.takeIf { it.isNotBlank() }?.let { line -> upd { m ->
+                spoke?.takeIf { !it.silent }?.reply?.takeIf { it.isNotBlank() }?.let { line -> upd { m ->
                     if (m.text.isBlank()) m.copy(text = line) else m.copy(text = line + "\n\n" + m.text)
                 } }
             }

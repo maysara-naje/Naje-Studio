@@ -806,9 +806,16 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             // Reaction-only turn (t448u): Naje Lite judges (structured output) that this message needs no written reply → one emoji, no text.
             if (shouldUseConverseTurn(studio?.id, pending.isEmpty(), msgs.size, t.length, again)) {
                 val hist = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
-                Converse.turn("chat", hist, listOf(t))?.takeIf { it.silent }?.reaction?.let { e ->
-                    val um = sentUser ?: msgs.last(); val rid = remote("user", t, JSONObject().put("reaction", e).put("reactedBy", "naje"))
-                    val i = msgs.indexOfFirst { it.id == um.id }; val m2 = um.copy(remoteId = rid); if (i >= 0) msgs[i] = m2; Reactions.map[m2.id] = e
+                Converse.turn("chat", hist, listOf(t))?.takeIf { it.silent }?.let { turn ->
+                    // Silent = no written reply. Attach the server-chosen reaction when present, then end quietly.
+                    val um = sentUser ?: msgs.last()
+                    val e = turn.reaction
+                    if (e != null) {
+                        val rid = remote("user", t, JSONObject().put("reaction", e).put("reactedBy", "naje"))
+                        val i = msgs.indexOfFirst { it.id == um.id }; val m2 = um.copy(remoteId = rid); if (i >= 0) msgs[i] = m2; Reactions.map[m2.id] = e
+                    } else {
+                        tagRemoteId(msgs, um.id, remote("user", t))
+                    }
                     endTurn(false); return@launch }
             }
             val userRid = remote("user", t)

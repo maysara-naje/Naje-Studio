@@ -35,7 +35,26 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
+
+/** Pure payload builders for the site-settings save (unit-tested). Server contract, verified against
+ *  the settings screens: project name via PATCH /v1/build/projects/$pid (BsOverview),
+ *  SEO title/description via POST /v1/build/projects/$pid/config {seo} (BsSeo),
+ *  language/direction via POST /v1/build/projects/$pid/design {lang, dir} (BsDesign merges partial updates). */
+internal fun buildProjectNamePayload(name: String): JSONObject = JSONObject().put("name", name)
+internal fun buildSiteSeoPayload(title: String, description: String): JSONObject =
+    JSONObject().put("seo", JSONObject().put("title", title).put("description", description))
+/** Design language/direction update. The design endpoint merges partial updates
+ *  (BsDesign saves {tokens} alone), so sending only {lang, dir} never wipes tokens. */
+internal fun buildSiteDesignPayload(langAr: Boolean): JSONObject =
+    JSONObject().put("lang", if (langAr) "ar" else "en").put("dir", if (langAr) "rtl" else "ltr")
+/** Secrets save body: server keeps values hidden, so already-saved keys are sent with an empty
+ *  value to mean "keep". Same contract as PubSecretsSheet. */
+internal fun buildSecretsPayload(rows: List<Pair<String, String>>): JSONObject =
+    JSONObject().put("secrets", JSONArray(rows.map { (k, v) -> JSONObject().put("key", k).put("value", v) }))
 
 private fun L(ar: String, en: String) = if (Lang.en) en else ar
 
@@ -442,19 +461,56 @@ internal fun applyWebViewViewport(wv: android.webkit.WebView, viewportWidth: Int
 
 @Composable fun NajeAppSettingsPaneUi(modifier: Modifier = Modifier, onPreview: () -> Unit = {}, onCode: () -> Unit = {}) {
     val ctx = LocalContext.current
-    var siteTitle by remember { mutableStateOf(BuildView.title?.takeIf { it !in listOf("دردشة جديدة", "بناء المواقع والتطبيقات", "واجهات وتصاميم") } ?: BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: L("موقع ويب تفاعلي", "Interactive web app")) }
-    var siteDesc by remember { mutableStateOf(L("تطبيق ويب تفاعلي مبني بتقنيات حديثة ومتجاوب مع كافة الشاشات.", "An interactive web app built with modern tech, responsive on every screen.")) }
+    val scope = rememberCoroutineScope()
+    val defaultTitle = BuildView.title?.takeIf { it !in listOf("دردشة جديدة", "بناء المواقع والتطبيقات", "واجهات وتصاميم") } ?: BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: L("موقع ويب تفاعلي", "Interactive web app")
+    val defaultDesc = L("تطبيق ويب تفاعلي مبني بتقنيات حديثة ومتجاوب مع كافة الشاشات.", "An interactive web app built with modern tech, responsive on every screen.")
+    var siteTitle by remember { mutableStateOf(defaultTitle) }
+    var siteDesc by remember { mutableStateOf(defaultDesc) }
     var langAr by remember { mutableStateOf(true) }
+    var langTouched by remember { mutableStateOf(false) }
     var customDomain by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var saveErr by remember { mutableStateOf<String?>(null) }
     var copied by remember { mutableStateOf(false) }
     val liveUrl = BuildPub.openUrl() ?: BuildView.url ?: "https://naje.qelva.site"
-    data class Env(val id: String, val key: String, val value: String, var hidden: Boolean)
+    val pid = BuildPub.projectId(ctx)
+    data class Env(val id: String, val key: String, val value: String, var hidden: Boolean, val saved: Boolean = false)
     val env = remember { mutableStateListOf<Env>() }
     var adding by remember { mutableStateOf(false) }
     var newKey by remember { mutableStateOf("") }
     var newVal by remember { mutableStateOf("") }
+    var secLoading by remember(pid) { mutableStateOf(pid != null) }
+    var secErr by remember(pid) { mutableStateOf<String?>(null) }
+    var secConfigured by remember(pid) { mutableStateOf(true) }
+    var secSaving by remember { mutableStateOf(false) }
     val clip = LocalClipboardManager.current
+    // Real secrets from the server (keys only — values are hidden server-side, same as PubSecretsSheet).
+    LaunchedEffect(pid) {
+        if (pid == null) { secLoading = false; return@LaunchedEffect }
+        secLoading = true; secErr = null
+        runCatching { JSONObject(Backend.get("/v1/build/projects/$pid/secrets")) }.onSuccess { j ->
+            secConfigured = j.optBoolean("configured", true)
+            val a = j.optJSONArray("secrets") ?: JSONArray()
+            env.clear(); (0 until a.length()).forEach { env.add(Env(System.currentTimeMillis().toString() + it, a.getJSONObject(it).optString("key"), "", true, true)) }
+        }.onFailure { secErr = it.message }
+        secLoading = false
+    }
+    // Prefill from the server so re-entry shows saved values and the lang toggle
+    // reflects the design config (never overwrite what the user already typed).
+    LaunchedEffect(pid) {
+        if (pid == null) return@LaunchedEffect
+        runCatching { Backend.v1Get("/build/projects/$pid/config") }.onSuccess { cfg ->
+            cfg.optJSONObject("seo")?.let { seo ->
+                val st = seo.optString("title"); val sd = seo.optString("description")
+                if (st.isNotBlank() && siteTitle == defaultTitle) siteTitle = st
+                if (sd.isNotBlank() && siteDesc == defaultDesc) siteDesc = sd
+            }
+        }
+        runCatching { Backend.v1Get("/build/projects/$pid/design") }.onSuccess { d ->
+            if (!langTouched) langAr = d.optString("lang", if (langAr) "ar" else "en") != "en"
+        }
+    }
 
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(if (IsDark) Color(0xFF0C0D12) else Color(0xFFF8FAFC)).padding(16.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -471,15 +527,28 @@ internal fun applyWebViewViewport(wv: android.webkit.WebView, viewportWidth: Int
                 Icon(LuEye, null, Modifier.size(14.dp)); Spacer(Modifier.width(6.dp)); Text(L("المعاينة الحية", "Live preview"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
             Button({
-                BuildView.title = siteTitle.trim().ifBlank { siteTitle }
-                BuildPub.name = siteTitle.trim()
-                saved = true
-                android.widget.Toast.makeText(ctx, L("تم حفظ إعدادات الموقع وتحديث الهوية بنجاح", "Site settings saved"), android.widget.Toast.LENGTH_SHORT).show()
-            }, Modifier.weight(1f), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(W.ink, W.inverse)) {
-                Icon(if (saved) LuCheck else LuDownload, null, Modifier.size(14.dp)); Spacer(Modifier.width(6.dp))
-                Text(if (saved) L("تم الحفظ", "Saved") else L("حفظ التغييرات", "Save changes"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                if (saving) return@Button
+                val name = siteTitle.trim()
+                if (pid == null) { saveErr = L("ابنِ الموقع أول، بعدين بتنحفظ الإعدادات.", "Build the site first, then settings can be saved."); return@Button }
+                saving = true; saveErr = null
+                scope.launch {
+                    runCatching {
+                        if (name.isNotEmpty()) Backend.send("/v1/build/projects/$pid", buildProjectNamePayload(name), "PATCH")
+                        Backend.v1("/build/projects/$pid/config", buildSiteSeoPayload(name, siteDesc.trim()))
+                        Backend.v1("/build/projects/$pid/design", buildSiteDesignPayload(langAr))
+                    }.onSuccess {
+                        if (name.isNotEmpty()) { BuildView.title = name; BuildPub.name = name }
+                        saved = true
+                        android.widget.Toast.makeText(ctx, L("تم حفظ إعدادات الموقع وتحديث الهوية بنجاح", "Site settings saved"), android.widget.Toast.LENGTH_SHORT).show()
+                    }.onFailure { saveErr = it.message }
+                    saving = false
+                }
+            }, Modifier.weight(1f), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(W.ink, W.inverse), enabled = !saving) {
+                Icon(if (saved && !saving) LuCheck else LuDownload, null, Modifier.size(14.dp)); Spacer(Modifier.width(6.dp))
+                Text(if (saving) L("جاري الحفظ…", "Saving…") else if (saved) L("تم الحفظ", "Saved") else L("حفظ التغييرات", "Save changes"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
             }
         }
+        saveErr?.let { Text(it, color = Color(0xFFF43F5E), fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp)) }
         LaunchedEffect(saved) { if (saved) { delay(2500); saved = false } }
 
         SettingsCard(L("هوية الموقع والبيانات التعريفية (SEO)", "Site identity & SEO"), LuEye) {
@@ -490,8 +559,8 @@ internal fun applyWebViewViewport(wv: android.webkit.WebView, viewportWidth: Int
             Text(L("لغة الموقع والاتجاه", "Language & direction"), color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                LangChip(L("العربية (RTL)", "Arabic (RTL)"), langAr) { langAr = true }
-                LangChip("English (LTR)", !langAr) { langAr = false }
+                LangChip(L("العربية (RTL)", "Arabic (RTL)"), langAr) { langAr = true; langTouched = true }
+                LangChip("English (LTR)", !langAr) { langAr = false; langTouched = true }
             }
             Spacer(Modifier.height(12.dp))
             Text(L("وصف الموقع (Meta Description)", "Meta description"), color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -515,10 +584,8 @@ internal fun applyWebViewViewport(wv: android.webkit.WebView, viewportWidth: Int
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(customDomain, { customDomain = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text("example.com") }, shape = RoundedCornerShape(12.dp))
                 Button({
-                    if (customDomain.isNotBlank()) {
-                        BuildPub.sheet = "domain"
-                        android.widget.Toast.makeText(ctx, L("تم حفظ النطاق ${customDomain.trim()}", "Domain ${customDomain.trim()} saved"), android.widget.Toast.LENGTH_SHORT).show()
-                    }
+                    // No fake success toast: the domain sheet performs the real link + verify flow.
+                    if (customDomain.isNotBlank()) BuildPub.sheet = "domain"
                 }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(W.ink, W.inverse)) { Text(L("ربط النطاق", "Connect"), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
             }
             Spacer(Modifier.height(10.dp))
@@ -531,36 +598,77 @@ internal fun applyWebViewViewport(wv: android.webkit.WebView, viewportWidth: Int
                 Text(L("تُستخدم لربط خدمات خارجية أو مفاتيح API", "Wire external services or API keys"), color = W.muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
                 TextButton({ adding = !adding }) { Icon(LuPlus, null, Modifier.size(14.dp)); Spacer(Modifier.width(4.dp)); Text(L("إضافة متغير", "Add variable"), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
             }
-            if (adding) {
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(newKey, { newKey = it.uppercase().replace(Regex("[^A-Z0-9_]"), "_") }, Modifier.weight(1f), singleLine = true, placeholder = { Text("API_ENDPOINT") }, shape = RoundedCornerShape(12.dp))
-                    OutlinedTextField(newVal, { newVal = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text(L("القيمة...", "Value…")) }, shape = RoundedCornerShape(12.dp))
+            if (pid == null) {
+                Text(L("ابنِ الموقع أول، بعدين بتنحفظ المتغيرات على السيرفر.", "Build the site first, then variables are stored on the server."), color = W.muted, fontSize = 11.sp)
+            } else if (secLoading) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
+            } else {
+                secErr?.let {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(it, color = Color(0xFFF43F5E), fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        TextButton({ secErr = null; secLoading = true; scope.launch {
+                            runCatching { JSONObject(Backend.get("/v1/build/projects/$pid/secrets")) }.onSuccess { j ->
+                                secConfigured = j.optBoolean("configured", true)
+                                val a = j.optJSONArray("secrets") ?: JSONArray()
+                                env.clear(); (0 until a.length()).forEach { env.add(Env(System.currentTimeMillis().toString() + it, a.getJSONObject(it).optString("key"), "", true, true)) }
+                            }.onFailure { e -> secErr = e.message }
+                            secLoading = false
+                        } }) { Text(L("إعادة", "Retry")) }
+                    }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton({ adding = false }) { Text(L("إلغاء", "Cancel")) }
-                    TextButton({
-                        if (newKey.isNotBlank()) {
-                            env.add(Env(System.currentTimeMillis().toString(), newKey, newVal, true))
-                            newKey = ""; newVal = ""; adding = false
-                        }
-                    }) { Text(L("حفظ", "Save"), fontWeight = FontWeight.Bold) }
-                }
-            }
-            if (env.isEmpty()) {
-                Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(LuSettings, null, Modifier.size(24.dp), tint = W.muted.copy(alpha = .4f))
+                if (!secConfigured) Text(L("الأسرار مش متاحة على السيرفر لسّا.", "Secrets aren't available on the server yet."), color = Color(0xFFF43F5E), fontSize = 11.sp)
+                if (adding) {
                     Spacer(Modifier.height(8.dp))
-                    Text(L("لا توجد متغيرات بيئة مضافة حالياً", "No environment variables yet"), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(newKey, { newKey = it.uppercase().replace(Regex("[^A-Z0-9_]"), "_") }, Modifier.weight(1f), singleLine = true, placeholder = { Text("API_ENDPOINT") }, shape = RoundedCornerShape(12.dp))
+                        OutlinedTextField(newVal, { newVal = it }, Modifier.weight(1f), singleLine = true, placeholder = { Text(L("القيمة...", "Value…")) }, shape = RoundedCornerShape(12.dp))
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton({ adding = false }) { Text(L("إلغاء", "Cancel")) }
+                        TextButton({
+                            if (newKey.isNotBlank()) {
+                                env.add(Env(System.currentTimeMillis().toString(), newKey, newVal, false, false))
+                                newKey = ""; newVal = ""; adding = false
+                            }
+                        }) { Text(L("إضافة", "Add"), fontWeight = FontWeight.Bold) }
+                    }
                 }
-            } else env.forEach { v ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5)).padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(v.key, color = W.ink, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
-                    Text(if (v.hidden) "••••••••" else v.value, color = W.muted, fontFamily = FontFamily.Monospace, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                    IconButton({ val i = env.indexOfFirst { it.id == v.id }; if (i >= 0) env[i] = v.copy(hidden = !v.hidden) }, Modifier.size(32.dp)) {
-                        Icon(if (v.hidden) LuEye else LuEye, null, Modifier.size(14.dp), tint = W.muted) }
-                    IconButton({ env.removeAll { it.id == v.id } }, Modifier.size(32.dp)) { Icon(LuX, null, Modifier.size(14.dp), tint = Color(0xFFF43F5E)) }
+                if (env.isEmpty()) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(LuSettings, null, Modifier.size(24.dp), tint = W.muted.copy(alpha = .4f))
+                        Spacer(Modifier.height(8.dp))
+                        Text(L("لا توجد متغيرات بيئة مضافة حالياً", "No environment variables yet"), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                } else env.forEach { v ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5)).padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(v.key, color = W.ink, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
+                        Text(if (v.saved || v.hidden) "••••••••" else v.value.ifBlank { "••••••••" }, color = W.muted, fontFamily = FontFamily.Monospace, fontSize = 12.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                        if (!v.saved) IconButton({ val i = env.indexOfFirst { it.id == v.id }; if (i >= 0) env[i] = v.copy(hidden = !v.hidden) }, Modifier.size(32.dp)) {
+                            Icon(LuEye, null, Modifier.size(14.dp), tint = W.muted) }
+                        IconButton({ env.removeAll { it.id == v.id } }, Modifier.size(32.dp)) { Icon(LuX, null, Modifier.size(14.dp), tint = Color(0xFFF43F5E)) }
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    if (!secConfigured) Text(L("الحفظ معطّل", "Saving disabled"), color = W.muted, fontSize = 11.sp)
+                    Button({
+                        if (secSaving) return@Button
+                        secSaving = true; secErr = null
+                        scope.launch {
+                            runCatching {
+                                val rows = env.filter { it.key.isNotBlank() }.map { it.key to (if (it.saved) "" else it.value) }
+                                Backend.call("/v1/build/projects/$pid/secrets", buildSecretsPayload(rows))
+                            }.onSuccess { j ->
+                                val a = j.optJSONArray("secrets") ?: JSONArray()
+                                val keys = (0 until a.length()).map { a.getJSONObject(it).optString("key") }
+                                env.clear(); keys.forEachIndexed { i, k -> env.add(Env(System.currentTimeMillis().toString() + i, k, "", true, true)) }
+                                android.widget.Toast.makeText(ctx, L("تم حفظ الأسرار", "Secrets saved"), android.widget.Toast.LENGTH_SHORT).show()
+                            }.onFailure { e -> secErr = e.message }
+                            secSaving = false
+                        }
+                    }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(W.ink, W.inverse), enabled = secConfigured && !secSaving) {
+                        Text(if (secSaving) L("جاري الحفظ…", "Saving…") else L("حفظ الأسرار على السيرفر", "Save secrets to server"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }

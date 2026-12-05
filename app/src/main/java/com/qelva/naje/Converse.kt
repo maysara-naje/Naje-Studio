@@ -41,24 +41,42 @@ object Converse {
                 pending?.takeIf { it.isNotBlank() }?.let { put("pending", it.take(500)) }
             })
             val j = Backend.v1("/converse/turn", body)
-            val steer = j.optJSONObject("steer")
-            Turn(j.optString("reply").trim(), j.optString("reaction").takeIf { it.isNotBlank() && it != "null" }, steer?.optBoolean("apply") == true, steer?.optBoolean("injected") == true, j.optBoolean("silent") && j.optString("reaction").let { it.isNotBlank() && it != "null" }, j.optString("brief").trim(), steer?.optString("instruction").orEmpty())
+            parseTurn(j)
         }.getOrNull()
     }
 
-    /** Lightweight client-side fallback when the server doesn't return a reaction, so NAJE reacts more naturally and often on expressive user messages. */
+    /** Pure server-response parser (no I/O): shared by [turn] and unit tests. Never renders an empty reply bubble:
+     *  `silent` is the server flag OR a defensive fallback when the server returned neither text nor reaction. */
+    fun parseTurn(j: JSONObject): Turn {
+        val steer = j.optJSONObject("steer")
+        val reply = j.optString("reply").trim()
+        val reaction = j.optString("reaction").takeIf { it.isNotBlank() && it != "null" }
+        val silent = j.optBoolean("silent") || (reply.isEmpty() && reaction == null)
+        return Turn(reply, reaction, steer?.optBoolean("apply") == true, steer?.optBoolean("injected") == true, silent, j.optString("brief").trim(), steer?.optString("instruction").orEmpty())
+    }
+
+    // Word-boundary guards: short tokens must match whole words only ("ok" must not match "look",
+    // "حلو" must not match "حلول"). Longer distinctive words keep substring matching.
+    private const val WB_L = "(?<![\\p{L}\\p{N}])"
+    private const val WB_R = "(?![\\p{L}\\p{N}])"
+    private const val WB_R_AR = "(?![\\p{L}])"
+
+    /** Local-only heuristic for expressive user messages. NOT a NAJE reaction: call sites must never
+     *  attribute its result to NAJE (no `fromNaje = true`, no `reactedBy = "naje"` persistence).
+     *  Chat surfaces use the server-chosen reaction only; this helper stays for tests and future
+     *  explicitly local UI. */
     fun suggestReaction(raw: String): String? {
         val t = raw.trim()
         if (t.length < 2) return null
         val low = t.lowercase()
         return when {
-            Regex("شكر|يسلمو|يعطيك|ممتاز|رائع|روعة|حلو|رهيب|مبدع|تحفة|عظيم|thanks|thank you|awesome|amazing|perfect|great|love it").containsMatchIn(low) -> "❤️"
+            Regex("شكرا?|مشكور|يسلمو|يعطيك|ممتاز|رائع|روعة|${WB_L}حلو(ة|ين)?$WB_R_AR|رهيب|مبدع|تحفة|عظيم|thanks|thank you|awesome|amazing|perfect|${WB_L}great$WB_R|${WB_L}love it$WB_R").containsMatchIn(low) -> "❤️"
             Regex("ههه|ضحك|مضحك|نكتة|lol|haha|lmao|😂|🤣").containsMatchIn(low) -> "😂"
-            Regex("مبروك|نجحت|تخرجت|احتفال|فزت|congrats|celebrat|won|passed").containsMatchIn(low) -> "🎉"
-            Regex("تمام|اوك|أوكي|حسناً|حسنا|موافق|اتفقنا|ماشي|ok|okay|got it|sure|sounds good").containsMatchIn(low) -> "👍"
-            Regex("فكرة|ابني|صمم|صمّم|أنشئ|انشئ|ارسم|اكتب|برمج|مشروع|build|design|create|idea|launch").containsMatchIn(low) -> "🔥"
-            Regex("هلا|مرحبا|مرحباً|السلام|أهلا|اهلا|صباح|مساء|hello|hey|hi\\b").containsMatchIn(low) -> "👋"
-            Regex("ساعدني|مشكلة|خطأ|عاجل|سؤال|كيف|ليش|لماذا|help|issue|error|how|why").containsMatchIn(low) -> "👀"
+            Regex("مبروك|نجحت|تخرجت|احتفال(ات)?|فزت|congrats|${WB_L}celebrat[\\p{L}]*$WB_R|${WB_L}won$WB_R|${WB_L}passed$WB_R").containsMatchIn(low) -> "🎉"
+            Regex("${WB_L}تمام$WB_R_AR|${WB_L}اوك$WB_R_AR|${WB_L}أوكي$WB_R_AR|حسناً|حسنا|موافق|اتفقنا|${WB_L}ماشي$WB_R_AR|${WB_L}ok$WB_R|${WB_L}okay$WB_R|${WB_L}got it$WB_R|${WB_L}sure$WB_R|${WB_L}sounds good$WB_R").containsMatchIn(low) -> "👍"
+            Regex("فكرة|ابني|صمم|صمّم|أنشئ|انشئ|ارسم|اكتب|برمج|مشروع|${WB_L}build$WB_R|${WB_L}designs?$WB_R|${WB_L}create$WB_R|${WB_L}ideas?$WB_R|${WB_L}launch$WB_R").containsMatchIn(low) -> "🔥"
+            Regex("هلا|مرحبا|مرحباً|السلام|أهلا|اهلا|صباح|مساء|${WB_L}hello$WB_R|${WB_L}hey$WB_R|${WB_L}hi$WB_R").containsMatchIn(low) -> "👋"
+            Regex("ساعدني|مشكلة|خطأ|عاجل|سؤال|كيف|ليش|لماذا|${WB_L}help$WB_R|${WB_L}issue$WB_R|${WB_L}error$WB_R|${WB_L}how$WB_R|${WB_L}why$WB_R").containsMatchIn(low) -> "👀"
             t.length >= 12 -> "✨"
             else -> null
         }

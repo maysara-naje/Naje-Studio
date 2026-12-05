@@ -41,6 +41,9 @@ object ChatArchive {
         p(c).edit().apply { if (archived) putBoolean(id, true) else remove(id) }.apply()
     }
 
+    /** Sign-out wipe: local archive flags + queued patches of the previous account. */
+    fun clear(c: Context) { c.getSharedPreferences("naje_archive", Context.MODE_PRIVATE).edit().clear().apply() }
+
     /** A remote chats document carries the flag; the local mirror covers the offline and device-only cases. */
     fun isArchived(c: Context, doc: JSONObject): Boolean {
         val id = doc.optString("_id")

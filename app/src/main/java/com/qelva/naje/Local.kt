@@ -28,6 +28,8 @@ object Local {
         a.put(JSONObject().put("u", url).put("f", from).put("at", System.currentTimeMillis())); p(c).edit().putString("files", a.toString()).apply() }
     fun files(c: Context): List<Triple<String, String, Long>> { val a = JSONArray(p(c).getString("files", "[]")!!)
         return (0 until a.length()).map { a.getJSONObject(it) }.map { Triple(it.getString("u"), it.optString("f"), it.optLong("at")) }.sortedByDescending { it.third } }
+    /** Sign-out wipe: device chats + produced files only. Theme and device prefs stay. */
+    fun clearUserData(c: Context) { p(c).edit().remove("chats").remove("files").apply() }
     fun theme(c: Context) = p(c).getString("theme", "light")  /* owner t411u: light (pure white) by default */!!
     fun setTheme(c: Context, v: String) = p(c).edit().putString("theme", v).apply()
 }
@@ -123,6 +125,9 @@ object ChatCache {
         p(c).edit().putString("index", idx.toString()).apply()
     }
 
+    /** Sign-out wipe: cached index + cached threads of the previous account. */
+    fun clear(c: Context) { c.getSharedPreferences("naje_threads", Context.MODE_PRIVATE).edit().clear().apply() }
+
     fun thread(c: Context, chatId: String): List<Msg> = runCatching {
         val raw = p(c).getString("m_$chatId", null) ?: return emptyList()
         val a = JSONArray(raw)
@@ -189,6 +194,10 @@ object Prefs {
     }
     fun lowBalWarnedDay(c: Context) = p(c).getString("low_bal_day", "") ?: ""
     fun setLowBalWarnedDay(c: Context, day: String) = p(c).edit().putString("low_bal_day", day).apply()
+    /** Sign-out wipe: purchase receipt, onboarding marker and per-day flags of the previous account. */
+    fun clearUserData(c: Context) {
+        p(c).edit().remove("last_purchase").remove("low_bal_day").remove("najeCall").remove("onboarded").apply()
+    }
     fun drawerStudios(c: Context): List<String> = (p(c).getString("drawer_studios", "") ?: "").split(',').filter { it.isNotBlank() }
     fun addDrawerStudio(c: Context, id: String) {
         val cur = drawerStudios(c).toMutableList(); if (id !in cur) cur.add(id)

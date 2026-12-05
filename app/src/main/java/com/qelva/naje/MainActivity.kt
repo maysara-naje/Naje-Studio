@@ -16,8 +16,11 @@ import androidx.compose.foundation.shape.CircleShape
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
@@ -113,7 +116,11 @@ class MainActivity : ComponentActivity() {
         LastChat.recreated = (s != null); skipEntry = s != null
         // Debug-only preview mode: renders auth-gated screens with clearly-marked sample data (for screenshots).
         val preview = BuildConfig.DEBUG && intent.getBooleanExtra("preview", false)
-        val args = StartArgs(intent.getStringExtra("screen"), intent.getStringExtra("studio"), intent.getStringExtra("draft").orEmpty(),
+        // Release builds ignore screen/studio/draft/dark/type extras: MainActivity is
+        // exported, so any outside app could otherwise force sample data, the login
+        // screen or a theme on a real user. SystemEntry.consume() reads its own
+        // naje_link/url extras separately and is unaffected.
+        val args = resolveStartArgs(preview, intent.getStringExtra("screen"), intent.getStringExtra("studio"), intent.getStringExtra("draft"),
             if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null, intent.getStringExtra("type"))
         PreviewFlags.admin = preview && intent.getBooleanExtra("admin", false)
         if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin }
@@ -144,23 +151,32 @@ object DeepLink {
             p == "naje-agent" || p == "naje-agent-core" || p == "agent" -> "agent"
             p == "dev" || p == "naje-developer" || p == "developer" -> "developer"
             p == "ui" || p == "ui-design" || p == "uidesign" -> "uidesign"
-            p == "creative-ai-pro" || p == "naje-pro" || p == "pro" -> "pro"
-            p == "creative-studio" || p == "creatively" || p == "creative" -> "creative"
+            p == "pro" || p == "naje-pro" || p == "najePro" || p == "creative-ai-pro" -> "pro"
+            p == "creative" || p == "creatively" || p == "creative-studio" -> "creative"
+            p == "learn" || p == "naje-learn" || p == "najeLearn" -> "learn"
+            p == "brand" || p == "naje-brand" || p == "najeBrand" -> "brand"
+            // Naje Motion stays server-gated downstream (resolveStudio checks UserFlags.motion).
+            p == "ident" || p == "naje-ident" || p == "motion" || p == "naje-motion" -> "ident"
             else -> null
         }
     }
-    suspend fun resolveChat(link: String): Pair<String, String>? {
+    /** Never throws: broken / non-hierarchical links (mailto:, garbage) resolve to null. */
+    suspend fun resolveChat(link: String): Pair<String, String>? = runCatching {
         val u = android.net.Uri.parse(if (link.startsWith("/")) "https://x$link" else link)
-        val pathStudio = studioFromPath(u.path)
-        (u.getQueryParameter("chat") ?: u.getQueryParameter("chatId"))?.let { return it to (pathStudio ?: "agent") }
-        val mid = u.getQueryParameter("mission")
+        if (!u.isHierarchical) return null
+        // naje://brand?chat=… carries the studio in the host, https links in the path.
+        val pathStudio = studioFromPath(runCatching { u.path }.getOrNull())
+            ?: studioFromPath(runCatching { "/" + u.host.orEmpty() }.getOrNull())
+        val chatId = runCatching { u.getQueryParameter("chat") ?: u.getQueryParameter("chatId") }.getOrNull()
+        if (!chatId.isNullOrBlank()) return chatId to (pathStudio ?: "text")
+        val mid = runCatching { u.getQueryParameter("mission") }.getOrNull()
         if (mid != null) {
             val chat = runCatching { Backend.fsGet("autonoma_missions", mid).optString("chatId") }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
             return chat to "agent"
         }
         if (pathStudio != null) return "" to pathStudio
         return null
-    }
+    }.getOrNull()
 }
 data class StartArgs(val screen: String? = null, val studio: String? = null, val draft: String = "", val dark: Boolean? = null, val chatType: String? = null)
 
@@ -215,7 +231,8 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
                     preview && args.screen?.startsWith("reply") == true -> ReplyPreview(args.screen!!)
                     preview && args.screen == "appearance" -> AppearanceScreen(true, theme, { theme = it; Local.setTheme(ctx, it) }) {}
                     preview -> App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) }
-                    else -> OnboardingGate { App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } } }
+                    // Consent first: no name/age may be collected before the user accepts terms + privacy.
+                    else -> ConsentGate(preview) { OnboardingGate { App(preview, args, theme) { theme = it; Local.setTheme(ctx, it) } } } }
                 AppLock.Host(preview) }
             }
         }
@@ -233,7 +250,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     // DETAILS #224/#167 — ask notifications only when a long task starts (see NotifAsk), not on launch
     val appCtxResume = LocalContext.current.applicationContext
     LaunchedEffect(Unit) { if (!preview) { Push.register(); BgGenJobs.resumeAll(appCtxResume) } }
-    ConsentGate(preview) { AppMain(preview, a, theme, setTheme) { signedIn = false }; TempLeaveDialog() }
+    AppMain(preview, a, theme, setTheme) { signedIn = false }; TempLeaveDialog()
 }
 
 @Composable fun AppMain(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Unit, onSignedOut: () -> Unit) {
@@ -313,13 +330,18 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     // Owner note: leaving the app must not stop running work — back on the root screen just sends the app to the background.
     val rootCtx = LocalContext.current
     BackHandler(studio == null && (BgTasks.items.any { it.status == "running" } || ChatBusy.generating || LiveChats.anyRunning())) { (rootCtx as? android.app.Activity)?.moveTaskToBack(true) }
+    // Declared before go()/openSaved()/newChat() and the OpenStudio/DeepLink
+    // effects: any navigation away must leave the bot surface (finding #7).
+    var botOpen by remember { mutableStateOf<Pair<Bot?, String>?>(when (a.screen) { "bot" -> Bots.samples[0] to (a.draft.ifBlank { "chat" }); "bot-new" -> null to "new"; else -> null }) }
     LaunchedEffect(OpenStudio.id) { OpenStudio.id?.let { id ->
+        botOpen = null
         resolveStudio(id)?.let { promoteLiveIfNeeded(); studioChatId = null; studioId = it.id }; OpenStudio.id = null
     } }
     val st = remember(chatKey) { GenSettings() }; var showModels by remember { mutableStateOf(false) }
-    fun go(t: Tab) { scope.launch { if (drawer.isOpen) drawer.close(); if (t != Tab.Chat) promoteLiveIfNeeded(); tabName = t.name; studioId = null; studioChatId = null } }
+    fun go(t: Tab) { botOpen = null; scope.launch { if (drawer.isOpen) drawer.close(); if (t != Tab.Chat) promoteLiveIfNeeded(); tabName = t.name; studioId = null; studioChatId = null } }
     // Studio chats (build / agent / developer / uidesign / source / ...) open inside their own studio shell.
     fun openSaved(id: String, type: String) {
+        botOpen = null
         restoredChatId = null
         if (type == "brand") { BrandOpen.pending = id; resolveStudio("brand")?.let { studioChatId = null; openChatId = null; openChatType = null; liveChatId = null; studioId = it.id }; scope.launch { if (drawer.isOpen) drawer.close(); tabName = Tab.Chat.name }; return }
         val mapped = when (type) {
@@ -351,9 +373,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         }
     }
     var carry by remember { mutableStateOf(if (preview && a.draft.startsWith("bg")) "" else a.draft) }
-    val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { (cid, ty) -> if (cid.isBlank()) OpenStudio.id = ty else openSaved(cid, ty); DeepLinkTarget.value = null } }
+    val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { (cid, ty) -> botOpen = null; if (cid.isBlank()) OpenStudio.id = ty else openSaved(cid, ty); DeepLinkTarget.value = null } }
     if (preview && a.draft == "bots") Caps.bots = true
-    var botOpen by remember { mutableStateOf<Pair<Bot?, String>?>(when (a.screen) { "bot" -> Bots.samples[0] to (a.draft.ifBlank { "chat" }); "bot-new" -> null to "new"; else -> null }) }
     var notif by remember { mutableStateOf(preview && a.screen == "notifications") }
     var chatsSheet by remember { mutableStateOf(preview && a.screen == "chats") }
     LaunchedEffect(tab, openChat, studio) {
@@ -364,7 +385,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     }
     fun newChat(type: String = Prefs.lastChatType(ctxApp), draft: String = "", temp: Boolean = false) {
         TempLeave.ask(ChatBusy.msgCount) {
-            val type = UserFlags.type(type); TempChat.on = temp; openChatId = null; openChatType = null; liveChatId = null; restoredChatId = null; studioId = null; studioChatId = null; chatType = type; Prefs.setLastChatType(ctxApp, type); carry = draft; chatKey++; ComposerFocus.request(); go(Tab.Chat)
+            val type = UserFlags.type(type); TempChat.on = temp; openChatId = null; openChatType = null; liveChatId = null; restoredChatId = null; studioId = null; studioChatId = null; botOpen = null; chatType = type; Prefs.setLastChatType(ctxApp, type); carry = draft; chatKey++; ComposerFocus.request(); go(Tab.Chat)
             if (!preview) LastChat.save(ctxApp, null, type, null, null, Tab.Chat.name, pendingNew = true)
         }
     }
@@ -446,7 +467,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         UpdateBanner(preview)
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
         botOpen?.let { (bt, v) -> key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = null } }; return@Column }
-        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, onOpenChat = { id, t -> openSaved(id, t) }, currentType = chatType, onSettings = { go(Tab.Account) }, scrolled = ChatScroll.under, onNotif = { notif = true }, onNewChat = { t -> newChat(t) })
+        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, currentType = chatType, onNotif = { notif = true }, onNewChat = { t -> newChat(t) })
         WideLayout.WideColumn(Modifier.weight(1f), enabled = tab == Tab.Chat && studio == null) {
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = {
                 val intoStudio = targetState.second != null && initialState.second == null
@@ -473,7 +494,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                         else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st, onChatId = { id -> liveChatId = id }, wasRestored = oc?.first != null && oc.first == restoredChatId) }
                     t == Tab.Studios -> StudiosHub { promoteLiveIfNeeded(); studioId = it.id }
                     t == Tab.Files -> GalleryScreen(preview)
-                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") { Backend.auth?.signOut(); BotFeatureFlags.clear(); BotUsageAlertBadge.clear(); AgentUiFlags.clear(); signedIn = false }
+                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") { SessionCleanup.clearAll(ctxApp); signedIn = false }
                 }
             }
         }
@@ -546,8 +567,10 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
 @Composable fun ProfileRow(preview: Boolean, selected: Boolean, onClick: () -> Unit) {
     val u = Backend.auth?.currentUser
     val name = if (preview) tr(R.string.s_6ff29903) else (u?.displayName?.takeIf { it.isNotBlank() } ?: u?.email?.substringBefore("@") ?: tr(R.string.s_c0f5269a))
-    var bal by remember { mutableStateOf(if (preview) "240" else null) }
-    LaunchedEffect(Unit) { if (!preview) bal = runCatching { Backend.balance().toInt().toString() }.getOrNull() }
+    // Kept as Double end-to-end: the old String round-trip (format then toDouble())
+    // broke on any locale/grouped rendering of the balance.
+    var bal by remember { mutableStateOf<Double?>(if (preview) 240.0 else null) }
+    LaunchedEffect(Unit) { if (!preview) bal = runCatching { Backend.balance() }.getOrNull() }
     val email = if (preview) "you@naje.ai" else (u?.email ?: "")
     Column(Modifier.fillMaxWidth().tile(22.dp).clickable(onClick = onClick).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -557,9 +580,9 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 Text(email, color = Muted, fontSize = 12.sp, maxLines = 1)
             }
         }
-        if (bal != null) {
+        bal?.let { b ->
             Spacer(Modifier.height(10.dp))
-            AnimatedPoints(bal!!.toDouble(), androidx.compose.ui.text.TextStyle(fontSize = 12.sp), Muted) { tr(R.string.s_b2b7a3a0, it) }
+            AnimatedPoints(b, androidx.compose.ui.text.TextStyle(fontSize = 12.sp), Muted) { tr(R.string.s_b2b7a3a0, it) }
         }
     }
 }
@@ -796,10 +819,7 @@ fun TopBar(
     temp: Boolean = false,
     onTemp: (() -> Unit)? = null,
     preview: Boolean,
-    onOpenChat: (String, String) -> Unit = { _, _ -> },
     currentType: String = "text",
-    onSettings: () -> Unit = {},
-    scrolled: Boolean = false,
     onNotif: (() -> Unit)? = null,
     onNewChat: ((String) -> Unit)? = null,
 ) = Column(Modifier.fillMaxWidth()) {
@@ -869,6 +889,14 @@ fun TopBar(
             actionsCapsule = currentType != "image" && currentType != "video",
             actions = {
                 val isImageOrVideo = currentType == "image" || currentType == "video"
+                // The model switcher: opens ModelSheet so the current mode is visible and changeable.
+                if (model != null) {
+                    TextButton(onClick = onModel, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                        Text(model, color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Icon(Icons.Outlined.ExpandMore, null, Modifier.size(14.dp), tint = W.zinc700)
+                    }
+                }
                 BgHeaderIcon()
                 if (isImageOrVideo) {
                     // Image & Video chats: no temp-chat button; show new chat + ⋮ menu instead.
@@ -1008,11 +1036,18 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     LaunchedEffect(refresh, PendingChatDelete.tick, reload) { if (preview || reload == false) return@LaunchedEffect
         val local = Local.chats(ctx).filter { it.first.startsWith("android-") && !PendingChatDelete.isHidden(it.first) }
         runCatching { Backend.remoteChats() }.onSuccess { r ->
-            val filtered = r.filterNot { PendingChatDelete.isHidden(it.getString("_id")) }
-            ChatCache.putIndex(ctx, filtered)
-            ChatArchive.mirrorRemote(ctx, filtered)
-            offline = false; types = filtered.associate { it.getString("_id") to it.optString("type", "text") }; pinned = filtered.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
-            list = (filtered.map { Triple(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) } + (if (it.optString("platform") == "android") "" else tr(R.string.s_013bc80a)), it.optLong("updatedAt", it.optLong("createdAt"))) } + local).sortedByDescending { it.third } }
+            // Every id access below is null-safe: a single malformed doc must not
+            // kill the list, and ids must be unique for the LazyColumn keys.
+            val seen = r.mapNotNull { o -> historyDocId(o)?.takeIf { !PendingChatDelete.isHidden(it) }?.let { id -> id to o } }
+            ChatCache.putIndex(ctx, seen.map { it.second })
+            ChatArchive.mirrorRemote(ctx, seen.map { it.second })
+            offline = false
+            val cachedTypes = ChatCache.index(ctx).associate { it.id to it.type }
+            val remoteTypes = seen.associate { (id, o) -> id to o.optString("type", "text") }
+            types = cachedTypes + remoteTypes
+            pinned = seen.filter { it.second.optBoolean("isPinned") }.map { it.first }.toSet()
+            val remoteRows = seen.map { (id, o) -> Triple(id, o.optString("title").ifBlank { tr(R.string.s_b9dae952) } + (if (o.optString("platform") == "android") "" else tr(R.string.s_013bc80a)), o.optLong("updatedAt", o.optLong("createdAt"))) }
+            list = mergeHistoryRows(remoteRows, local) }
             .onFailure { e ->
                 val net = e is java.net.UnknownHostException || e is java.net.ConnectException || e is java.net.SocketTimeoutException ||
                     e.cause is java.net.UnknownHostException || e.cause is java.net.ConnectException ||
@@ -1025,7 +1060,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         // Owner note: Naje Brand chats (kept on the phone) show in the same history.
         val brand = BrandStore.list(ctx).filterNot { PendingChatDelete.isHidden(it.id) }
         if (brand.isNotEmpty()) { types = types + brand.associate { it.id to "brand" }
-            list = ((list ?: emptyList()).filterNot { r -> brand.any { it.id == r.first } } + brand.map { Triple(it.id, it.title, it.at) }).sortedByDescending { it.third } }
+            list = mergeHistoryRows(list ?: emptyList(), brand.map { Triple(it.id, it.title, it.at) }) }
         }
     when {
         list == null -> SkeletonList(if (inline) 4 else 6, (if (inline) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).padding(top = 8.dp))
@@ -1034,7 +1069,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             Text(if (Lang.en) "No previous chats." else "لا توجد محادثات مسبقة.", Modifier.padding(top = 6.dp), color = androidx.compose.ui.graphics.Color(0xFFA1A1AA), fontSize = 11.sp) }
         else -> Column { if (offline) ErrorRetry(tr(R.string.s_993f22e5), onRetry = { refresh++ })
             var pr by remember { mutableStateOf(false) }; LaunchedEffect(list) { pr = false }
-            val rows = ChatArchive.recents(ctx, list!!).filterNot { PendingChatDelete.isHidden(it.first) }.sortedByDescending { it.first in pinned }
+            val rows = ChatArchive.recents(ctx, list!!).filterNot { PendingChatDelete.isHidden(it.first) }.distinctBy { it.first }.sortedByDescending { it.first in pinned }
             PendingDeleteLine()
             // inline = inside the drawer's single scroll (no nested lazy list, so the whole sidebar scrolls as one page).
             if (inline) Column { rows.take(40).forEach { (id, t, _) -> key(id) { WChatRow(t, types[id] ?: "text", id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { menu = id to t } } } }
@@ -1052,17 +1087,14 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         NajeDivider(Modifier.padding(start = 58.dp)) } }
 }
 
-@Composable fun RedeemBox(preview: Boolean) {
+@Composable fun RedeemBox(preview: Boolean, onRedeemed: () -> Unit = {}) {
     var code by remember { mutableStateOf("") }; var msg by remember { mutableStateOf<Pair<Boolean, String>?>(null) }; var busy by remember { mutableStateOf(false) }
     var gained by remember { mutableStateOf<Double?>(null) }
-    val scope = rememberCoroutineScope(); val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     Text(tr(R.string.s_a7164d8e), color = Ink, style = MaterialTheme.typography.bodyLarge)
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Field(code, { raw ->
-            val cleaned = raw.uppercase().filter { it.isLetterOrDigit() }.take(8)
-            code = cleaned.chunked(4).joinToString("-")
-            // DETAILS #279 sensitive clipboard for redeem codes when user pastes — we mark on copy elsewhere
-        }, tr(R.string.s_1f41be38), modifier = Modifier.weight(1f)); Spacer(Modifier.width(10.dp))
+        // No forced XXXX-XXXX shaping: longer/prefixed server codes must pass through intact.
+        Field(code, { raw -> code = normalizeRedeemCode(raw) }, tr(R.string.s_1f41be38), modifier = Modifier.weight(1f)); Spacer(Modifier.width(10.dp))
         OutlinedButton({ busy = true; scope.launch {
             msg = if (preview) {
                 gained = 50.0; true to (if (Lang.en) "Redeemed" else "تم الاستبدال")
@@ -1070,6 +1102,8 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 val pts = it.optDouble("points", it.optDouble("amount", it.optDouble("credited", 0.0)))
                 gained = pts.takeIf { p -> p > 0 }
                 ChargeFlash.pulse()
+                code = ""
+                onRedeemed()
                 true to (if (Lang.en) "Redeemed" else "تم الاستبدال")
             }, { false to humanError(it, tr(R.string.s_bdab407c), tr(R.string.s_bdab407c)) })
             busy = false
@@ -1088,15 +1122,17 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
 @Composable fun AccountScreen(preview: Boolean, focusCredits: Boolean, focusStore: Boolean, theme: String, setTheme: (String) -> Unit, focusSettings: Boolean = false, onOut: () -> Unit) {
     val ctx = LocalContext.current
     if (preview && Billing.wallet.value == null) Billing.wallet.value = previewWallet()
-    var bal by remember { mutableStateOf<String?>(if (preview) Insufficient.fmtPts(previewWallet().optDouble("balance", 0.0)) else null) }; var err by remember { mutableStateOf(false) }
+    var bal by remember { mutableStateOf<Double?>(if (preview) previewWallet().optDouble("balance", 0.0) else null) }; var err by remember { mutableStateOf(false) }
     var lowBal by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { if (!preview) runCatching { Backend.balance() }.onSuccess {
-        bal = LiveBalance.shortText(it)
+    val balScope = rememberCoroutineScope()
+    suspend fun refreshBal() { runCatching { Backend.balance() }.onSuccess {
+        bal = it
         if (it < 10.0) {
             val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
             if (Prefs.lowBalWarnedDay(ctx) != day) { Prefs.setLowBalWarnedDay(ctx, day); lowBal = true }
         }
     }.onFailure { err = true } }
+    LaunchedEffect(Unit) { if (!preview) refreshBal() }
     var legalDoc by remember { mutableStateOf<String?>(null) }; legalDoc?.let { LegalReader(it) { legalDoc = null } }
     val sc = rememberScrollState(); if (focusSettings) LaunchedEffect(sc.maxValue) { sc.scrollTo(if (PreviewFlags.sub == "pricing") (sc.maxValue - 1500).coerceAtLeast(0) else if (PreviewFlags.sub.startsWith("spend:")) (sc.maxValue - (PreviewFlags.sub.removePrefix("spend:").toIntOrNull() ?: 0)).coerceAtLeast(0) else sc.maxValue) }
     // Round 2 Settings: web card language (rounded-2xl, zinc-200 hairline, white card), grouped sections with quiet labels.
@@ -1120,8 +1156,9 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         SetLabel(tr(R.string.s_3a5dee6a))
         SetCard(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
-                if (bal != null) AnimatedPoints(bal!!.toDouble(), androidx.compose.ui.text.TextStyle(fontFamily = Cairo, fontSize = 36.sp, fontWeight = FontWeight.Bold), Ink) { tr(R.string.s_b2b7a3a0, it) }
-                else Text(if (err) tr(R.string.s_7a60c078) else "…", color = Muted, fontSize = 15.sp) }
+                bal?.let { b ->
+                    AnimatedPoints(b, androidx.compose.ui.text.TextStyle(fontFamily = Cairo, fontSize = 36.sp, fontWeight = FontWeight.Bold), Ink) { tr(R.string.s_b2b7a3a0, it) }
+                } ?: Text(if (err) tr(R.string.s_7a60c078) else "…", color = Muted, fontSize = 15.sp) }
             Text(tr(R.string.s_fd82889c), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
             if (lowBal) Text(if (Lang.en) "Under 10 points. Top up when you want." else "نقاطك تحت 10. اشحن وقت ما بدك.",
                 color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp).clip(CircleShape).background(W.zinc100).padding(10.dp, 4.dp))
@@ -1138,7 +1175,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         SetLabel(if (Lang.en) "Spending" else "الصرف")
         SetCard(Modifier.padding(16.dp)) { SpendSettings(preview) }
         SetLabel(if (Lang.en) "Gift code" else "كود هدية")
-        SetCard(Modifier.padding(16.dp)) { RedeemBox(preview) }
+        SetCard(Modifier.padding(16.dp)) { RedeemBox(preview) { balScope.launch { refreshBal() } } }
         // Admin only (server /api/me/flags; the endpoint re-checks): charge a plan or points to a user by their in-app email.
         if (UserFlags.admin && !focusCredits && !focusStore) {
             SetLabel(if (Lang.en) "Admin" else "الإدارة")
@@ -1327,41 +1364,52 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun NotificationsSheet(preview: Boolean, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
     val scope = rememberCoroutineScope()
-    var items by remember { mutableStateOf<List<org.json.JSONObject>?>(if (preview) listOf(org.json.JSONObject().put("title", tr(R.string.s_356f55c0)).put("message", tr(R.string.s_e5c7c893)).put("read", false)) else null) }
+    // Immutable rows: mutating a JSONObject in place keeps the same reference, so
+    // Compose list-equality sees no change and never recomposes on read flips.
+    var items by remember { mutableStateOf<List<NotifItem>?>(if (preview) listOf(org.json.JSONObject()
+        .put("title", tr(R.string.s_356f55c0)).put("message", tr(R.string.s_e5c7c893)).put("read", false).toNotifItem()) else null) }
     var err by remember { mutableStateOf<String?>(null) }
-    fun markRead(n: org.json.JSONObject) {
-        if (n.optBoolean("read")) return
-        n.put("read", true)
-        val id = n.optString("_id").ifBlank { n.optString("id") }
-        if (!preview && id.isNotBlank()) scope.launch { runCatching { Backend.fsPatch("notifications", id, org.json.JSONObject().put("read", true)) } }
-        items = items?.toList()
+    fun patchRead(id: String) {
+        if (preview || id.isBlank()) return
+        scope.launch { runCatching { Backend.fsPatch("notifications", id, org.json.JSONObject().put("read", true)) } }
     }
-    fun markAll() {
-        items?.forEach { markRead(it) }
-        items = items?.toList()
+    fun openNotif(n: NotifItem) {
+        if (!n.read) { items = items?.let { markNotifRead(it, n.id) }; patchRead(n.id) }
+        if (n.approvalId.isNotBlank()) {
+            BotApprovalDeepLink.pending.value = BotPendingApprovalNav(approvalId = n.approvalId, botId = n.botId, fromPush = false)
+            dismiss()
+        } else if (n.link.isNotBlank()) {
+            // Non-approval links (chats, studios) go through the normal deep-link lane.
+            DeepLink.pending.value = n.link
+            dismiss()
+        }
     }
-    // DETAILS #168 — mark items read on open
-    LaunchedEffect(Unit) { if (!preview) runCatching { Backend.fsQuery("notifications", mapOf("ownerId" to (Backend.uid ?: ""))) }
-        .onSuccess { list -> items = list.sortedByDescending { n -> n.optLong("time", n.optLong("createdAt")) }; list.take(20).forEach { markRead(it) } }
-        .onFailure { err = it.message } }
+    // Signed-out users have no uid to query with; never query with an empty ownerId.
+    LaunchedEffect(Unit) {
+        val uid = Backend.uid
+        if (!preview && uid == null) { items = emptyList(); return@LaunchedEffect }
+        if (!preview) runCatching { Backend.fsQuery("notifications", mapOf("ownerId" to (uid ?: ""))) }
+            .onSuccess { list -> items = notifItemsOf(list) }
+            .onFailure { err = it.message }
+    }
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).heightIn(min = 200.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(tr(R.string.s_27fa7a60), style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.weight(1f))
-            if (items?.any { !it.optBoolean("read") } == true) TextButton(onClick = { markAll() }) { Text(if (Lang.en) "Mark all" else "تعليم الكل") }
+            if (items?.any { !it.read } == true) TextButton(onClick = {
+                val unread = items?.filter { !it.read }.orEmpty()
+                items = items?.let { markAllNotifRead(it) }
+                // Explicit user action only: one patch per unread row, nothing auto-marked on open.
+                unread.forEach { patchRead(it.id) }
+            }) { Text(if (Lang.en) "Mark all" else "تعليم الكل") }
         }
         when { err != null -> Text(tr(R.string.s_7bd1de9d), color = Muted, modifier = Modifier.padding(top = 16.dp))
             items == null -> CircularProgressIndicator(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
             items!!.isEmpty() -> Text(tr(R.string.s_a6b8e967), color = Muted, modifier = Modifier.padding(top = 16.dp))
-            else -> items!!.take(30).forEach { n -> Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).clickable {
-                markRead(n)
-                val aprId = n.optString("approvalId").ifBlank { n.optString("approval_id") }
-                val nav = if (aprId.isNotBlank()) BotPendingApprovalNav(approvalId = aprId, botId = n.optString("botId").ifBlank { null }, fromPush = false)
-                else BotApprovalDeepLink.parseLink(n.optString("link").ifBlank { n.optString("url") })
-                if (nav != null) { BotApprovalDeepLink.pending.value = nav; dismiss() }
-            }) {
-                Text(n.optString("title"), color = if (n.optBoolean("read")) Muted else Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = if (n.optBoolean("read")) null else FontWeight.SemiBold)
-                Text(n.optString("message"), color = Muted, fontSize = 13.sp) }
-                NajeDivider() } }
+            else -> LazyColumn(Modifier.fillMaxWidth()) { items(items!!.take(30), key = { it.id.ifBlank { it.time.toString() + it.title } }) { n ->
+                Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).clickable { openNotif(n) }) {
+                    Text(n.title, color = if (n.read) Muted else Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = if (n.read) null else FontWeight.SemiBold)
+                    Text(n.message, color = Muted, fontSize = 13.sp) }
+                NajeDivider() } } }
     }
 }
 
@@ -1385,13 +1433,32 @@ object PreviewFlags {
 }
 
 @Composable fun OnboardingGate(content: @Composable () -> Unit) {
-    val ctx = LocalContext.current; val p = remember { ctx.getSharedPreferences("naje", 0) }
-    var named by remember { mutableStateOf(p.getBoolean("najeCall", false)) }
+    val ctx = LocalContext.current
+    val uid = Backend.auth?.currentUser?.uid
+    // Per-account marker: a new account on this device must onboard itself, and a
+    // returning account on a new device must not be asked again (the server doc is the truth).
+    val namedKey = remember(uid) { "najeCall_" + (uid ?: "anon") }
+    var named by remember(uid) { mutableStateOf(ctx.getSharedPreferences("naje", 0).getBoolean(namedKey, false)) }
     // Follow sign-in live: onboarding used to be skipped on the session that signed in (user was null at first composition) and re-shown on the next launch.
     var signedIn by remember { mutableStateOf(Backend.auth?.currentUser != null) }
     DisposableEffect(Unit) { val l = com.google.firebase.auth.FirebaseAuth.AuthStateListener { signedIn = it.currentUser != null }; Backend.auth?.addAuthStateListener(l); onDispose { Backend.auth?.removeAuthStateListener(l) } }
+    LaunchedEffect(uid, signedIn) {
+        if (!signedIn || named || uid == null) return@LaunchedEffect
+        val done = runCatching { Backend.fsGet("users", uid).optBoolean("hasCompletedOnboarding") }.getOrNull()
+        if (done == true) {
+            ctx.getSharedPreferences("naje", 0).edit().putBoolean(namedKey, true).apply()
+            named = true
+        } else if (done == null) {
+            // Offline and never onboarded here: honour the legacy device flag so an
+            // upgrade does not force a re-onboarding with no network.
+            if (ctx.getSharedPreferences("naje", 0).getBoolean("najeCall", false)) {
+                ctx.getSharedPreferences("naje", 0).edit().putBoolean(namedKey, true).apply()
+                named = true
+            }
+        }
+    }
     if (signedIn && !named) Onboarding(false) {
-        p.edit().putBoolean("najeCall", true).putBoolean("onboarded", true).apply()
+        ctx.getSharedPreferences("naje", 0).edit().putBoolean(namedKey, true).putBoolean("onboarded", true).apply()
         Prefs.setFirstTrySeen(ctx); Prefs.setWelcomeGiftSeen(ctx)
         named = true
     } else content()
@@ -1444,6 +1511,9 @@ object PreviewFlags {
     var name by remember { mutableStateOf(if (preview) "" else u?.displayName.orEmpty()) }
     var age by remember { mutableStateOf("") }
     val ageN = age.toIntOrNull()
+    var busy by remember { mutableStateOf(false) }
+    var err by remember { mutableStateOf<String?>(null) }
+    val ageOk = isOnboardingAgeValid(ageN)
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
         Text(if (Lang.en) "What should Naje call you?" else "الاسم الذي تحب أن يناديك ناجي به", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
         Spacer(Modifier.height(18.dp))
@@ -1452,18 +1522,26 @@ object PreviewFlags {
         Text(if (Lang.en) "Age" else "العمر", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         Field(age, { age = it.filter { ch -> ch.isDigit() }.take(3) }, if (Lang.en) "Age" else "العمر", kb = KeyboardType.Number)
+        if (age.isNotBlank() && !ageOk) Text(if (Lang.en) "You must be 13 or older" else "لازم يكون عمرك 13 أو أكثر",
+            color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
         Spacer(Modifier.height(22.dp))
         Button({
             if (preview) { finish(); return@Button }
+            if (busy) return@Button
+            busy = true; err = null
             scope.launch {
+                // A failed save must stay on this screen with an error, never mark onboarding done.
                 runCatching {
                     u?.updateProfile(com.google.firebase.auth.UserProfileChangeRequest.Builder().setDisplayName(name.trim()).build())?.await()
                     u?.uid?.let { Backend.fsPatch("users", it, org.json.JSONObject().put("displayName", name.trim()).put("age", ageN).put("hasCompletedOnboarding", true)) }
-                }
-                finish()
+                }.onSuccess { finish() }
+                    .onFailure { err = humanError(it, "ما انحفظت معلوماتك — تأكد من النت وجرّب مرة ثانية", "Couldn't save — check your connection and try again") }
+                busy = false
             }
-        }, Modifier.fillMaxWidth().height(52.dp), enabled = name.isNotBlank() && ageN != null && ageN in 1..120, shape = RoundedCornerShape(14.dp)) {
-            Text(if (Lang.en) "Enter the chat" else "ادخل الدردشة")
+        }, Modifier.fillMaxWidth().height(52.dp), enabled = name.isNotBlank() && ageOk && !busy, shape = RoundedCornerShape(14.dp)) {
+            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+            else Text(if (Lang.en) "Enter the chat" else "ادخل الدردشة")
         }
     }
 }
@@ -1499,13 +1577,45 @@ object PreviewFlags {
 }
 
 
-/** §G3 report-a-problem sheet. */
+/** §G3 report-a-problem sheet. Sends to the server like the message-menu reports do. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ReportProblemSheet(dismiss: () -> Unit) {
     var cat by remember { mutableStateOf(if (Lang.en) "General feedback" else "ملاحظة عامة") }
     var body by remember { mutableStateOf("") }; var contact by remember { mutableStateOf(true) }; var openCat by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var shotUri by remember { mutableStateOf<android.net.Uri?>(null) }
     val cats = if (Lang.en) listOf("General feedback", "Bug", "Rate a reply", "Harmful content", "Scam", "Privacy", "Copyright")
         else listOf("ملاحظة عامة", "خلل", "تقييم رد", "محتوى مؤذي", "احتيال", "خصوصية", "حقوق نشر")
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pickShot = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) shotUri = uri
+    }
+    fun submit() {
+        if (busy || body.isBlank()) return
+        busy = true
+        val text = body.trim()
+        val uri = shotUri
+        scope.launch {
+            // Optional screenshot: upload first, then reference its URL inside the note.
+            // A failed upload never blocks the text report itself.
+            val shotUrl = if (uri == null) null else runCatching {
+                val cr = ctx.contentResolver
+                val bytes = readCapped(cr, uri, 8 * 1024 * 1024)
+                val mime = cr.getType(uri) ?: "image/jpeg"
+                Backend.uploadFileWithProgress("report.jpg", mime, bytes, purpose = "chat", onProgress = { _, _ -> }).url.takeIf { it.isNotBlank() }
+            }.getOrNull()
+            val note = if (shotUrl != null) "$text\n$shotUrl" else text
+            val payload = org.json.JSONObject().put("reason", cat).put("note", note).put("contactMe", contact)
+            val sent = runCatching { Backend.call("/api/chat/report", payload).optBoolean("ok", true) }.getOrDefault(false)
+            if (!sent) saveLocalReport(ctx, null, null, cat, text)
+            android.widget.Toast.makeText(ctx,
+                if (sent) tr(R.string.cp_report_sent) else tr(R.string.cp_report_saved),
+                android.widget.Toast.LENGTH_SHORT).show()
+            busy = false
+            dismiss()
+        }
+    }
     ModalBottomSheet(dismiss, containerColor = Bar) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
             Text(if (Lang.en) "Report a problem" else "بلّغ عن مشكلة", style = MaterialTheme.typography.titleMedium, color = Ink)
@@ -1513,17 +1623,27 @@ object PreviewFlags {
             Box { Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Group).clickable { openCat = true }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(cat, Modifier.weight(1f), color = Ink); Icon(Icons.Outlined.ExpandMore, null, tint = Muted) }
                 DropdownMenu(openCat, { openCat = false }) { cats.forEach { c -> DropdownMenuItem(text = { Text(c) }, onClick = { cat = c; openCat = false }) } } }
-            OutlinedTextField(body, { body = it }, Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 120.dp),
+            OutlinedTextField(body, { body = it.take(2000) }, Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 120.dp),
                 placeholder = { Text(if (Lang.en) "What happened?" else "شو صار؟") }, shape = RoundedCornerShape(14.dp))
-            Row(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(Field).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Image, null, Modifier.size(18.dp), tint = Muted); Spacer(Modifier.width(8.dp))
-                Text(if (Lang.en) "Attach screenshot" else "أرفق لقطة شاشة", color = Ink, fontSize = 14.sp) }
+            if (shotUri == null) {
+                Row(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(Field).clickable {
+                    pickShot.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Image, null, Modifier.size(18.dp), tint = Muted); Spacer(Modifier.width(8.dp))
+                    Text(if (Lang.en) "Attach screenshot" else "أرفق لقطة شاشة", color = Ink, fontSize = 14.sp) }
+            } else {
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(Field).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Check, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(8.dp))
+                    Text(if (Lang.en) "Screenshot attached" else "مرفقة لقطة شاشة", Modifier.weight(1f), color = Ink, fontSize = 14.sp)
+                    IconButton({ shotUri = null }) { Icon(Icons.Outlined.Close, if (Lang.en) "Remove" else "إزالة", Modifier.size(18.dp), tint = Muted) } }
+            }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (Lang.en) "Contact me back" else "تواصل معي", Modifier.weight(1f), color = Ink)
                 Switch(contact, { contact = it }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) }
-            Button({ /* local only until a support endpoint exists */ dismiss() }, Modifier.fillMaxWidth().padding(top = 16.dp).height(48.dp),
-                enabled = body.isNotBlank(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) {
-                Text(if (Lang.en) "Send" else "إرسال") }
+            Button({ submit() }, Modifier.fillMaxWidth().padding(top = 16.dp).height(48.dp),
+                enabled = body.isNotBlank() && !busy, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) {
+                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Paper)
+                else Text(if (Lang.en) "Send" else "إرسال") }
         }
     }
 }

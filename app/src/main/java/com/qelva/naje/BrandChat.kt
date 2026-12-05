@@ -148,6 +148,11 @@ object BrandStore {
         }.getOrDefault("").replace('\n', ' ').trim().take(60)
         Entry(f.nameWithoutExtension, title.ifBlank { bt("دردشة بدون عنوان", "Untitled chat") }, f.lastModified()) }
     fun clearLast(ctx: Context) { prefs(ctx).edit().remove("last").apply() }
+    /** Sign-out wipe: the previous account's on-device brand chats must not leak. */
+    fun clearAll(ctx: Context) {
+        runCatching { dir(ctx).listFiles()?.forEach { if (it.name.endsWith(".json")) it.delete() } }
+        prefs(ctx).edit().clear().apply()
+    }
     fun lastId(ctx: Context): String? = prefs(ctx).getString("last", null)?.takeIf { java.io.File(dir(ctx), "$it.json").exists() }
     private fun b64(b: ByteArray) = android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)
     private fun strs(a: JSONArray?) = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }

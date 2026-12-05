@@ -13,7 +13,17 @@ android {
   defaultConfig {
     applicationId = "com.qelva.naje"; minSdk = 26; targetSdk = 36; versionCode = 220; versionName = "2.0.0.20"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    buildConfigField("String", "FIREBASE_API_KEY", "\"${lp.getProperty("firebaseApiKey", "")}\"")
+    // FIREBASE_API_KEY is a public client key, not a secret — but a blank one means a broken
+    // auth/notification setup. Warn loudly in every build; refuse release builds without it.
+    // The value is never logged.
+    val firebaseKey = lp.getProperty("firebaseApiKey").orEmpty()
+    if (firebaseKey.isBlank()) {
+      logger.warn("FIREBASE_API_KEY is missing (local.properties: firebaseApiKey). Firebase features will fail at runtime.")
+      if (gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }) {
+        throw GradleException("FIREBASE_API_KEY is missing (local.properties: firebaseApiKey): refusing release build with a blank Firebase key.")
+      }
+    }
+    buildConfigField("String", "FIREBASE_API_KEY", "\"${firebaseKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
     buildConfigField("String", "API_BASE", "\"https://naje-ai.qelvaai.com\"")
   }
   val ks = Properties().apply { rootProject.file("keystore/keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
@@ -156,7 +166,7 @@ val checkVendorStrings by tasks.registering {
     val kotlinDir = if (overrideKotlinDir.isPresent) file(overrideKotlinDir.get()) else defaultKotlinDir
 
     val bannedVendorRe = Regex(
-      """(?:\b(?:gemini|gpt(?:-\d[\w.-]*)?|openai|chatgpt|claude|anthropic|llama|mistral|deepseek|grok|imagen|veo|flux|elevenlabs|vertex(?:\s+ai)?|palm|bard|perplexity|cohere|midjourney|sora|dall-?e|qwen|sonnet|opus|haiku|google\s+ai(?:\s+studio)?|google\s+cloud|google\s+grounding|google\s+adk|google)\b|جيميني|جيمناي|أوبن\s*إيه\s*آي|كلود|غروك|جروك|شات\s*جي\s*بي\s*تي|محرك\s*بحث\s*جوجل|جوجل\s*كلاود|جوجل\s*إيه\s*آي)""",
+      """(?:\b(?:gemini|gpt(?:-\d[\w.-]*)?|openai|chatgpt|claude|anthropic|llama|mistral|deepseek|nvidia|nim|kimi|nemotron|grok|imagen|veo|flux|elevenlabs|vertex(?:\s+ai)?|palm|bard|perplexity|cohere|midjourney|sora|dall-?e|qwen|sonnet|opus|haiku|google\s+ai(?:\s+studio)?|google\s+cloud|google\s+grounding|google\s+adk|google)\b|جيميني|جيمناي|أوبن\s*إيه\s*آي|كلود|غروك|جروك|شات\s*جي\s*بي\s*تي|محرك\s*بحث\s*جوجل|جوجل\s*كلاود|جوجل\s*إيه\s*آي)""",
       RegexOption.IGNORE_CASE,
     )
     val allowedPlatformGoogleRe = Regex(
@@ -175,10 +185,60 @@ val checkVendorStrings by tasks.registering {
       "WebChat.kt" to setOf("An auth form with a Google button."),
     )
     val stringLitRe = Regex(""""([^"\\]*(?:\\.[^"\\]*)*)"""")
-    val debugLogLineRe = Regex("""\b(?:Log\.[dvie]|dlog|println)\s*\(""")
+    val debugLogCallRe = Regex("""\b(?:Log\.[dvie]|dlog|println)\s*\(""")
+    // A url is a technical token: strip it, then scan the prose around it — never skip the literal.
+    val urlRe = Regex("""https?://\S+""")
+    // Technical wire tokens: stripped before scanning, never exempt a whole literal.
+    val technicalTokenRe = Regex("""com\.google\.|googleapis\.com|play-services|android\.permission\.|cloud\.google\.com|googleusercontent\.com""")
+    // Scrub/blocklist definitions must name vendor terms to catch them — never user-visible.
+    val blocklistStartRe = Regex("""^\s*(?:private\s+|internal\s+)?val\s+(?:BLOCKED_\w+|GROUNDING_\w+)\s*=\s*(?:listOf|setOf)\(""")
+    val scrubReStartRe = Regex("""\bval\s+\w+_RE\b\s*=\s*Regex\s*\(""")
+
+    // Net quote-aware parenthesis depth of a snippet (regex patterns are self-balanced,
+    // so parens inside their strings never corrupt the balance).
+    fun parenDepth(s: String): Int {
+      var d = 0
+      var inS = false
+      var i = 0
+      while (i < s.length) {
+        val c = s[i]
+        if (inS) {
+          if (c == '\\') i++
+          else if (c == '"') inS = false
+        } else when (c) {
+          '"' -> inS = true
+          '(' -> d++
+          ')' -> d--
+        }
+        i++
+      }
+      return d
+    }
 
     fun findBanned(text: String): String? =
       bannedVendorRe.find(allowedPlatformGoogleRe.replace(text, ""))?.value
+
+    // Removes the argument list of the first Log./dlog/println call on a line (quote-aware balanced
+    // parens), so logcat-only messages stay exempt without hiding a co-located UI literal.
+    fun stripLogCallArgs(code: String): String {
+      val m = debugLogCallRe.find(code) ?: return code
+      var depth = 0
+      var inStr = false
+      var i = m.range.last // index of '('
+      while (i < code.length) {
+        val c = code[i]
+        if (inStr) {
+          if (c == '\\') i++
+          else if (c == '"') inStr = false
+        } else when (c) {
+          '"' -> inStr = true
+          '(' -> depth++
+          ')' -> { depth--; if (depth == 0) return code.substring(0, m.range.first) + code.substring(i + 1) }
+        }
+        i++
+      }
+      return code.substring(0, m.range.first)
+    }
 
     val violations = mutableListOf<String>()
     val dbf = DocumentBuilderFactory.newInstance()
@@ -229,6 +289,9 @@ val checkVendorStrings by tasks.registering {
         val fileAllowed = allowedLiteralsByFile[fname].orEmpty()
         var inBlockComment = false
         val lines = ktFile.readLines()
+        var inBlocklist = false
+        var inScrubRe = false
+        var scrubDepth = 0
         for (idx in lines.indices) {
           val rawLine = lines[idx]
           val lineno = idx + 1
@@ -255,6 +318,22 @@ val checkVendorStrings by tasks.registering {
             }
           }
           val code = line.replace(Regex("""(?<!:)//.*$"""), "")
+          if (inBlocklist) {
+            if (code.trim() == ")") inBlocklist = false
+            continue
+          }
+          if (blocklistStartRe.containsMatchIn(code)) { inBlocklist = true; continue }
+          if (inScrubRe) {
+            scrubDepth += parenDepth(code)
+            if (scrubDepth <= 0) inScrubRe = false
+            continue
+          }
+          val scrubStart = scrubReStartRe.find(code)
+          if (scrubStart != null) {
+            scrubDepth = parenDepth(code.substring(scrubStart.range.last))
+            if (scrubDepth > 0) inScrubRe = true
+            continue
+          }
           val isScrubber = fname in scrubberFiles && (
             code.contains("Regex(") ||
               code.contains("to \"Naje") ||
@@ -267,14 +346,16 @@ val checkVendorStrings by tasks.registering {
               code.contains("speech\\.googleapis")
             )
           if (isScrubber) continue
-          if (debugLogLineRe.containsMatchIn(code)) continue
-          for (m in stringLitRe.findAll(code)) {
+          // Logcat-only text stays exempt, but a UI literal sharing the line must not hide behind it.
+          val scannableCode = stripLogCallArgs(code)
+          for (m in stringLitRe.findAll(scannableCode)) {
             val lit = m.groupValues[1]
             if (lit in fileAllowed) continue
             if (lit.lowercase() in internalWireIds) continue
-            if (lit.contains("http://") || lit.contains("https://") || lit.startsWith("/api/")) continue
-            if (lit.contains("com.google.") || lit.contains("googleapis.com") || lit.contains("play-services") || lit.contains("android.permission.")) continue
-            findBanned(lit)?.let { hit ->
+            if (lit.startsWith("/api/")) continue
+            val scannable = technicalTokenRe.replace(urlRe.replace(lit, ""), "")
+            if (scannable.isBlank()) continue
+            findBanned(scannable)?.let { hit ->
               violations += "$fname:$lineno: banned vendor/model term '$hit' in \"${lit.take(100)}\""
             }
           }

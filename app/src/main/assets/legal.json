@@ -56,6 +56,10 @@
    [
     "p",
     "لا تتحمل Naje AI تحت أي ظرف مسؤولية أي أضرار مباشرة أو غير مباشرة ناتجة عن استخدام أو عدم القدرة على استخدام الخدمات المُقدمة."
+   ],
+   [
+    "span",
+    "العودة للرئيسية"
    ]
   ],
   "privacy": [
@@ -116,6 +120,10 @@
     "يمكنك تقديم طلب فوري لحذف الحساب وتدمير بياناتك نهائياً عبر الرابط المخصص:"
    ],
    [
+    "p",
+    "صفحة طلب حذف الحساب"
+   ],
+   [
     "h2",
     "6. الوصول الإداري إلى المحتوى"
    ],
@@ -142,6 +150,10 @@
    [
     "p",
     "يقتصر هذا الوصول على الموظفين المخوّلين ضمن نطاق مهامهم، ولا يُستخدم المحتوى لأي غرض تسويقي أو يُشارك مع أي طرف ثالث خارج ما هو منصوص عليه في هذه السياسة. يحتفظ ناجي AI بسجل داخلي لعمليات الوصول الإداري للمحادثات لأغراض المساءلة."
+   ],
+   [
+    "span",
+    "العودة للرئيسية"
    ]
   ]
  },
@@ -202,6 +214,10 @@
    [
     "p",
     "Under no circumstances shall Naje AI be liable for any direct or indirect damages arising from the use of, or inability to use, the services provided."
+   ],
+   [
+    "span",
+    "Back to Home"
    ]
   ],
   "privacy": [
@@ -262,6 +278,10 @@
     "You can submit an immediate request to delete your account and permanently destroy your data via the dedicated link:"
    ],
    [
+    "p",
+    "Account deletion request page"
+   ],
+   [
     "h2",
     "6. Administrative access to content"
    ],
@@ -288,6 +308,10 @@
    [
     "p",
     "This access is limited to authorized staff within the scope of their duties. Content is not used for marketing and is not shared with any third party beyond what this policy states. Naje AI keeps an internal log of administrative access to conversations for accountability."
+   ],
+   [
+    "span",
+    "Back to Home"
    ]
   ]
  }

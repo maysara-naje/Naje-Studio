@@ -214,31 +214,68 @@ object NajeSpeechReader {
     var current by mutableStateOf<Long?>(null)
     private var tts: TextToSpeech? = null
     private val main = Handler(Looper.getMainLooper())
+    /** Completion for the utterance started via [speak]; cleared when it finishes, errors, or is stopped. */
+    private var pendingDone: (() -> Unit)? = null
+    private var pendingId: Long? = null
+
+    private fun takePendingDone(id: Long?): (() -> Unit)? {
+        if (id == null || id != pendingId) return null
+        pendingId = null
+        return pendingDone.also { pendingDone = null }
+    }
+
+    private fun finishPendingDone(id: Long?) {
+        takePendingDone(id)?.let { cb -> main.post { runCatching { cb() } } }
+    }
 
     fun stopIfCurrent(id: Long) {
         if (current == id) {
             runCatching { tts?.stop() }
             current = null
+            finishPendingDone(id)
         }
     }
 
     fun stop() {
+        val id = current
         runCatching { tts?.stop() }
         current = null
+        finishPendingDone(id)
     }
 
     fun toggle(ctx: Context, id: Long, rawText: String) {
         if (current == id) {
             runCatching { tts?.stop() }
             current = null
+            finishPendingDone(id)
             return
         }
+        speak(ctx, id, rawText)
+    }
+
+    /**
+     * Always (re)starts speaking [rawText] for [id] at [rate] and invokes [onDone] exactly once
+     * when the utterance finishes, fails, or is stopped — so callers (live-call TTS fallback)
+     * can await real completion instead of guessing with a fixed delay. Never reveals
+     * synthesis-engine internals to users.
+     */
+    fun speak(ctx: Context, id: Long, rawText: String, rate: Float = 1.0f, onDone: (() -> Unit)? = null) {
         val cleanText = cleanTextForSpeech(rawText).take(3900)
-        if (cleanText.isEmpty()) return
+        if (cleanText.isEmpty()) {
+            onDone?.let { cb -> main.post { runCatching { cb() } } }
+            return
+        }
+        // A new utterance cuts any previous one (speakNow stops the engine), so settle
+        // the previous callback first instead of leaking it when ids differ.
+        val prevId = pendingId
+        if (prevId != null && prevId != id) finishPendingDone(prevId)
+        pendingDone = onDone
+        pendingId = id
         val locale = detectSpeechLocale(cleanText)
 
         fun speakNow(engine: TextToSpeech) {
             runCatching { engine.stop() }
+            runCatching { engine.setSpeechRate(rate.coerceIn(0.5f, 2.0f)) }
             val res = runCatching { engine.setLanguage(locale) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
             if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
                 runCatching { engine.setLanguage(if (locale.language == "ar") Locale("ar") else Locale.US) }
@@ -249,6 +286,7 @@ object NajeSpeechReader {
             }.getOrDefault(TextToSpeech.ERROR)
             if (status == TextToSpeech.ERROR) {
                 current = null
+                finishPendingDone(id)
             }
         }
 
@@ -264,14 +302,23 @@ object NajeSpeechReader {
                     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) {}
                         override fun onDone(utteranceId: String?) {
-                            main.post { if (utteranceId != null && current.toString() == utteranceId) current = null }
+                            main.post {
+                                if (utteranceId != null && current.toString() == utteranceId) current = null
+                                finishPendingDone(utteranceId?.toLongOrNull())
+                            }
                         }
                         @Deprecated("Deprecated in Java")
                         override fun onError(utteranceId: String?) {
-                            main.post { if (utteranceId != null && current.toString() == utteranceId) current = null }
+                            main.post {
+                                if (utteranceId != null && current.toString() == utteranceId) current = null
+                                finishPendingDone(utteranceId?.toLongOrNull())
+                            }
                         }
                         override fun onError(utteranceId: String?, errorCode: Int) {
-                            main.post { if (utteranceId != null && current.toString() == utteranceId) current = null }
+                            main.post {
+                                if (utteranceId != null && current.toString() == utteranceId) current = null
+                                finishPendingDone(utteranceId?.toLongOrNull())
+                            }
                         }
                     })
                     tts = engine
@@ -285,6 +332,7 @@ object NajeSpeechReader {
                         if (Lang.en) "Speech synthesis is not supported" else "القراءة الصوتية مش مدعومة على هالجهاز",
                         Toast.LENGTH_SHORT,
                     ).show()
+                    finishPendingDone(id)
                 }
             }
         }

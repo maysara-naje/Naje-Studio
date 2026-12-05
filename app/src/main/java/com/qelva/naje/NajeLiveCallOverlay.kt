@@ -3,6 +3,7 @@ package com.qelva.naje
 import android.Manifest
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.util.Base64
@@ -73,6 +74,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +83,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -110,11 +113,15 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -230,6 +237,78 @@ private fun mergeCorrections(a: List<SpellCorrectionItem>, b: List<SpellCorrecti
         if (seen.add("${item.original}->${item.corrected}")) out += item
     }
     return out
+}
+
+// ───────────────────────── Live-call turn helpers (pure, unit-tested) ─────────────────────────
+/** Status the overlay must return to after a turn finishes or is interrupted. */
+fun liveCallStatusAfterTurn(isMicMuted: Boolean, activationMode: String, isPttPressed: Boolean): String =
+    when {
+        isMicMuted -> "muted"
+        activationMode == "ptt" && !isPttPressed -> "ptt_idle"
+        else -> "listening"
+    }
+
+/** Whether a press-and-hold gesture may start a Push-to-Talk burst right now. */
+fun liveCallPttPressAllowed(activationMode: String, isMicMuted: Boolean, isProcessingTurn: Boolean): Boolean =
+    activationMode == "ptt" && !isMicMuted && !isProcessingTurn
+
+/**
+ * Speech to send when recognition ends: committed text first, falling back to the latest
+ * interim transcript so a quick PTT release before `onFinal` never drops what was said.
+ */
+fun liveCallEffectiveSpokenText(accumulated: String, fallbackInterim: String): String {
+    val committed = accumulated.trim()
+    if (committed.isNotEmpty()) return committed
+    return fallbackInterim.trim()
+}
+
+/** Word-paced fallback wait while the streamed assistant text animates (no audio available). */
+fun liveCallFallbackSpeechDelayMs(wordCount: Int, perWordMs: Long = 65L, capMs: Long = 1800L): Long =
+    minOf(capMs, (wordCount.coerceAtLeast(0)) * perWordMs)
+
+/** Generous upper bound for awaiting real TTS completion before the mic reopens. */
+fun liveCallTtsWaitMs(wordCount: Int): Long =
+    minOf(60_000L, 1_200L + (wordCount.coerceAtLeast(0)) * 450L)
+
+/**
+ * Auto-restart delay for the recognizer after `onEnded`, or null when it must stay stopped:
+ * muted / busy / PTT never auto-restart; a clean end restarts fast; a transient STT error
+ * retries once after a backoff and then surfaces an explicit error state instead of a dead mic.
+ */
+fun liveCallRestartDelayMs(
+    hadError: Boolean,
+    retryCount: Int,
+    isMicMuted: Boolean,
+    isProcessingTurn: Boolean,
+    activationMode: String,
+): Long? {
+    if (isMicMuted || isProcessingTurn || activationMode != "auto") return null
+    if (!hadError) return 600L
+    return if (retryCount < 1) 2_000L else null
+}
+
+/**
+ * Turn errors from real coroutine cancellation must propagate, never be swallowed or toasted.
+ * Follows the repo convention ([isJobCancellation]): timeouts still surface as error toasts.
+ */
+fun liveCallShouldRethrowTurnError(e: Throwable): Boolean = e.isJobCancellation()
+
+/** 402 / insufficient-balance failures must open the plans sheet, every other error just toasts. */
+fun liveCallIsPaywallError(e: Throwable): Boolean {
+    val api = e as? ApiError ?: return false
+    return api.code == 402 || api.errorCode == Insufficient.CODE || api.insufficient != null
+}
+
+/** User-visible, vendor-neutral message for a failed live turn (Arabic-first). */
+fun liveCallTurnErrorText(e: Throwable, en: Boolean): String {
+    val fromServer = e.message?.let { brand(it) }?.trim().orEmpty()
+    if (fromServer.isNotBlank()) return fromServer
+    val api = e as? ApiError
+    return when (api?.code) {
+        401 -> if (en) "Please sign in to continue the call." else "يرجى تسجيل الدخول لمتابعة المكالمة."
+        429 -> if (en) "Too many requests. Try again in a moment." else "طلبات كثيرة، حاول مجدداً بعد لحظات."
+        else -> if (en) "Couldn't complete the turn. Try again." else "تعذّر إكمال الدور، حاول مجدداً."
+    }
 }
 
 // ───────────────────────── G2-034: LiveCallDraftState & In-Thread Bubbles ─────────────────────────
@@ -553,6 +632,7 @@ fun NajeLiveCallOverlay(
     onOpenAttachmentMenu: (() -> Unit)? = null,
     onOpenCamera: (() -> Unit)? = null,
     chatHistory: List<Pair<String, String>>,
+    frameBase64: String = "",
 ) {
     if (!isActive) return
     val ctx = LocalContext.current
@@ -568,7 +648,7 @@ fun NajeLiveCallOverlay(
     var selectedPersona by remember { mutableStateOf(prefs.getString("persona", "assistant") ?: "assistant") }
     var activationMode by remember { mutableStateOf(prefs.getString("activation", "auto") ?: "auto") }
     var voiceSpeed by remember { mutableFloatStateOf(prefs.getFloat("speed", 1.0f).coerceIn(0.5f, 2.0f)) }
-    var audioOutputDevice by remember { mutableStateOf("speaker") }
+    var audioOutputDevice by remember { mutableStateOf(prefs.getString("audio_output", "speaker") ?: "speaker") }
     var showSettingsSheet by remember { mutableStateOf(false) }
     var showVoicePicker by remember { mutableStateOf(false) }
     var isPttPressed by remember { mutableStateOf(false) }
@@ -584,11 +664,57 @@ fun NajeLiveCallOverlay(
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var sttClient by remember { mutableStateOf<NajeSttStreamClient?>(null) }
     var accumulatedSpeech by remember { mutableStateOf("") }
-    val curActivation by rememberUpdatedState(activationMode)
-    val curMicMuted by rememberUpdatedState(isMicMuted)
-    val curCallStatus by rememberUpdatedState(callStatus)
-    val curStt by rememberUpdatedState(sttClient)
     var streamJob by remember { mutableStateOf<Job?>(null) }
+    // Completes when the current assistant-audio playback ends AND when stopPlayback()
+    // interrupts it — stop() alone never fires OnCompletionListener, so without this the
+    // turn coroutine would hang on done.await() forever after an interrupt/mute.
+    var playbackDone by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) }
+    var turnJob by remember { mutableStateOf<Job?>(null) }
+    var restartListenJob by remember { mutableStateOf<Job?>(null) }
+    // Latest interim transcript kept as a fallback so a quick PTT release before onFinal
+    // never drops what was said; cleared together with accumulatedSpeech.
+    var lastInterimText by remember { mutableStateOf("") }
+    var sttRetryCount by remember { mutableIntStateOf(0) }
+
+    // Fresh closures for callbacks captured by pointerInput blocks and LaunchedEffects that
+    // intentionally do NOT restart on every turn (avoids stale chat history / callbacks).
+    val latestHistory by rememberUpdatedState(chatHistory)
+    val latestOnTurnComplete by rememberUpdatedState(onTurnComplete)
+    val latestOnLiveDraftChange by rememberUpdatedState(onLiveDraftChange)
+    val latestOnEndCall by rememberUpdatedState(onEndCall)
+    val latestIsActive by rememberUpdatedState(isActive)
+    val latestFrameBase64 by rememberUpdatedState(frameBase64)
+
+    // Original audio route, restored when the call overlay leaves.
+    val origAudioMode = remember {
+        runCatching {
+            (ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as? AudioManager)?.mode
+        }.getOrNull()
+    }
+    val origSpeakerOn = remember {
+        runCatching {
+            @Suppress("DEPRECATION")
+            (ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as? AudioManager)?.isSpeakerphoneOn
+        }.getOrNull()
+    }
+
+    fun applyAudioRoute() {
+        val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as? AudioManager ?: return
+        runCatching {
+            am.mode = AudioManager.MODE_IN_COMMUNICATION
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                val targetType =
+                    if (audioOutputDevice == "speaker") AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+                    else AudioDeviceInfo.TYPE_BUILTIN_EARPIECE
+                am.availableCommunicationDevices.firstOrNull { it.type == targetType }?.let {
+                    am.setCommunicationDevice(it)
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                am.isSpeakerphoneOn = (audioOutputDevice == "speaker")
+            }
+        }
+    }
 
     var hasAudioPerm by remember {
         mutableStateOf(preview || ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
@@ -600,22 +726,38 @@ fun NajeLiveCallOverlay(
     fun stopPlayback() {
         streamJob?.cancel()
         streamJob = null
+        // Unblock any turn coroutine parked in done.await(): stop()/release() never fire
+        // MediaPlayer completion/error listeners, so complete the gate explicitly here.
+        playbackDone?.let { done -> if (!done.isCompleted) done.complete(Unit) }
+        playbackDone = null
         runCatching { mediaPlayer?.stop() }
         runCatching { mediaPlayer?.release() }
         mediaPlayer = null
         NajeSpeechReader.stop()
     }
 
+    fun cancelTurn() {
+        turnJob?.cancel()
+        turnJob = null
+    }
+
     fun stopRecognizer() {
+        restartListenJob?.cancel()
+        restartListenJob = null
         runCatching { sttClient?.cancel() }
         sttClient = null
         accumulatedSpeech = ""
+        lastInterimText = ""
         isUserSpeakingNow = false
     }
 
     fun executeLiveTurn(rawText: String) {
         val trimmed = rawText.trim()
         if (trimmed.isEmpty() || isProcessingTurn) return
+        // Drop any stale turn job before starting (normally already complete; the
+        // isProcessingTurn guard above is the real single-turn gate).
+        turnJob?.let { if (it.isActive) it.cancel() }
+        turnJob = null
         isProcessingTurn = true
         stopRecognizer()
         stopPlayback()
@@ -626,7 +768,7 @@ fun NajeLiveCallOverlay(
         liveTranscript = initialSpell.correctedText
         liveCorrections = mergedInitial
         liveAssistantStream = ""
-        onLiveDraftChange(
+        latestOnLiveDraftChange(
             LiveCallDraftState(
                 userText = initialSpell.correctedText,
                 rawUserText = trimmed,
@@ -636,13 +778,17 @@ fun NajeLiveCallOverlay(
             )
         )
 
-        if (preview) return
+        if (preview) {
+            isProcessingTurn = false
+            return
+        }
 
         val voiceObj = OVERLAY_VOICES.firstOrNull { it.id == selectedVoiceId } ?: OVERLAY_VOICES.first()
-        scope.launch {
+        turnJob = scope.launch {
+            val thisTurn = coroutineContext[Job]
             try {
                 val histArr = JSONArray().apply {
-                    chatHistory.takeLast(10).forEach { (r, c) ->
+                    latestHistory.takeLast(10).forEach { (r, c) ->
                         put(JSONObject().put("role", r).put("content", c.take(1500)))
                     }
                 }
@@ -650,7 +796,7 @@ fun NajeLiveCallOverlay(
                     .put("text", initialSpell.correctedText)
                     .put("audioBase64", "")
                     .put("audioMimeType", "audio/webm")
-                    .put("frameBase64", "")
+                    .put("frameBase64", latestFrameBase64)
                     .put("voice", voiceObj.engineVoice)
                     .put("persona", selectedPersona)
                     .put("history", histArr)
@@ -664,7 +810,7 @@ fun NajeLiveCallOverlay(
                 val serverUserText = data.optStr("userTranscript").ifBlank { initialSpell.correctedText }.trim()
                 val replyText = data.optStr("replyText").trim()
                 if (data.optBoolean("silent", false) || serverUserText.isEmpty() || replyText.isEmpty()) {
-                    onLiveDraftChange(null)
+                    latestOnLiveDraftChange(null)
                     return@launch
                 }
 
@@ -692,7 +838,7 @@ fun NajeLiveCallOverlay(
                         idx = minOf(words.size, idx + 2)
                         val partial = words.take(idx).joinToString(" ")
                         liveAssistantStream = partial
-                        onLiveDraftChange(
+                        latestOnLiveDraftChange(
                             LiveCallDraftState(
                                 userText = finalUserText,
                                 rawUserText = trimmed,
@@ -708,74 +854,111 @@ fun NajeLiveCallOverlay(
                 }
 
                 val audioUrl = data.optStr("audioDataUrl").takeIf { it.isNotBlank() }
-                if (audioUrl != null && !isSpeakerMuted) {
+                val speakerMutedNow = isSpeakerMuted
+                val speedNow = voiceSpeed
+                if (audioUrl != null && !speakerMutedNow) {
+                    applyAudioRoute()
+                    val done = CompletableDeferred<Unit>()
+                    playbackDone = done
                     val played = withContext(Dispatchers.IO) {
-                        runCatching {
+                        var mp: MediaPlayer? = null
+                        var tmp: File? = null
+                        try {
                             val rawB64 = audioUrl.substringAfter(",")
                             val bytes = Base64.decode(rawB64, Base64.DEFAULT)
                             val ext = if (audioUrl.contains("mpeg") || audioUrl.contains("mp3")) "mp3" else "wav"
-                            val f = File(ctx.cacheDir, "naje_live_${System.currentTimeMillis()}.$ext").apply { writeBytes(bytes) }
-                            val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as? AudioManager
-                            @Suppress("DEPRECATION")
-                            am?.isSpeakerphoneOn = (audioOutputDevice == "speaker")
-                            val done = kotlinx.coroutines.CompletableDeferred<Unit>()
-                            val mp = MediaPlayer().apply {
+                            tmp = File(ctx.cacheDir, "naje_live_${System.currentTimeMillis()}.$ext")
+                                .apply { writeBytes(bytes) }
+                            val file = tmp
+                            mp = MediaPlayer().apply {
                                 setAudioAttributes(
                                     AudioAttributes.Builder()
-                                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                                        .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
                                         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                                         .build()
                                 )
-                                setDataSource(f.absolutePath)
+                                setDataSource(file.absolutePath)
                                 setOnPreparedListener {
-                                    runCatching { it.playbackParams = it.playbackParams.setSpeed(voiceSpeed) }
+                                    runCatching { it.playbackParams = it.playbackParams.setSpeed(speedNow) }
                                     it.start()
                                 }
                                 setOnCompletionListener { done.complete(Unit) }
                                 setOnErrorListener { _, _, _ -> done.complete(Unit); true }
                                 prepareAsync()
                             }
-                            mediaPlayer = mp
+                            val player = mp
+                            // Compose state is owned by the main thread; keep IO work off it.
+                            withContext(Dispatchers.Main) { mediaPlayer = player }
+                            // Completed by the player listeners on natural/error end, and by
+                            // stopPlayback() on interrupt/mute — never hangs the turn again.
                             done.await()
-                            runCatching { f.delete() }
                             true
-                        }.getOrDefault(false)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            false
+                        } finally {
+                            withContext(NonCancellable) {
+                                runCatching { mp?.release() }
+                                withContext(Dispatchers.Main) {
+                                    if (mediaPlayer === mp) mediaPlayer = null
+                                }
+                                runCatching { tmp?.delete() }
+                            }
+                        }
                     }
-                    if (!played) delay(minOf(1800L, words.size * 65L))
-                } else if (!isSpeakerMuted) {
-                    NajeSpeechReader.toggle(ctx, -999L, replyText)
-                    delay(minOf(2400L, words.size * 90L))
+                    if (playbackDone === done) playbackDone = null
+                    if (!played) delay(liveCallFallbackSpeechDelayMs(words.size))
+                } else if (!speakerMutedNow) {
+                    // No server audio: speak the reply with on-device TTS at the chosen speed
+                    // and await REAL completion, so the mic never reopens over Naje's voice
+                    // (that self-hearing loop drained points with phantom user turns).
+                    val ttsDone = CompletableDeferred<Unit>()
+                    NajeSpeechReader.speak(ctx, -999L, replyText, speedNow) {
+                        if (!ttsDone.isCompleted) ttsDone.complete(Unit)
+                    }
+                    withTimeoutOrNull(liveCallTtsWaitMs(words.size)) { ttsDone.await() }
+                    NajeSpeechReader.stopIfCurrent(-999L)
                 } else {
-                    delay(minOf(1800L, words.size * 65L))
+                    delay(liveCallFallbackSpeechDelayMs(words.size))
                 }
 
                 streamJob?.cancel()
                 liveAssistantStream = replyText
-                onLiveDraftChange(null)
-                onTurnComplete(finalUserText, replyText, allCorrs)
+                latestOnLiveDraftChange(null)
+                latestOnTurnComplete(finalUserText, replyText, allCorrs)
             } catch (e: Exception) {
-                val apiErr = e as? ApiError
-                if (apiErr?.code == 402) {
+                e.rethrowIfJobCancelled()
+                if (liveCallIsPaywallError(e)) {
+                    // Backend.call already stored the server's estimate in PayGate.reason /
+                    // LiveCallInsufficient; every paywall must ALSO open the plans sheet.
+                    (e as? ApiError)?.insufficient?.let { PayGate.reason = it }
+                    PayGate.show = true
                     Toast.makeText(
                         ctx,
                         if (en) "Not enough points for live call." else "رصيد النقاط ما بيكفي لتكمل المكالمة.",
                         Toast.LENGTH_SHORT,
                     ).show()
-                    onLiveDraftChange(null)
-                    onEndCall()
+                    latestOnLiveDraftChange(null)
+                    latestOnEndCall()
                 } else {
-                    onLiveDraftChange(null)
+                    Toast.makeText(ctx, liveCallTurnErrorText(e, en), Toast.LENGTH_SHORT).show()
+                    latestOnLiveDraftChange(null)
                 }
             } finally {
-                delay(280)
-                isProcessingTurn = false
-                liveTranscript = ""
-                liveCorrections = emptyList()
-                liveAssistantStream = ""
-                callStatus = when {
-                    isMicMuted -> "muted"
-                    activationMode == "ptt" && !isPttPressed -> "ptt_idle"
-                    else -> "listening"
+                // Cancellation (interrupt/end-call) must still reset the gate: run the reset
+                // non-cancellably so isProcessingTurn can never stick at true.
+                withContext(NonCancellable) {
+                    streamJob?.cancel()
+                    streamJob = null
+                    // Only the owning turn clears the slot; a newer turn may have replaced it.
+                    if (turnJob === thisTurn) turnJob = null
+                    delay(280)
+                    isProcessingTurn = false
+                    liveTranscript = ""
+                    liveCorrections = emptyList()
+                    liveAssistantStream = ""
+                    callStatus = liveCallStatusAfterTurn(isMicMuted, activationMode, isPttPressed)
                 }
             }
         }
@@ -783,8 +966,11 @@ fun NajeLiveCallOverlay(
 
     fun startSpeechListen() {
         if (preview || isMicMuted || isProcessingTurn || !hasAudioPerm) return
+        // Never listen over Naje's own voice: make sure no TTS fallback is still playing.
+        NajeSpeechReader.stop()
         stopRecognizer()
         accumulatedSpeech = ""
+        lastInterimText = ""
         var hadErr = false
         val client = NajeSttStreamClient(
             ctx = ctx,
@@ -803,11 +989,13 @@ fun NajeLiveCallOverlay(
             onInterim = { partial ->
                 if (partial.isNotBlank() && !isProcessingTurn) {
                     isUserSpeakingNow = true
+                    lastInterimText = partial
+                    sttRetryCount = 0
                     val merged = joinDictationText(accumulatedSpeech, partial)
                     val spell = smartSpellCheckText(merged, isCompleteSentence = false)
                     liveTranscript = spell.correctedText
                     liveCorrections = mergeCorrections(liveCorrections, spell.corrections)
-                    onLiveDraftChange(
+                    latestOnLiveDraftChange(
                         LiveCallDraftState(
                             userText = spell.correctedText,
                             rawUserText = merged,
@@ -821,10 +1009,12 @@ fun NajeLiveCallOverlay(
             onFinal = { finalChunk ->
                 if (finalChunk.isNotBlank() && !isProcessingTurn) {
                     accumulatedSpeech = joinDictationText(accumulatedSpeech, finalChunk)
+                    lastInterimText = ""
+                    sttRetryCount = 0
                     val spell = smartSpellCheckText(accumulatedSpeech, isCompleteSentence = true)
                     liveTranscript = spell.correctedText
                     liveCorrections = mergeCorrections(liveCorrections, spell.corrections)
-                    onLiveDraftChange(
+                    latestOnLiveDraftChange(
                         LiveCallDraftState(
                             userText = spell.correctedText,
                             rawUserText = accumulatedSpeech,
@@ -842,15 +1032,44 @@ fun NajeLiveCallOverlay(
             },
             onEnded = { _ ->
                 isUserSpeakingNow = false
-                val spoken = accumulatedSpeech.trim()
+                // Fall back to the latest interim text: a quick PTT release (or an STT
+                // error flush) may arrive before onFinal, and that speech is still valid.
+                val spoken = liveCallEffectiveSpokenText(accumulatedSpeech, lastInterimText)
                 accumulatedSpeech = ""
+                lastInterimText = ""
                 if (spoken.isNotEmpty() && !isProcessingTurn) {
+                    sttRetryCount = 0
                     executeLiveTurn(spoken)
-                } else if (!hadErr && isActive && !isMicMuted && !isProcessingTurn && activationMode == "auto") {
-                    scope.launch {
-                        delay(600)
-                        if (isActive && !isMicMuted && !isProcessingTurn && activationMode == "auto") {
-                            startSpeechListen()
+                } else {
+                    if (spoken.isEmpty()) {
+                        liveTranscript = ""
+                        liveCorrections = emptyList()
+                        latestOnLiveDraftChange(null)
+                    }
+                    val modeNow = activationMode
+                    val restartDelay = liveCallRestartDelayMs(
+                        hadError = hadErr,
+                        retryCount = sttRetryCount,
+                        isMicMuted = isMicMuted,
+                        isProcessingTurn = isProcessingTurn,
+                        activationMode = modeNow,
+                    )
+                    if (hadErr) sttRetryCount++
+                    if (restartDelay != null && latestIsActive) {
+                        callStatus = "listening"
+                        restartListenJob?.cancel()
+                        restartListenJob = scope.launch {
+                            delay(restartDelay)
+                            if (latestIsActive && !isMicMuted && !isProcessingTurn && activationMode == "auto") {
+                                startSpeechListen()
+                            }
+                        }
+                    } else {
+                        callStatus = when {
+                            isMicMuted -> "muted"
+                            modeNow == "ptt" && !isPttPressed -> "ptt_idle"
+                            hadErr -> "error"
+                            else -> liveCallStatusAfterTurn(isMicMuted, modeNow, isPttPressed)
                         }
                     }
                 }
@@ -860,19 +1079,30 @@ fun NajeLiveCallOverlay(
         client.start(language = if (en) "en-US" else "ar-PS")
     }
 
+    // Microphone permission is requested once per call mount — never again on unrelated
+    // state flips (sends, mode switches, mute toggles), which used to re-prompt endlessly.
+    LaunchedEffect(isActive) {
+        if (isActive && !preview && !hasAudioPerm) {
+            audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
     LaunchedEffect(isActive, hasAudioPerm, isMicMuted, activationMode, isProcessingTurn) {
-        if (!preview) {
-            if (!hasAudioPerm) {
-                audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            } else if (!isMicMuted && !isProcessingTurn && activationMode == "auto") {
-                startSpeechListen()
-            } else if (isMicMuted) {
-                stopRecognizer()
-                callStatus = "muted"
-            } else if (activationMode == "ptt" && !isPttPressed) {
-                stopRecognizer()
-                callStatus = "ptt_idle"
-            }
+        if (preview || !isActive) return@LaunchedEffect
+        if (!hasAudioPerm) {
+            stopRecognizer()
+            callStatus = "permission_denied"
+        } else if (callStatus == "error") {
+            // Explicit failure state: stays put until the user taps the pill to retry,
+            // instead of pretending to listen on a dead mic.
+        } else if (!isMicMuted && !isProcessingTurn && activationMode == "auto") {
+            startSpeechListen()
+        } else if (isMicMuted) {
+            stopRecognizer()
+            callStatus = "muted"
+        } else if (activationMode == "ptt" && !isPttPressed) {
+            stopRecognizer()
+            callStatus = "ptt_idle"
         }
     }
 
@@ -898,15 +1128,31 @@ fun NajeLiveCallOverlay(
         onDispose {
             stopRecognizer()
             stopPlayback()
-            onLiveDraftChange(null)
+            cancelTurn()
+            latestOnLiveDraftChange(null)
+            // Restore the system audio route we may have changed for the call.
+            runCatching {
+                val am = ctx.getSystemService(android.content.Context.AUDIO_SERVICE) as? AudioManager
+                if (am != null) {
+                    origAudioMode?.let { am.mode = it }
+                    origSpeakerOn?.let { wasOn ->
+                        @Suppress("DEPRECATION")
+                        am.isSpeakerphoneOn = wasOn
+                    }
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                        runCatching { am.clearCommunicationDevice() }
+                    }
+                }
+            }
         }
     }
     val overlayLifecycleOwner = LocalLifecycleOwner.current
     val curEndOverlay = rememberUpdatedState {
         stopRecognizer()
         stopPlayback()
-        onLiveDraftChange(null)
-        onEndCall()
+        cancelTurn()
+        latestOnLiveDraftChange(null)
+        latestOnEndCall()
     }
     DisposableEffect(overlayLifecycleOwner, preview) {
         val obs = LifecycleEventObserver { _, event ->
@@ -921,8 +1167,12 @@ fun NajeLiveCallOverlay(
     val activeVoiceObj = OVERLAY_VOICES.firstOrNull { it.id == selectedVoiceId } ?: OVERLAY_VOICES.first()
     val statusLabel = when {
         isMicMuted -> if (en) "Mic muted" else "الميكروفون مكتوم"
+        !hasAudioPerm || callStatus == "permission_denied" ->
+            if (en) "Mic permission needed — tap to allow" else "يلزم إذن الميكروفون — اضغط للسماح"
         callStatus == "thinking" -> if (en) "Naje is thinking..." else "ناجي عم يفكّر..."
         callStatus == "speaking" -> if (en) "Naje is speaking..." else "ناجي عم يحكي..."
+        callStatus == "error" ->
+            if (en) "Listening failed — tap to retry" else "تعذّر الاستماع — اضغط لإعادة المحاولة"
         activationMode == "ptt" && !isPttPressed -> if (en) "Hold to speak" else "اضغط مطوّلاً للحكي"
         isUserSpeakingNow -> if (en) "Listening & transcribing..." else "عم يسمعك ويكتب..."
         else -> if (en) "Go ahead" else "تفضل"
@@ -1061,25 +1311,36 @@ fun NajeLiveCallOverlay(
                 .clip(CircleShape)
                 .background(if (dark) Color(0xFF18181B) else Color.White)
                 .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7), CircleShape)
+                // Key is Unit so status/mute/mode flips never cancel tryAwaitRelease()
+                // mid-press and strand isPttPressed=true with the recorder never stopped.
+                // Fresh values are read from state at gesture time; cleanup always runs via try/finally.
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onPress = {
-                            val startedPtt = livePttPressShouldStart(curActivation == "ptt", curMicMuted, curCallStatus == "speaking")
-                            try {
-                                if (startedPtt) {
+                            val startedPtt =
+                                liveCallPttPressAllowed(activationMode, isMicMuted, isProcessingTurn) &&
+                                    livePttPressShouldStart(activationMode == "ptt", isMicMuted, callStatus == "speaking")
+                            if (startedPtt) {
+                                try {
                                     isPttPressed = true
                                     startSpeechListen()
-                                }
-                                tryAwaitRelease()
-                            } finally {
-                                if (startedPtt) {
+                                    tryAwaitRelease()
+                                } finally {
                                     isPttPressed = false
-                                    curStt?.stop()
+                                    runCatching { sttClient?.stop() }
                                 }
                             }
                         },
                         onTap = {
                             when {
+                                !hasAudioPerm || callStatus == "permission_denied" -> {
+                                    audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                                callStatus == "error" -> {
+                                    sttRetryCount = 0
+                                    callStatus = "listening"
+                                    startSpeechListen()
+                                }
                                 callStatus == "speaking" -> {
                                     stopPlayback()
                                     callStatus = "listening"
@@ -1088,6 +1349,9 @@ fun NajeLiveCallOverlay(
                                 isMicMuted -> {
                                     isMicMuted = false
                                     callStatus = "listening"
+                                    if (activationMode == "auto" && !isProcessingTurn) {
+                                        startSpeechListen()
+                                    }
                                 }
                                 activationMode == "auto" && !isProcessingTurn -> {
                                     startSpeechListen()
@@ -1105,7 +1369,7 @@ fun NajeLiveCallOverlay(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.5.dp),
             ) {
-                val activeAnim = callStatus == "listening" || callStatus == "speaking"
+                val activeAnim = hasAudioPerm && (callStatus == "listening" || callStatus == "speaking")
                 for (i in 0 until 5) {
                     val hDp = if (activeAnim) maxOf(4f, audioLevels[i] * 16f).dp else 4.dp
                     Box(Modifier.width(2.2.dp).height(hDp).clip(CircleShape).background(if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)))
@@ -1128,7 +1392,8 @@ fun NajeLiveCallOverlay(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 1. Camera / Video button
+            // 1. Camera / Video button (visibly disabled when no callback is wired).
+            val cameraEnabled = onOpenCamera != null
             Box(
                 Modifier
                     .weight(1f)
@@ -1136,7 +1401,8 @@ fun NajeLiveCallOverlay(
                     .pressScale(.95f)
                     .clip(CircleShape)
                     .background(pillBg)
-                    .clickable { onOpenCamera?.invoke() }
+                    .alpha(if (cameraEnabled) 1f else 0.4f)
+                    .clickable(enabled = cameraEnabled) { onOpenCamera?.invoke() }
                     .semantics {
                         role = Role.Button
                         contentDescription = if (en) "Camera" else "الكاميرا"
@@ -1181,32 +1447,39 @@ fun NajeLiveCallOverlay(
                             else -> pillBg
                         }
                     )
+                    // Key is Unit so status/mute/mode flips never cancel tryAwaitRelease()
+                    // mid-press and strand isPttPressed=true with the recorder never stopped.
+                    // Fresh values are read from state at gesture time; cleanup always runs via try/finally.
                     .pointerInput(Unit) {
                         detectTapGestures(
                             onPress = {
-                                val startedPtt = livePttPressShouldStart(curActivation == "ptt", curMicMuted, false)
-                                try {
-                                    if (startedPtt) {
+                                val startedPtt =
+                                    liveCallPttPressAllowed(activationMode, isMicMuted, isProcessingTurn) &&
+                                        livePttPressShouldStart(activationMode == "ptt", isMicMuted, callStatus == "speaking")
+                                if (startedPtt) {
+                                    try {
                                         isPttPressed = true
                                         startSpeechListen()
-                                    }
-                                    tryAwaitRelease()
-                                } finally {
-                                    if (startedPtt) {
+                                        tryAwaitRelease()
+                                    } finally {
                                         isPttPressed = false
-                                        curStt?.stop()
+                                        runCatching { sttClient?.stop() }
                                     }
                                 }
                             },
                             onTap = {
-                                if (activationMode == "auto") {
-                                    isMicMuted = !isMicMuted
-                                    if (isMicMuted) {
-                                        stopRecognizer()
-                                        callStatus = "muted"
-                                    } else {
-                                        callStatus = "listening"
+                                // Tapping always unmutes — including in PTT mode, where the old
+                                // auto-only guard could strand the user muted with no way out.
+                                if (isMicMuted) {
+                                    isMicMuted = false
+                                    callStatus = "listening"
+                                    if (activationMode == "auto" && !isProcessingTurn) {
+                                        startSpeechListen()
                                     }
+                                } else if (activationMode == "auto") {
+                                    isMicMuted = true
+                                    stopRecognizer()
+                                    callStatus = "muted"
                                 }
                             },
                         )
@@ -1295,8 +1568,9 @@ fun NajeLiveCallOverlay(
                     .clickable {
                         stopRecognizer()
                         stopPlayback()
-                        onLiveDraftChange(null)
-                        onEndCall()
+                        cancelTurn()
+                        latestOnLiveDraftChange(null)
+                        latestOnEndCall()
                     }
                     .padding(horizontal = 24.dp)
                     .semantics {
@@ -1412,11 +1686,15 @@ fun NajeLiveCallOverlay(
                         Icon(LuArrowUpBold, if (en) "Send" else "إرسال", Modifier.size(16.dp), tint = W.inverse)
                     }
                 } else {
+                    // Dead when neither callback is wired: visibly disabled instead of a
+                    // tappable button that silently does nothing.
+                    val attachEnabled = onOpenAttachmentMenu != null || onOpenCamera != null
                     Box(
                         Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .clickable { onOpenAttachmentMenu?.invoke() ?: onOpenCamera?.invoke() },
+                            .alpha(if (attachEnabled) 1f else 0.4f)
+                            .clickable(enabled = attachEnabled) { onOpenAttachmentMenu?.invoke() ?: onOpenCamera?.invoke() },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(LuPlus, if (en) "Add attachment" else "إضافة مرفق", Modifier.size(18.dp), tint = W.icon)
@@ -1574,6 +1852,11 @@ fun NajeLiveCallOverlay(
                                         .clickable {
                                             activationMode = id
                                             prefs.edit().putString("activation", id).apply()
+                                            if (id == "ptt") {
+                                                // PTT talks through a press-and-hold; a stale mute
+                                                // would leave the mode unusable, so clear it here.
+                                                isMicMuted = false
+                                            }
                                         }
                                         .padding(vertical = 14.dp),
                                     contentAlignment = Alignment.Center,
@@ -1632,13 +1915,17 @@ fun NajeLiveCallOverlay(
                         )
                     }
 
-                    // 5. Audio Output Device Card
+                    // 5. Audio Output Device Card (persisted; applied to live playback too).
                     Column(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
                             .background(cardBg)
-                            .clickable { audioOutputDevice = if (audioOutputDevice == "speaker") "earpiece" else "speaker" }
+                            .clickable {
+                                audioOutputDevice = if (audioOutputDevice == "speaker") "earpiece" else "speaker"
+                                prefs.edit().putString("audio_output", audioOutputDevice).apply()
+                                applyAudioRoute()
+                            }
                             .padding(horizontal = 20.dp, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {

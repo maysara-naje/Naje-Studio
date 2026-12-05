@@ -750,7 +750,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         }
     }
     fun send(t0: String, resend: Boolean = false, ack: Boolean = false, forceModel: String? = null, asIs: Boolean = false, retryMessageId: Long? = null) {
-        val raw = t0.trim(); if (raw.isEmpty()) return
+        val raw = t0.trim(); if (raw.isEmpty() && files.isEmpty() && editSrc == null) return
         SessionGreeting.shown = true
         if (!preview && studioLocked(type)) { paywall = true; return }
         val queueable = !temp && pendingEdit == null && (type == "text" || type == "general" || type.isBlank()) && files.isEmpty() && editSrc == null && tmpl?.requiresPhoto != true
@@ -840,6 +840,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             held.add(raw)
             return
         }
+        // Billing guard: never run two paid generations concurrently. Text steering
+        // is queued above; any other send while busy (e.g. a stale retry) must stop here.
+        if (busy && !isTextChat(type)) return
         if (files.any { it.optBoolean("loading") } || uploadErrs.isNotEmpty()) {
             android.widget.Toast.makeText(ctx, if (Lang.en) "Please wait for the upload to finish." else "انتظر اكتمال الرفع.", android.widget.Toast.LENGTH_SHORT).show()
             return
@@ -992,7 +995,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 cur = cur.copy(steps = listOf(Step(tr(R.string.s_aef8ad6f), emptyList(), "running")))
                 if (i0 >= 0) msgs[i0] = cur
             }
-            if (isTextChat(type) && et != "text") { val lbl = chatTypeLabel(et) + when (et) { "image" -> " · ${use.modelLabel("image")} · ${use.imageQuality.uppercase()} · ${use.aspect}"; "document" -> " · " + (DOC_FORMATS.firstOrNull { it.id == use.docFormat }?.label ?: use.docFormat); "voice" -> " · " + (VOICES.firstOrNull { it.id == use.voice }?.ar ?: ""); else -> "" }
+            if (isTextChat(type) && et != "text") { val lbl = (chatTypeOf(et)?.label ?: chatTypeLabel(et)) + when (et) { "image" -> " · ${use.modelLabel("image")} · ${use.imageQuality.uppercase()} · ${use.aspect}"; "document" -> " · " + (DOC_FORMATS.firstOrNull { it.id == use.docFormat }?.label ?: use.docFormat); "voice" -> " · " + (VOICES.firstOrNull { it.id == use.voice }?.ar ?: ""); else -> "" }
                 live.let { _ -> val i0 = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step((if (d.byModel) tr(R.string.s_5cf83fde) else tr(R.string.s_9ea40c64)) + lbl, emptyList(), "done"))); if (i0 >= 0) msgs[i0] = cur } }
             fun upd(f: (Msg) -> Msg) { val i = msgs.indexOfFirst { it.id == cur.id }; cur = f(cur); if (i >= 0) msgs[i] = cur }
             var stopIns: Insufficient? = null // server stopped mid-stream: balance reached; the text so far is kept
@@ -2284,7 +2287,7 @@ fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: T
         else Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp)) {
             Spacer(Modifier.height(14.dp))
             Text(tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)
-            Text(CHAT_TYPES.firstOrNull { it.id == type }?.hint ?: CHAT_TYPES.firstOrNull()?.hint.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
+            Text(chatTypeOf(type)?.hint ?: CHAT_TYPES.firstOrNull()?.hint.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(28.dp))
             val starters = TYPE_STARTERS[type].orEmpty()
             if (starters.isNotEmpty()) Column(Modifier.fillMaxWidth().tile(18.dp)) {
@@ -2710,6 +2713,16 @@ private val LuZapImg: androidx.compose.ui.graphics.vector.ImageVector by lazy {
     lu("zap", "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z")
 }
 
+/** Pure composer gating (unit-tested in WebChatFixTest): paid media modes must not
+ * send while a generation is running (double-spend), while text modes keep steering. */
+internal fun composerCanSend(hasText: Boolean, hasReadyFiles: Boolean, waiting: Boolean, busy: Boolean, textBox: Boolean): Boolean =
+    (hasText || hasReadyFiles) && !waiting && (!busy || textBox)
+
+/** Pure stop-button gating: show Stop instead of Send while busy, except when the
+ * text box can still steer the running turn. */
+internal fun composerShowStop(busy: Boolean, hasOnStop: Boolean, textBox: Boolean, canSend: Boolean): Boolean =
+    busy && hasOnStop && !(textBox && canSend)
+
 @Composable
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, dictating: Boolean = false, dictationConnecting: Boolean = false, dictationLevel: Float = 0f, interimText: String = "", onCancelDictation: () -> Unit = {}, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onRetryFile: (Int) -> Unit = {}, onMoveFile: ((Int, Int) -> Unit)? = null, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, voiceMode: String = "single", onOpenDualDialogue: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null, liveActivity: String? = null, onCursorChange: ((Int) -> Unit)? = null, onDualEnter: ((cursor: Int) -> Boolean)? = null, onDualShiftEnter: ((cursor: Int) -> Boolean)? = null, cursorRequest: Int? = null, onCursorRequestConsumed: () -> Unit = {}) =
@@ -2781,13 +2794,22 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             }
             val hasText = displayInput.isNotBlank() || hasPaste
             val waiting = files.any { it.loading || it.error != null }
-            val canSend = hasText && !waiting
+            val hasReadyFiles = files.isNotEmpty() && !waiting
+            val canSend = composerCanSend(hasText, hasReadyFiles, waiting, busy, textBox)
             val showTalk = displayInput.isBlank() && !dictating && !busy && textBox && files.isEmpty()
+            val showStop = composerShowStop(busy, onStop != null, textBox, canSend)
             @Composable fun SendOrStop() {
-                val key = when { showTalk -> "talk"; canSend -> "go"; else -> "idle" }
+                val key = when { showStop -> "stop"; showTalk -> "talk"; canSend -> "go"; else -> "idle" }
                 val view = androidx.compose.ui.platform.LocalView.current
                 PopSwap(key) {
                 when {
+                    // Stop a running generation (was missing: onStop was passed but never shown).
+                    showStop -> Box(
+                        Modifier.size(32.dp).pressScale(.92f).clip(CircleShape).background(W.ink)
+                            .clickable { Haptic.confirm(view); onStop?.invoke() }
+                            .semantics { contentDescription = if (Lang.en) "Stop" else "إيقاف" },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(LuSquare, null, Modifier.size(12.dp), tint = W.inverse) }
                     // Restored core-chat dialogue («حوار») button — visible whenever text input is empty & idle (matches TextChatPanel.tsx).
                     showTalk -> Row(
                         Modifier
@@ -3281,7 +3303,7 @@ fun Modifier.clip16() = this.clip(RoundedCornerShape(16.dp))
 @Composable
 fun SettingsSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar, dragHandle = { NajeGrabber() }) {
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
-        Text(tr(R.string.s_33b7f2e9, chatTypeLabel(type)), style = MaterialTheme.typography.titleMedium, color = Ink)
+        Text(tr(R.string.s_33b7f2e9, chatTypeOf(type)?.label ?: if (Lang.en) "Settings" else "الإعدادات"), style = MaterialTheme.typography.titleMedium, color = Ink)
         when (type) {
             "image" -> { OptRow(tr(R.string.s_38e6f2bf), IMAGE_PRESETS, st.imagePreset) { st.imagePreset = it }
                 Column(Modifier.padding(top = 16.dp)) {
@@ -3545,15 +3567,15 @@ fun docFiles(ctx: android.content.Context, d: JSONObject?): List<String> {
     d.optString("pdfBase64").takeIf { it.length > 20 }?.let { b ->
         val base = sanitizeArtifactFileName(d.optString("filename").ifBlank { "NajeAI_Document.pdf" }, "NajeAI_Document.pdf")
         val pdfName = if (base.endsWith(".pdf", ignoreCase = true)) base else base.substringBeforeLast('.', base) + ".pdf"
-        val f = runCatching { resolveSafeFile(dir, pdfName) }.getOrNull() ?: return@let
+        val f = runCatching { resolveUniqueSafeFile(dir, pdfName) }.getOrNull() ?: return@let
         runCatching {
-            f.writeBytes(android.util.Base64.decode(b.substringAfter(",", b), 0))
+            f.writeBytes(android.util.Base64.decode(b.substringAfter(",", b), android.util.Base64.DEFAULT))
             out += "file://" + f.path
         }
     }
     d.optString("textBody").takeIf { it.isNotBlank() }?.let { t ->
         val name = sanitizeArtifactFileName(d.optString("filename").ifBlank { "naje.txt" }, "naje.txt")
-        val f = runCatching { resolveSafeFile(dir, name) }.getOrNull() ?: return@let
+        val f = runCatching { resolveUniqueSafeFile(dir, name) }.getOrNull() ?: return@let
         runCatching {
             f.writeText(t)
             out += "file://" + f.path
@@ -3618,7 +3640,7 @@ fun webFirstName(): String { if (PreviewFlags.preview) return "Mahmoud"
     val u = Backend.auth?.currentUser
     u?.displayName?.trim()?.takeIf { it.isNotBlank() }?.let { return it.split(Regex("\\s+")).first() }
     u?.email?.substringBefore('@')?.replace(Regex("[0-9._-]+"), " ")?.trim()?.takeIf { it.isNotBlank() }?.let { return it.replaceFirstChar { c -> c.uppercase() } }
-    return if (Lang.en) "Mahmud" else "محمود" }
+    return "" }
 
 /** §C1: one personality mark per surface — a bold headline and the model name in quiet grey. No watermark, no gradient. */
 @Composable fun EmptyHeadline(modifier: Modifier, model: String) {

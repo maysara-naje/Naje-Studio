@@ -640,7 +640,7 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
     screen == "trace" -> listOf(Msg("user", tr(R.string.tr_q)), Msg("assistant", "", steps = listOf(Step(tr(R.string.tr_s1), listOf("decide · text.max"), "done"),
         Step(tr(R.string.tr_s2), listOf("generate · stream"), "done", tr(R.string.tr_s2o)), Step(tr(R.string.ct_continue, 2), emptyList(), "done"), Step(tr(R.string.ct_sandbox), listOf("ui/sandbox-validate"), "running"), Step(tr(R.string.tr_s5), emptyList(), "pending"))))
     screen == "thinking" -> listOf(Msg("user", tr(R.string.s_6c849365)))
-    screen == "routed" -> listOf(Msg("user", tr(R.string.s_1d3d4e69)), Msg("assistant", tr(R.string.s_81eea76a), steps = listOf(Step("ناجي اختار: صورة · ${IMAGE_MODELS.first { it.id == "spectra" }.label} · HD · 4:5", emptyList(), "done"))))
+    screen == "routed" -> listOf(Msg("user", tr(R.string.s_1d3d4e69)), Msg("assistant", tr(R.string.s_81eea76a), steps = listOf(Step("ناجي اختار: صورة · ${IMAGE_MODELS.firstOrNull { it.id == "spectra" }?.label ?: "Naje Imagine"} · HD · 4:5", emptyList(), "done"))))
     screen == "videoredirect" -> listOf(Msg("user", tr(R.string.s_d5d38cce)), Msg("assistant", tr(R.string.s_5e5a6b25), videoPrompt = tr(R.string.s_d5d38cce)))
     (screen == "msgmenu" || screen == "msgcost" || screen == "convsheet") && type == "text" -> listOf(Msg("user", if (Lang.en) "Hi" else "هلا"),
         Msg("assistant", if (Lang.en) "Hi! I'm \"Naje\", here to help with any engineering, creative or technical idea you have.\n\nHow can I help you today?" else "أهلاً بك! أنا \"ناجي\"، معك هنا لمساعدتك في أي فكرة هندسية، إبداعية، أو تقنية تخطر ببالك.\n\nكيف يمكنني أن أخدمك اليوم؟", remoteId = "preview-1"))

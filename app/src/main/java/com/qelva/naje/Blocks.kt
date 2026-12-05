@@ -4310,6 +4310,7 @@ data class SkillWorkPlan(
 
 data class SkillWorkQuote(
     val amount: Int,
+    /** Epoch-ms. -1 = server did not send an expiry: treat as already expired, never as valid. */
     val expiresAt: Long,
 )
 
@@ -4321,6 +4322,9 @@ data class SkillWork(
     val message: String? = null,
     val expected: Int? = null,
     val reservedCredits: Int? = null,
+    /** Explicit server refund proof. Null/absent = no refund claimed: UI must not promise one. */
+    val refundStatus: String? = null,
+    val refundedCredits: Int? = null,
     val steps: List<String> = emptyList(),
     val plan: SkillWorkPlan? = null,
     val quote: SkillWorkQuote? = null,
@@ -4346,7 +4350,7 @@ data class SkillWork(
                 if (q.has("amount") || q.has("expiresAt")) {
                     SkillWorkQuote(
                         amount = q.optInt("amount", 0),
-                        expiresAt = q.optLong("expiresAt", Long.MAX_VALUE),
+                        expiresAt = q.optLong("expiresAt", -1L),
                     )
                 } else null
             }
@@ -4358,6 +4362,8 @@ data class SkillWork(
                 message = j.optString("message").trim().takeIf { it.isNotBlank() },
                 expected = if (j.has("expected") && !j.isNull("expected")) j.optInt("expected") else null,
                 reservedCredits = if (j.has("reservedCredits") && !j.isNull("reservedCredits")) j.optInt("reservedCredits") else null,
+                refundStatus = j.optString("refundStatus").trim().takeIf { it.isNotBlank() },
+                refundedCredits = if (j.has("refundedCredits") && !j.isNull("refundedCredits")) j.optInt("refundedCredits") else null,
                 steps = steps,
                 plan = plan,
                 quote = quote,
@@ -4380,16 +4386,40 @@ private data class WorkFileViewState(
     val error: String? = null,
     val steps: List<String> = emptyList(),
     val note: String? = null,
+    val refundStatus: String? = null,
+    val refundedCredits: Int? = null,
 )
 
-private fun workStatusLabel(status: String): String = when (status) {
+/** Neutral status text: never promises a refund. Refund is shown only via [workRefundNote] on explicit server proof. */
+internal fun workStatusLabel(status: String): String = when (status) {
     "QUEUED" -> L("بالدور", "Queued")
     "LEASED" -> L("شغّال", "Running")
     "SUCCEEDED" -> L("خلصت", "Completed")
-    "BLOCKED" -> L("توقف، ورجعتلك النقاط", "Blocked — credits refunded")
-    "FAILED" -> L("فشل، ورجعتلك النقاط", "Failed — credits refunded")
+    "BLOCKED" -> L("توقف", "Blocked")
+    "FAILED" -> L("فشل", "Failed")
     "CANCELLED", "CANCELED" -> L("انلغى", "Cancelled")
     else -> status.ifBlank { L("بالدور", "Queued") }
+}
+
+/**
+ * Refund note for FAILED/BLOCKED work. Returns a proven-refund note only when the server
+ * says `refundStatus=REFUNDED`; otherwise a neutral "check your balance" note. Null for other states.
+ */
+internal fun workRefundNote(status: String?, refundStatus: String?, refundedCredits: Int?): String? {
+    if (status != "FAILED" && status != "BLOCKED") return null
+    if (refundStatus == "REFUNDED") {
+        val n = refundedCredits?.takeIf { it > 0 }
+        return if (n != null) L("ورجعتلك $n نقاط", "Refunded $n credits")
+        else L("رجعت النقاط", "Credits refunded")
+    }
+    return L("فشل التنفيذ. إذا انخصمت نقاط، راجع تفاصيل الرصيد.", "Execution failed. If credits were charged, check your balance details.")
+}
+
+/** A quote with no server expiry (or a past one) is expired: the user must request a fresh quote. */
+internal fun isQuoteExpired(quote: SkillWorkQuote?, nowMs: Long): Boolean {
+    if (quote == null) return true
+    if (quote.expiresAt <= 0) return true
+    return nowMs > quote.expiresAt
 }
 
 private suspend fun fetchWorkArtifactBytes(id: String): Pair<ByteArray, String>? {
@@ -4464,6 +4494,8 @@ private fun WorkFileGrid(jobId: String, expected: Int? = null) {
                     error = data.optString("error").trim().takeIf { it.isNotBlank() },
                     steps = steps,
                     note = data.optString("note").trim().takeIf { it.isNotBlank() },
+                    refundStatus = data.optString("refundStatus").trim().takeIf { it.isNotBlank() },
+                    refundedCredits = if (data.has("refundedCredits") && !data.isNull("refundedCredits")) data.optInt("refundedCredits") else null,
                 )
                 if (st in doneStates) break
             }
@@ -4579,6 +4611,9 @@ private fun WorkFileGrid(jobId: String, expected: Int? = null) {
         if (failed && !view.error.isNullOrBlank()) {
             Text(view.error!!, color = Muted, fontSize = 13.sp)
         }
+        workRefundNote(view.status, view.refundStatus, view.refundedCredits)?.let { refundNote ->
+            Text(refundNote, color = Muted, fontSize = 12.5.sp)
+        }
         if (done && !view.note.isNullOrBlank()) {
             Text(view.note!!, color = Ink, fontSize = 13.sp)
         }
@@ -4629,7 +4664,12 @@ fun SkillWorkCard(
     onCancel: () -> Unit,
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var answered by remember(work.jobId, work.status, work.quote?.expiresAt) { mutableStateOf(false) }
+    // Keyed by job + quoted price only: a server re-emit of the same approval (new expiresAt,
+    // status flicker) must NOT re-enable the buttons. A new price is a new quote and resets.
+    var answered by remember(work.jobId, work.quote?.amount) { mutableStateOf(false) }
+    // Immediate in-flight lock: tapping Start/Cancel disables both buttons until the request lands.
+    // (The server must still enforce a single AWAITING_APPROVAL -> APPROVED/CANCELLED transition.)
+    var inFlight by remember(work.jobId, work.quote?.amount) { mutableStateOf(false) }
     val waiting = work.status == "AWAITING_APPROVAL"
 
     LaunchedEffect(waiting) {
@@ -4640,8 +4680,8 @@ fun SkillWorkCard(
         }
     }
 
-    val expired = work.quote != null && now > work.quote.expiresAt
-    val canAnswer = waiting && isLatest && !expired && !answered
+    val expired = isQuoteExpired(work.quote, now)
+    val canAnswer = waiting && isLatest && !expired && !answered && !inFlight
     val settled = work.status in setOf("SUCCEEDED", "FAILED", "BLOCKED", "CANCELED", "CANCELLED", "AWAITING_APPROVAL")
     val moving = !work.status.isNullOrBlank() && !settled
     val planSteps = work.plan?.steps.orEmpty()
@@ -4670,6 +4710,13 @@ fun SkillWorkCard(
                 Box(Modifier.size(6.dp).clip(CircleShape).background(Ink).breathe())
             }
 
+            if (waiting && expired && work.quote == null) {
+                Text(
+                    text = L("انتهت صلاحية العرض — اطلب عرض سعر جديد", "Quote expired — request a new quote"),
+                    color = Muted,
+                    fontSize = 12.5.sp,
+                )
+            }
             if (waiting && work.quote != null) {
                 val quoteShape = RoundedCornerShape(14.dp)
                 Column(
@@ -4725,6 +4772,7 @@ fun SkillWorkCard(
                                         .clip(RoundedCornerShape(10.dp))
                                         .clickable {
                                             answered = true
+                                            inFlight = true
                                             onCancel()
                                         }
                                         .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -4739,6 +4787,7 @@ fun SkillWorkCard(
                                         .background(Ink)
                                         .clickable {
                                             answered = true
+                                            inFlight = true
                                             onApprove()
                                         }
                                         .padding(horizontal = 14.dp, vertical = 7.dp),
@@ -4746,7 +4795,7 @@ fun SkillWorkCard(
                             }
                         } else {
                             Text(
-                                text = if (expired) L("انتهت صلاحية العرض", "Quote expired") else L("تم الرد", "Answered"),
+                                text = if (expired) L("انتهت صلاحية العرض — اطلب عرض سعر جديد", "Quote expired — request a new quote") else L("تم الرد", "Answered"),
                                 color = Muted,
                                 fontSize = 12.sp,
                             )
@@ -4754,7 +4803,7 @@ fun SkillWorkCard(
                     }
                     if (canAnswer) {
                         Text(
-                            text = L("ما بينخصم شي قبل ما تضغط ابدأ، وبترجع النقاط إذا ما طلع الملف.", "Nothing is charged until you tap Start, and credits are refunded if no file is produced."),
+                            text = L("ما بينخصم شي قبل ما تضغط ابدأ. وإذا فشل التنفيذ بعد الخصم، راجع تفاصيل الرصيد.", "Nothing is charged until you tap Start. If execution fails after a charge, check your balance details."),
                             color = Muted,
                             fontSize = 12.sp,
                             lineHeight = 18.sp,
@@ -4763,6 +4812,9 @@ fun SkillWorkCard(
                 }
             }
 
+            workRefundNote(work.status, work.refundStatus, work.refundedCredits)?.let { refundNote ->
+                Text(refundNote, color = Muted, fontSize = 12.5.sp)
+            }
             if (!work.jobId.isNullOrBlank()) {
                 WorkFileGrid(jobId = work.jobId, expected = work.expected)
             }
@@ -5348,7 +5400,8 @@ private fun stageTitle(raw: String): String? {
 
 /** Learn with NAJE quiz: one question at a time, the right answer explains itself, a score at the end. */
 @Composable fun QuizCard(j: JSONObject) {
-    val qs = j.optJSONArray("questions") ?: return; val reply = LocalReply.current; val view = rememberView()
+    val qs = j.optJSONArray("questions") ?: return; if (qs.length() == 0) return
+    val reply = LocalReply.current; val view = rememberView()
     var i by rememberSaveable { mutableIntStateOf(0) }; var pick by rememberSaveable { mutableIntStateOf(-1) }; var score by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).tile(18.dp).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -5377,11 +5430,14 @@ private fun stageTitle(raw: String): String? {
 /** Flashcards: tap to flip (a real 3D turn, snapped when reduce-motion is on), swipe-free next/prev. */
 @Composable fun FlashCards(j: JSONObject) {
     val cs = j.optJSONArray("cards") ?: return; if (cs.length() == 0) return
+    val count = cs.length()
     var i by rememberSaveable { mutableIntStateOf(0) }; var back by remember(i) { mutableStateOf(false) }
     var known by rememberSaveable { mutableIntStateOf(0) }; var unknown by rememberSaveable { mutableIntStateOf(0) }
+    // Restored index (rotation / state restore / shorter content) may be out of range: clamp, never crash or blank the card.
+    LaunchedEffect(count) { if (i > count - 1) i = (count - 1).coerceAtLeast(0) }
     val calm = reducedMotion()
     val rot by animateFloatAsState(if (back) 180f else 0f, if (calm) snap() else tween(280, easing = FastOutSlowInEasing), label = "flip")
-    val c = cs.optJSONObject(i) ?: return
+    val c = cs.optJSONObject(i.coerceIn(0, count - 1)) ?: return
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Box(Modifier.fillMaxWidth().heightIn(min = 150.dp).graphicsLayer { rotationY = rot; cameraDistance = 14 * density }.tile(18.dp).clickable { back = !back }.padding(20.dp), contentAlignment = Alignment.Center) {
             Text(if (rot <= 90f) c.optString("front") else c.optString("back"), color = Ink, fontSize = if (rot <= 90f) 18.sp else 15.sp, lineHeight = 24.sp,

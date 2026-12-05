@@ -1509,6 +1509,10 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
         }
     }
 
+    var messages by remember {
+        mutableStateOf<List<SourceChatMessage>>(emptyList())
+    }
+
     // Sync matching Firestore source chat metadata (id & title) if workspace is linked
     if (!preview && activeWs != null) {
         LaunchedEffect(activeWs) {
@@ -1552,10 +1556,6 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
     var liveToolLabel by remember { mutableStateOf("") }
     var downloadingFileId by remember { mutableStateOf("") }
     var copiedMsgId by remember { mutableStateOf<String?>(null) }
-    var messages by remember {
-        mutableStateOf<List<SourceChatMessage>>(emptyList())
-    }
-
     var pasteUrl by remember { mutableStateOf("") }
     var pasteText by remember { mutableStateOf("") }
     var adding by remember { mutableStateOf(false) }

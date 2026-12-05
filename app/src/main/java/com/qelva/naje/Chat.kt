@@ -287,6 +287,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             if (list.canScrollForward) list.scrollBy(100_000f)
         }
     }
+    fun persist() {
+        val activeId = remoteId ?: localId
+        if (!preview && msgs.isNotEmpty() && !PendingChatDelete.isHidden(activeId)) {
+            Local.saveChat(ctx, activeId, (studio?.name?.let { "$it · " } ?: "") + msgs.first().text.take(48), msgs)
+            SearchSourcesStore.persistChat(ctx, activeId, msgs)
+        }
+    }
     LaunchedEffect(remoteId) { val rid = remoteId; if (!preview && rid != null) {
         fun toMsg(m: JSONObject): Msg {
             val doc = m.optJSONObject("documentData")
@@ -354,13 +361,6 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         if (PendingChatDelete.isHidden(activeId)) {
             msgs.clear()
             remoteId = null
-        }
-    }
-    fun persist() {
-        val activeId = remoteId ?: localId
-        if (!preview && msgs.isNotEmpty() && !PendingChatDelete.isHidden(activeId)) {
-            Local.saveChat(ctx, activeId, (studio?.name?.let { "$it · " } ?: "") + msgs.first().text.take(48), msgs)
-            SearchSourcesStore.persistChat(ctx, activeId, msgs)
         }
     }
     suspend fun ensureRemoteChat(type: String, title: String): String? {
@@ -2026,7 +2026,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
             loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
-            msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f).padding(bottom = dockH), preview = preview) { input = it }
+            msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f).padding(bottom = dockH), pick = { input = it }, preview = preview)
             else -> LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
                     detectTapGestures(onTap = { activeBubbleBar.value = null })

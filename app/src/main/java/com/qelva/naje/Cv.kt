@@ -3939,15 +3939,16 @@ private fun CvDetailFormPane(
                         .padding(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val currentBmp = bmp
                     if (photoBusy) {
                         CircularProgressIndicator(Modifier.size(28.dp), color = Color(0xFF059669), strokeWidth = 2.5.dp)
-                    } else if (bmp != null) {
+                    } else if (currentBmp != null) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Image(
-                                bitmap = bmp.asImageBitmap(),
+                                bitmap = currentBmp.asImageBitmap(),
                                 contentDescription = if (Lang.en) "Profile photo" else "الصورة الشخصية",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier

@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -589,7 +590,7 @@ internal fun BrandMotionJobCard(initial: JSONObject, preview: Boolean, onClose: 
 
 // ───────────────────────── Hybrid filmed clip + identity layer ─────────────────────────
 
-private data class BrandMotionVideo(val id: String, val name: String, val bytes: Long = 0L, val createdAt: Long = 0L) {
+internal data class BrandMotionVideo(val id: String, val name: String, val bytes: Long = 0L, val createdAt: Long = 0L) {
     val label: String
         get() {
             val size = when {
@@ -874,7 +875,7 @@ private suspend fun brandMotionFetch(url: String, cap: Int): ByteArray {
             val buf = ByteArray(16 * 1024)
             var total = 0
             while (true) {
-                ensureActive()
+                currentCoroutineContext().ensureActive()
                 val n = input.read(buf)
                 if (n <= 0) break
                 total += n

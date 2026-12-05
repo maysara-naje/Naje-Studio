@@ -671,11 +671,11 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
             (0 until arr.length()).map { arr.getJSONObject(it) } }.recoverCatching { Backend.fsList("projects/$pid/memory_items").map { it.put("id", it.optString("_id")) } }
             .onSuccess { list = it.sortedByDescending { o -> o.optLong("createdAt") } }.onFailure { err = genErrorText(it) } }
     fun toast(t: String) = android.widget.Toast.makeText(ctx, t, android.widget.Toast.LENGTH_SHORT).show()
+    val total = list?.sumOf { it.optLong("rawSizeBytes") } ?: 0L
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(tr(R.string.s_59fda196), style = MaterialTheme.typography.titleMedium, color = Ink); Text(title, color = Muted, fontSize = 13.sp) }
             FilledTonalButton({ adding = true }) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_b9508aa2)) } }
         Text(tr(R.string.s_2ffd320e), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-        val total = list?.sumOf { it.optLong("rawSizeBytes") } ?: 0L
         if (list != null) { LinearProgressIndicator({ (total / PROJECT_MEMORY_CAP_BYTES.toFloat()).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(top = 12.dp), color = Ink, trackColor = Line)
             Text(tr(R.string.s_5bd10ef5).format(total / 1024.0), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
         when { err != null -> Text(tr(R.string.s_cdfd93f4), color = Muted, modifier = Modifier.padding(top = 16.dp))

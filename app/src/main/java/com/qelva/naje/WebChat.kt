@@ -11,6 +11,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -3060,7 +3061,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                                 .onPreviewKeyEvent { ev ->
                                     if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                     if (ev.key != Key.Enter && ev.key != Key.NumPadEnter) return@onPreviewKeyEvent false
-                                    val handler = if (ev.isShiftPressed) onDualShiftEnter else onDualEnter
+                                    val handler = (if (ev.isShiftPressed) onDualShiftEnter else onDualEnter)
                                         ?: return@onPreviewKeyEvent false
                                     val cur = fieldValue.selection.start.coerceIn(0, fieldValue.text.length)
                                     handler(cur)

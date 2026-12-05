@@ -728,7 +728,7 @@ object Caps {
     /** 503 bots_offline from any /api/bots* — hide the section; never toast as connection error. */
     fun markBotsOffline() { bots = false; botsCompute = false }
     /** Sign-out wipe: the next account must re-fetch its own capabilities. */
-    fun clear() { live = false; learn = false; build = false; forms = true; bots = false; botsCompute = false; loaded = false }
+    fun clear() { live = false; learn = false; build = false; forms = true; bots = false; botsCompute = false; loadGate.resetForTest() }
 }
 
 object LiveCall {

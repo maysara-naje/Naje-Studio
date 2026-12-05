@@ -50,7 +50,15 @@ import org.json.JSONObject
 
 private fun bcu(ar: String, en: String): String = if (Lang.en) en else ar
 
-private const val BCU_MAX_IMAGE_CHARS = 2_800_000
+/**
+ * Thumbnails only: a full-screen base64 shot must never sit in the in-memory
+ * feed. JVM strings are UTF-16 (~2 bytes/char), so 400k chars ≈ 0.8MB per
+ * shot; with [BCU_MAX_SHOTS_PER_MSG] per message and [BCU_MAX_SHOT_MSGS]
+ * messages total, the whole cache stays under ~30MB worst case.
+ */
+private const val BCU_MAX_IMAGE_CHARS = 400_000
+private const val BCU_MAX_SHOTS_PER_MSG = 3
+private const val BCU_MAX_SHOT_MSGS = 12
 
 // ── Models ──────────────────────────────────────────────────────────────────
 
@@ -429,6 +437,17 @@ private fun parseBotComputerEventOne(c: JSONObject, fallbackSessionId: String?):
 
 // ── Server-gated feed (shared by chat + desktop screen) ─────────────────────
 
+/**
+ * Pure per-message shot merge: dedupes by shot id (cheap — never compares the
+ * multi-hundred-KB base64 payloads) and keeps only the newest
+ * [BCU_MAX_SHOTS_PER_MSG] shots.
+ */
+internal fun mergeBotComputerShotsForMsg(
+    current: List<BotComputerShot>,
+    incoming: BotComputerShot,
+): List<BotComputerShot> =
+    (current.filterNot { it.id == incoming.id } + incoming).takeLast(BCU_MAX_SHOTS_PER_MSG)
+
 object BotComputerUseFeed {
     var serverFlag by mutableStateOf<Boolean?>(null)
         private set
@@ -544,8 +563,13 @@ object BotComputerUseFeed {
             }
             is BotComputerFeedEvent.Shot -> {
                 if (msgId != null) {
-                    val current = shotsByMsg[msgId].orEmpty()
-                    shotsByMsg[msgId] = (current.filterNot { it.image == event.value.image } + event.value).takeLast(3)
+                    shotsByMsg[msgId] = mergeBotComputerShotsForMsg(shotsByMsg[msgId].orEmpty(), event.value)
+                    // Global cap: evict the oldest messages first so a long
+                    // screenshot-heavy chat (or a missing conversationReset())
+                    // cannot grow the cache without bound.
+                    while (shotsByMsg.size > BCU_MAX_SHOT_MSGS) {
+                        shotsByMsg.remove(shotsByMsg.keys.first())
+                    }
                 }
             }
             is BotComputerFeedEvent.Progress -> {
@@ -685,6 +709,9 @@ fun BotComputerProgressChatRow(progress: BotComputerProgress, modifier: Modifier
     val ctx = LocalContext.current
     var busy by remember(progress.id) { mutableStateOf(false) }
     var local by remember(progress.id) { mutableStateOf(progress) }
+    // Same-id server updates (e.g. repeated `tool_<callId>` progress rows) must
+    // refresh the card; without this the first text sticks forever.
+    LaunchedEffect(progress) { if (progress != local) local = progress }
 
     Row(
         modifier = modifier
@@ -850,6 +877,9 @@ fun BotComputerApprovalChatCard(approval: BotComputerApproval, modifier: Modifie
     val ctx = LocalContext.current
     var local by remember(approval.id) { mutableStateOf(approval) }
     var busy by remember(approval.id) { mutableStateOf(false) }
+    // Same-id server updates (new reason/status for the same approval) must
+    // refresh the card; without this a stale reason stays on screen.
+    LaunchedEffect(approval) { if (approval != local) local = approval }
 
     fun decide(decision: BotApprovalDecision) {
         if (busy) return

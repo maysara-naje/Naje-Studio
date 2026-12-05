@@ -659,6 +659,25 @@ internal fun BotDeskRouter(
     }
 }
 
+/**
+ * Normalizes a user-typed allowlist host, or returns null when the input is
+ * not an addable site. `action:*` entries are never addable from this field:
+ * they represent approved bot commands and must only come from the approval
+ * flow — accepting them here would let anyone widen bot permissions past the
+ * approvals layer.
+ */
+internal fun normalizeAllowlistHost(raw: String): String? {
+    var s = raw.trim()
+    if (s.isEmpty()) return null
+    if (s.startsWith("action:", ignoreCase = true)) return null
+    if (s.startsWith("https://", ignoreCase = true)) s = s.substring(8)
+    else if (s.startsWith("http://", ignoreCase = true)) s = s.substring(7)
+    s = s.substringBefore("/").trim()
+    if (s.isEmpty() || s.startsWith("action:", ignoreCase = true)) return null
+    val hostRe = Regex("^[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}(:\\d+)?$")
+    return s.takeIf { hostRe.matches(it) }
+}
+
 @Composable
 private fun GatesPanel(preview: Boolean) {
     val scope = rememberCoroutineScope()
@@ -671,8 +690,17 @@ private fun GatesPanel(preview: Boolean) {
     }
 
     fun add() {
-        val next = host.trim().removePrefix("https://").removePrefix("http://").substringBefore("/")
-        if (next.isEmpty()) return
+        val raw = host.trim()
+        if (raw.isEmpty()) return
+        if (raw.startsWith("action:", ignoreCase = true)) {
+            err = b("الأوامر ما بتتضاف من هون.", "Actions can't be added here.")
+            return
+        }
+        val next = normalizeAllowlistHost(raw)
+        if (next == null) {
+            err = b("اكتب دومين صحيح.", "Enter a valid domain.")
+            return
+        }
         val list = (rules + next).distinct().take(40)
         if (preview) {
             rules = list
@@ -915,13 +943,13 @@ private fun ConnectorsPanel(preview: Boolean) {
                     },
                 )
             } else {
+                // No in-app Drive OAuth flow is wired (only disconnect is);
+                // a plain note instead of a button, so the row never looks
+                // actionable while connect lives on the web app only.
                 Text(
-                    b("ربط", "Connect"),
-                    color = W.ink,
-                    fontSize = 13.sp,
-                    modifier = Modifier.clickable(enabled = busy != "google") {
-                        err = b("ربط Google Drive بيتم من موقع ناجي على الويب.", "Connect Google Drive from the Naje web app.")
-                    },
+                    b("الربط من موقع ناجي على الويب.", "Connect from the Naje web app."),
+                    color = W.muted,
+                    fontSize = 12.sp,
                 )
             }
         }

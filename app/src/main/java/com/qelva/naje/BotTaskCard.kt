@@ -508,7 +508,9 @@ fun BotBetaSheet(
             when (val res = BotApi.listTasks(botId = botId)) {
                 is BotApiResult.Success -> {
                     comingSoon = false
-                    tasksById = res.data.associateBy { it.id }
+                    // Merge, newest-wins: a full replace would wipe live SSE
+                    // updates collected by the LaunchedEffect below.
+                    tasksById = mergeBotTasksPreferNewer(tasksById, res.data)
                     val derivedSubs = res.data.mapNotNull { it.toSubagentRunOrNull() }
                     if (derivedSubs.isNotEmpty()) {
                         subagentsById = mergeSubagentRuns(subagentsById, derivedSubs)

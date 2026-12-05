@@ -27,26 +27,39 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** A cheaper tier chosen from the limit card; the active chat applies it to its own settings. */
+/** A cheaper tier chosen from the limit card; the owning screen applies it to its own settings.
+ * The pending choice is scoped to the screen that offered it (ownerKey to tierId), so it can
+ * never leak into another chat/session. Pure take/clear logic is unit-tested ([takeFor]). */
 object CheaperModel {
-    var pick by mutableStateOf<String?>(null)
+    var target by mutableStateOf<Pair<String, String>?>(null)
+
+    /** How many tier hosts are currently composed; the card hides the button when zero and no callback was given. */
+    var hosts by mutableIntStateOf(0)
+
+    /** Takes the pending tier for [key], clearing it. Null when none is pending or it belongs to another screen. */
+    fun takeFor(key: String): String? {
+        val (id, tier) = target ?: return null
+        if (id != key) return null
+        target = null
+        return tier
+    }
 
     /** Applies a pending choice to the chat settings (hosted by the chat screen). */
     @Composable
-    fun Host(st: GenSettings) {
-        LaunchedEffect(pick) {
-            val p = pick ?: return@LaunchedEffect
-            st.textTier = p
-            if (st.uiTier !in listOf("lite", "core")) st.uiTier = p
-            pick = null
+    fun Host(key: String, st: GenSettings) {
+        DisposableEffect(Unit) { hosts += 1; onDispose { hosts -= 1 } }
+        LaunchedEffect(target) {
+            takeFor(key)?.let { p ->
+                st.textTier = p
+                if (st.uiTier !in listOf("lite", "core")) st.uiTier = p
+            }
         }
     }
 
-    @Composable fun HostStudio(onTier: (String) -> Unit) {
-        LaunchedEffect(pick) {
-            val p = pick ?: return@LaunchedEffect
-            onTier(p)
-            pick = null
+    @Composable fun HostStudio(key: String, onTier: (String) -> Unit) {
+        DisposableEffect(Unit) { hosts += 1; onDispose { hosts -= 1 } }
+        LaunchedEffect(target) {
+            takeFor(key)?.let(onTier)
         }
     }
 }
@@ -55,8 +68,10 @@ object CheaperModel {
  * Shown instead of a toast when the server refuses a turn for insufficient points/limit.
  * Plain Arabic reason, what is left, a usage bar, and two ways forward.
  */
-@Composable fun LimitReachedCard(ins: Insufficient, modifier: Modifier = Modifier, onCheaper: ((String) -> Unit)? = null) {
+@Composable fun LimitReachedCard(ins: Insufficient, modifier: Modifier = Modifier, cheaperKey: String? = null, onCheaper: ((String) -> Unit)? = null) {
     var picker by remember { mutableStateOf(false) }
+    // The button promises a working path: direct callback, or a scoped pending pick a composed host will consume.
+    val canCheapen = onCheaper != null || (cheaperKey != null && CheaperModel.hosts > 0)
     val estimate = ins.estimate.coerceAtLeast(0.0)
     val balance = ins.balance.coerceAtLeast(0.0)
     val botUsage = BotUsageAlertBadge.percentUsed?.takeIf { it.isFinite() && it >= 0.0 }
@@ -109,7 +124,7 @@ object CheaperModel {
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(22.dp),
             ) { Text(if (Lang.en) "Top up" else "شحن", fontWeight = FontWeight.SemiBold) }
-            OutlinedButton(
+            if (canCheapen) OutlinedButton(
                 onClick = { picker = true },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(22.dp),
@@ -128,7 +143,7 @@ object CheaperModel {
                 Column {
                     cheaper.forEach { t ->
                         TextButton(
-                            onClick = { if (onCheaper != null) onCheaper(t.id) else CheaperModel.pick = t.id; picker = false },
+                            onClick = { if (onCheaper != null) onCheaper(t.id) else if (cheaperKey != null) CheaperModel.target = cheaperKey to t.id; picker = false },
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(t.label, Modifier.fillMaxWidth(), color = Ink) }
                     }

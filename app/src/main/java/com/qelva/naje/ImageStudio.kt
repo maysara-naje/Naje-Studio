@@ -550,13 +550,24 @@ private fun cropOf(ratio: String, fit: Rect): Rect {
     return Rect(l, t, l + cw, t + ch)
 }
 
+/** Uniform downscale for the remove-mask canvas: one scale for both axes so the mask keeps the source aspect ratio (max side 1600px, never upscales). */
+internal fun maskSizeFor(srcW: Float, srcH: Float, maxSide: Int = 1600): Pair<Int, Int> {
+    val w = if (srcW.isFinite() && srcW > 0f) srcW else 64f
+    val h = if (srcH.isFinite() && srcH > 0f) srcH else 64f
+    val s = min(maxSide / w, maxSide / h).coerceAtMost(1f).takeIf { it.isFinite() && it > 0f } ?: 1f
+    return (w * s).toInt().coerceIn(64, maxSide) to (h * s).toInt().coerceIn(64, maxSide)
+}
+
 private fun maskPng(marks: List<Mark>, fit: Rect, intrinsic: Size): String? {
     if (marks.isEmpty() || fit.width < 2f) return null
-    val iw = (if (intrinsic.isSpecified) intrinsic.width else fit.width).toInt().coerceIn(64, 1600)
-    val ih = (if (intrinsic.isSpecified) intrinsic.height else fit.height).toInt().coerceIn(64, 1600)
+    // One uniform scale (not per-axis clamps): independent 1600px clamps turn e.g. 3000x2000 into a square canvas.
+    val srcW = if (intrinsic.isSpecified) intrinsic.width else fit.width
+    val srcH = if (intrinsic.isSpecified) intrinsic.height else fit.height
+    val (iw, ih) = maskSizeFor(srcW, srcH)
     val bmp = Bitmap.createBitmap(iw, ih, Bitmap.Config.ARGB_8888)
     val c = android.graphics.Canvas(bmp)
     c.drawColor(android.graphics.Color.BLACK)
+    // Uniform scale keeps x and y mapping identical, so mask strokes land on the right pixels.
     val k = iw / fit.width
     val p = Paint().apply { color = android.graphics.Color.WHITE; strokeCap = Paint.Cap.ROUND; isAntiAlias = true; style = Paint.Style.STROKE }
     marks.filter { it.kind != "eraser" }.forEach { m ->

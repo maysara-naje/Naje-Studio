@@ -34,7 +34,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 
 /** Naje "chats" glyph: two stacked conversation bubbles on the 24-grid, 1.75 stroke, round joins — same weight as Material Outlined. */
 val NajeChatsIcon: ImageVector by lazy {
@@ -51,7 +54,19 @@ val NajeChatsIcon: ImageVector by lazy {
     }.build()
 }
 
-private data class ChatItem(val id: String, val title: String, val at: Long, val type: String, val archived: Boolean = false)
+internal data class ChatItem(val id: String, val title: String, val at: Long, val type: String, val archived: Boolean = false)
+
+/** Server row id for the chats list: only a non-blank string id is usable; anything else means a malformed row that must be skipped, never a crash. */
+internal fun remoteRowId(row: JSONObject): String? =
+    (row.opt("_id") as? String)?.trim()?.takeIf { it.isNotEmpty() }
+
+/** Merge cached/remote chats with on-device rows: brand rows win over a same-id base row, hidden rows drop out, newest first. Pure so the order survives identical refresh payloads. */
+internal fun mergeChatLists(base: List<ChatItem>, local: List<ChatItem>, brand: List<ChatItem>, isHidden: (String) -> Boolean): List<ChatItem> {
+    val brandIds = brand.map { it.id }.toSet()
+    return (base.filterNot { it.id in brandIds || isHidden(it.id) } + local + brand)
+        .distinctBy { it.id }
+        .sortedByDescending { it.at }
+}
 
 private const val ARCHIVED_FILTER = "__archived__"
 
@@ -65,30 +80,38 @@ private const val ARCHIVED_FILTER = "__archived__"
     var archivedIds by remember { mutableStateOf(if (preview) emptySet<String>() else ChatArchive.localIds(ctx)) }
     var q by remember { mutableStateOf("") }; var filter by remember { mutableStateOf<String?>(if (currentType == "text" || currentType == "general") null else currentType) }
     var menu by remember { mutableStateOf<ChatItem?>(null) }
-    LaunchedEffect(refresh, PendingChatDelete.tick) { if (preview) return@LaunchedEffect
-        val local = Local.chats(ctx).filter { it.first.startsWith("android-") && !PendingChatDelete.isHidden(it.first) }.map { ChatItem(it.first, it.second, it.third, "text", ChatArchive.isLocalArchived(ctx, it.first)) }
-        val brand = BrandStore.list(ctx).filterNot { PendingChatDelete.isHidden(it.id) }.map { ChatItem(it.id, it.title, it.at, "brand", ChatArchive.isLocalArchived(ctx, it.id)) }
-        fun merge(base: List<ChatItem>): List<ChatItem> {
-            val brandIds = brand.map { it.id }.toSet()
-            return (base.filterNot { it.id in brandIds || PendingChatDelete.isHidden(it.id) } + local + brand)
-                .distinctBy { it.id }
-                .sortedByDescending { it.at }
+    // Pull-to-refresh state lives here (not keyed on `list`): only the load below may clear it.
+    var refreshing by remember { mutableStateOf(false) }
+    LaunchedEffect(refresh, PendingChatDelete.tick) {
+        if (preview) { refreshing = false; return@LaunchedEffect }
+        try {
+            val local = Local.chats(ctx).filter { it.first.startsWith("android-") && !PendingChatDelete.isHidden(it.first) }.map { ChatItem(it.first, it.second, it.third, "text", ChatArchive.isLocalArchived(ctx, it.first)) }
+            val brand = BrandStore.list(ctx).filterNot { PendingChatDelete.isHidden(it.id) }.map { ChatItem(it.id, it.title, it.at, "brand", ChatArchive.isLocalArchived(ctx, it.id)) }
+            fun merge(base: List<ChatItem>): List<ChatItem> = mergeChatLists(base, local, brand, PendingChatDelete::isHidden)
+            fun fromCache(): List<ChatItem> {
+                val cached = ChatCache.index(ctx).filterNot { PendingChatDelete.isHidden(it.id) }
+                pinned = cached.filter { it.pin }.map { it.id }.toSet()
+                val archivedNow = ChatArchive.localIds(ctx); archivedIds = archivedNow
+                return merge(cached.map { ChatItem(it.id, it.title.ifBlank { tr(R.string.s_b9dae952) }, it.at, it.type, it.archived || it.id in archivedNow) })
+            }
+            if (list == null) { val seeded = fromCache(); if (seeded.isNotEmpty()) list = seeded }
+            runCatching { Backend.remoteChats() }.onSuccess { r ->
+                // Malformed rows (missing/non-string _id) or hidden ids are dropped; the getString calls below are then safe.
+                val filtered = r.filter { row -> remoteRowId(row)?.let { !PendingChatDelete.isHidden(it) } == true }
+                ChatCache.putIndex(ctx, filtered)
+                ChatArchive.mirrorRemote(ctx, filtered)
+                pinned = filtered.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
+                archivedIds = filtered.filter { it.optBoolean("isArchived") }.map { it.getString("_id") }.toSet() + ChatArchive.localIds(ctx)
+                list = merge(filtered.map { ChatItem(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) }, it.optLong("updatedAt", it.optLong("createdAt")), it.optString("type", "text"), it.optBoolean("isArchived") || ChatArchive.isLocalArchived(ctx, it.getString("_id"))) })
+            }.onFailure { e ->
+                if (e is CancellationException) throw e
+                if (list == null) list = fromCache().ifEmpty { merge(emptyList()) }
+            }
+        } finally {
+            // A superseded (cancelled) load must not clear the spinner of the load that replaced it.
+            if (isActive) refreshing = false
         }
-        fun fromCache(): List<ChatItem> {
-            val cached = ChatCache.index(ctx).filterNot { PendingChatDelete.isHidden(it.id) }
-            pinned = cached.filter { it.pin }.map { it.id }.toSet()
-            val archivedNow = ChatArchive.localIds(ctx); archivedIds = archivedNow
-            return merge(cached.map { ChatItem(it.id, it.title.ifBlank { tr(R.string.s_b9dae952) }, it.at, it.type, it.archived || it.id in archivedNow) })
-        }
-        if (list == null) { val seeded = fromCache(); if (seeded.isNotEmpty()) list = seeded }
-        runCatching { Backend.remoteChats() }.onSuccess { r ->
-            val filtered = r.filterNot { PendingChatDelete.isHidden(it.getString("_id")) }
-            ChatCache.putIndex(ctx, filtered)
-            ChatArchive.mirrorRemote(ctx, filtered)
-            pinned = filtered.filter { it.optBoolean("isPinned") }.map { it.getString("_id") }.toSet()
-            archivedIds = filtered.filter { it.optBoolean("isArchived") }.map { it.getString("_id") }.toSet() + ChatArchive.localIds(ctx)
-            list = merge(filtered.map { ChatItem(it.getString("_id"), it.optString("title").ifBlank { tr(R.string.s_b9dae952) }, it.optLong("updatedAt", it.optLong("createdAt")), it.optString("type", "text"), it.optBoolean("isArchived") || ChatArchive.isLocalArchived(ctx, it.getString("_id"))) })
-        }.onFailure { if (list == null) list = fromCache().ifEmpty { merge(emptyList()) } } }
+    }
     menu?.let { m ->
         ChatOptionsMenuSheet(
             chatId = m.id,
@@ -185,7 +208,6 @@ private const val ARCHIVED_FILTER = "__archived__"
                 else -> { val today0 = startOfLocalDay(); val week0 = startOfLocalDay(-6)
                     fun grp(c: ChatItem) = when { c.id in pinned -> (if (Lang.en) "Pinned" else "مثبّتة") + (if (pinned.isNotEmpty()) " · ${pinned.size}" else ""); c.at >= today0 -> if (Lang.en) "Today" else "اليوم"; c.at >= week0 -> if (Lang.en) "This week" else "هذا الأسبوع"; else -> if (Lang.en) "Earlier" else "سابقاً" }
                     val groups = shown.sortedWith(compareByDescending<ChatItem> { it.id in pinned }.thenByDescending { it.at }).groupBy(::grp)
-                    var refreshing by remember { mutableStateOf(false) }; LaunchedEffect(list) { refreshing = false }
                     val ptr = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
                     androidx.compose.material3.pulltorefresh.PullToRefreshBox(
                         isRefreshing = refreshing, onRefresh = { refreshing = true; refresh++ },

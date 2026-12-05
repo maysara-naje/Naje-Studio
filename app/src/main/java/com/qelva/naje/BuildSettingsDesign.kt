@@ -23,6 +23,23 @@ import org.json.JSONObject
 
 private fun L(ar: String, en: String) = if (Lang.en) en else ar
 
+/** Safe view of the server "tokens" array: drops nulls and non-object rows instead of throwing in composition. */
+internal fun designTokensOf(data: JSONObject?): List<JSONObject> {
+    val arr = data?.optJSONArray("tokens") ?: return emptyList()
+    return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+}
+
+/** Safe view of a server string array ("fonts", "routes", ...): keeps every real string, skips nulls/objects/arrays/numbers instead of throwing in composition. */
+internal fun designStringsOf(data: JSONObject?, key: String): List<String> {
+    val arr = data?.optJSONArray(key) ?: return emptyList()
+    return buildList {
+        for (i in 0 until arr.length()) {
+            val v = arr.opt(i)
+            if (v is String) add(v)
+        }
+    }
+}
+
 @Composable internal fun BsDesign(pid: String, preview: Boolean) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -46,12 +63,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
     val load = bsLoad("build/projects/$pid/design", preview, sample)
     val data = load.data
 
-    val originalTokens = remember(data) {
-        if (data == null) emptyList<JSONObject>() else {
-            val arr = data.optJSONArray("tokens") ?: JSONArray()
-            (0 until arr.length()).map { arr.getJSONObject(it) }
-        }
-    }
+    val originalTokens = remember(data) { designTokensOf(data) }
 
     var tokenEdits by remember { mutableStateOf(mapOf<String, String>()) }
 
@@ -68,18 +80,8 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
 
     val hasChanges = tokenEdits.isNotEmpty()
 
-    val fonts = remember(data) {
-        if (data == null) emptyList<String>() else {
-            val arr = data.optJSONArray("fonts") ?: JSONArray()
-            (0 until arr.length()).map { arr.getString(it) }
-        }
-    }
-    val routes = remember(data) {
-        if (data == null) emptyList<String>() else {
-            val arr = data.optJSONArray("routes") ?: JSONArray()
-            (0 until arr.length()).map { arr.getString(it) }
-        }
-    }
+    val fonts = remember(data) { designStringsOf(data, "fonts") }
+    val routes = remember(data) { designStringsOf(data, "routes") }
 
     if (load.loading) {
         BsLoading()

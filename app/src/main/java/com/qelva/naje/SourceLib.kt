@@ -3,7 +3,6 @@ package com.qelva.naje
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.util.Base64
 import android.widget.Toast
@@ -42,6 +41,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -263,7 +263,7 @@ internal fun NajeComposerAttachmentTray(
                 items.forEachIndexed { idx, item ->
                     when (item) {
                         is ComposerAttachmentItem.Image -> {
-                            val bmp = remember(item.src) { decodeBase64Bitmap(item.src) }
+                            val bmp = rememberSourceThumbnail(item.src)
                             Box(
                                 Modifier
                                     .size(56.dp)
@@ -379,6 +379,46 @@ internal fun NajeComposerAttachmentTray(
         }
         HorizontalDivider(thickness = 1.dp, color = dividerColor)
     }
+}
+
+/** Source upload cap: enforced twice — declared-size pre-check via [uriMeta] and a streaming
+ * guard via [readCapped] so a lying/missing declared size can never OOM the process. */
+internal const val SOURCE_MAX_BYTES = 15 * 1024 * 1024
+
+internal fun isSourceUploadTooLarge(declaredSize: Long): Boolean = declaredSize > SOURCE_MAX_BYTES
+
+/** Maps one remote `messages` doc to chat state. Returns null when the doc carries no usable role,
+ * mirroring the history-restore mapping in WebChat (unknown roles read as assistant). */
+internal fun mapSourceChatMessage(doc: JSONObject): SourceChatMessage? {
+    val role = doc.optString("role")
+    if (role.isBlank()) return null
+    val images = doc.optJSONArray("images")?.let { a ->
+        (0 until a.length()).mapNotNull { i -> a.optString(i).takeIf { it.isNotBlank() } }
+    } ?: emptyList()
+    val charged = doc.optJSONObject("usage")?.let { u ->
+        u.optDouble("charged").takeIf { u.has("charged") && !u.isNull("charged") && !it.isNaN() }
+            ?: u.optJSONObject("cost")?.optDouble("points")?.takeIf { !it.isNaN() }
+            ?: u.optDouble("points").takeIf { u.has("points") && !u.isNull("points") && !it.isNaN() }
+    }
+    return SourceChatMessage(
+        id = doc.optString("_id").ifBlank {
+            doc.optString("id").ifBlank { "r_${System.currentTimeMillis()}_${doc.optString("content").hashCode()}" }
+        },
+        role = if (role == "user") "user" else "assistant",
+        content = doc.optString("content"),
+        images = images,
+        documentData = doc.optJSONObject("documentData"),
+        usageCharged = charged,
+    )
+}
+
+/** Decodes a data-URL thumbnail off the main thread so large images never jank composition. */
+@Composable
+private fun rememberSourceThumbnail(dataUrl: String): ImageBitmap? {
+    val bmp by produceState<ImageBitmap?>(null, dataUrl) {
+        value = withContext(Dispatchers.Default) { decodeBase64Bitmap(dataUrl) }
+    }
+    return bmp
 }
 
 // G10-052: Restricted thinking depth helpers for Naje Source (lite only: low / medium / high)
@@ -968,7 +1008,7 @@ fun NajeSourceComposer(
                             if (onOpenWorkspace != null) {
                                 DropdownMenuItem(
                                     leadingIcon = { Icon(LuSourceHardDrive, null, tint = Color(0xFF6366F1), modifier = Modifier.size(16.dp)) },
-                                    text = { Text(srcText("موصلات Google / Drive", "Google / Drive Connectors"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                                    text = { Text(srcText("Google / Drive", "Google / Drive"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
                                     onClick = { showAttachMenu = false; onOpenWorkspace() },
                                 )
                             }
@@ -1480,6 +1520,14 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                 if (hit != null) {
                     activeChatId = hit.optString("_id").takeIf { it.isNotBlank() }
                     hit.optString("title").takeIf { it.isNotBlank() }?.let { chatSessionTitle = it }
+                    // Resume the saved turns so reopening the workspace restores the conversation.
+                    activeChatId?.let { cid ->
+                        runCatching { Backend.remoteMessages(cid) }.onSuccess { saved ->
+                            if (messages.isEmpty()) {
+                                messages = saved.mapNotNull { mapSourceChatMessage(it) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1626,13 +1674,16 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
             runCatching {
                 val cid = activeChatId
                 if (!preview && cid != null) {
-                    runCatching {
-                        Backend.remoteMessages(cid).forEach { msg ->
-                            val mid = msg.optString("_id")
-                            if (mid.isNotBlank()) runCatching { Backend.fsDelete("messages", mid) }
-                        }
+                    // Every remote failure must surface: swallowing per-message errors here is what
+                    // used to report "deleted" while the data was still on the server.
+                    val msgs = Backend.remoteMessages(cid)
+                    var failed = 0
+                    msgs.forEach { msg ->
+                        val mid = msg.optString("_id")
+                        if (mid.isNotBlank() && runCatching { Backend.fsDelete("messages", mid) }.isFailure) failed++
                     }
-                    runCatching { Backend.fsDelete("chats", cid) }
+                    Backend.fsDelete("chats", cid)
+                    if (failed > 0) error("partial")
                     runCatching { Local.deleteChat(ctx, cid) }
                 }
             }.onSuccess {
@@ -1727,14 +1778,21 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
         err = null
         scope.launch {
             runCatching {
-                val fileName = ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
-                    if (c.moveToFirst()) c.getString(0) else null
-                } ?: if (asImage) "image.jpg" else "document"
+                // Declared-size pre-check first so a huge file is rejected before any byte is read,
+                // then a capped streaming read so a lying/missing size still cannot OOM the process.
+                val meta = uriMeta(ctx.contentResolver, uri, if (asImage) "image.jpg" else "document")
+                val fileName = meta.name
                 val mime = ctx.contentResolver.getType(uri) ?: if (asImage) "image/jpeg" else "application/octet-stream"
-                val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
-                    ?: error(srcText("ما قدرنا نقرأ الملف.", "Could not read the file."))
-                if (bytes.size > 15 * 1024 * 1024) {
+                if (isSourceUploadTooLarge(meta.size)) {
                     error(srcText("حجم الملف أكبر من الحد المسموح (15MB).", "File exceeds the 15MB limit."))
+                }
+                val bytes = withContext(Dispatchers.IO) {
+                    try {
+                        readCapped(ctx.contentResolver, uri, SOURCE_MAX_BYTES, meta.size)
+                    } catch (e: Exception) {
+                        if (e.message == "big") error(srcText("حجم الملف أكبر من الحد المسموح (15MB).", "File exceeds the 15MB limit."))
+                        else error(srcText("ما قدرنا نقرأ الملف.", "Could not read the file."))
+                    }
                 }
                 val lower = fileName.lowercase()
                 val isDocOrPdf = lower.endsWith(".pdf") || lower.endsWith(".docx") || lower.endsWith(".doc") || mime.contains("pdf") || mime.contains("word")
@@ -1747,12 +1805,12 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                     }
                     handleAddedResponse(JSONObject(), fileName, kind)
                 } else if (asImage) {
-                    val dataUrl = "data:$mime;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}"
+                    val dataUrl = withContext(Dispatchers.Default) { "data:$mime;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}" }
                     val res = Backend.sourceAdd(activeWs, "image", fileName, null, dataUrl, fileName, mime)
                     handleAddedResponse(res, fileName, "image")
                 } else if (isDocOrPdf) {
                     showToast(srcText("عم نقرأ المستند ($fileName)...", "Reading document ($fileName)..."))
-                    val dataUrl = "data:$mime;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}"
+                    val dataUrl = withContext(Dispatchers.Default) { "data:$mime;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}" }
                     val kind = if (lower.endsWith(".pdf")) "pdf" else "doc"
                     val res = Backend.sourceAdd(activeWs, kind, fileName, null, dataUrl, fileName, mime)
                     handleAddedResponse(res, fileName, kind)
@@ -1787,9 +1845,19 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                 }
                 runCatching {
                     val mime = ctx.contentResolver.getType(uri) ?: "image/jpeg"
-                    val bytes = withContext(Dispatchers.IO) { ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
-                        ?: error(srcText("ما قدرنا نقرأ الصورة.", "Could not read the image."))
-                    "data:$mime;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}"
+                    val declared = uriMeta(ctx.contentResolver, uri, "image.jpg").size
+                    if (isSourceUploadTooLarge(declared)) {
+                        error(srcText("الصورة أكبر من الحد المسموح (15MB).", "Image exceeds the 15MB limit."))
+                    }
+                    val bytes = withContext(Dispatchers.IO) {
+                        try {
+                            readCapped(ctx.contentResolver, uri, SOURCE_MAX_BYTES, declared)
+                        } catch (e: Exception) {
+                            if (e.message == "big") error(srcText("الصورة أكبر من الحد المسموح (15MB).", "Image exceeds the 15MB limit."))
+                            else error(srcText("ما قدرنا نقرأ الصورة.", "Could not read the image."))
+                        }
+                    }
+                    withContext(Dispatchers.Default) { "data:$mime;base64,${Base64.encodeToString(bytes, Base64.NO_WRAP)}" }
                 }.onSuccess { dataUrl ->
                     added.add(dataUrl)
                     remaining--
@@ -1848,6 +1916,19 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
         liveToolLabel = ""
 
         scope.launch {
+            // The server can only bind turns to this conversation when it knows the chat, so make
+            // sure one exists (mirrors the rename flow) and send its id with the request.
+            var cid = activeChatId
+            if (!preview && cid == null) {
+                cid = runCatching {
+                    val created = Backend.newChat("najeSource", prompt.take(40).ifBlank { chatSessionTitle })
+                    activeWs?.let { w ->
+                        Backend.fsPatch("chats", created, JSONObject().put("workspaceId", w))
+                    }
+                    created
+                }.getOrNull()
+                if (cid != null) activeChatId = cid
+            }
             val acc = StringBuilder()
             val body = JSONObject()
                 .put("workspaceId", activeWs ?: "")
@@ -1864,6 +1945,9 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                         }
                     },
                 )
+                .apply {
+                    cid?.takeIf { it.isNotBlank() }?.let { put("chatId", it) }
+                }
 
             runCatching {
                 Backend.sse("/api/source/chat", body) { ev ->
@@ -1917,6 +2001,22 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                     if (m.id == asstId && m.content.isBlank()) m.copy(content = errText) else m
                 }
                 showToast(errText)
+            }
+            // Best-effort history persistence (mirrors WebChat): never allowed to break the reply UI.
+            if (!preview) {
+                cid?.takeIf { it.isNotBlank() }?.let { id ->
+                    runCatching {
+                        val userExtra = if (curImages.isNotEmpty()) JSONObject().put("images", JSONArray(curImages)) else null
+                        Backend.saveMessage(id, "user", prompt, userExtra)
+                        messages.lastOrNull { it.id == asstId }?.let { reply ->
+                            val asstExtra = reply.documentData?.let { JSONObject().put("documentData", it) }
+                            if (reply.content.isNotBlank()) {
+                                Backend.saveMessage(id, "assistant", reply.content, asstExtra)
+                            }
+                        }
+                        Backend.touchChat(id, null)
+                    }
+                }
             }
             sending = false
             liveToolLabel = ""
@@ -2454,7 +2554,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                                                 if (m.images.isNotEmpty()) {
                                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                         m.images.forEach { dataUrl ->
-                                                            val bmp = remember(dataUrl) { decodeBase64Bitmap(dataUrl) }
+                                                            val bmp = rememberSourceThumbnail(dataUrl)
                                                             if (bmp != null) {
                                                                 Image(
                                                                     bitmap = bmp,
@@ -2861,7 +2961,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                         ) {
                             Icon(LuSourceHardDrive, null, tint = Color(0xFF6366F1), modifier = Modifier.size(14.dp))
                             Text(
-                                srcText("موصلات Google / Drive", "Google / Drive"),
+                                srcText("Google / Drive", "Google / Drive"),
                                 color = W.ink,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -3424,7 +3524,7 @@ private val NAJE_SOURCE_MODE_CHIPS: List<SourceModeChipSpec> by lazy {
         SourceModeChipSpec("creative", "creative", "الاستوديو الإبداعي", "Creative Studio", LuSparkles),
         SourceModeChipSpec("cv", "najeCv", "بناء سيرة ذاتية", "Resume / CV", LuFileText),
         SourceModeChipSpec("voice", "voice", "استوديو الصوت", "Voice Studio", LuMic),
-        SourceModeChipSpec("workspace", "workspace_action", "موصلات Google", "Google Connectors", LuSourceHardDrive),
+        SourceModeChipSpec("workspace", "workspace_action", "Google Workspace", "Google Workspace", LuSourceHardDrive),
     )
 }
 
@@ -3619,7 +3719,7 @@ fun NajeSourceWorkspaceModal(
                         }
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = srcText("موصلات Google Workspace الذكية", "Google Workspace Connectors"),
+                                text = srcText("Google Workspace — نسخ وفتح", "Google Workspace — Copy & Open"),
                                 color = titleColor,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
@@ -3628,8 +3728,8 @@ fun NajeSourceWorkspaceModal(
                             )
                             Text(
                                 text = srcText(
-                                    "ربط مباشر مع Docs, Sheets, Drive, Slides و Forms",
-                                    "Connected directly to Docs, Sheets, Drive, Slides & Forms",
+                                    "انسخ المحتوى وافتحه في Docs أو Sheets أو Drive",
+                                    "Copy content & open it in Docs, Sheets, Drive, Slides or Forms",
                                 ),
                                 color = mutedColor,
                                 fontSize = 11.sp,
@@ -3659,7 +3759,7 @@ fun NajeSourceWorkspaceModal(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         listOf(
-                            "create" to srcText("إنشاء وتصدير فوري", "Instant Create & Export"),
+                            "create" to srcText("نسخ وفتح في Google", "Copy & Open in Google"),
                             "drive" to srcText("استعراض ملفات Google Drive", "Browse Google Drive"),
                         ).forEach { (tabId, tabLabel) ->
                             val isSel = activeTab == tabId
@@ -4001,9 +4101,12 @@ fun NajeSourceWorkspaceModal(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Icon(LuSourceCheckCircle, null, tint = Color(0xFF10B981), modifier = Modifier.size(14.dp))
+                            Icon(LuSourceExternalLink, null, tint = Color(0xFF10B981), modifier = Modifier.size(14.dp))
                             Text(
-                                text = srcText("اتصال مشفّر وآمن عبر Google OAuth", "Encrypted & Secured via Google OAuth"),
+                                text = srcText(
+                                    "يفتح Google Workspace في المتصفح — الصق المحتوى المنسوخ",
+                                    "Opens Google Workspace in your browser — paste the copied content",
+                                ),
                                 color = mutedColor,
                                 fontSize = 10.sp,
                                 maxLines = 1,
@@ -4024,7 +4127,7 @@ fun NajeSourceWorkspaceModal(
                             ) {
                                 Icon(LuPlus, null, tint = Color.White, modifier = Modifier.size(14.dp))
                                 Text(
-                                    text = srcText("إنشاء الملف الآن", "Create File Now"),
+                                    text = srcText("نسخ وفتح في Google", "Copy & Open in Google"),
                                     color = Color.White,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,

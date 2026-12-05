@@ -79,8 +79,29 @@ fun firstTopupCard(text: String): Insufficient = Insufficient(0.0, 0.0, true, fa
 val TIER_NAME = mapOf(1 to "Naje Lite", 2 to "Naje Core", 3 to "Naje Pro", 4 to "Naje Ultra")
 /** image: standard→Lite(1), hd 2K→Core(2), ultra 4K→Pro(3). video: 720p→1, 1080p→2, 4k→3; seconds: ≤10→1, ≤20→2, ≤30→3, 40→4 */
 fun needImage(q: String) = when (q) { "ultra" -> 3; "hd" -> 2; else -> 0 }
-fun needVideo(sec: Int, res: String) = maxOf(when (res) { "4k" -> 3; "1080p" -> 2; else -> 0 }, when { sec > 30 -> 4; sec > 20 -> 3; sec > 10 -> 2; else -> 0 })
+/** Robust duration parse: accepts "10", "10s", "00:10" without silently collapsing to a wrong smaller value. */
+fun videoSecs(s: String): Int? = s.filter { it.isDigit() }.toIntOrNull()
+fun needVideo(sec: Int, res: String): Int = needVideo(sec, res, null)
+fun needVideo(sec: Int, res: String, model: String?): Int = maxOf(
+    when (res) { "4k" -> 3; "1080p" -> 2; else -> 0 },
+    when { sec > 30 -> 4; sec > 20 -> 3; sec > 10 -> 2; else -> 0 },
+    when (model?.lowercase(java.util.Locale.US)) {
+        "core" -> 2
+        "veo-pro", "pro" -> 3
+        "veo-ultra", "ultra" -> 4
+        else -> 0
+    },
+)
 fun locked(need: Int) = !UserFlags.admin && need > 0 && need > UserTier.rank
+/** Gate a video-model switch on the target state's tier (model + normalized dur/res). Shows PayGate and returns false when locked. */
+fun trySetVideoModel(st: GenSettings, v: String): Boolean {
+    val tmpRes = if (v == "veo") "720p" else st.videoRes
+    val tmpDur = if (st.videoDur in videoDursFor(v)) st.videoDur else when (v) { "veo" -> "4"; "core" -> "5"; "veo-pro" -> "10"; "veo-ultra" -> "40"; else -> "5" }
+    val sec = videoSecs(tmpDur) ?: return false
+    val need = needVideo(sec, tmpRes, v)
+    if (locked(need)) { PayGate.show = true; return false }
+    st.videoModel = v; normalizeVideo(st); return true
+}
 
 object GenPricing {
     var cfg by mutableStateOf<JSONObject?>(null)
@@ -463,12 +484,12 @@ internal class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPosit
             "video" -> {
                 val models = listOf("veo" to "Naje Video Lite", "core" to "Naje Video Core", "veo-pro" to "Naje Video Pro (10-30s)", "veo-ultra" to "Naje Video Ultra (40s)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f)) { DockBox(L("النموذج", "Model"), models.first { it.first == st.videoModel }.second, models) { id -> st.videoModel = id; normalizeVideo(st) } }
-                    Box(Modifier.weight(1f)) { DockBox(L("الدقة", "Resolution"), videoResFor(st.videoModel).firstOrNull { it.first == st.videoRes }?.second ?: st.videoRes, videoResFor(st.videoModel)) { id -> val need = needVideo(0, id); if (locked(need)) PayGate.show = true else st.videoRes = id } }
+                    Box(Modifier.weight(1f)) { DockBox(L("النموذج", "Model"), models.first { it.first == st.videoModel }.second, models) { id -> trySetVideoModel(st, id) } }
+                    Box(Modifier.weight(1f)) { DockBox(L("الدقة", "Resolution"), videoResFor(st.videoModel).firstOrNull { it.first == st.videoRes }?.second ?: st.videoRes, videoResFor(st.videoModel)) { id -> val sec = videoSecs(st.videoDur) ?: 4; val need = needVideo(sec, id, st.videoModel); if (locked(need)) PayGate.show = true else st.videoRes = id } }
                 }
                 val durs = videoDursFor(st.videoModel).map { d -> d to durLabel(d) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f)) { DockBox(L("المدة", "Duration"), durs.firstOrNull { it.first == st.videoDur }?.second ?: durLabel(st.videoDur), durs) { d -> val need = needVideo(d.toInt(), st.videoRes); if (locked(need)) PayGate.show = true else st.videoDur = d } }
+                    Box(Modifier.weight(1f)) { DockBox(L("المدة", "Duration"), durs.firstOrNull { it.first == st.videoDur }?.second ?: durLabel(st.videoDur), durs) { d -> val sec = videoSecs(d) ?: run { PayGate.show = true; return@DockBox }; val need = needVideo(sec, st.videoRes, st.videoModel); if (locked(need)) PayGate.show = true else st.videoDur = d } }
                     Box(Modifier.weight(1f)) { DockBox(L("الإطار", "Frame"), if (st.videoAspect == "9:16") L("طولي", "Portrait") else L("عرضي", "Landscape"), listOf("16:9" to L("عرضي", "Landscape"), "9:16" to L("طولي", "Portrait"))) { st.videoAspect = it } }
                 }
             }
@@ -593,7 +614,7 @@ internal val WEB_PRESET_RATIO = mapOf(
                 }
             } else (if (img) IMAGE_GEN_MODELS else VIDEO_GEN_MODELS).forEach { m ->
                 val on = m.id == (if (img) st.imageModel else st.videoModel)
-                SiteCard(on, { if (img) { st.imageModel = m.id; if (m.id == "lite") st.imageQuality = "standard" } else { st.videoModel = m.id; normalizeVideo(st) }; done() }, Modifier.padding(bottom = 8.dp)) {
+                SiteCard(on, { if (img) { st.imageModel = m.id; if (m.id == "lite") st.imageQuality = "standard"; done() } else { if (trySetVideoModel(st, m.id)) done() } }, Modifier.padding(bottom = 8.dp)) {
                     Icon(m.icon, null, Modifier.size(18.dp), tint = if (on) MaterialTheme.colorScheme.background else Ink)
                     Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
                         Text(m.name, color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp, maxLines = 1)
@@ -641,7 +662,7 @@ internal val WEB_PRESET_RATIO = mapOf(
                         row.forEach { (id, lbl) ->
                             val on = (if (st.videoModel == "veo") "720p" else st.videoRes) == id
                             val desc = when (id) { "720p" -> L(if (st.videoModel == "veo") "دقة عالية قياسية" else "عالي الدقة", "Standard HD"); "1080p" -> L("وضوح سينمائي فائق", "Full HD"); "4k" -> L("أقصى نقاء", "Ultra HD"); else -> L("سريع وخفيف", "Fast Preview") }
-                            Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) Ink else Field).border(1.dp, if (on) Ink else Line, RoundedCornerShape(16.dp)).clickable { val need = needVideo(0, id); if (locked(need)) PayGate.show = true else { st.videoRes = id; done() } }.padding(12.dp)) {
+                            Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) Ink else Field).border(1.dp, if (on) Ink else Line, RoundedCornerShape(16.dp)).clickable { val sec = videoSecs(st.videoDur) ?: 4; val need = needVideo(sec, id, st.videoModel); if (locked(need)) PayGate.show = true else { st.videoRes = id; done() } }.padding(12.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) { Text(lbl, Modifier.weight(1f), color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp, fontFamily = FontFamily.Monospace); if (on) Icon(Icons.Outlined.Check, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.background) }
                                 Text(desc, color = if (on) MaterialTheme.colorScheme.background.copy(alpha = .75f) else Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                             }
@@ -654,7 +675,7 @@ internal val WEB_PRESET_RATIO = mapOf(
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { d ->
                         val on = st.videoDur == d
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) Ink else Field).border(1.dp, if (on) Ink else Line, RoundedCornerShape(16.dp)).clickable { val need = needVideo(d.toInt(), "720p"); if (locked(need)) PayGate.show = true else { st.videoDur = d; done() } }.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) Ink else Field).border(1.dp, if (on) Ink else Line, RoundedCornerShape(16.dp)).clickable { val sec = videoSecs(d) ?: run { PayGate.show = true; return@clickable }; val need = needVideo(sec, st.videoRes, st.videoModel); if (locked(need)) PayGate.show = true else { st.videoDur = d; done() } }.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(d, color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, fontFamily = FontFamily.Monospace)
                             Text(if (Lang.en) "seconds" else "ثوانٍ", color = if (on) MaterialTheme.colorScheme.background.copy(alpha = .8f) else Muted, fontSize = 10.sp)
                         }

@@ -3181,28 +3181,28 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
 @Composable
 /** §B5: model sheet — NAJE name, purpose, tiny plan badge, trailing point cost + per-model power selector (Low/Medium/High/Max, matching NajeModelTierSelector.tsx). No provider names. */
 fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Tile, dragHandle = { NajeGrabber() }) {
-    data class ModelRow(val id: String, val name: String, val purpose: String, val badge: String?, val cost: String, val set: () -> Unit)
+    data class ModelRow(val id: String, val name: String, val purpose: String, val badge: String?, val cost: String, val set: () -> Boolean)
     fun loc(ar: String, en: String) = if (Lang.en) en else ar
     val isTextLike = UserFlags.type(type) !in listOf("image", "video", "voice")
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
         Text(tr(R.string.s_0663b269), style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(bottom = 12.dp, start = 4.dp))
         val rows: List<ModelRow> = when (UserFlags.type(type)) {
             "image" -> listOf(
-                ModelRow("lite", "Naje Imagine Lite", loc("مسودات سريعة", "Quick drafts"), null, GenPricing.fmt(GenPricing.imageBase("lite"))) { st.imageModel = "lite"; st.imageQuality = "standard" },
-                ModelRow("spectra", "Naje Imagine", loc("توازن الدقة واللون", "Balance of fidelity and colour"), null, GenPricing.fmt(GenPricing.imageBase("spectra"))) { st.imageModel = "spectra" },
-                ModelRow("nova", "Naje Imagine Pro", loc("واقعية سينمائية", "Cinematic realism"), loc("Pro وفوق", "Pro+"), GenPricing.fmt(GenPricing.imageBase("nova"))) { st.imageModel = "nova" })
+                ModelRow("lite", "Naje Imagine Lite", loc("مسودات سريعة", "Quick drafts"), null, GenPricing.fmt(GenPricing.imageBase("lite"))) { st.imageModel = "lite"; st.imageQuality = "standard"; true },
+                ModelRow("spectra", "Naje Imagine", loc("توازن الدقة واللون", "Balance of fidelity and colour"), null, GenPricing.fmt(GenPricing.imageBase("spectra"))) { st.imageModel = "spectra"; true },
+                ModelRow("nova", "Naje Imagine Pro", loc("واقعية سينمائية", "Cinematic realism"), loc("Pro وفوق", "Pro+"), GenPricing.fmt(GenPricing.imageBase("nova"))) { st.imageModel = "nova"; true })
             "video" -> listOf(
-                ModelRow("veo", "Naje Video Lite", loc("مشاهد سريعة 720p", "Quick 720p scenes"), null, GenPricing.fmtPer(GenPricing.videoPerSecond("veo", "720p"))) { st.videoModel = "veo"; normalizeVideo(st) },
-                ModelRow("core", "Naje Video Core", loc("حتى 4K", "Up to 4K"), loc("Core وفوق", "Core+"), GenPricing.fmtPer(GenPricing.videoPerSecond("core", "720p"))) { st.videoModel = "core"; normalizeVideo(st) },
-                ModelRow("veo-pro", "Naje Video Pro", loc("لقطات أطول", "Longer takes"), loc("Pro وفوق", "Pro+"), GenPricing.fmtPer(GenPricing.videoPerSecond("veo-pro", "720p"))) { st.videoModel = "veo-pro"; normalizeVideo(st) },
-                ModelRow("veo-ultra", "Naje Video Ultra", loc("أعلى قدرة", "Highest power"), "Ultra", GenPricing.fmtPer(GenPricing.videoPerSecond("veo-ultra", "720p"))) { st.videoModel = "veo-ultra"; normalizeVideo(st) })
+                ModelRow("veo", "Naje Video Lite", loc("مشاهد سريعة 720p", "Quick 720p scenes"), null, GenPricing.fmtPer(GenPricing.videoPerSecond("veo", "720p"))) { trySetVideoModel(st, "veo") },
+                ModelRow("core", "Naje Video Core", loc("حتى 4K", "Up to 4K"), loc("Core وفوق", "Core+"), GenPricing.fmtPer(GenPricing.videoPerSecond("core", "720p"))) { trySetVideoModel(st, "core") },
+                ModelRow("veo-pro", "Naje Video Pro", loc("لقطات أطول", "Longer takes"), loc("Pro وفوق", "Pro+"), GenPricing.fmtPer(GenPricing.videoPerSecond("veo-pro", "720p"))) { trySetVideoModel(st, "veo-pro") },
+                ModelRow("veo-ultra", "Naje Video Ultra", loc("أعلى قدرة", "Highest power"), "Ultra", GenPricing.fmtPer(GenPricing.videoPerSecond("veo-ultra", "720p"))) { trySetVideoModel(st, "veo-ultra") })
             "voice" -> VOICE_TIERS.map { o ->
-                ModelRow(o.id, o.label, if (o.id == "pro") loc("أداء صوتي أغنى", "Richer delivery") else loc("صوت طبيعي وسريع", "Natural and fast"), if (o.id == "pro") loc("Pro وفوق", "Pro+") else null, "—") { st.voiceTier = o.id }
+                ModelRow(o.id, o.label, if (o.id == "pro") loc("أداء صوتي أغنى", "Richer delivery") else loc("صوت طبيعي وسريع", "Natural and fast"), if (o.id == "pro") loc("Pro وفوق", "Pro+") else null, "—") { st.voiceTier = o.id; true }
             }
             else -> {
                 TEXT_TIERS.map { o ->
                     ModelRow(o.id, o.label, o.hint, when (o.id) { "max", "pro" -> loc("Pro وفوق", "Pro+"); "ultra" -> "Ultra"; else -> null }, "—") {
-                        st.setTierAndPower(type, o.id)
+                        st.setTierAndPower(type, o.id); true
                     }
                 }
             }
@@ -3223,7 +3223,7 @@ fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottom
                     .clip(RoundedCornerShape(14.dp))
                     .background(Tile)
                     .border(if (on) 1.5.dp else 1.dp, if (on) Ink else Line, RoundedCornerShape(14.dp))
-                    .clickable { r.set(); dismiss() }
+                    .clickable { if (r.set()) dismiss() }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

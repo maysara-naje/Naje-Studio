@@ -62,11 +62,29 @@ object Push {
 
     suspend fun register(token: String? = null) { val uid = Backend.uid ?: return
         val t = token ?: runCatching { FirebaseMessaging.getInstance().token.await() }.getOrNull() ?: return
-        val cur = runCatching { Backend.fsGet("users", uid).optJSONArray("fcmTokens") }.getOrNull() ?: JSONArray()
+        val doc = runCatching { Backend.fsGet("users", uid) }.getOrNull() ?: return // never write on read failure: a blank array would wipe other devices
+        val cur = doc.optJSONArray("fcmTokens") ?: JSONArray()
         if ((0 until cur.length()).any { cur.optString(it) == t }) return
         cur.put(t)
         while (cur.length() > 8) cur.remove(0)
         runCatching { Backend.fsPatch("users", uid, JSONObject().put("fcmTokens", cur)) } }
+
+    /** Remove this device's FCM token before Auth sign-out so the previous user stops getting pushes. */
+    suspend fun unregister(uid: String) {
+        val t = runCatching { FirebaseMessaging.getInstance().token.await() }.getOrNull() ?: return
+        val doc = runCatching { Backend.fsGet("users", uid) }.getOrNull() ?: return
+        val cur = doc.optJSONArray("fcmTokens") ?: return
+        val next = fcmTokensMinus(cur, t)
+        if (next.length() == cur.length()) return
+        runCatching { Backend.fsPatch("users", uid, JSONObject().put("fcmTokens", next)) }
+    }
+
+    /** Pure helper: fcmTokens with [drop] removed (blank entries dropped too). */
+    fun fcmTokensMinus(cur: JSONArray, drop: String): JSONArray {
+        val next = JSONArray()
+        for (i in 0 until cur.length()) { val v = cur.optString(i); if (v.isNotBlank() && v != drop) next.put(v) }
+        return next
+    }
 
     fun buildLaunchIntent(
         ctx: Context,
@@ -131,8 +149,8 @@ object Push {
             else -> prefs.getBoolean("pref_notify_realtime", true)
         }
         if (!allowed) return
-        val safeTitle = sanitizeBotCopy(title).ifBlank { title }
-        val safeBody = sanitizeBotCopy(body).ifBlank { body }
+        val safeTitle = sanitizeBotCopy(title).ifBlank { if (Lang.en) "NAJE" else "ناجي" }
+        val safeBody = sanitizeBotCopy(body)
         val quietNow = inQuietHours(ctx, urgent = isUrgent)
         if (quietNow && botCategory != null && !isUrgent && botSettings.quietHours.deferNonUrgent) {
             BotNotificationPrefs.enqueueDeferred(ctx, safeTitle, safeBody, botCategory.wire, link)

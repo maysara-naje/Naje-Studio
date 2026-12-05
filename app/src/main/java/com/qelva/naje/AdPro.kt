@@ -89,7 +89,7 @@ object AdNoIndication : IndicationNodeFactory {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("16:9" to "adui.landscape", "9:16" to "adui.portrait").forEach { (id, k) -> FilterChip(st.aspect == id, { st.aspect = id }, { Text(WebData.t(ctx, k) + " · " + id) }) }
                 val res = data.optJSONArray("OMNI_RESOLUTIONS"); if (res != null) for (i in 0 until res.length()) { val r = res.getJSONObject(i)
-                    val need = needVideo(0, r.optString("id")); val lk = locked(need); FilterChip(st.resolution == r.optString("id"), { if (lk) PayGate.show = true else st.resolution = r.optString("id") }, { Text(r.optString("name")) }, trailingIcon = if (lk) ({ Icon(Icons.Outlined.Lock, null, Modifier.size(14.dp)) }) else null) } }
+                    val need = needVideo(st.duration, r.optString("id")); val lk = locked(need); FilterChip(st.resolution == r.optString("id"), { if (lk) PayGate.show = true else st.resolution = r.optString("id") }, { Text(r.optString("name")) }, trailingIcon = if (lk) ({ Icon(Icons.Outlined.Lock, null, Modifier.size(14.dp)) }) else null) } }
             AdUploads(st)
             Text(WebData.t(ctx, "adui.beatTitle", if (Lang.en) "Second-by-second direction" else "توجيه الثواني"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { listOf(5, 10, 20, 40).forEach { iv -> FilterChip(st.beatInterval == iv, { st.beatInterval = if (st.beatInterval == iv) null else iv; st.rebuildBeats(st.duration) }, { Text(WebData.t(ctx, "adui.beat.$iv")) }) } }

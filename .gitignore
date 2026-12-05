@@ -14,3 +14,7 @@ local.properties
 screens/
 
 .aider*
+
+# tool sandbox artifacts
+.tbh-sandbox-mountpoint.*
+**/.tbh-sandbox-mountpoint.*

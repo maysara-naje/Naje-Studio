@@ -11,9 +11,15 @@ import org.json.JSONObject
  */
 
 private val BOT_VENDOR_REGEX = Regex(
-    """(?<![\w/._=-])(?:Google\s+Cloud|Google\s+AI(?:\s+Studio)?|Vertex(?:\s+AI)?|Gemini(?:\s+\d+(?:\.\d+)?)?(?:\s+(?:Pro|Flash|Lite|Ultra|Nano|Omni))?|OpenAI|ChatGPT|GPT-\d\w*|Claude(?:\s+\d+(?:\.\d+)?)?|Anthropic|Grok(?:\s+Bot)?|xAI|Llama(?:\s+\d\w*)?|Mistral|DeepSeek|Imagen(?:\s+\d+(?:\.\d+)?)?(?:\s+Pro)?|Veo(?:\s+\d+(?:\.\d+)?)?|Sora|Flux|Midjourney|ElevenLabs|Chirp|Google|جيميني|جيمناي|أوبن\s*إيه\s*آي|كلود|غروك|جروك)(?![\w/_=-]|\.\w)""",
+    """(?<![\w/._=-])(?:Google\s+Cloud|Google\s+AI(?:\s+Studio)?|Vertex(?:\s+AI)?|Gemini(?:\s+\d+(?:\.\d+)?)?(?:\s+(?:Pro|Flash|Lite|Ultra|Nano|Omni))?|OpenAI|ChatGPT|GPT-\d\w*|Claude(?:\s+\d+(?:\.\d+)?)?|Anthropic|Grok(?:\s+Bot)?|xAI|Llama(?:\s+\d\w*)?|Mistral|DeepSeek|NVIDIA|NIM|Nemotron|Kimi|Qwen|Perplexity|Cohere|Imagen(?:\s+\d+(?:\.\d+)?)?(?:\s+Pro)?|Veo(?:\s+\d+(?:\.\d+)?)?|Sora|Flux|Midjourney|ElevenLabs|Chirp|Google|جيميني|جيمناي|أوبن\s*إيه\s*آي|كلود|غروك|جروك)(?![\w/_=-]|\.\w)""",
     RegexOption.IGNORE_CASE,
 )
+
+/**
+ * Assembles streamed SSE text deltas for display: deltas are stored raw (see [BotEvent.TextDelta])
+ * and vendor names + whitespace are scrubbed exactly once over the full accumulated string.
+ */
+fun assembleBotStreamText(deltas: List<String>): String = sanitizeBotCopy(deltas.joinToString(""))
 
 /** Scrubs vendor/model names from any user-visible bot text (delegates to app-wide [brand] + extra guard). */
 fun sanitizeBotCopy(raw: String?): String {
@@ -562,6 +568,8 @@ sealed class BotEvent {
         override val taskId: String?,
         override val timestampMs: Long?,
         val task: BotUnifiedTask,
+        /** True when the raw payload carried an explicit status/state field (see [parseBotUnifiedTaskDetailed]). */
+        val hasStatus: Boolean = false,
     ) : BotEvent() {
         override val type: BotEventType = BotEventType.TASK_UPDATE
     }
@@ -731,7 +739,9 @@ class BotSseParser {
         }
         val payload = dataLines.joinToString("\n")
         val evName = currentEvent
-        val frameId = if (hasExplicitId) explicitId else lastEventId
+        // The sticky lastEventId is for the `Last-Event-ID` reconnect header only — it must never
+        // leak into frames without an explicit `id:`, or the deduper drops every id-less frame.
+        val frameId = if (hasExplicitId) explicitId else null
         dataLines.clear()
         currentEvent = null
         hasExplicitId = false
@@ -839,10 +849,20 @@ private fun JSONObject.numInt(vararg keys: String): Int? {
     return null
 }
 
-fun parseBotUnifiedTask(json: JSONObject): BotUnifiedTask? {
-    val id = json.str("id", "taskId", "task_id", "_id")
-    if (id.isEmpty()) return null
+/** Parse result that also reports which optional fields were explicitly present in the payload. */
+internal data class UnifiedTaskParse(
+    val task: BotUnifiedTask?,
+    val hasStatus: Boolean,
+)
 
+fun parseBotUnifiedTask(json: JSONObject): BotUnifiedTask? = parseBotUnifiedTaskDetailed(json).task
+
+fun parseBotUnifiedTaskDetailed(json: JSONObject): UnifiedTaskParse {
+    val id = json.str("id", "taskId", "task_id", "_id")
+    if (id.isEmpty()) return UnifiedTaskParse(null, false)
+
+    val hasStatus = json.has("status") && !json.isNull("status") && json.optString("status").isNotBlank() ||
+        json.has("state") && !json.isNull("state") && json.optString("state").isNotBlank()
     val status = BotTaskStatus.fromWire(json.str("status", "state"))
     val progress = (json.numInt("progress", "percent", "pct") ?: when (status) {
         BotTaskStatus.SUCCEEDED -> 100
@@ -921,7 +941,8 @@ fun parseBotUnifiedTask(json: JSONObject): BotUnifiedTask? {
         (json.numInt("transcriptCount", "transcript_count") ?: 0) > 0 ||
         isSubagent
 
-    return BotUnifiedTask(
+    return UnifiedTaskParse(
+        BotUnifiedTask(
         id = id,
         uid = json.str("uid", "ownerId", "userId"),
         botId = json.str("botId", "bot_id"),
@@ -953,6 +974,8 @@ fun parseBotUnifiedTask(json: JSONObject): BotUnifiedTask? {
         summaryAr = summaryAr,
         hasTranscript = hasTranscript,
         todos = parseBotTodoList(json),
+        ),
+        hasStatus = hasStatus,
     )
 }
 
@@ -978,8 +1001,10 @@ fun parseBotEvent(frame: BotSseFrame): BotEvent? {
     if (trimmed.isEmpty() || trimmed == "[DONE]") return null
     val json = runCatching { JSONObject(trimmed) }.getOrNull() ?: return null
 
-    val wireType = frame.event?.takeIf { it.isNotBlank() }
-        ?: json.str("type", "event", "kind")
+    // Generic SSE dispatch names carry no event semantics — fall through to the JSON payload type.
+    val wireType = frame.event?.takeIf {
+        it.isNotBlank() && !it.equals("message", ignoreCase = true) && !it.equals("ping", ignoreCase = true)
+    } ?: json.str("type", "event", "kind")
     val type = BotEventType.fromWire(wireType)
     val eventId = frame.id?.takeIf { it.isNotBlank() }
         ?: json.str("eventId", "event_id", "seq").ifBlank {
@@ -1084,7 +1109,8 @@ fun parseBotEvent(frame: BotSseFrame): BotEvent? {
             val dataObj = json.optJSONObject("data")
             val taskJson = json.optJSONObject("task") ?: dataObj?.optJSONObject("task") ?: json
             val directTodos = parseBotTodoList(json).ifEmpty { dataObj?.let { parseBotTodoList(it) }.orEmpty() }
-            val parsed = parseBotUnifiedTask(taskJson)
+            val detailed = parseBotUnifiedTaskDetailed(taskJson)
+            val parsed = detailed.task
             if (parsed != null) {
                 val withTodos = if (parsed.todos.isNotEmpty() || directTodos.isEmpty()) parsed else parsed.copy(todos = directTodos)
                 BotEvent.TaskUpdate(
@@ -1093,6 +1119,7 @@ fun parseBotEvent(frame: BotSseFrame): BotEvent? {
                     taskId = taskId ?: withTodos.id,
                     timestampMs = ts,
                     task = withTodos,
+                    hasStatus = detailed.hasStatus,
                 )
             } else if (directTodos.isNotEmpty()) {
                 // `task.update` event carrying only conversation todos (per P04-08 / bot-s06).
@@ -1175,7 +1202,9 @@ fun parseBotEvent(frame: BotSseFrame): BotEvent? {
             botId = botId,
             taskId = taskId,
             timestampMs = ts,
-            delta = sanitizeBotCopy(json.str("delta", "text", "content")),
+            // Raw chunk: never trim/collapse per-delta (it eats inter-chunk spaces and splits
+            // vendor names across chunks). Scrub once via assembleBotStreamText() at display time.
+            delta = json.str("delta", "text", "content"),
             replace = json.optBoolean("replace", false),
         )
 
@@ -1234,11 +1263,17 @@ fun reduceBotEvent(
 ): Map<String, BotUnifiedTask> {
     if (event is BotEvent.TaskUpdate) {
         val prev = current[event.task.id]
+        // A partial update carries only the fields the server sent: never let absent fields
+        // clobber live state (RUNNING must not fall back to QUEUED, resumeToken must survive).
+        val mergedStatus = if (event.hasStatus) event.task.status else prev?.status ?: event.task.status
         val mergedSteps = if (event.task.steps.isNotEmpty()) event.task.steps else prev?.steps.orEmpty()
+        val failed = mergedStatus == BotTaskStatus.FAILED
         val merged = event.task.copy(
+            status = mergedStatus,
+            progress = maxOf(event.task.progress, prev?.progress ?: 0),
             title = event.task.title.ifBlank { prev?.title.orEmpty() },
             currentStep = event.task.currentStep.ifBlank { prev?.currentStep.orEmpty() },
-            currentTool = event.task.currentTool.ifBlank { if (event.task.status == BotTaskStatus.RUNNING) prev?.currentTool.orEmpty() else "" },
+            currentTool = event.task.currentTool.ifBlank { if (mergedStatus == BotTaskStatus.RUNNING) prev?.currentTool.orEmpty() else "" },
             steps = mergedSteps,
             parentTaskId = event.task.parentTaskId ?: prev?.parentTaskId,
             statusLineAr = event.task.statusLineAr.ifBlank { prev?.statusLineAr.orEmpty() },
@@ -1250,6 +1285,16 @@ fun reduceBotEvent(
             summaryAr = event.task.summaryAr.ifBlank { prev?.summaryAr.orEmpty() },
             hasTranscript = event.task.hasTranscript || (prev?.hasTranscript == true),
             todos = if (event.task.todos.isNotEmpty()) event.task.todos else prev?.todos.orEmpty(),
+            resumeToken = event.task.resumeToken ?: prev?.resumeToken,
+            approvalReasonAr = event.task.approvalReasonAr
+                ?: prev?.approvalReasonAr.takeIf { mergedStatus == BotTaskStatus.WAITING_APPROVAL },
+            errorCode = event.task.errorCode ?: prev?.errorCode.takeIf { failed },
+            errorAr = event.task.errorAr ?: prev?.errorAr.takeIf { failed },
+            nextStepAr = event.task.nextStepAr ?: prev?.nextStepAr.takeIf { failed },
+            errorEn = event.task.errorEn ?: prev?.errorEn.takeIf { failed },
+            nextStepEn = event.task.nextStepEn ?: prev?.nextStepEn.takeIf { failed },
+            createdAt = event.task.createdAt.takeIf { it > 0 } ?: prev?.createdAt ?: 0L,
+            updatedAt = event.task.updatedAt.takeIf { it > 0 } ?: prev?.updatedAt ?: 0L,
         )
         return current + (merged.id to merged)
     }

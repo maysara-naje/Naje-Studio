@@ -603,7 +603,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         }
     }
     fun send(t0: String, resend: Boolean = false, ack: Boolean = false, forceModel: String? = null, asIs: Boolean = false, retryMessageId: Long? = null) {
-        val raw = t0.trim(); if (raw.isEmpty()) return
+        val raw = t0.trim(); if (raw.isEmpty() && files.isEmpty() && editSrc == null) return
         SessionGreeting.shown = true
         pendingEdit?.let { target ->
             val dropped = removeFromAndAfter(msgs, target)
@@ -680,6 +680,9 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 queued.add(raw)
             }
             return }
+        // Billing guard: never run two paid generations concurrently. Text steering
+        // is queued above; any other send while busy (e.g. a stale retry) must stop here.
+        if (busy && type != "text" && type != "general" && type.isNotBlank()) return
         if (files.any { it.optBoolean("loading") } || uploadErrs.isNotEmpty()) return
         val q = if (asIs) null else quote
         if (!asIs) quote = null
@@ -2425,6 +2428,16 @@ private val LuZapImg: androidx.compose.ui.graphics.vector.ImageVector by lazy {
     lu("zap", "M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z")
 }
 
+/** Pure composer gating (unit-tested in WebChatFixTest): paid media modes must not
+ * send while a generation is running (double-spend), while text modes keep steering. */
+internal fun composerCanSend(hasText: Boolean, hasReadyFiles: Boolean, waiting: Boolean, busy: Boolean, textBox: Boolean): Boolean =
+    (hasText || hasReadyFiles) && !waiting && (!busy || textBox)
+
+/** Pure stop-button gating: show Stop instead of Send while busy, except when the
+ * text box can still steer the running turn. */
+internal fun composerShowStop(busy: Boolean, hasOnStop: Boolean, textBox: Boolean, canSend: Boolean): Boolean =
+    busy && hasOnStop && !(textBox && canSend)
+
 @Composable
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, dictating: Boolean = false, dictationConnecting: Boolean = false, dictationLevel: Float = 0f, interimText: String = "", onCancelDictation: () -> Unit = {}, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onRetryFile: (Int) -> Unit = {}, onMoveFile: ((Int, Int) -> Unit)? = null, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, voiceMode: String = "single", onOpenDualDialogue: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null, liveActivity: String? = null) =
@@ -2496,13 +2509,22 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
             }
             val hasText = displayInput.isNotBlank() || hasPaste
             val waiting = files.any { it.loading || it.error != null }
-            val canSend = hasText && !waiting
+            val hasReadyFiles = files.isNotEmpty() && !waiting
+            val canSend = composerCanSend(hasText, hasReadyFiles, waiting, busy, textBox)
             val showTalk = displayInput.isBlank() && !dictating && !busy && textBox && files.isEmpty()
+            val showStop = composerShowStop(busy, onStop != null, textBox, canSend)
             @Composable fun SendOrStop() {
-                val key = when { showTalk -> "talk"; canSend -> "go"; else -> "idle" }
+                val key = when { showStop -> "stop"; showTalk -> "talk"; canSend -> "go"; else -> "idle" }
                 val view = androidx.compose.ui.platform.LocalView.current
                 PopSwap(key) {
                 when {
+                    // Stop a running generation (was missing: onStop was passed but never shown).
+                    showStop -> Box(
+                        Modifier.size(32.dp).pressScale(.92f).clip(CircleShape).background(W.ink)
+                            .clickable { Haptic.confirm(view); onStop?.invoke() }
+                            .semantics { contentDescription = if (Lang.en) "Stop" else "إيقاف" },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(LuSquare, null, Modifier.size(12.dp), tint = W.inverse) }
                     // Restored core-chat dialogue («حوار») button — visible whenever text input is empty & idle (matches TextChatPanel.tsx).
                     showTalk -> Row(
                         Modifier

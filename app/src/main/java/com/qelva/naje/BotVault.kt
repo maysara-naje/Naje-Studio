@@ -1792,16 +1792,25 @@ fun validateBotSecureFormValues(
     return BotVaultValidation(valid = errAr.isEmpty(), errorsAr = errAr, errorsEn = errEn)
 }
 
-/** Builds the direct JSON payload for `POST /api/bot/forms/:id` (never stored in chat state). */
+/**
+ * Builds the direct JSON payload for `POST /api/bot/forms/:id` (never stored in chat state).
+ * [idempotencyKey] is echoed in the body (mirrored in the `Idempotency-Key` header by the
+ * caller) so a 401-refresh retry of the same submission cannot execute the sensitive
+ * action twice on an idempotency-aware server.
+ */
 fun buildBotSecureFormPayload(
     values: Map<String, String>,
     saveToVault: Boolean = false,
+    idempotencyKey: String? = null,
 ): JSONObject {
     val fieldsObj = JSONObject()
     values.forEach { (k, v) -> fieldsObj.put(k, v) }
     return JSONObject()
         .put("values", fieldsObj)
         .put("saveToVault", saveToVault)
+        .apply {
+            idempotencyKey?.trim()?.takeIf { it.isNotEmpty() }?.let { put("idempotencyKey", it) }
+        }
 }
 
 fun sampleBotSecureFormRequest(): BotSecureFormRequest = BotSecureFormRequest(

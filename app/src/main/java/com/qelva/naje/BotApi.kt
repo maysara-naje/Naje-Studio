@@ -29,6 +29,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.net.URI
 import java.net.URLEncoder
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -47,7 +48,16 @@ sealed class BotApiResult<out T> {
     data class ComingSoon(
         val messageAr: String = "ميزة ناجي بوت قريباً على حسابك.",
         val messageEn: String = "Naje Bot is coming soon to your account.",
-    ) : BotApiResult<Nothing>()
+        /** HTTP status that produced this state, when known (e.g. 404 route-missing vs 200 disabled payload). */
+        val httpCode: Int? = null,
+        /** Machine-readable cause: "missing" (route not mounted), "disabled" (flag/feature off), or null (unknown). */
+        val reason: String? = null,
+    ) : BotApiResult<Nothing>() {
+        /** True only when the server route itself is not mounted (404/405/501), as opposed to a disabled feature. */
+        fun isRouteMissing(): Boolean = httpCode == 404 || httpCode == 405 || httpCode == 501
+        /** True only when the HTTP method is not allowed (405): the only case where a method fallback is valid. */
+        fun isMethodNotAllowed(): Boolean = httpCode == 405
+    }
     data class Error(
         val error: BotArabicError,
         val httpCode: Int = 0,
@@ -526,8 +536,16 @@ object BotApi {
         return norm in NOT_ENABLED_TOKENS
     }
 
-    internal fun isMissingEndpoint(code: Int, body: String): Boolean {
-        if (code in MISSING_CODES) return true
+    internal fun isMissingEndpoint(code: Int, body: String): Boolean = missingEndpointKind(code, body) != null
+
+    /**
+     * Classifies a missing/disabled endpoint response.
+     * Returns "missing" when the route itself is not mounted (404/405/501),
+     * "disabled" when the server explicitly reports the feature as not enabled,
+     * or null when the response is a real (non-ComingSoon) result.
+     */
+    internal fun missingEndpointKind(code: Int, body: String): String? {
+        if (code in MISSING_CODES) return "missing"
         if (code in setOf(400, 403, 503)) {
             val trimmed = body.trim()
             if (trimmed.startsWith("{")) {
@@ -541,13 +559,13 @@ object BotApi {
                         errObj?.optString("code"),
                         errObj?.optString("type"),
                     )
-                    if (candidates.any { isNotEnabledCode(it) }) return true
+                    if (candidates.any { isNotEnabledCode(it) }) return "disabled"
                 }
             }
             val lower = body.lowercase()
-            if (NOT_ENABLED_TOKENS.any { lower.contains(it) }) return true
+            if (NOT_ENABLED_TOKENS.any { lower.contains(it) }) return "disabled"
         }
-        return false
+        return null
     }
 
     internal fun isPayloadNotEnabled(json: JSONObject): Boolean {
@@ -561,6 +579,54 @@ object BotApi {
             (okFalse && (isNotEnabledCode(error) || isNotEnabledCode(code) || isNotEnabledCode(errCode)))
     }
 
+    /**
+     * Reads the first present, non-null boolean confirmation flag without ever
+     * defaulting a missing flag to true. Accepts JSON booleans, 0/1 numbers, and
+     * "true"/"false" strings; anything else is skipped as absent.
+     * Returns null when no listed key carries an explicit boolean value.
+     */
+    internal fun JSONObject.explicitBoolean(vararg keys: String): Boolean? {
+        for (k in keys) {
+            if (!has(k) || isNull(k)) continue
+            when (val v = opt(k)) {
+                is Boolean -> return v
+                is Number -> return v.toInt() != 0
+                is String -> {
+                    when (v.trim().lowercase()) {
+                        "true", "1" -> return true
+                        "false", "0" -> return false
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * Strict confirmation for mutating endpoints (delete/cancel/disconnect/leave).
+     * An HTTP 204 with an empty body counts as an explicit success; otherwise the
+     * response MUST carry one of [keys] as an explicit `true`. A missing flag or an
+     * explicit `false` throws, which [executeJson] converts to [BotApiResult.Error]
+     * so the UI keeps the item and can refetch instead of pretending it is gone.
+     */
+    internal fun JSONObject.requireTrue(vararg keys: String, what: String): Boolean {
+        if (optBoolean("__noContent204", false)) return true
+        when (explicitBoolean(*keys)) {
+            true -> return true
+            false -> error("invalid_response: server reported $what=false")
+            null -> error("invalid_response: missing $what confirmation")
+        }
+    }
+
+    /** True when a quarantine/status payload carries real review evidence (never assume "approved" from `{}`). */
+    internal fun JSONObject.hasQuarantineEvidence(): Boolean {
+        if (has("quarantine") && !isNull("quarantine")) return true
+        return listOf(
+            "quarantineStatus", "quarantine_status", "security_issues", "securityIssues",
+            "threats", "errors", "reasons", "status", "checkedAt", "checked_at",
+        ).any { has(it) && !isNull(it) }
+    }
+
     private suspend fun <T> executeJson(
         method: String,
         url: String,
@@ -569,6 +635,7 @@ object BotApi {
         comingSoonEn: String = "Naje Bot is coming soon to your account.",
         client: OkHttpClient = http,
         acceptErrorJsonWhen: ((Int, JSONObject) -> Boolean)? = null,
+        extraHeaders: Map<String, String> = emptyMap(),
         parse: (JSONObject) -> T,
     ): BotApiResult<T> = withContext(Dispatchers.IO) {
         var force = false
@@ -580,6 +647,9 @@ object BotApi {
             }
             val rb = Request.Builder().url(url).header("Accept", "application/json")
             tok?.let { rb.header("Authorization", "Bearer $it") }
+            for ((hk, hv) in extraHeaders) {
+                if (hk.isNotBlank() && hv.isNotBlank()) rb.header(hk, hv)
+            }
             when (method.uppercase()) {
                 "GET" -> rb.get()
                 "POST" -> rb.post((body ?: JSONObject()).toString().toRequestBody(JSON_MEDIA))
@@ -621,9 +691,10 @@ object BotApi {
                     force = true
                     return@use
                 }
-                if (isMissingEndpoint(r.code, rawBody)) {
+                val missingKind = missingEndpointKind(r.code, rawBody)
+                if (missingKind != null) {
                     logDebug("ComingSoon HTTP ${r.code} $method $url")
-                    return@withContext BotApiResult.ComingSoon(comingSoonAr, comingSoonEn)
+                    return@withContext BotApiResult.ComingSoon(comingSoonAr, comingSoonEn, httpCode = r.code, reason = missingKind)
                 }
                 if (!r.isSuccessful) {
                     val errJson = runCatching { JSONObject(rawBody) }.getOrNull()
@@ -667,10 +738,15 @@ object BotApi {
                         else -> JSONObject()
                     }
                 }.getOrDefault(JSONObject())
+                if (rawBody.trim().isEmpty() && r.code == 204) {
+                    // Explicit empty success: mark it so strict confirmation parsers
+                    // accept it, while a 200 with `{}` still fails closed to Error.
+                    json.put("__noContent204", true)
+                }
 
                 if (isPayloadNotEnabled(json)) {
                     logDebug("ComingSoon payload not_enabled $method $url")
-                    return@withContext BotApiResult.ComingSoon(comingSoonAr, comingSoonEn)
+                    return@withContext BotApiResult.ComingSoon(comingSoonAr, comingSoonEn, httpCode = r.code, reason = "disabled")
                 }
 
                 return@withContext try {
@@ -1019,6 +1095,9 @@ object BotApi {
     /**
      * `POST /api/bots/computer/hold` — toggles user screen control (`P02-08`: «أنا بتحكم» / «رجّع السيطرة»).
      * Sends `{ held, sessionId? }` and parses `{ held, lock?, messageAr? }`.
+     * Never echoes the requested `held`: an ambiguous reply without an explicit `held`
+     * is confirmed with a follow-up `GET` of the hold state; if that also fails the
+     * result is an [BotApiResult.Error] so the UI cannot show inverted screen control.
      */
     suspend fun setComputerHeld(
         held: Boolean,
@@ -1027,21 +1106,62 @@ object BotApi {
         val body = JSONObject().put("held", held).apply {
             sessionId?.trim()?.takeIf { it.isNotBlank() }?.let { put("sessionId", it) }
         }
-        return executeJson(
+        val res = executeJson(
             method = "POST",
             url = buildUrl("/api/bots/computer/hold"),
             body = body,
             comingSoonAr = "تبديل السيطرة على الشاشة قريباً على حسابك.",
             comingSoonEn = "Screen hold toggle is coming soon.",
         ) { json ->
-            val nextHeld = json.optBoolean("held", held)
+            val nextHeld = json.explicitBoolean("held")
             val msgAr = sanitizeBotCopy(json.optString("messageAr").ifBlank { json.optString("message") })
                 .ifBlank { null }
-            BotComputerHoldResult(
-                held = nextHeld,
-                lock = json.optString("lock").ifBlank { if (nextHeld) "user" else "agent" },
-                messageAr = msgAr,
+            Triple(
+                nextHeld,
+                msgAr,
+                json.optString("lock"),
             )
+        }
+        return when (res) {
+            is BotApiResult.Success -> {
+                val (nextHeld, msgAr, lockRaw) = res.data
+                if (nextHeld != null) {
+                    BotApiResult.Success(
+                        BotComputerHoldResult(
+                            held = nextHeld,
+                            lock = lockRaw.ifBlank { if (nextHeld) "user" else "agent" },
+                            messageAr = msgAr,
+                        ),
+                    )
+                } else {
+                    when (val cur = getComputerHoldState()) {
+                        is BotApiResult.Success -> BotApiResult.Success(
+                            BotComputerHoldResult(
+                                held = cur.data,
+                                lock = if (cur.data) "user" else "agent",
+                                messageAr = msgAr,
+                            ),
+                        )
+                        is BotApiResult.ComingSoon -> BotApiResult.ComingSoon(
+                            messageAr = "تبديل السيطرة على الشاشة قريباً على حسابك.",
+                            messageEn = "Screen hold toggle is coming soon.",
+                            httpCode = cur.httpCode,
+                            reason = cur.reason,
+                        )
+                        is BotApiResult.Error -> BotApiResult.Error(
+                            BotArabicErrors.resolve(code = "unknown", rawMessage = "hold_unconfirmed"),
+                            cur.httpCode,
+                        )
+                    }
+                }
+            }
+            is BotApiResult.ComingSoon -> BotApiResult.ComingSoon(
+                messageAr = res.messageAr,
+                messageEn = res.messageEn,
+                httpCode = res.httpCode,
+                reason = res.reason,
+            )
+            is BotApiResult.Error -> res
         }
     }
 
@@ -1171,9 +1291,17 @@ object BotApi {
                 val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
                 val updated = (json.optJSONObject("subagent") ?: json.optJSONObject("task") ?: json)
                     .let { parseBotSubagentRun(it) }
+                // Strict: never assume cancellation from `{}`. An explicit flag wins;
+                // otherwise only a terminal CANCELLED run state counts as confirmed.
+                val flag = json.explicitBoolean("cancelled", "canceled", "ok")
+                val confirmed = when {
+                    flag != null -> flag
+                    updated?.status == BotTaskStatus.CANCELLED -> true
+                    else -> error("invalid_response: missing cancel confirmation")
+                }
                 BotSubagentCancelResult(
                     id = cleanId,
-                    cancelled = json.optBoolean("cancelled", json.optBoolean("ok", true)),
+                    cancelled = confirmed,
                     elapsedMs = elapsed,
                     updated = updated,
                     messageAr = sanitizeBotCopy(json.optString("messageAr").ifBlank { json.optString("message") }).ifBlank { null },
@@ -1197,9 +1325,15 @@ object BotApi {
                 val taskObj = json.optJSONObject("task") ?: json
                 val updated = parseBotSubagentRun(taskObj)
                     ?: parseBotUnifiedTask(taskObj)?.toSubagentRunOrNull()
+                val flag = json.explicitBoolean("cancelled", "canceled", "ok")
+                val confirmed = when {
+                    flag != null -> flag
+                    updated?.status == BotTaskStatus.CANCELLED -> true
+                    else -> error("invalid_response: missing cancel confirmation")
+                }
                 BotSubagentCancelResult(
                     id = cleanId,
-                    cancelled = json.optBoolean("cancelled", json.optBoolean("ok", true)),
+                    cancelled = confirmed,
                     elapsedMs = elapsed,
                     updated = updated,
                     messageAr = sanitizeBotCopy(json.optString("messageAr").ifBlank { json.optString("message") }).ifBlank { null },
@@ -1223,6 +1357,10 @@ object BotApi {
     /**
      * `GET /api/bot/subagents/:id/transcript` (with fallback to `/api/bot/tasks/:id/transcript`)
      * returning paged readable transcript entries for the «شو صار» sheet (`P03-11`).
+     * These routes are best-effort: when neither is mounted the result is
+     * [BotApiResult.ComingSoon] ("قريباً") and the sheet stays hidden. A 2xx reply is
+     * parsed strictly — entries are never invented, only reformatted — so an empty page
+     * means "no recorded steps", never a fabricated transcript.
      */
     suspend fun getSubagentTranscript(
         subagentId: String,
@@ -1289,13 +1427,20 @@ object BotApi {
         ) { json -> parseBotMemoryList(json) }
     }
 
-    /** `POST /api/bot/memory` — creates a new typed memory item after client-side secret screening (`P04-03`). */
+    /**
+     * `POST /api/bot/memory` — creates a new typed memory item after client-side secret screening (`P04-03`).
+     * When this create is the fallback for an accepted suggestion, [suggestionId] and [idempotencyKey]
+     * are sent (body + `Idempotency-Key` header) so retries cannot mint duplicates and the server
+     * can close the suggestion atomically with the insert.
+     */
     suspend fun createMemory(
         type: BotMemoryType,
         text: String,
         source: String = "manual",
         botId: String? = null,
         projectId: String? = null,
+        suggestionId: String? = null,
+        idempotencyKey: String? = null,
     ): BotApiResult<BotMemoryItem> {
         val cleanText = text.trim()
         if (cleanText.length < 3) {
@@ -1319,6 +1464,10 @@ object BotApi {
             .put("type", type.wire)
             .put("text", cleanText)
             .put("source", source)
+            .apply {
+                suggestionId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("suggestionId", it) }
+                idempotencyKey?.trim()?.takeIf { it.isNotEmpty() }?.let { put("idempotencyKey", it) }
+            }
         if (!botId.isNullOrBlank() || !projectId.isNullOrBlank()) {
             body.put(
                 "scope",
@@ -1328,22 +1477,21 @@ object BotApi {
                 },
             )
         }
+        val idemHeaders = idempotencyKey?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            mapOf("Idempotency-Key" to it)
+        } ?: emptyMap()
         return executeJson(
             method = "POST",
             url = buildUrl("/api/bot/memory"),
             body = body,
             comingSoonAr = "حفظ الذاكرة المصنّفة قريباً على حسابك.",
             comingSoonEn = "Saving structured memory is coming soon.",
+            extraHeaders = idemHeaders,
         ) { json ->
             val obj = json.optJSONObject("item") ?: json.optJSONObject("memory") ?: json
-            parseBotMemoryItem(obj) ?: BotMemoryItem(
-                id = obj.optString("id").ifBlank { "mem_${System.currentTimeMillis()}" },
-                type = type,
-                text = sanitizeBotCopy(cleanText),
-                source = source,
-                createdAt = System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis(),
-            )
+            // Never fabricate a local item: without a real server id the UI would
+            // show a memory that recall can never return.
+            parseBotMemoryItem(obj) ?: error("invalid_response: missing memory item")
         }
     }
 
@@ -1374,17 +1522,16 @@ object BotApi {
             comingSoonEn = "Memory editing is coming soon.",
         ) { json ->
             val obj = json.optJSONObject("item") ?: json.optJSONObject("memory") ?: json
-            parseBotMemoryItem(obj) ?: BotMemoryItem(
-                id = cleanId,
-                type = type ?: BotMemoryType.PROFILE,
-                text = sanitizeBotCopy(cleanText),
-                source = "manual",
-                updatedAt = System.currentTimeMillis(),
-            )
+            parseBotMemoryItem(obj) ?: error("invalid_response: missing memory item")
         }
     }
 
-    /** `DELETE /api/bot/memory/:id` — removes a memory item so it disappears from recall immediately. */
+    /**
+     * `DELETE /api/bot/memory/:id` — removes a memory item so it disappears from recall immediately.
+     * Strict: an HTTP 204 counts as deleted; otherwise the response must carry an
+     * explicit `deleted == true` (or `ok == true`). An ambiguous reply is an [BotApiResult.Error]
+     * so the UI keeps the item (and can refetch the list) instead of hiding a memory that is still recalled.
+     */
     suspend fun deleteMemory(memoryId: String): BotApiResult<Boolean> {
         val cleanId = memoryId.trim()
         if (cleanId.isEmpty()) {
@@ -1397,7 +1544,7 @@ object BotApi {
             comingSoonAr = "حذف عناصر الذاكرة قريباً على حسابك.",
             comingSoonEn = "Memory deletion is coming soon.",
         ) { json ->
-            json.optBoolean("deleted", json.optBoolean("ok", true))
+            json.requireTrue("deleted", "ok", what = "memory deletion")
         }
     }
 
@@ -1431,7 +1578,12 @@ object BotApi {
 
     // ── Memory Save Suggestions After Conversation (P04-05) ──────────────────
 
-    /** `GET /api/bot/memory/suggestions` — fetches pending extracted memory facts awaiting user approval. */
+    /**
+     * `GET /api/bot/memory/suggestions` — fetches pending extracted memory facts awaiting user approval.
+     * Fail-closed: when the route is not mounted the result is [BotApiResult.ComingSoon]
+     * and no suggestion is ever accepted implicitly — the accept path always carries the
+     * `suggestionId` so the server can close the suggestion atomically with the insert.
+     */
     suspend fun listMemorySuggestions(
         conversationId: String? = null,
         botId: String? = null,
@@ -1451,7 +1603,11 @@ object BotApi {
         ) { json -> parseBotMemorySuggestionList(json) }
     }
 
-    /** `POST /api/bot/memory/extract` — asks the server to extract 2–3 candidate facts at the end of a conversation. */
+    /**
+     * `POST /api/bot/memory/extract` — asks the server to extract 2–3 candidate facts at the end of a conversation.
+     * Fail-closed to [BotApiResult.ComingSoon] when unmounted; extracted candidates are never
+     * written to memory without an explicit per-suggestion accept.
+     */
     suspend fun extractMemorySuggestions(
         conversationId: String? = null,
         botId: String? = null,
@@ -1481,6 +1637,8 @@ object BotApi {
      * Approves and saves a memory suggestion (`P04-05`).
      * Screens through [BotMemorySecretFilter] first, calls `POST /api/bot/memory/suggestions/:id/accept`,
      * and falls back to `POST /api/bot/memory` with `source="extracted"` if the accept sub-route is not mounted.
+     * The fallback always carries `suggestionId` plus a stable `Idempotency-Key` (header and body) so a
+     * retried accept can never mint duplicate memories and the server can close the suggestion atomically.
      */
     suspend fun acceptMemorySuggestion(
         suggestion: BotMemorySuggestion,
@@ -1490,10 +1648,17 @@ object BotApi {
         if (secretCheck.blocked) {
             return BotApiResult.Error(secretCheck.toArabicError(), 400)
         }
-        val safeId = URLEncoder.encode(suggestion.id.trim(), "UTF-8")
+        val cleanId = suggestion.id.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val idempotencyKey = "sug_${cleanId}_${suggestion.text.trim().hashCode().toUInt()}"
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
         val body = JSONObject()
             .put("type", suggestion.type.wire)
             .put("text", suggestion.text.trim())
+            .put("suggestionId", cleanId)
+            .put("idempotencyKey", idempotencyKey)
             .apply {
                 suggestion.conversationId?.takeIf { it.isNotBlank() }?.let { put("conversationId", it) }
                 botId?.takeIf { it.isNotBlank() }?.let { put("botId", it) }
@@ -1504,16 +1669,10 @@ object BotApi {
             body = body,
             comingSoonAr = "قبول اقتراح الذاكرة قريباً على حسابك.",
             comingSoonEn = "Accepting memory suggestions is coming soon.",
+            extraHeaders = mapOf("Idempotency-Key" to idempotencyKey),
         ) { json ->
             val obj = json.optJSONObject("item") ?: json.optJSONObject("memory") ?: json
-            parseBotMemoryItem(obj) ?: BotMemoryItem(
-                id = obj.optString("id").ifBlank { "mem_${suggestion.id}" },
-                type = suggestion.type,
-                text = sanitizeBotCopy(suggestion.text),
-                source = "extracted",
-                createdAt = System.currentTimeMillis(),
-                updatedAt = System.currentTimeMillis(),
-            )
+            parseBotMemoryItem(obj) ?: error("invalid_response: missing memory item")
         }
         if (primary !is BotApiResult.ComingSoon) return primary
 
@@ -1522,16 +1681,22 @@ object BotApi {
             text = suggestion.text,
             source = "extracted",
             botId = botId,
+            suggestionId = cleanId,
+            idempotencyKey = idempotencyKey,
         )
     }
 
     /**
      * Rejects a memory suggestion (`P04-05`): calls `POST /api/bot/memory/suggestions/:id/reject`.
-     * Never writes to memory.
+     * Never writes to memory. An empty id is a local data error ([BotApiResult.Error]),
+     * never a fake network success; an unconfirmed server reply is also an [BotApiResult.Error]
+     * so callers must not treat the suggestion as closed.
      */
     suspend fun rejectMemorySuggestion(suggestionId: String): BotApiResult<Boolean> {
         val cleanId = suggestionId.trim()
-        if (cleanId.isEmpty()) return BotApiResult.Success(true)
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
         val safeId = URLEncoder.encode(cleanId, "UTF-8")
         return executeJson(
             method = "POST",
@@ -1540,7 +1705,7 @@ object BotApi {
             comingSoonAr = "رفض اقتراح الذاكرة قريباً على حسابك.",
             comingSoonEn = "Rejecting memory suggestions is coming soon.",
         ) { json ->
-            json.optBoolean("rejected", json.optBoolean("ok", true))
+            json.requireTrue("rejected", "ok", what = "suggestion rejection")
         }
     }
 
@@ -1658,7 +1823,11 @@ object BotApi {
 
     /**
      * Toggles a skill's enabled state (`P05-03`, `P05-04`).
-     * Tries `PATCH /api/bot/skills/:id`, then `POST /api/skills/:id/toggle`, and for user skills `PATCH /v1/skills/:id`.
+     * Route chain: `PATCH /api/bot/skills/:id`, then the dedicated
+     * `POST /api/skills/:id/enable|disable`, then legacy `POST /api/skills/:id/toggle`,
+     * and for user skills `PATCH /v1/skills/:id` (still used by SkillCreator today).
+     * Never assumes the requested state: an ambiguous reply is confirmed with a
+     * follow-up `GET` of the skill detail, and only an explicit server state is returned.
      */
     suspend fun setBotSkillEnabled(
         skillId: String,
@@ -1674,6 +1843,9 @@ object BotApi {
         val body = JSONObject().put("enabled", enabled).apply {
             botId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("botId", it) }
         }
+        val parseEnabled: (JSONObject) -> Boolean? = { json ->
+            json.explicitBoolean("enabled")
+        }
 
         val primary = executeJson(
             method = "PATCH",
@@ -1681,8 +1853,27 @@ object BotApi {
             body = body,
             comingSoonAr = "تفعيل وتعطيل المهارات قريباً على حسابك.",
             comingSoonEn = "Enabling or disabling skills is coming soon.",
-        ) { json -> json.optBoolean("enabled", enabled) }
-        if (primary !is BotApiResult.ComingSoon) return primary
+            parse = parseEnabled,
+        )
+        if (primary !is BotApiResult.ComingSoon) {
+            return confirmSkillEnabled(primary, cleanId = cleanId, source = source)
+        }
+
+        val verb = if (enabled) "enable" else "disable"
+        val dedicatedBody = JSONObject().apply {
+            botId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("botId", it) }
+        }
+        val dedicated = executeJson(
+            method = "POST",
+            url = buildUrl("/api/skills/$safeId/$verb"),
+            body = dedicatedBody,
+            comingSoonAr = "تفعيل وتعطيل المهارات قريباً على حسابك.",
+            comingSoonEn = "Enabling or disabling skills is coming soon.",
+            parse = parseEnabled,
+        )
+        if (dedicated !is BotApiResult.ComingSoon) {
+            return confirmSkillEnabled(dedicated, cleanId = cleanId, source = source)
+        }
 
         val toggleRoute = executeJson(
             method = "POST",
@@ -1690,23 +1881,68 @@ object BotApi {
             body = body,
             comingSoonAr = "تفعيل وتعطيل المهارات قريباً على حسابك.",
             comingSoonEn = "Enabling or disabling skills is coming soon.",
-        ) { json -> json.optBoolean("enabled", enabled) }
-        if (toggleRoute !is BotApiResult.ComingSoon) return toggleRoute
+            parse = parseEnabled,
+        )
+        if (toggleRoute !is BotApiResult.ComingSoon) {
+            return confirmSkillEnabled(toggleRoute, cleanId = cleanId, source = source)
+        }
 
         if (source == BotSkillSource.USER || cleanId.startsWith("us_")) {
-            return executeJson(
+            val legacy = executeJson(
                 method = "PATCH",
                 url = buildUrl("/v1/skills/$safeId"),
                 body = JSONObject().put("enabled", enabled),
                 comingSoonAr = "تفعيل وتعطيل المهارات قريباً على حسابك.",
                 comingSoonEn = "Enabling or disabling skills is coming soon.",
-            ) { json -> json.optBoolean("enabled", enabled) }
+                parse = parseEnabled,
+            )
+            if (legacy !is BotApiResult.ComingSoon) {
+                return confirmSkillEnabled(legacy, cleanId = cleanId, source = source)
+            }
         }
 
         return BotApiResult.ComingSoon(
             messageAr = "تفعيل وتعطيل المهارات الرسمية قريباً على حسابك.",
             messageEn = "Toggling official skills is coming soon.",
         )
+    }
+
+    /**
+     * Resolves an enable/disable attempt into an honest result: an explicit server
+     * state is returned as-is; an ambiguous 2xx without `enabled` is confirmed via
+     * a follow-up skill-detail `GET` instead of echoing the request.
+     */
+    private suspend fun confirmSkillEnabled(
+        res: BotApiResult<Boolean?>,
+        cleanId: String,
+        source: BotSkillSource,
+    ): BotApiResult<Boolean> = when (res) {
+        is BotApiResult.Success -> {
+            if (res.data != null) {
+                BotApiResult.Success(res.data)
+            } else {
+                when (val detail = getBotSkillDetail(cleanId, source = source)) {
+                    is BotApiResult.Success -> BotApiResult.Success(detail.data.enabled)
+                    is BotApiResult.ComingSoon -> BotApiResult.ComingSoon(
+                        messageAr = "تفعيل وتعطيل المهارات قريباً على حسابك.",
+                        messageEn = "Enabling or disabling skills is coming soon.",
+                        httpCode = detail.httpCode,
+                        reason = detail.reason,
+                    )
+                    is BotApiResult.Error -> BotApiResult.Error(
+                        BotArabicErrors.resolve(code = "unknown", rawMessage = "toggle_unconfirmed"),
+                        detail.httpCode,
+                    )
+                }
+            }
+        }
+        is BotApiResult.ComingSoon -> BotApiResult.ComingSoon(
+            messageAr = res.messageAr,
+            messageEn = res.messageEn,
+            httpCode = res.httpCode,
+            reason = res.reason,
+        )
+        is BotApiResult.Error -> res
     }
 
     /** Fetches a single skill's detail (SKILL.md fields, quarantine report, and version history). */
@@ -1782,11 +2018,16 @@ object BotApi {
      * Calls `POST /api/skills/:id/rollback/:version` first, falls back to
      * `POST /api/bot/skills/:id/rollback/:version`, and if neither is mounted yet
      * and [fallbackSnapshot] includes body/when content, applies a versioned `PATCH /v1/skills/:id`.
+     * The manual PATCH is explicitly a partial content restore (not a server-side atomic
+     * snapshot rollback): it never invents `rollback_from_version`, never overwrites the
+     * current `description`, and sends [expectedCurrentVersion] as `expectedVersion` so the
+     * server can reject a lost-update race instead of silently clobbering concurrent edits.
      */
     suspend fun rollbackSkillVersion(
         skillId: String,
         targetVersion: Int,
         fallbackSnapshot: BotSkillVersion? = null,
+        expectedCurrentVersion: Int? = null,
     ): BotApiResult<JSONObject> {
         val cleanId = skillId.trim()
         if (cleanId.isEmpty() || targetVersion < 1) {
@@ -1816,10 +2057,12 @@ object BotApi {
         if (fallbackSnapshot != null && fallbackSnapshot.body.isNotBlank() && fallbackSnapshot.whenText.isNotBlank()) {
             val patchBody = JSONObject()
                 .put("when", fallbackSnapshot.whenText)
-                .put("description", fallbackSnapshot.whenText)
                 .put("body", fallbackSnapshot.body)
-                .put("rollback_from_version", targetVersion)
+                .put("rollback_to_version", targetVersion)
                 .put("note", "استرجاع النسخة v$targetVersion")
+            if (expectedCurrentVersion != null && expectedCurrentVersion > 0) {
+                patchBody.put("expectedVersion", expectedCurrentVersion)
+            }
             if (fallbackSnapshot.tools.isNotEmpty()) {
                 patchBody.put("tools", JSONArray(fallbackSnapshot.tools))
             }
@@ -1841,6 +2084,10 @@ object BotApi {
     /**
      * Fetches quarantine evaluation status for a user/imported skill (`P05-04`).
      * Tries `GET /api/skills/:id/quarantine`, then `GET /api/bot/skills/:id/quarantine`.
+     * A 2xx reply without any quarantine evidence (`quarantine*`, `security_issues`,
+     * `threats`, `errors`, `status`, …) is an [BotApiResult.Error], never a generated
+     * "approved" report. As a last resort, derives the report from the skill detail's
+     * embedded quarantine fields when they carry real evidence.
      */
     suspend fun getSkillQuarantineStatus(skillId: String): BotApiResult<BotSkillQuarantineReport> {
         val cleanId = skillId.trim()
@@ -1848,21 +2095,52 @@ object BotApi {
             return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
         }
         val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val parseEvidence: (JSONObject) -> BotSkillQuarantineReport = { json ->
+            if (!json.hasQuarantineEvidence() && !json.optBoolean("__noContent204", false)) {
+                error("invalid_response: missing quarantine evidence")
+            }
+            parseBotQuarantineReport(json)
+        }
 
         val primary = executeJson(
             method = "GET",
             url = buildUrl("/api/skills/$safeId/quarantine"),
             comingSoonAr = "حالة فحص الحجر للمهارة قريباً على حسابك.",
             comingSoonEn = "Skill quarantine status is coming soon.",
-        ) { json -> parseBotQuarantineReport(json) }
+            parse = parseEvidence,
+        )
         if (primary !is BotApiResult.ComingSoon) return primary
 
-        return executeJson(
+        val secondary = executeJson(
             method = "GET",
             url = buildUrl("/api/bot/skills/$safeId/quarantine"),
             comingSoonAr = "حالة فحص الحجر للمهارة قريباً على حسابك.",
             comingSoonEn = "Skill quarantine status is coming soon.",
-        ) { json -> parseBotQuarantineReport(json) }
+            parse = parseEvidence,
+        )
+        if (secondary !is BotApiResult.ComingSoon) return secondary
+
+        // Last resort: embedded quarantine fields on the skill detail (validate/promote state).
+        return when (val detail = getBotSkillDetail(cleanId)) {
+            is BotApiResult.Success -> {
+                val raw = detail.data.rawJson
+                if (!raw.hasQuarantineEvidence()) {
+                    BotApiResult.Error(
+                        BotArabicErrors.resolve(code = "unknown", rawMessage = "invalid_response: missing quarantine evidence"),
+                        200,
+                    )
+                } else {
+                    BotApiResult.Success(parseBotQuarantineReport(raw))
+                }
+            }
+            is BotApiResult.ComingSoon -> BotApiResult.ComingSoon(
+                messageAr = "حالة فحص الحجر للمهارة قريباً على حسابك.",
+                messageEn = "Skill quarantine status is coming soon.",
+                httpCode = detail.httpCode,
+                reason = detail.reason,
+            )
+            is BotApiResult.Error -> detail
+        }
     }
 
     // ── Bot Routines & Triggers Management (P06-09, P06-10, P06-11) ──────────
@@ -1919,10 +2197,9 @@ object BotApi {
             comingSoonEn = "Creating routines is coming soon.",
         ) { json ->
             val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
-            parseBotRoutineRecord(obj) ?: draft.toFallbackRecord(
-                id = obj.optString("id").ifBlank { "rt_${System.currentTimeMillis()}" },
-                botId = botId.orEmpty(),
-            )
+            // Never invent a local record: an unparsable reply is an Error so the
+            // UI reloads the list instead of showing a routine with no scheduler backing.
+            parseBotRoutineRecord(obj) ?: error("invalid_response: missing routine")
         }
     }
 
@@ -1960,9 +2237,11 @@ object BotApi {
             comingSoonEn = "Editing routines is coming soon.",
         ) { json ->
             val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
-            parseBotRoutineRecord(obj) ?: draft.toFallbackRecord(id = cleanId, botId = botId.orEmpty())
+            parseBotRoutineRecord(obj) ?: error("invalid_response: missing routine")
         }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        // Method fallback ONLY on 405: any other ComingSoon (404 route, disabled
+        // feature, 503 busy) must not trigger a second write with a different method.
+        if (primary !is BotApiResult.ComingSoon || !primary.isMethodNotAllowed()) return primary
 
         return executeJson(
             method = "PUT",
@@ -1972,73 +2251,103 @@ object BotApi {
             comingSoonEn = "Editing routines is coming soon.",
         ) { json ->
             val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
-            parseBotRoutineRecord(obj) ?: draft.toFallbackRecord(id = cleanId, botId = botId.orEmpty())
+            parseBotRoutineRecord(obj) ?: error("invalid_response: missing routine")
         }
     }
 
-    /** `POST /api/bot/routines/:id/pause` (fallback `PATCH /api/bot/routines/:id { enabled: false }`). */
+    /**
+     * `POST /api/bot/routines/:id/pause` (route-missing fallback `PATCH /api/bot/routines/:id { enabled: false }`).
+     * The fallback runs ONLY when the pause route itself is not mounted (404/405/501),
+     * sends `enabled` alone (status stays server-derived), and requires an explicit
+     * confirmation: a returned routine snapshot, an explicit `ok/paused == true`,
+     * or an HTTP 204. Anything else is an [BotApiResult.Error] — the UI must not
+     * flip local pause state on an unconfirmed reply, and without a record version/
+     * ETag there is no safe blind write after a concurrent edit.
+     */
     suspend fun pauseRoutine(routineId: String): BotApiResult<BotRoutineRecord?> {
         val cleanId = routineId.trim()
         if (cleanId.isEmpty()) {
             return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
         }
         val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val parsePause: (JSONObject) -> BotRoutineRecord? = { json ->
+            val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
+            parseBotRoutineRecord(obj) ?: run {
+                // `{ ok: true }`, `{ paused: true }`, or 204 confirms the pause; anything else is unconfirmed.
+                val confirmed = json.optBoolean("__noContent204", false) ||
+                    json.explicitBoolean("ok") == true ||
+                    json.explicitBoolean("paused") == true
+                if (!confirmed) error("invalid_response: missing routine pause confirmation")
+                null
+            }
+        }
         val primary = executeJson(
             method = "POST",
             url = buildUrl("/api/bot/routines/$safeId/pause"),
             body = JSONObject().put("paused", true),
             comingSoonAr = "إيقاف الروتينات قريباً على حسابك.",
             comingSoonEn = "Pausing routines is coming soon.",
-        ) { json ->
-            val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
-            parseBotRoutineRecord(obj)
-        }
-        if (primary !is BotApiResult.ComingSoon) return primary
+            parse = parsePause,
+        )
+        if (primary !is BotApiResult.ComingSoon || !primary.isRouteMissing()) return primary
 
         return executeJson(
             method = "PATCH",
             url = buildUrl("/api/bot/routines/$safeId"),
-            body = JSONObject().put("enabled", false).put("status", "paused"),
+            body = JSONObject().put("enabled", false),
             comingSoonAr = "إيقاف الروتينات قريباً على حسابك.",
             comingSoonEn = "Pausing routines is coming soon.",
-        ) { json ->
-            val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
-            parseBotRoutineRecord(obj)
-        }
+            parse = parsePause,
+        )
     }
 
-    /** `POST /api/bot/routines/:id/resume` (fallback `PATCH /api/bot/routines/:id { enabled: true }`). */
+    /**
+     * `POST /api/bot/routines/:id/resume` (route-missing fallback `PATCH /api/bot/routines/:id { enabled: true }`).
+     * Same fail-closed contract as [pauseRoutine].
+     */
     suspend fun resumeRoutine(routineId: String): BotApiResult<BotRoutineRecord?> {
         val cleanId = routineId.trim()
         if (cleanId.isEmpty()) {
             return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
         }
         val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val parseResume: (JSONObject) -> BotRoutineRecord? = { json ->
+            val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
+            parseBotRoutineRecord(obj) ?: run {
+                // `{ ok: true }`, `{ paused: false }`, or 204 confirms the resume; anything else is unconfirmed.
+                val confirmed = json.optBoolean("__noContent204", false) ||
+                    json.explicitBoolean("ok") == true ||
+                    json.explicitBoolean("paused") == false
+                if (!confirmed) error("invalid_response: missing routine resume confirmation")
+                null
+            }
+        }
         val primary = executeJson(
             method = "POST",
             url = buildUrl("/api/bot/routines/$safeId/resume"),
             body = JSONObject().put("paused", false),
             comingSoonAr = "استئناف الروتينات قريباً على حسابك.",
             comingSoonEn = "Resuming routines is coming soon.",
-        ) { json ->
-            val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
-            parseBotRoutineRecord(obj)
-        }
-        if (primary !is BotApiResult.ComingSoon) return primary
+            parse = parseResume,
+        )
+        if (primary !is BotApiResult.ComingSoon || !primary.isRouteMissing()) return primary
 
         return executeJson(
             method = "PATCH",
             url = buildUrl("/api/bot/routines/$safeId"),
-            body = JSONObject().put("enabled", true).put("status", "active"),
+            body = JSONObject().put("enabled", true),
             comingSoonAr = "استئناف الروتينات قريباً على حسابك.",
             comingSoonEn = "Resuming routines is coming soon.",
-        ) { json ->
-            val obj = json.optJSONObject("routine") ?: json.optJSONObject("item") ?: json
-            parseBotRoutineRecord(obj)
-        }
+            parse = parseResume,
+        )
     }
 
-    /** `DELETE /api/bot/routines/:id` — deletes a routine owned by the current user. */
+    /**
+     * `DELETE /api/bot/routines/:id` — deletes a routine owned by the current user.
+     * Strict: 204 or an explicit `deleted/ok == true`. Ambiguous replies are an
+     * [BotApiResult.Error] so the routine stays visible (a phantom delete could leave
+     * a paid/external routine running while the UI claims it stopped).
+     */
     suspend fun deleteRoutine(routineId: String): BotApiResult<Boolean> {
         val cleanId = routineId.trim()
         if (cleanId.isEmpty()) {
@@ -2051,7 +2360,7 @@ object BotApi {
             comingSoonAr = "حذف الروتينات قريباً على حسابك.",
             comingSoonEn = "Deleting routines is coming soon.",
         ) { json ->
-            json.optBoolean("deleted", json.optBoolean("ok", true))
+            json.requireTrue("deleted", "ok", what = "routine deletion")
         }
     }
 
@@ -2108,7 +2417,13 @@ object BotApi {
         ) { json -> parseBotVaultItemList(json) }
     }
 
-    /** `POST /api/bot/vault/items` (fallback `POST /api/bot/vault`) — saves a new encrypted vault item. */
+    /**
+     * `POST /api/bot/vault/items` (fallback `POST /api/bot/vault`) — saves a new encrypted vault item.
+     * Strict: the item is only surfaced after a response carrying a real server id AND a
+     * parsable vault item (encrypted-at-rest confirmation). Anything else is an
+     * [BotApiResult.Error] ("not confirmed — retry with the same idempotency key")
+     * so the user never deletes the original secret thinking it is safely vaulted.
+     */
     suspend fun createVaultItem(draft: BotVaultItemDraft): BotApiResult<BotVaultItem> {
         val validation = validateBotVaultDraft(draft)
         if (!validation.valid) {
@@ -2133,9 +2448,7 @@ object BotApi {
             comingSoonEn = "Saving items to Naje Vault is coming soon.",
         ) { json ->
             val obj = json.optJSONObject("item") ?: json.optJSONObject("vaultItem") ?: json
-            parseBotVaultItem(obj) ?: draft.toMaskedFallbackItem(
-                id = obj.optString("id").ifBlank { "vt_${System.currentTimeMillis()}" },
-            )
+            parseBotVaultItem(obj) ?: error("invalid_response: missing vault item")
         }
         if (primary !is BotApiResult.ComingSoon) return primary
 
@@ -2147,13 +2460,16 @@ object BotApi {
             comingSoonEn = "Saving items to Naje Vault is coming soon.",
         ) { json ->
             val obj = json.optJSONObject("item") ?: json.optJSONObject("vaultItem") ?: json
-            parseBotVaultItem(obj) ?: draft.toMaskedFallbackItem(
-                id = obj.optString("id").ifBlank { "vt_${System.currentTimeMillis()}" },
-            )
+            parseBotVaultItem(obj) ?: error("invalid_response: missing vault item")
         }
     }
 
-    /** `DELETE /api/bot/vault/items/:id` (fallback `DELETE /api/bot/vault/:id`) — permanently deletes a vault item. */
+    /**
+     * `DELETE /api/bot/vault/items/:id` (fallback `DELETE /api/bot/vault/:id`) — permanently deletes a vault item.
+     * Privacy-critical: 204 or an explicit `deleted/ok == true`, otherwise [BotApiResult.Error].
+     * The UI keeps showing the secret until the server confirms, so nothing recoverable-looking
+     * is dropped while it still exists server-side.
+     */
     suspend fun deleteVaultItem(itemId: String): BotApiResult<Boolean> {
         val cleanId = itemId.trim()
         if (cleanId.isEmpty()) {
@@ -2165,7 +2481,7 @@ object BotApi {
             url = buildUrl("/api/bot/vault/items/$safeId"),
             comingSoonAr = "حذف عناصر الخزنة قريباً على حسابك.",
             comingSoonEn = "Deleting vault items is coming soon.",
-        ) { json -> json.optBoolean("deleted", json.optBoolean("ok", true)) }
+        ) { json -> json.requireTrue("deleted", "ok", what = "vault deletion") }
         if (primary !is BotApiResult.ComingSoon) return primary
 
         return executeJson(
@@ -2173,14 +2489,21 @@ object BotApi {
             url = buildUrl("/api/bot/vault/$safeId"),
             comingSoonAr = "حذف عناصر الخزنة قريباً على حسابك.",
             comingSoonEn = "Deleting vault items is coming soon.",
-        ) { json -> json.optBoolean("deleted", json.optBoolean("ok", true)) }
+        ) { json -> json.requireTrue("deleted", "ok", what = "vault deletion") }
     }
 
     // ── Secure In-Chat Forms (P08-02) ────────────────────────────────────────
     // Secret values (passwords, OTPs, PINs) are posted directly to `/api/bot/forms/:id`
     // and never stored in chat state, memory, or logs.
 
-    /** `POST /api/bot/forms/:id` — posts sensitive field values directly to the waiting tool or vault. */
+    /**
+     * `POST /api/bot/forms/:id` — posts sensitive field values directly to the waiting tool or vault.
+     * Every submission carries a fresh `Idempotency-Key` (header + body) that stays stable
+     * across the single internal 401-refresh retry, so a retried POST cannot double-execute
+     * an OTP/payment/tool action on an idempotency-aware server. `ok` MUST be explicit
+     * (or HTTP 204); `{}` is an [BotApiResult.Error], never a success banner. `savedToVault`
+     * is only ever true when the server explicitly confirms it — never echoed from the request.
+     */
     suspend fun submitSecureForm(
         formId: String,
         values: Map<String, String>,
@@ -2191,18 +2514,24 @@ object BotApi {
             return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
         }
         val safeId = URLEncoder.encode(cleanId, "UTF-8")
-        val body = buildBotSecureFormPayload(values = values, saveToVault = saveToVault)
+        val idempotencyKey = UUID.randomUUID().toString()
+        val body = buildBotSecureFormPayload(values = values, saveToVault = saveToVault, idempotencyKey = idempotencyKey)
         return executeJson(
             method = "POST",
             url = buildUrl("/api/bot/forms/$safeId"),
             body = body,
             comingSoonAr = "النماذج الآمنة قريباً على حسابك.",
             comingSoonEn = "Secure forms are coming soon to your account.",
+            extraHeaders = mapOf("Idempotency-Key" to idempotencyKey),
         ) { json ->
+            val ok = json.explicitBoolean("ok") ?: if (json.optBoolean("__noContent204", false)) true else null
+                ?: error("invalid_response: missing secure-form confirmation")
+            if (!ok) error("invalid_response: server reported secure-form failure")
+            val serverSaved = json.explicitBoolean("savedToVault") == true
             BotSecureFormSubmitResult(
                 formId = cleanId,
-                ok = json.optBoolean("ok", true),
-                savedToVault = json.optBoolean("savedToVault", saveToVault),
+                ok = true,
+                savedToVault = serverSaved,
                 messageAr = sanitizeBotCopy(json.optString("messageAr", json.optString("message_ar")))
                     .ifBlank { "تم إرسال البيانات بأمان ولن تُحفظ في المحادثة." },
                 messageEn = sanitizeBotCopy(json.optString("messageEn", json.optString("message_en")))
@@ -2211,7 +2540,10 @@ object BotApi {
         }
     }
 
-    /** `POST /api/bot/forms/:id/cancel` (fallback `POST /api/bot/forms/:id { cancelled: true }`). */
+    /**
+     * `POST /api/bot/forms/:id/cancel` (fallback `POST /api/bot/forms/:id { cancelled: true }`).
+     * Strict: 204 or an explicit `ok/cancelled == true`, otherwise [BotApiResult.Error].
+     */
     suspend fun cancelSecureForm(formId: String): BotApiResult<Boolean> {
         val cleanId = formId.trim()
         if (cleanId.isEmpty()) {
@@ -2224,7 +2556,7 @@ object BotApi {
             body = JSONObject().put("cancelled", true),
             comingSoonAr = "النماذج الآمنة قريباً على حسابك.",
             comingSoonEn = "Secure forms are coming soon to your account.",
-        ) { json -> json.optBoolean("ok", true) }
+        ) { json -> json.requireTrue("ok", "cancelled", what = "secure-form cancel") }
         if (primary !is BotApiResult.ComingSoon) return primary
 
         return executeJson(
@@ -2233,7 +2565,7 @@ object BotApi {
             body = JSONObject().put("cancelled", true),
             comingSoonAr = "النماذج الآمنة قريباً على حسابك.",
             comingSoonEn = "Secure forms are coming soon to your account.",
-        ) { json -> json.optBoolean("ok", true) }
+        ) { json -> json.requireTrue("ok", "cancelled", what = "secure-form cancel") }
     }
 
     // ── Approvals & Editable Draft Cards (P08-03, P08-04) ────────────────────
@@ -2491,7 +2823,12 @@ object BotApi {
         ) { json -> parseBotIdentityLinkCode(json, fallbackChannel = channel) ?: error("invalid_link_code") }
     }
 
-    /** `DELETE /api/bot/channels/:channel` (fallback `POST /api/bot/channels/:channel/disconnect`). */
+    /**
+     * `DELETE /api/bot/channels/:channel` (fallback `POST /api/bot/channels/:channel/disconnect`).
+     * Strict: 204 or an explicit `disconnected/ok == true`, otherwise [BotApiResult.Error]
+     * so the UI keeps showing the channel as linked until the server confirms the disconnect
+     * (a phantom disconnect could keep an external channel delivering bot traffic).
+     */
     suspend fun disconnectChannel(
         channel: BotChannelKind,
         channelId: String? = null,
@@ -2507,7 +2844,7 @@ object BotApi {
             url = buildUrl("/api/bot/channels/$safeCh", query),
             comingSoonAr = "فصل القناة قريباً على حسابك.",
             comingSoonEn = "Disconnecting channels is coming soon.",
-        ) { json -> json.optBoolean("disconnected", json.optBoolean("ok", true)) }
+        ) { json -> json.requireTrue("disconnected", "ok", what = "channel disconnect") }
         if (primary !is BotApiResult.ComingSoon) return primary
 
         val body = JSONObject().apply {
@@ -2520,7 +2857,7 @@ object BotApi {
             body = body,
             comingSoonAr = "فصل القناة قريباً على حسابك.",
             comingSoonEn = "Disconnecting channels is coming soon.",
-        ) { json -> json.optBoolean("disconnected", json.optBoolean("ok", true)) }
+        ) { json -> json.requireTrue("disconnected", "ok", what = "channel disconnect") }
     }
 
     /** `GET /api/bot/notifications/settings` — fetches server-synced quiet hours & category preferences (P09-06). */
@@ -2816,7 +3153,11 @@ object BotApi {
         ) { json -> parseBotComputerQueueState(json) ?: BotComputerQueueState(queued = false) }
     }
 
-    /** `DELETE /api/bot/computer/queue` (fallback `POST /api/computer/queue/cancel`) — leaves the waiting queue. */
+    /**
+     * `DELETE /api/bot/computer/queue` (fallback `POST /api/computer/queue/cancel`) — leaves the waiting queue.
+     * Strict: 204 or an explicit `ok/left/cancelled == true`, otherwise [BotApiResult.Error]
+     * so the UI keeps the «بالدور» card (and its ticket) instead of dropping a live queue slot.
+     */
     suspend fun leaveComputerQueue(ticketId: String? = null): BotApiResult<Boolean> {
         val query = mapOf("ticketId" to ticketId?.trim()?.takeIf { it.isNotEmpty() })
         val primary = executeJson(
@@ -2824,7 +3165,7 @@ object BotApi {
             url = buildUrl("/api/bot/computer/queue", query),
             comingSoonAr = "إلغاء الانتظار في الدور قريباً على حسابك.",
             comingSoonEn = "Leaving the computer queue is coming soon.",
-        ) { json -> json.optBoolean("ok", true) }
+        ) { json -> json.requireTrue("ok", "left", "cancelled", what = "queue leave") }
         if (primary !is BotApiResult.ComingSoon) return primary
 
         val body = JSONObject().apply {
@@ -2836,6 +3177,6 @@ object BotApi {
             body = body,
             comingSoonAr = "إلغاء الانتظار في الدور قريباً على حسابك.",
             comingSoonEn = "Leaving the computer queue is coming soon.",
-        ) { json -> json.optBoolean("ok", true) }
+        ) { json -> json.requireTrue("ok", "left", "cancelled", what = "queue leave") }
     }
 }

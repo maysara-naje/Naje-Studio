@@ -75,6 +75,8 @@ data class Attachment(
     val fileId: String? = null,
     val sentBytes: Long = 0L,
     val totalBytes: Long = 0L,
+    /** Plain-text excerpt captured once on a background thread after upload, so later turns never decode on Main. */
+    val excerpt: String? = null,
     val error: String? = null,
 ) {
     val isText get() = mime.startsWith("text/") || mime.contains("json") || mime.contains("csv") || mime.contains("xml") || Regex("(?i)\\.(txt|md|csv|json|js|ts|tsx|py|kt|java|html|css|sql|yaml|yml)$").containsMatchIn(name)
@@ -281,8 +283,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             if (list.canScrollForward) list.scrollBy(100_000f)
         }
     }
-    LaunchedEffect(remoteId) { val rid = remoteId; if (!preview && rid != null && msgs.isEmpty()) {
-        runCatching { Backend.remoteMessages(rid) }.onSuccess { r -> msgs.addAll(r.map { m ->
+    LaunchedEffect(remoteId) { val rid = remoteId; if (!preview && rid != null) {
+        fun toMsg(m: JSONObject): Msg {
             val doc = m.optJSONObject("documentData")
             val docMedia = sourceDocFiles(ctx, doc)
             val u = m.optJSONObject("usage")
@@ -310,8 +312,29 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
             extractComputerSessionId(m)?.let { MsgExtrasStore.setComputerSessionId(msg.id, it) }
             val restoredSites = SearchSourcesStore.restoreFromMessageJson(ctx, rid, msg.id, msg.remoteId, msg.text, m)
-            if (restoredSites > 0) msg.copy(searches = restoredSites) else msg
-        }); restoreReactions(r, msgs) }.onFailure { it.rethrowIfJobCancelled(); attachErr = tr(R.string.s_0a51d9d6, userFacingError(it)) }
+            return if (restoredSites > 0) msg.copy(searches = restoredSites) else msg
+        }
+        runCatching { Backend.remoteMessages(rid) }.onSuccess { r ->
+            if (msgs.isEmpty()) {
+                msgs.addAll(r.map { m -> toMsg(m) }); restoreReactions(r, msgs)
+            } else {
+                // A locally cached thread must still pick up replies that landed on the server
+                // (web, or a background mission that finished while the app was closed).
+                val knownIds = msgs.mapNotNull { it.remoteId }.toSet()
+                val knownTexts = msgs.map { it.text.trim() }.filter { it.isNotEmpty() }.toSet()
+                var added = 0
+                r.forEach { m ->
+                    val role = m.optString("role")
+                    val content = m.optString("content")
+                    val mid = m.optString("_id").ifBlank { null }
+                    if (!isRemoteMessageKnown(knownIds, knownTexts, mid, role, content) &&
+                        (content.isNotBlank() || findMedia(m).isNotEmpty())) {
+                        msgs.add(toMsg(m)); added++
+                    }
+                }
+                if (added > 0) { restoreReactions(r, msgs); persist() }
+            }
+        }.onFailure { it.rethrowIfJobCancelled(); if (msgs.isEmpty()) attachErr = tr(R.string.s_0a51d9d6, userFacingError(it)) }
         loading = false } }
     val chatType = studio?.id ?: "chat"
     SideEffect {
@@ -359,19 +382,29 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     fun attachOneUri(u: Uri, retryId: Long? = null) {
         val max = 25 * 1024 * 1024
         val cr = ctx.contentResolver
-        val mime = cr.getType(u) ?: "application/octet-stream"
-        val meta = uriMeta(cr, u, "file")
-        if (meta.size > max) { attachErr = tr(R.string.s_ec896fa6); return }
-        val name = meta.name
         val id = retryId ?: System.nanoTime()
         attachUriMap[id] = u
         val existingIdx = attachments.indexOfFirst { it.id == id }
-        val placeholder = Attachment(name, mime, ByteArray(0), loading = true, id = id, totalBytes = meta.size.coerceAtLeast(0L))
+        val placeholder = Attachment("file", "application/octet-stream", ByteArray(0), loading = true, id = id, totalBytes = -1)
         if (existingIdx >= 0) attachments[existingIdx] = placeholder else attachments.add(placeholder)
         attachProg[id] = 0f
-        if (meta.size > 0) attachBytes[id] = 0L to meta.size
         Haptic.tick(view)
         scope.launch {
+            // ContentResolver queries can block on slow providers: resolve type/name/size off Main.
+            val mime = runCatching { cr.getType(u) }.getOrNull() ?: "application/octet-stream"
+            val meta = runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { uriMeta(cr, u, "file") } }.getOrNull()
+                ?: UriMeta("file", -1)
+            if (meta.size > max) {
+                attachErr = tr(R.string.s_ec896fa6)
+                attachProg.remove(id); attachBytes.remove(id); attachUriMap.remove(id)
+                attachments.removeAll { it.id == id }
+                return@launch
+            }
+            val name = meta.name
+            val iFirst = attachments.indexOfFirst { it.id == id }
+            if (iFirst < 0) { attachProg.remove(id); attachBytes.remove(id); attachUriMap.remove(id); return@launch }
+            attachments[iFirst] = Attachment(name, mime, ByteArray(0), loading = true, id = id, totalBytes = meta.size.coerceAtLeast(0L))
+            if (meta.size > 0) attachBytes[id] = 0L to meta.size
             val parent = this
             val gate = java.util.concurrent.atomic.AtomicLong(0)
             val got = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -435,7 +468,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 attachErr = null
                 attachProg[id] = 0.25f
                 attachBytes[id] = (bytes.size / 4L) to bytes.size.toLong()
-                val textBody = if (a.isText) a.bytes.decodeToString().take(200_000) else null
+                val textBody = if (a.isText) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.bytes.decodeToString().take(200_000) } else null
                 val packed = if (a.isText) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { a.b64() }
                 runCatching {
                     if (a.isText) Backend.sourceAdd(workspaceId, "text", a.name, textBody, null, null, null)
@@ -485,12 +518,18 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 attachments[j] = attachments[j].copy(loading = false, error = errTxt)
                 return@launch
             }
+            val note = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { fileExcerpt(a.name, a.mime, bytes) }
+            // The server already holds the file: drop raw bytes for opaque binaries (video/pdf/zip keep up to 25MB each).
+            // Text and images stay in memory: excerpts, source snippets and dev image payloads are built from them.
+            val keepBytes = a.isText || a.isImage
             attachments[j] = a.copy(
                 loading = false,
+                bytes = if (keepBytes) bytes else ByteArray(0),
                 uploadedUrl = uploaded.url.takeIf { it.isNotBlank() },
                 fileId = uploaded.fileId,
                 sentBytes = bytes.size.toLong(),
                 totalBytes = bytes.size.toLong(),
+                excerpt = note,
                 error = null,
             )
             if (name !in attachNames) attachNames.add(name)
@@ -611,7 +650,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 MsgExtrasStore.setSandboxResult(m.id, parsed.toJson())
                 if (usageObj != null) MsgExtrasStore.setUsageCost(m.id, usageObj)
                 msgs.add(m)
-                remote("assistant", summaryText)
+                tagRemoteId(msgs, m.id, remote("assistant", summaryText))
                 persist()
                 endSt = if (parsed.ok) "done" else "failed"
                 if (parsed.ok) Haptic.confirm(view)
@@ -654,20 +693,37 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         held.clear(); clearPendingUsers()
         return pendingHeld
     }
+    // Synchronous local stop of any running turn/mission, plus a best-effort server cancel.
+    // Unlike cancelActiveMission it posts no chat note and preserves `held` (queued steering follows the next turn).
+    fun stopTurnNow() {
+        stopReq = true
+        turnJob?.cancel()
+        missionPollJob?.cancel()
+        liveMission?.let { mid ->
+            if (!preview) scope.launch { runCatchingCancellable { Backend.call(agentMissionCancelPath(mid), JSONObject()) } }
+            BgTasks.finish(mid, "cancelled")
+        }
+        liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; cancellingMission = false
+        detached = false; busy = false; stopReq = false
+    }
     fun send(text: String, again: Boolean = false) {
         val raw = text.trim(); if (raw.isEmpty()) return
         SessionGreeting.shown = true
-        pendingEdit?.let { target ->
-            val dropped = removeFromAndAfter(msgs, target)
-            pendingEdit = null
-            composerBeforeEdit = null
-            if (dropped.isNotEmpty()) scope.launch { deleteRemoteMessages(dropped); persist() }
+        // Deleting history is destructive: only do it after every gate below has passed.
+        fun applyPendingEdit() {
+            pendingEdit?.let { target ->
+                val dropped = removeFromAndAfter(msgs, target)
+                pendingEdit = null
+                composerBeforeEdit = null
+                if (dropped.isNotEmpty()) scope.launch { deleteRemoteMessages(dropped); persist() }
+            }
         }
         if (!preview && studioLocked(studio?.id ?: chatType)) { PayGate.show = true; return }
         val qMsg = if (busy) null else quote
         val t = buildQuotedPrompt(qMsg?.text?.take(600), raw)
         if (busy) {
             // Queued while work is running: show as pending under the user bubble; never insert auto/system ack replies.
+            applyPendingEdit()
             msgs.add(Msg("user", t, kind = "pending")); input = ""
             if (preview) return
             scope.launch {
@@ -692,6 +748,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         stopReq = false
                     }
                     else -> {
+                        // Applied to the live tools via `steer` only: runPlan drains each steered
+                        // item out of `held` as it consumes it, so it is never re-sent (and re-billed)
+                        // as a fresh turn when the mission finishes. `held` still gets it because a
+                        // server-driven mission (poll loop) has no local steer consumer and resends via held.
                         held.add(t)
                         steer.add(t)
                         liveMission?.let { mid ->
@@ -713,10 +773,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             return }
         if (attachments.any { it.loading || it.error != null }) return
         if (!preview && studio?.id == "agent" && SpendGuard.holdFirst { send(raw) }) return
+        applyPendingEdit()
         if (qMsg != null) quote = null
         val pending = attachments.toList(); attachments.clear(); val names = attachNames.toList(); if (studio?.id != "source") attachNames.clear()
         val fileBody = pending.mapNotNull { attachmentMemoryNote(it) }.joinToString("\n\n").take(16000)
-        if (!again) msgs.add(Msg("user", raw.substringBefore("\n\n[files]\n") + if (names.isNotEmpty() && studio?.id != "source") tr(R.string.s_9f4a9fe9) + names.joinToString(tr(R.string.s_8a78cc5f)) else "", quote = qMsg?.text?.take(140), quoteId = qMsg?.id, fileBody = fileBody))
+        val sentUser: Msg? = if (!again) Msg("user", raw.substringBefore("\n\n[files]\n") + if (names.isNotEmpty() && studio?.id != "source") tr(R.string.s_9f4a9fe9) + names.joinToString(tr(R.string.s_8a78cc5f)) else "", quote = qMsg?.text?.take(140), quoteId = qMsg?.id, fileBody = fileBody).also { msgs.add(it) } else null
         input = ""; busy = true; liveToolLabel = ""
         turnJob = scope.launch {
             if (preview) { busy = false; return@launch }
@@ -739,16 +800,21 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             try {
             track = true; workerId = liveId; WorkLive.begin(liveId); BgTasks.start(liveId, section, t.take(140))
             // Reaction-only turn (t448u): Naje Lite judges (structured output) that this message needs no written reply → one emoji, no text.
-            if (pending.isEmpty() && msgs.size > 1 && t.length <= 160) {
+            if (shouldUseConverseTurn(studio?.id, pending.isEmpty(), msgs.size, t.length, again)) {
                 val hist = msgs.dropLast(1).filter { it.text.isNotBlank() && it.kind != "progress" }.map { (if (it.role == "user") "user" else "assistant") to it.text }
-                Converse.turn(studio?.id ?: "chat", hist, listOf(t))?.takeIf { it.silent }?.reaction?.let { e ->
-                    val um = msgs.last(); val rid = remote("user", t, JSONObject().put("reaction", e).put("reactedBy", "naje"))
+                Converse.turn("chat", hist, listOf(t))?.takeIf { it.silent }?.reaction?.let { e ->
+                    val um = sentUser ?: msgs.last(); val rid = remote("user", t, JSONObject().put("reaction", e).put("reactedBy", "naje"))
                     val i = msgs.indexOfFirst { it.id == um.id }; val m2 = um.copy(remoteId = rid); if (i >= 0) msgs[i] = m2; Reactions.map[m2.id] = e
                     endTurn(false); return@launch }
             }
-            remote("user", t)
+            val userRid = remote("user", t)
+            if (sentUser != null) tagRemoteId(msgs, sentUser.id, userRid)
+            else if (userRid != null) {
+                val i = msgs.indexOfLast { it.role == "user" && it.remoteId == null && it.text == t }
+                if (i >= 0) msgs[i] = msgs[i].copy(remoteId = userRid)
+            }
             val effMode = if (autoMode != null && mode == autoMode) {
-                val hist = org.json.JSONArray().apply { msgs.dropLast(1).takeLast(4).forEach { put(JSONObject().put("role", it.role).put("text", it.text.take(300))) } }
+                val hist = org.json.JSONArray().apply { msgs.dropLast(1).takeLast(2).forEach { put(JSONObject().put("role", it.role).put("text", it.text.take(150))) } }
                 val m = runCatching { Backend.v1("/decide", JSONObject().put("task", "build_mode").put("text", t).put("studio", studio!!.id).put("history", hist).put("has_workspace", workspaceId != null)).optString("mode") }.getOrNull()
                 val label = when (m) { "plan_first" -> tr(R.string.s_8fc75cd7); "execute", "brief" -> tr(R.string.s_7651effd); "audit" -> tr(R.string.s_f73ee1fe); else -> tr(R.string.s_b9dae952) }
                 decidedMode = label; label
@@ -807,12 +873,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     }
                 }
 
-                val filesArr = JSONArray().apply {
-                    pending.forEach { a ->
-                        put(JSONObject().put("name", a.name).put("mimeType", a.mime).put("data", a.dataUrl()).apply {
-                            a.uploadedUrl?.let { put("url", it) }
-                            a.fileId?.let { put("fileId", it) }
-                        })
+                // Base64-encoding multi-MB attachments must not run on Main; prefer the uploaded
+                // reference and only inline data when the upload never produced one.
+                val filesArr = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    JSONArray().apply {
+                        pending.forEach { a ->
+                            val data = if (a.uploadedUrl.isNullOrBlank() && a.fileId.isNullOrBlank()) a.dataUrl() else null
+                            put(buildFilePayload(a.name, a.mime, a.uploadedUrl, a.fileId, data))
+                        }
                     }
                 }
                 val genBody = JSONObject()
@@ -1074,7 +1142,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     MsgExtrasStore.computerSessionId(cur.id)?.let { put("computerSessionId", it) }
                     SearchSourcesStore.toJsonArray(cur.id)?.let { put("searchSources", it) }
                 }.takeIf { it.length() > 0 }
-                if (cur.kind != "error" && cur.kind != "insufficient") remote("assistant", acc.toString(), saveExtra)
+                if (cur.kind != "error" && cur.kind != "insufficient") tagRemoteId(msgs, cur.id, remote("assistant", acc.toString(), saveExtra))
                 endTurn(endStatus == "done" && stopIns == null && cur.kind != "error" && cur.kind != "insufficient")
                 return@launch
             }
@@ -1098,8 +1166,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     )
                     if (i >= 0) msgs[i] = cur
                 }
-                val imgs = developerChatImages(pending)
-                val fileNotes = developerChatFileNotes(pending)
+                val (imgs, fileNotes) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    developerChatImages(pending) to developerChatFileNotes(pending)
+                }
                 val grounded = if (fileNotes.isBlank()) t else t + "\n\n" + fileNotes
                 val body = JSONObject().put("prompt", grounded).put("history", history).put("images", imgs).put("workspaceId", ws ?: "")
                     .put("modelTier", if (studio?.id == "source") "lite" else (tier.second ?: "core"))
@@ -1247,6 +1316,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                                 cur = cur.copy(text = userFacingError(e), kind = "error")
                                 msgs[i] = cur
                             }
+                        } else {
+                            // Mid-stream failure with a partial reply: keep the partial text but mark the
+                            // bubble as an error with a clear notice, and never save it as a complete answer.
+                            val i = msgs.indexOfFirst { it.id == cur.id }
+                            if (i >= 0) {
+                                cur = cur.copy(text = (acc.toString().trimEnd() + "\n\n" + userFacingError(e)).trim(), kind = "error")
+                                msgs[i] = cur
+                            }
                         }
                     }
                 stopIns?.let { ins ->
@@ -1279,7 +1356,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         put("documentData", cleanDoc)
                     }
                 }.takeIf { it.length() > 0 }
-                if (cur.kind != "error" && cur.kind != "insufficient") remote("assistant", acc.toString(), saveExtra)
+                if (cur.kind != "error" && cur.kind != "insufficient") tagRemoteId(msgs, cur.id, remote("assistant", acc.toString(), saveExtra))
                 endTurn(endStatus == "done" && stopIns == null && cur.kind != "error" && cur.kind != "insufficient")
                 return@launch
             }
@@ -1299,7 +1376,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 agentSources.forEach { s -> put(JSONObject().put("id", s.optString("id")).put("title", s.optString("title")).put("type", s.optString("type", "file"))) }
             }
             val c = Backend.ctx(studio?.id, mode, JSONObject().put("chatId", remoteId ?: localId).put("studioBrief", studio?.brief ?: "")
-                .put("intent", when (effMode) { tr(R.string.s_8fc75cd7) -> if (isAgent) "execute" else "plan_first"; tr(R.string.s_7651effd) -> if (SpendGuard.autoAllow || isAgent) "execute" else "plan_first"; else -> "converse" })
+                .put("intent", agentIntentForMode(effMode, isAgent, SpendGuard.autoAllow, tr(R.string.s_8fc75cd7), tr(R.string.s_7651effd)))
                 .put("sources", sources)
                 .put("sourceManifest", sourceManifest)
                 .put("sourceCount", sources.length())
@@ -1308,7 +1385,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         put("uiHandoff", "المستخدم نقل ملف واجهة جاهز. ابدأ إنشاء الموقع منه مباشرة. لا تسأل إن كان يريد موقعًا، ولا تعِد تصميم الواجهة من الصفر.")
                     }
                 })
-            val autoExec = isAgent && effMode != tr(R.string.s_b9dae952)
+            val autoExec = agentAutoExec(isAgent, effMode, tr(R.string.s_7651effd))
             val turnCall = runCatchingCancellable {
                 if (isAgent) agentChatTurn(msgs, remoteId, autoExec, c, agentMemory, najeComputer = najeComputer.enabled)
                 else Backend.chatTurn(msgs, tier.second, c, agentMemory, najeComputer = najeComputer.enabled)
@@ -1338,7 +1415,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         turnCuJson?.let { put("computerUse", it) }
                         turnSid?.let { put("computerSessionId", it) }
                     }
-                    remote("assistant", launchText, launchExtra)
+                    tagRemoteId(msgs, launchMsg.id, remote("assistant", launchText, launchExtra))
                     serverMission?.let { mObj ->
                         if (!mObj.has("_id")) mObj.put("_id", serverMissionId)
                         val idxM = agentMissions.indexOfFirst { it.optString("_id").ifBlank { it.optString("id") } == serverMissionId }
@@ -1379,6 +1456,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             runCatchingCancellable { Backend.call(agentMissionCancelPath(serverMissionId), JSONObject()) }
                         })
                         var misses = 0
+                        var lastSyncKey: Pair<Long, Int>? = null
                         while (liveMission == serverMissionId) {
                             val d = runCatchingCancellable { Backend.fsGet("autonoma_missions", serverMissionId) }.getOrNull()
                             if (d == null) {
@@ -1418,17 +1496,21 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                                     ad.optString("previewUrl").takeIf { it.startsWith("http") }?.let { u -> BuildView.url = u }
                                 }
                             }
-                            // Pull any server-written wave handoff / completion messages from Firestore
+                            // Pull any server-written wave handoff / completion messages from Firestore, but only
+                            // when the mission actually moved (updatedAt / completed steps) — not every 2.5s.
                             remoteId?.let { rid ->
-                                runCatching { Backend.remoteMessages(rid) }.getOrNull()?.forEach { rm ->
+                                val key = missionProgressKey(d)
+                                if (key == lastSyncKey) return@let
+                                lastSyncKey = key
+                                val fetched = runCatching { Backend.remoteMessages(rid) }.getOrNull() ?: return@let
+                                val knownIds = msgs.mapNotNull { it.remoteId }.toSet()
+                                val knownTexts = msgs.filter { it.role == "assistant" }.map { it.text.trim() }.filter { it.isNotEmpty() }.toSet()
+                                fetched.forEach { rm ->
                                     if (rm.optString("role") != "user") {
                                         val rmId = rm.optString("_id").ifBlank { null }
                                         val rmContent = rm.optString("content")
-                                        val already = msgs.any { ex ->
-                                            (rmId != null && ex.remoteId == rmId) ||
-                                                (rmContent.isNotBlank() && ex.role == "assistant" && ex.text.trim() == rmContent.trim())
-                                        }
-                                        if (!already && (rmContent.isNotBlank() || rm.optJSONArray("artifacts") != null || extractComputerSessionId(rm) != null)) {
+                                        if (!isRemoteMessageKnown(knownIds, knownTexts, rmId, rm.optString("role"), rmContent) &&
+                                            (rmContent.isNotBlank() || rm.optJSONArray("artifacts") != null || extractComputerSessionId(rm) != null)) {
                                             val doc = rm.optJSONObject("documentData")
                                             val msgMedia = (findMedia(rm) + sourceDocFiles(ctx, doc)).distinct()
                                             val mNew = Msg("assistant", rmContent, media = msgMedia, remoteId = rmId)
@@ -1535,7 +1617,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         MsgExtrasStore.computerUseJson(lastM.id)?.let { put("computerUse", it) }
                         MsgExtrasStore.computerSessionId(lastM.id)?.let { put("computerSessionId", it) }
                     }.takeIf { it.length() > 0 }
-                    remote("assistant", lastM.memoryText(), extra)
+                    tagRemoteId(msgs, lastM.id, remote("assistant", lastM.memoryText(), extra))
                 }
             }.onFailure { e ->
                 e.rethrowIfJobCancelled()
@@ -1660,7 +1742,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 for (k in 0 until tcs.length()) {
                     val tc = tcs.optJSONObject(k) ?: continue; val key = "$missionId:step_${i + 1}:${tc.optString("id")}:1"
                     // Mid-run steering: anything the user typed while this ran is applied from the next tool call on.
-                    val steerNow = steer.toList(); if (stopReq || steerNow.isNotEmpty()) { steer.clear(); steered += steerNow
+                    val steerNow = drainSteer(steer, held); if (stopReq || steerNow.isNotEmpty()) { steered += steerNow
                         if (stopReq) { stopReq = false; held.clear(); clearPendingUsers(); detached = false; liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; steps[i] = steps[i].copy(status = "pending"); write(JSONObject().put("status", "cancelled").put("checkpoint", JSONObject().put("index", i).put("title", "user_stop").put("at", System.currentTimeMillis())))
                             upd(steps.toList(), tr(R.string.bg_cancelled)); busy = false; persist(); return@launch }
                         steps[i] = steps[i].copy(output = (steps[i].output + "\n" + tr(R.string.st_applied) + " " + steerNow.joinToString(" / ")).trim()); upd(steps.toList())
@@ -1682,6 +1764,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             put("chatId", remoteId ?: localId)
                         } })
                         .put("brandContext", brand).put("missionContext", mctx).put("stepTitle", tc.optString("title")).put("idempotencyKey", k2).apply { if (najeComputer.enabled) put("najeComputer", true) }
+                    suspend fun cancelledByUser(): Nothing {
+                        stopReq = false; held.clear(); clearPendingUsers(); detached = false
+                        liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""
+                        steps[i] = steps[i].copy(status = "pending")
+                        write(JSONObject().put("status", "cancelled").put("checkpoint", JSONObject().put("index", i).put("title", "user_stop").put("at", System.currentTimeMillis()))))
+                        upd(steps.toList(), tr(R.string.bg_cancelled)); busy = false; persist()
+                        throw kotlinx.coroutines.CancellationException("user-stop")
+                    }
                     suspend fun exec(k2: String, note: String?): JSONObject = if (tc.optString("name") == "fullstack_engineer") { val t0 = System.currentTimeMillis() / 1000 - 15
                         // The chat's project may exist before this step (created on the first send): remember its version to see a new one land.
                         val pid0 = BuildPub.projectId(ctx); val v0 = if (pid0 == null) 0 else loadBuildProjects(false).firstOrNull { it.optString("id") == pid0 }?.optInt("current_version") ?: 0
@@ -1694,21 +1784,28 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         done ?: throw ApiError(tr(R.string.s_4f2b6262))
                     } catch (e: Throwable) {
                         if (e.isJobCancellation()) throw e
+                        // Only transport drops (offline/timeout) are worth waiting for: an explicit server
+                        // rejection (error event, 401/402, out of points) is final — fail fast instead of
+                        // polling for up to 3 + 15 minutes while the user watches a stuck mission.
+                        if (!isRetryableNetworkError(e)) throw e
                         // The build keeps running on the server when the stream drops (timeout, app in background):
                         // wait for the project this step started and adopt it instead of failing the mission.
-                        suspend fun fresh(): JSONObject? = loadBuildProjects(false).let { ps -> ps.firstOrNull { pid0 != null && it.optString("id") == pid0 } ?: ps.firstOrNull { it.optLong("created_at") >= t0 } ?: ps.firstOrNull { it.optLong("updated_at") >= t0 } }
+                        suspend fun fresh(): JSONObject? = runCatchingCancellable { loadBuildProjects(false) }.getOrNull()
+                            ?.let { ps -> ps.firstOrNull { pid0 != null && it.optString("id") == pid0 } ?: ps.firstOrNull { it.optLong("created_at") >= t0 } ?: ps.firstOrNull { it.optLong("updated_at") >= t0 } }
                         // Built = a version newer than before this step, with a live preview.
                         fun built(p: JSONObject) = p.optInt("current_version") > (if (p.optString("id") == pid0) v0 else 0) && p.optString("preview_url").startsWith("http")
                         // The drop is often the network itself: keep looking for up to 3 min until it is back.
                         var found: JSONObject? = fresh(); val seek = System.currentTimeMillis() + 180_000
-                        while (found == null && System.currentTimeMillis() < seek) {
+                        while (found == null && !stopReq && System.currentTimeMillis() < seek) {
                             steps[i] = steps[i].copy(output = if (Lang.en) "Connection dropped — reconnecting to the build…" else "انقطع الاتصال — عم نرجع نتصل بالبناء…"); upd(steps.toList())
                             kotlinx.coroutines.delay(10_000); found = fresh() }
+                        if (stopReq) cancelledByUser()
                         var proj: JSONObject = found ?: throw e
                         val until = System.currentTimeMillis() + 900_000
-                        while (!built(proj) && System.currentTimeMillis() < until) {
+                        while (!built(proj) && !stopReq && System.currentTimeMillis() < until) {
                             steps[i] = steps[i].copy(output = if (Lang.en) "Still building on the server…" else "البناء مكمّل على السيرفر…"); upd(steps.toList())
                             kotlinx.coroutines.delay(10_000); proj = fresh() ?: proj }
+                        if (stopReq) cancelledByUser()
                         if (!built(proj)) throw e
                         BuildPub.adopt(ctx, proj, null); BuildView.url = proj.optString("preview_url").takeIf { it.startsWith("http") }
                         JSONObject().put("output", JSONObject().put("projectName", proj.optString("name")).put("previewUrl", proj.optString("preview_url")).put("message", (if (Lang.en) "Site ready: " else "الموقع جاهز: ") + proj.optString("name")))
@@ -1777,7 +1874,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 // A failed side step in an Agent mission doesn't stop the fullstack_engineer step after it.
                 val siteLater = isAgent && (i + 1 until steps.size).any { n -> wsteps.optJSONObject(n)?.optJSONArray("toolCalls")?.let { a2 -> (0 until a2.length()).any { a2.optJSONObject(it)?.optString("name") == "fullstack_engineer" } } == true }
                 if (!ok && siteLater) continue
-                if (!ok) { write(JSONObject().put("status", "failed")); upd(steps.toList(), (if (Lang.en) "The mission stopped at: ${steps[i].title}." else "توقّفت المهمة عند: ${steps[i].title}."), "error"); remote("assistant", cur.text)
+                if (!ok) { write(JSONObject().put("status", "failed")); upd(steps.toList(), (if (Lang.en) "The mission stopped at: ${steps[i].title}." else "توقّفت المهمة عند: ${steps[i].title}."), "error"); tagRemoteId(msgs, cur.id, remote("assistant", cur.text))
                     if (held.isNotEmpty()) { held.clear(); clearPendingUsers() }
                     liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; detached = false
                     busy = false; persist(); return@launch }
@@ -1790,7 +1887,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             val parsedDoneArts = extractArtifactsFromMissions(listOf(finalDoc), emptyList())
             val completionText = if (studio?.id == "agent") buildLocalMissionSummary(p.optString("missionTitle"), parsedDoneArts) else (tr(R.string.s_45a65c35) + p.optString("missionTitle"))
             upd(steps.toList(), completionText, "result", allMedia.distinct())
-            remote("assistant", cur.text + "\n" + allMedia.joinToString("\n"))
+            tagRemoteId(msgs, cur.id, remote("assistant", cur.text + "\n" + allMedia.joinToString("\n")))
             liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""
             planFinished = true
             handBuild(cur.text, true)
@@ -1861,9 +1958,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
         }
     }
-    val agentArtifacts = remember(agentMissions.toList(), msgs.toList(), preview, agentTab) {
-        val extracted = extractArtifactsFromMissions(agentMissions.toList(), msgs.toList())
-        if (preview && extracted.isEmpty() && agentTab == "results") previewSampleArtifacts() else extracted
+    // Artifact extraction parses JSON across every message: only compute it for the Agent studio, and key
+    // on the message count (not the list instance) so each streamed token doesn't re-run it on the Main thread.
+    val agentArtifacts = remember(agentMissions.toList(), msgs.size, preview, agentTab, studio?.id) {
+        if (studio?.id != "agent") emptyList()
+        else {
+            val extracted = extractArtifactsFromMissions(agentMissions.toList(), msgs.toList())
+            if (preview && extracted.isEmpty() && agentTab == "results") previewSampleArtifacts() else extracted
+        }
     }
     val dock = rememberComposerDock(); val dockH = dock.inset()
     val activeBubbleBar = remember { mutableStateOf<Any?>(null) }
@@ -1928,10 +2030,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 CompositionLocalProvider(LocalMsgId provides m.id,
-                    LocalQueuedActions provides rememberQueuedActions(msgs, held, held,
-                        onStop = { turnJob?.cancel(); missionPollJob?.cancel(); stopReq = false; busy = false; detached = false; liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = "" },
+                    LocalQueuedActions provides rememberQueuedActions(msgs, steer, held,
+                        onStop = { stopTurnNow() },
                         sendNow = { text -> send(text) })) {
-                    MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ busy = false; composerBeforeEdit = input; pendingEdit = m; input = m.text; ComposerFocus.request() }) else null, tapBar = !isBlackBubbleStudio && (isBuildOrUi || isDeveloper), onAssistantTap = if (isBlackBubbleStudio) ({ activeBubbleBar.value = if (activeBubbleBar.value == m.id) null else m.id }) else null) {
+                    MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ stopTurnNow(); composerBeforeEdit = input; pendingEdit = m; input = m.text; ComposerFocus.request() }) else null, tapBar = !isBlackBubbleStudio && (isBuildOrUi || isDeveloper), onAssistantTap = if (isBlackBubbleStudio) ({ activeBubbleBar.value = if (activeBubbleBar.value == m.id) null else m.id }) else null) {
                         MessageView(
                             m,
                             busy || sandboxRunning,
@@ -2093,7 +2195,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 ?: msgs.firstOrNull { it.role == "user" }?.text?.lineSequence()?.firstOrNull()?.trim()?.take(40)?.takeIf { it.isNotBlank() }
         }
         if (isBuild) LaunchedEffect(msgs.size, BuildPub.project) {
-            BuildView.url = BuildPub.openUrl() ?: BuildPub.project?.optString("preview_url")?.takeIf { it.isNotBlank() } ?: if (preview && msgs.any { it.kind == "result" }) "https://naje.qelva.site" else null
+            // Never wipe a live SSE-provided URL with null while a new build is still loading:
+            // only assign when a real URL is available.
+            nextBuildViewUrl(
+                BuildView.url,
+                BuildPub.openUrl(),
+                BuildPub.project?.optString("preview_url")?.takeIf { it.isNotBlank() },
+                if (preview && msgs.any { it.kind == "result" }) "https://naje.qelva.site" else null,
+            )?.let { BuildView.url = it }
         }
         if (isBuild) PublishHost(preview, pubAppName())
         if (preview && PreviewFlags.sub.startsWith("pub-")) LaunchedEffect(msgs.size) { kotlinx.coroutines.delay(400); runCatching { list.scrollToItem(msgs.size + 1) } }
@@ -2244,17 +2353,12 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             najeComputer = if (isBuildOrUi || isAgent || isDeveloper) najeComputer else null,
             onSendComputerPrompt = if (isBuildOrUi || isAgent || isDeveloper) ({ msg -> najeComputer.enabled = true; send(msg) }) else null,
             onStop = {
-                stopReq = true
-                held.clear(); clearPendingUsers(); detached = false
                 val id = workerId
-                scope.launch { id?.let { BgTasks.items.firstOrNull { t -> t.id == it }?.stop?.let { s -> runCatchingCancellable { s() } } } }
+                stopTurnNow()
+                scope.launch { id?.let { wid -> BgTasks.items.firstOrNull { t -> t.id == wid }?.stop?.let { s -> runCatchingCancellable { s() } } } }
                 id?.let { BgTasks.finish(it, "cancelled") }
-                turnJob?.cancel()
-                missionPollJob?.cancel()
+                held.clear(); clearPendingUsers()
                 if (isBuild) BuildPub.working = false
-                liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; cancellingMission = false
-                busy = false
-                stopReq = false
             }) { send(input) }
         }
         if (showModelSheet && (isDeveloper || studio?.id == "source")) {
@@ -2349,7 +2453,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
         else androidx.compose.ui.text.input.VisualTransformation.None
     }
     val hasText = displayInput.isNotBlank()
-    val ready = hasText && !holdSend
+    val showStop = busy && onStop != null
+    val ready = composerReady(hasText, holdSend, busy)
     val modes = studio?.modes ?: emptyList()
     val picked = modeRows && modes.isNotEmpty() && mode != (autoMode ?: modes.first())
     Column(Modifier.fillMaxWidth().background(Color.Transparent).padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 10.dp)) {
@@ -2409,14 +2514,15 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     val showTalk = !hasText && !dictation.active && !busy && studio == null
-                    val face = when { showTalk -> "talk"; ready -> "go"; else -> "idle" }
+                    val face = composerFace(showTalk, ready, showStop)
                     val view = androidx.compose.ui.platform.LocalView.current
                     PopSwap(face) {
                     val sendShape = if (buildBox) RoundedCornerShape(12.dp) else CircleShape
                     val sendBg = W.ink
                     val sendFg = W.inverse
-                    Box(Modifier.size(36.dp).pressScale(.92f).clip(sendShape).background(if (showTalk || ready) sendBg else if (buildBox) (if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)) else W.zinc300).clickable(enabled = showTalk || ready) {
+                    Box(Modifier.size(36.dp).pressScale(.92f).clip(sendShape).background(if (showStop) Color(0xFFEF4444) else if (showTalk || ready) sendBg else if (buildBox) (if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)) else W.zinc300).clickable(enabled = showStop || showTalk || ready) {
                         when {
+                            showStop -> onStop?.invoke()
                             showTalk -> LiveCall.open = true
                             else -> {
                                 if (dictation.active) dictation.commitAndStop()
@@ -2425,6 +2531,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         }
                     }, contentAlignment = Alignment.Center) {
                         when {
+                            showStop -> Icon(LuSquare, if (Lang.en) "Stop" else "إيقاف", tint = Color.White, modifier = Modifier.size(14.dp))
                             showTalk -> Icon(NajeCallWave, if (Lang.en) "Call" else "مكالمة", tint = sendFg, modifier = Modifier.size(18.dp))
                             else -> Icon(if (buildBox) LuArrowUpBold else LuArrowUp, if (Lang.en) "Send" else "إرسال", tint = if (ready || buildBox) sendFg else Color.White, modifier = Modifier.size(if (buildBox) 20.dp else 18.dp))
                         }
@@ -3520,7 +3627,9 @@ fun sourceDocFiles(ctx: Context, d: JSONObject?): List<String> {
             sanitizeArtifactFileName(d.optString("title").ifBlank { "naje-file" }, "naje-file") + "." + ext
         }
         val safeName = if (rawName.contains('.')) rawName else "$rawName.$ext"
-        val f = runCatching { resolveSafeFile(dir, safeName) }.getOrNull()
+        // resolveSafeFile already pins the path inside dir (canonical check); resolveUniqueFile additionally
+        // avoids silently overwriting a previous download that used the same server-supplied name.
+        val f = runCatching { resolveUniqueFile(dir, safeName) }.getOrNull()
         if (f != null) runCatching {
             f.writeBytes(android.util.Base64.decode(b64.substringAfter(",", b64), android.util.Base64.DEFAULT))
             val url = "file://" + f.path

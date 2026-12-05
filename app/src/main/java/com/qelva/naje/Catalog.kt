@@ -14,7 +14,7 @@ val TEXT_TIERS get() = listOf(Opt("lite", "Naje Lite", tr(R.string.s_bd1d1402)),
     Opt("ultra", "Naje Ultra", if (Lang.en) "Deepest — maximum reasoning capacity." else "الأعمق — أقصى قدرة استدلالية."))
 // No fixed prices here: costs come only from GenPricing (live /api/pricing/current).
 val IMAGE_MODELS = listOf(Opt("lite", "Naje Imagine Lite"), Opt("spectra", "Naje Imagine"), Opt("nova", "Naje Imagine Pro"))
-val IMAGE_QUALITY = listOf(Opt("standard", "Standard 1K"), Opt("hd", "HD 2K"))
+val IMAGE_QUALITY = listOf(Opt("standard", "Standard 1K"), Opt("hd", "HD 2K"), Opt("ultra", "Ultra 4K"))
 val IMAGE_PRESETS get() = listOf(Opt("", tr(R.string.s_503ef21e), ""), Opt("ig_square", tr(R.string.s_d76de130), "1:1"), Opt("ig_portrait", tr(R.string.s_aaefc168), "4:5"), Opt("ig_story", tr(R.string.s_17d305df), "9:16"),
     Opt("fb_post", tr(R.string.s_912be952), "1:1"), Opt("fb_cover", tr(R.string.s_e8f9155e), "16:9"), Opt("tw_post", tr(R.string.s_dc8b25ed), "16:9"), Opt("tw_header", tr(R.string.s_d53efacb), "16:9"),
     Opt("yt_thumb", tr(R.string.s_5abfc3b3), "16:9"), Opt("yt_cover", tr(R.string.s_3de8c8c2), "16:9"), Opt("li_post", tr(R.string.s_307b0ca7), "1:1"), Opt("li_cover", tr(R.string.s_f176671b), "16:9"),

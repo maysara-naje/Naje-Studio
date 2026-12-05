@@ -2076,7 +2076,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         val pubKey = remoteId ?: localId
         if (isBuildOrUi) {
             LaunchedEffect(pubKey) {
-                BuildPub.bind(ctx, pubKey, preview)
+                // Migrate the local build only when THIS conversation upgrades its temp
+                // android-* id to its server id — never on a plain switch to another chat.
+                val upgradeFrom = localId.takeIf { it != pubKey && it.startsWith("android-") && remoteId != null && pubKey == remoteId }
+                BuildPub.bind(ctx, pubKey, preview, migrateFrom = upgradeFrom)
                 if (isBuild) {
                     if (preview) { BuildPub.project = previewPubProject(PreviewFlags.sub !in listOf("pub-new", "pub-card-new")); BuildPub.sheet = when (PreviewFlags.sub) {
                         "pub-new", "publish", "pub-live", "pub-unpublish" -> "publish"; "pub-settings" -> "settings"; "pub-secrets" -> "secrets"; "pub-access" -> "access"

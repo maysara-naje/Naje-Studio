@@ -314,9 +314,9 @@ class BlocksFixesTest {
 
     @Test
     fun readCappedBytes_enforcesCap() {
-        assertEquals("hello", String(readCappedBytes(ByteArrayInputStream("hello".toByteArray()), 100)!!))
-        assertNull(readCappedBytes(ByteArrayInputStream("hello world".toByteArray()), 5))
-        val exact = readCappedBytes(ByteArrayInputStream(ByteArray(10) { 1 }), 10)
+        assertEquals("hello", String(readCappedBytes(ByteArrayInputStream("hello".toByteArray()), 100L)!!))
+        assertNull(readCappedBytes(ByteArrayInputStream("hello world".toByteArray()), 5L))
+        val exact = readCappedBytes(ByteArrayInputStream(ByteArray(10) { 1 }), 10L)
         assertNotNull(exact)
         assertEquals(10, exact!!.size)
     }

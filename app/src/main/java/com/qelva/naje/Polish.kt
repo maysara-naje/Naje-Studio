@@ -302,7 +302,7 @@ fun bidiIsolate(s: String): String = if (s.isBlank()) s else "\u2068${keepLatn(s
 
 /** Vendor/model names that must never reach the user inside a raw error line. Backstop for [humanError]: [brand] scrubs prose mentions but leaves versioned ids like "gemini-2.5" intact, so a match here shows the human fallback instead. */
 private val VENDOR_IN_ERROR = Regex(
-    """(?<![\w/])(?:gemini|vertex|imagen|veo|openai|chatgpt|gpt(?:-?\d[\w.]*)?|Muse|anthropic|deepseek|kimi|moonshot|nvidia|gro[kq]|xai|llama|mistral|qwen|elevenlabs|chirp|midjourney|sora|flux|google\s+(?:ai|cloud)|palm|bard|dall-?e|whisper|gemma|lyria|nano[-\s]?banana|جيميني|جيمناي)(?:[\s._-]*\d+(?:\.\d+)?)?(?![\w])""",
+    """(?<![\w/])(?:gemini|vertex|imagen|veo|openai|chatgpt|gpt(?:-?\d[\w.]*)?|Muse|claude|anthropic|deepseek|kimi|moonshot|nvidia|gro[kq]|xai|llama|mistral|qwen|elevenlabs|chirp|midjourney|sora|flux|google\s+(?:ai|cloud)|palm|bard|dall-?e|whisper|gemma|lyria|nano[-\s]?banana|جيميني|جيمناي)(?:[\s._-]*\d+(?:\.\d+)?)?(?![\w])""",
     RegexOption.IGNORE_CASE,
 )
 

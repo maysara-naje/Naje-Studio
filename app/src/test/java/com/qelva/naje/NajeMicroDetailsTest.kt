@@ -68,6 +68,6 @@ class NajeMicroDetailsTest {
         assertEquals("hello world", resolveQuoteText(text, 8, 5))
         assertEquals("hello", resolveQuoteText(text, -4, 5))
         assertEquals("world", resolveQuoteText(text, 6, 500))
-        assertEquals("hello world", resolveQuoteText("   ", 0, 3))
+        assertEquals("   ", resolveQuoteText("   ", 0, 3))
     }
 }

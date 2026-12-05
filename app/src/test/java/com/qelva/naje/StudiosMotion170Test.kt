@@ -90,7 +90,7 @@ class StudiosMotion170Test {
             assertFalse(k.contains("Kimi", ignoreCase = true))
             val d = genErrorText(ApiError("DeepSeek reasoner overloaded"))
             assertFalse(d.contains("DeepSeek", ignoreCase = true))
-            assertEquals("صار شي غلط — جرّب مرة تانية", genErrorText(ApiError("HTTP 500")))
+            assertEquals("صار شي غلط — جرّب مرة ثانية", genErrorText(ApiError("HTTP 500")))
         } finally {
             resetTier()
         }

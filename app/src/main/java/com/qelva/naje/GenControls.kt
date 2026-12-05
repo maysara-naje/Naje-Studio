@@ -100,7 +100,7 @@ fun trySetVideoModel(st: GenSettings, v: String): Boolean {
     val sec = videoSecs(tmpDur) ?: return false
     val need = needVideo(sec, tmpRes, v)
     if (locked(need)) { PayGate.show = true; return false }
-    st.videoModel = v; normalizeVideo(st); return true
+    st.videoModel = v; normalizeVideo(st); PayGate.show = false; return true
 }
 
 object GenPricing {

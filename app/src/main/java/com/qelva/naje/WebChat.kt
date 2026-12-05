@@ -3560,17 +3560,30 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
     }
 }
 
+/** Strict base64 payload check (standard alphabet, correct padding) on the data after an
+ *  optional `data:...;base64,` prefix. The platform decoder is lenient in JVM unit tests,
+ *  so garbage would otherwise decode into a corrupt file instead of being rejected. */
+internal fun base64PayloadOrNull(raw: String): String? {
+    val payload = raw.substringAfter(",", raw).filterNot { it == '\n' || it == '\r' || it == ' ' || it == '\t' }
+    if (payload.length < 20 || payload.length % 4 != 0) return null
+    if (!payload.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '+' || it == '/' || it == '=' }) return null
+    val pad = payload.indexOf('=')
+    if (pad >= 0 && (payload.length - pad > 2 || !payload.substring(pad).all { it == '=' })) return null
+    return payload
+}
+
 /** web MessageBubble: documentData.pdfBase64 → PDF file, textBody → text file. Returns file:// paths for MediaItem. */
 fun docFiles(ctx: android.content.Context, d: JSONObject?): List<String> {
     if (d == null) return emptyList()
     val dir = java.io.File(ctx.cacheDir, "docs")
     val out = mutableListOf<String>()
     d.optString("pdfBase64").takeIf { it.length > 20 }?.let { b ->
+        val payload = base64PayloadOrNull(b) ?: return@let
         val base = sanitizeArtifactFileName(d.optString("filename").ifBlank { "NajeAI_Document.pdf" }, "NajeAI_Document.pdf")
         val pdfName = if (base.endsWith(".pdf", ignoreCase = true)) base else base.substringBeforeLast('.', base) + ".pdf"
         val f = runCatching { resolveUniqueSafeFile(dir, pdfName) }.getOrNull() ?: return@let
         runCatching {
-            f.writeBytes(android.util.Base64.decode(b.substringAfter(",", b), android.util.Base64.DEFAULT))
+            f.writeBytes(android.util.Base64.decode(payload, android.util.Base64.DEFAULT))
             out += "file://" + f.path
         }
     }

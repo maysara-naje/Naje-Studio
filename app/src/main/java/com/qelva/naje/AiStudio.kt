@@ -187,7 +187,7 @@ val LuAlertTriangle: ImageVector by lazy { lu("alert-triangle", "m21.73 18-8-14a
  *  spaced forms (Vertex AI) and vendor/model paths (nvidia/llama-3.1-nemotron). Longer ID alternatives
  *  precede bare names so `gemini-pro` never degrades to a bare `gemini` + leftover suffix. */
 private val PROVIDER_NAME_REGEX = Regex(
-    """\b(?:Google\s*ADK|naje_adk_computer_agent|gemini[-_][a-z0-9.\-]+|gemini|vertex[-_\s]?ai|vertex|nvidia(?:\/[a-z0-9.\-_]+)?|nim|nemotron(?:[-_][a-z0-9.\-]+)?|kimi(?:[-_][a-z0-9.\-]+)?|deepseek(?:[-_][a-z0-9.\-]+)?|grok[-_][a-z0-9.\-]+|grok|veo[-_][a-z0-9.\-]+|imagen[-_][a-z0-9.\-]+|imagen|openai|gpt[-_][a-z0-9.\-]+|claude[-_][a-z0-9.\-]+|anthropic)\b""",
+    """\b(?:Google\s*ADK|naje_adk_computer_agent|gemini[-_][a-z0-9.\-]+|gemini|vertex[-_\s]?ai|vertex|nvidia(?:\/[a-z0-9.\-_]+)?|nim|nemotron(?:[-_][a-z0-9.\-]+)?|kimi(?:[-_][a-z0-9.\-]+)?|deepseek(?:[-_][a-z0-9.\-]+)?|grok[-_][a-z0-9.\-]+|grok|veo[-_][a-z0-9.\-]+|veo|imagen[-_][a-z0-9.\-]+|imagen|openai|gpt[-_][a-z0-9.\-]+|claude[-_][a-z0-9.\-]+|claude|anthropic)\b""",
     RegexOption.IGNORE_CASE,
 )
 

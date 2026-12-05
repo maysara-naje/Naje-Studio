@@ -212,8 +212,8 @@ internal object BrandKitUi {
 }
 
 private val KIT_ID = Regex("""^[A-Za-z0-9_-]{1,80}$""")
-/** `null` passes the charset but is what `optString` returns for a JSON null, so reject it as an id. */
-internal fun brandKitIdOk(id: String) = id != "null" && KIT_ID.matches(id)
+/** `null` passes the charset but is what `optString` returns for a JSON null, so reject it as an id (any case). */
+internal fun brandKitIdOk(id: String) = !id.equals("null", ignoreCase = true) && KIT_ID.matches(id)
 
 /** Server text fields only. `optString` stringifies JSON null to "null" and stringifies objects, both of which would leak into the UI. */
 internal fun brandStr(o: JSONObject?, key: String): String =

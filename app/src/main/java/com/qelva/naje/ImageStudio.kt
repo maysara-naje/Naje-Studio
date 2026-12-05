@@ -550,12 +550,11 @@ private fun cropOf(ratio: String, fit: Rect): Rect {
     return Rect(l, t, l + cw, t + ch)
 }
 
-/** Uniform downscale for the remove-mask canvas: one scale for both axes so the mask keeps the source aspect ratio (max side 1600px, never upscales). */
+/** Uniform downscale for the remove-mask canvas: one scale for both axes so the mask keeps the source aspect ratio (max side 1600px, never upscales). Any bad dimension falls back to a 64x64 canvas wholesale. */
 internal fun maskSizeFor(srcW: Float, srcH: Float, maxSide: Int = 1600): Pair<Int, Int> {
-    val w = if (srcW.isFinite() && srcW > 0f) srcW else 64f
-    val h = if (srcH.isFinite() && srcH > 0f) srcH else 64f
-    val s = min(maxSide / w, maxSide / h).coerceAtMost(1f).takeIf { it.isFinite() && it > 0f } ?: 1f
-    return (w * s).toInt().coerceIn(64, maxSide) to (h * s).toInt().coerceIn(64, maxSide)
+    if (!srcW.isFinite() || !srcH.isFinite() || srcW <= 0f || srcH <= 0f) return 64 to 64
+    val s = min(maxSide / srcW, maxSide / srcH).coerceAtMost(1f).takeIf { it.isFinite() && it > 0f } ?: 1f
+    return (srcW * s).toInt().coerceIn(1, maxSide) to (srcH * s).toInt().coerceIn(1, maxSide)
 }
 
 private fun maskPng(marks: List<Mark>, fit: Rect, intrinsic: Size): String? {

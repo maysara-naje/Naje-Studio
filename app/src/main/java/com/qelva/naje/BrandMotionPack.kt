@@ -194,13 +194,11 @@ private fun brandMotionError(raw: String?): String? {
     return brandKitSafeMessage(clean, "تعذّر إكمال الحركة", "Could not finish the motion.")
 }
 
-/** True when this finished Brand job can seed a logo reveal. */
+/** True when this finished Brand job can seed a logo reveal. The reveal sheet is kit-scoped,
+ *  so a missing kit (a JSON null kit id reads as blank) never reveals, whatever the kind. */
 internal fun brandMotionJobCanReveal(j: JSONObject): Boolean {
     if (bmStr(j, "status") != "done") return false
     if (bmStr(j, "id").isBlank()) return false
-    val kind = bmStr(j, "kind").lowercase()
-    if (kind in setOf("logo", "kit", "identity", "brand")) return true
-    if (j.optJSONObject("identity") != null) return true
     return bmStr(j, "kit_id", "kitId").isNotBlank()
 }
 

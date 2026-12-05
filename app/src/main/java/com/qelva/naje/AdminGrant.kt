@@ -31,34 +31,26 @@ private data class AdminPackOpt(val id: String, val ar: String, val en: String)
 /**
  * Idempotency state for one admin grant operation (op = target email + pack).
  *
- * The [requestId] is created once per op with [UUID] and REUSED across retries, so a
+ * Each op's id is created once with [UUID] and REUSED across retries, so a
  * retry after a timeout-that-committed replays the same id instead of minting a new
  * one (the server dedupes on `requestId` and returns the previous result). It is
- * dropped only after a confirmed success or when the op itself changes — never per
- * tap. [grantedKey] locks the just-charged op so the Charge button cannot re-fire
- * the same operation; any fresh intent (new lookup, email edit, pack change) clears
- * the lock and the next grant mints a new id.
+ * dropped only after a confirmed success — never per tap. [grantedKey] locks the
+ * just-charged op so the Charge button cannot re-fire the same operation; any fresh
+ * intent (new lookup, email edit, pack change) clears the lock and the next grant
+ * mints a new id.
  */
 internal class AdminGrantIdempotency {
-    private var key: String = ""
-    private var requestId: String = ""
+    private val ids = mutableMapOf<String, String>()
     var grantedKey: String? by mutableStateOf(null)
         private set
 
-    /** Stable id for [opKey]; same id is returned until success or op change. */
-    fun requestIdFor(opKey: String): String {
-        if (requestId.isEmpty() || key != opKey) {
-            key = opKey
-            requestId = UUID.randomUUID().toString()
-        }
-        return requestId
-    }
+    /** Stable id for [opKey]; one op keeps one id across retries, other ops are unaffected. */
+    fun requestIdFor(opKey: String): String = ids.getOrPut(opKey) { UUID.randomUUID().toString() }
 
     /** Confirmed success: drop the used id and lock this op against re-tap. */
     fun markSuccess(opKey: String) {
         grantedKey = opKey
-        key = ""
-        requestId = ""
+        ids.remove(opKey)
     }
 
     /** Fresh user intent: unlock so a deliberate new grant can proceed with a new id. */

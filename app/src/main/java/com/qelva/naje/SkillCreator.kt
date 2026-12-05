@@ -590,7 +590,14 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
                 rollingBackVersion = target.version
                 statusNotice = null
                 scope.launch {
-                    when (val res = BotApi.rollbackSkillVersion(skillId, target.version, fallbackSnapshot = target)) {
+                    when (
+                        val res = BotApi.rollbackSkillVersion(
+                            skillId,
+                            target.version,
+                            fallbackSnapshot = target,
+                            expectedCurrentVersion = currentVersion,
+                        )
+                    ) {
                         is BotApiResult.Success -> {
                             val returned = res.data
                             val refreshed = if (returned.has("body") || returned.has("description")) returned

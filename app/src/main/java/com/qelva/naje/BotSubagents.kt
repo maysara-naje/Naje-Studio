@@ -2208,15 +2208,25 @@ fun BotSubagentsPanel(
                     scope.launch {
                         when (val res = BotApi.cancelSubagent(run.id, deadlineMs = BOT_SUBAGENT_CANCEL_DEADLINE_MS)) {
                             is BotApiResult.Success -> {
-                                val confirmed = (res.data.updated ?: optimistic).copy(
-                                    status = BotTaskStatus.CANCELLED,
-                                    cancelling = false,
-                                    cancelRequestedAtMs = null,
-                                    statusLineAr = res.data.messageAr ?: "تم الإيقاف خلال ${(res.data.elapsedMs / 1000.0).coerceAtLeast(0.1).let { String.format(java.util.Locale.US, "%.1f", it) }}ث.",
-                                    updatedAt = System.currentTimeMillis(),
-                                )
-                                localOverrides = localOverrides + (run.id to confirmed)
-                                onSubagentUpdated(confirmed)
+                                if (!res.data.cancelled) {
+                                    // Server did not confirm the cancel: revert the optimistic
+                                    // state instead of marking a still-running subagent as stopped.
+                                    val reverted = optimistic.copy(cancelling = false, cancelRequestedAtMs = null)
+                                    localOverrides = localOverrides + (run.id to reverted)
+                                    onError(
+                                        BotArabicErrors.resolve(code = "unknown", rawMessage = "cancel_unconfirmed"),
+                                    )
+                                } else {
+                                    val confirmed = (res.data.updated ?: optimistic).copy(
+                                        status = BotTaskStatus.CANCELLED,
+                                        cancelling = false,
+                                        cancelRequestedAtMs = null,
+                                        statusLineAr = res.data.messageAr ?: "تم الإيقاف خلال ${(res.data.elapsedMs / 1000.0).coerceAtLeast(0.1).let { String.format(java.util.Locale.US, "%.1f", it) }}ث.",
+                                        updatedAt = System.currentTimeMillis(),
+                                    )
+                                    localOverrides = localOverrides + (run.id to confirmed)
+                                    onSubagentUpdated(confirmed)
+                                }
                             }
                             is BotApiResult.ComingSoon -> {
                                 val reverted = optimistic.copy(cancelling = false, cancelRequestedAtMs = null)

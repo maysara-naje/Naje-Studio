@@ -229,6 +229,39 @@ private data class ProAttachment(
     val dataUrl: String,
 )
 
+/** Max attachments per Creative AI Pro message (pickers, camera, edit-attach). */
+internal const val MAX_PRO_ATTACHMENTS = 4
+
+/** Room left for new attachments; never negative so `take()` can't crash ([1]). */
+internal fun attachmentRoom(used: Int, max: Int = MAX_PRO_ATTACHMENTS): Int = (max - used).coerceAtLeast(0)
+
+/** Whether one more attachment (e.g. a camera shot) may be appended ([1]). */
+internal fun canAddAttachment(used: Int, max: Int = MAX_PRO_ATTACHMENTS): Boolean = used < max
+
+/**
+ * Merge a generated image/video URL into the attachment URL list ([3]): dedupe by URL,
+ * keep the cap by dropping the oldest entries. Pure policy helper; the composable mirrors it
+ * on the SnapshotStateList.
+ */
+internal fun mergeEditAttachmentUrls(existing: List<String>, url: String, max: Int = MAX_PRO_ATTACHMENTS): List<String> {
+    if (url.isBlank()) return existing
+    if (existing.contains(url)) return existing
+    return (existing + url).takeLast(max)
+}
+
+/** Outcome of the `/api/generate` video branch ([4]). */
+internal enum class ProVideoOutcome { POLL, DIRECT, FAILED }
+
+/** Classify a video-generation response: poll when an operation is returned, direct URL next, else failed. */
+internal fun classifyVideoResponse(operationName: String, directUrl: String): ProVideoOutcome = when {
+    operationName.isNotBlank() -> ProVideoOutcome.POLL
+    directUrl.isNotBlank() -> ProVideoOutcome.DIRECT
+    else -> ProVideoOutcome.FAILED
+}
+
+/** Local-only gallery ids (never synced) vs server `generated_media` doc ids ([5]). */
+internal fun isServerGalleryId(id: String): Boolean = !id.startsWith("gallery-")
+
 private object CreativeProStore {
     private const val PREF = "creative_ai_pro_v1"
 
@@ -892,6 +925,7 @@ fun CreativeAiProChat(
     var modeNotification by remember { mutableStateOf<String?>(null) }
     var selectedImageModal by remember { mutableStateOf<Triple<String, String, String>?>(null) } // url, prompt, msgId
     var confirmClearAll by remember { mutableStateOf(false) }
+    var clearingAll by remember { mutableStateOf(false) }
 
     // Live rotating placeholder every 4500ms (CREATIVE_AI_PHRASES)
     val phrases = if (Lang.en) CREATIVE_AI_PHRASES_EN else CREATIVE_AI_PHRASES_AR
@@ -1026,6 +1060,23 @@ fun CreativeAiProChat(
         if (currentSessionId == id) currentSessionId = next.first().id
     }
 
+    fun attachGeneratedForEdit(url: String, name: String, isImage: Boolean) {
+        // Attach the generated media so the model actually receives it via `mediaUrls` ([3]).
+        // Mirrors mergeEditAttachmentUrls: dedupe by URL, keep the cap by dropping the oldest.
+        // previewUri carries the remote URL so Coil can render the tray thumbnail.
+        if (url.isBlank() || attachments.any { it.dataUrl == url }) return
+        while (attachments.size >= MAX_PRO_ATTACHMENTS) attachments.removeAt(0)
+        attachments.add(
+            ProAttachment(
+                id = "att-${System.nanoTime()}",
+                name = name,
+                isImage = isImage,
+                previewUri = if (isImage) runCatching { android.net.Uri.parse(url) }.getOrNull() else null,
+                dataUrl = url,
+            )
+        )
+    }
+
     fun addGalleryItem(type: String, url: String, promptText: String) {
         if (url.isBlank() || gallery.any { it.url == url }) return
         val item = ProGalleryItem("gallery-${System.currentTimeMillis()}", type, url, promptText)
@@ -1033,7 +1084,7 @@ fun CreativeAiProChat(
         scope.launch {
             runCatching {
                 val uid = Backend.uid ?: return@runCatching
-                Backend.fsCreate(
+                val docId = Backend.fsCreate(
                     "generated_media",
                     JSONObject()
                         .put("ownerId", uid)
@@ -1046,7 +1097,31 @@ fun CreativeAiProChat(
                         .put("studio", "creative_pro")
                         .put("createdAt", System.currentTimeMillis()),
                 )
+                // Swap the local id for the server doc id so delete can target it ([5]).
+                // If the item was already removed locally, the map is a harmless no-op.
+                if (docId.isNotBlank()) {
+                    gallery = gallery.map { if (it.id == item.id) it.copy(id = docId) else it }
+                }
             }
+        }
+    }
+
+    fun deleteGalleryItem(id: String) {
+        // Optimistic delete with rollback ([5]). The gallery merges local SharedPreferences
+        // with the server `generated_media` collection, so a local-only removal would resurrect
+        // on next load: also delete the server doc when this item has one.
+        val target = gallery.firstOrNull { it.id == id } ?: return
+        gallery = gallery.filterNot { it.id == id }
+        if (!isServerGalleryId(target.id)) return // Local-only item: nothing on the server.
+        scope.launch {
+            runCatching { Backend.fsDelete("generated_media", id) }
+                .onFailure { e ->
+                    if (gallery.none { it.id == id }) gallery = listOf(target) + gallery
+                    val msg = humanError(e)
+                    modeNotification = msg
+                    delay(2800L)
+                    if (modeNotification == msg) modeNotification = null
+                }
         }
     }
 
@@ -1062,8 +1137,8 @@ fun CreativeAiProChat(
         val sessId = activeSession.id
         scope.launch {
             runCatching {
+                // Auth travels via the Authorization Bearer header in Backend.raw; no client-side flag ([2]).
                 val body = JSONObject()
-                    .put("activationCode", "naje_authenticated")
                     .put("prompt", mediaPrompt)
                     .put("mode", if (type == "video") "video_ad" else "social_media")
                     .put("resultType", type)
@@ -1111,7 +1186,8 @@ fun CreativeAiProChat(
                 } else {
                     val op = data.optString("operationName")
                     val directUrl = data.optString("videoUrl").ifBlank { data.optString("url") }
-                    if (op.isNotBlank()) {
+                    when (classifyVideoResponse(op, directUrl)) {
+                        ProVideoOutcome.POLL -> {
                         updateSession(sessId) { s ->
                             s.copy(messages = s.messages.map { m ->
                                 if (m.id == messageId) m.copy(
@@ -1157,16 +1233,31 @@ fun CreativeAiProChat(
                                 })
                             }
                         }
-                    } else if (directUrl.isNotBlank()) {
-                        addGalleryItem("video", directUrl, mediaPrompt)
-                        updateSession(sessId) { s ->
-                            s.copy(messages = s.messages.map { m ->
-                                if (m.id == messageId) m.copy(
-                                    isGeneratingVideo = false,
-                                    videoStatus = "ready",
-                                    generatedVideoUrl = directUrl,
-                                ) else m
-                            })
+                        }
+                        ProVideoOutcome.DIRECT -> {
+                            addGalleryItem("video", directUrl, mediaPrompt)
+                            updateSession(sessId) { s ->
+                                s.copy(messages = s.messages.map { m ->
+                                    if (m.id == messageId) m.copy(
+                                        isGeneratingVideo = false,
+                                        videoStatus = "ready",
+                                        generatedVideoUrl = directUrl,
+                                    ) else m
+                                })
+                            }
+                        }
+                        ProVideoOutcome.FAILED -> {
+                            // Neither operationName nor a direct URL came back: fail loudly instead of
+                            // leaving the message stuck on "processing" forever ([4]).
+                            updateSession(sessId) { s ->
+                                s.copy(messages = s.messages.map { m ->
+                                    if (m.id == messageId) m.copy(
+                                        isGeneratingVideo = false,
+                                        videoStatus = "failed",
+                                        text = WebData.t(ctx, "creative.m296", if (Lang.en) "Failed to generate video." else "فشل إنشاء الفيديو."),
+                                    ) else m
+                                })
+                            }
                         }
                     }
                 }
@@ -1228,7 +1319,6 @@ fun CreativeAiProChat(
                 }
                 val reqBody = JSONObject()
                     .put("message", textToSend) // Standing rule: send user text as typed (no prompt enhancement)
-                    .put("activationCode", "naje_authenticated")
                     .put("proMode", proMode)
                     .put("najeTier", if (modelTier == "max") "pro" else modelTier)
                     .put("thinkingLevel", thinkingLevel)
@@ -1294,7 +1384,8 @@ fun CreativeAiProChat(
 
     // Pickers: images, files, camera photo, voice mic
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        uris.take(4 - attachments.size).forEach { u ->
+        // Clamp to remaining room: take() throws on a negative count ([1]).
+        uris.take(attachmentRoom(attachments.size)).forEach { u ->
             runCatching {
                 val enc = encodeImage(ctx, u)
                 val nm = "photo_${attachments.size + 1}.jpg"
@@ -1304,7 +1395,8 @@ fun CreativeAiProChat(
         showAttachmentMenu = false
     }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        uris.take(4 - attachments.size).forEach { u ->
+        // Clamp to remaining room: take() throws on a negative count ([1]).
+        uris.take(attachmentRoom(attachments.size)).forEach { u ->
             runCatching {
                 val mime = ctx.contentResolver.getType(u) ?: "application/octet-stream"
                 val isImg = mime.startsWith("image/")
@@ -1326,7 +1418,8 @@ fun CreativeAiProChat(
         showAttachmentMenu = false
     }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bmp ->
-        if (bmp != null) {
+        // Enforce the same cap as the pickers: never grow past MAX_PRO_ATTACHMENTS ([1]).
+        if (bmp != null && canAddAttachment(attachments.size)) {
             runCatching {
                 val out = java.io.ByteArrayOutputStream()
                 bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, out)
@@ -1787,6 +1880,7 @@ fun CreativeAiProChat(
                                                     }
                                                     OutlinedButton(
                                                         onClick = {
+                                                            attachGeneratedForEdit(vidUrl, "edit-video.mp4", false)
                                                             input = if (Lang.en) {
                                                                 "I want to edit this video. Please follow my instructions carefully: "
                                                             } else {
@@ -2430,6 +2524,7 @@ fun CreativeAiProChat(
                             }
                             OutlinedButton(
                                 onClick = {
+                                    attachGeneratedForEdit(url, "edit-image.jpg", true)
                                     input = if (Lang.en) "[Edit Image]: Edit or add to the image:\n" else "[تعديل الصورة]: عدّل أو ضيف على الصورة:\n"
                                     selectedImageModal = null
                                 },
@@ -2443,6 +2538,7 @@ fun CreativeAiProChat(
                             }
                             Surface(
                                 onClick = {
+                                    attachGeneratedForEdit(url, "redesign-image.jpg", true)
                                     input = if (Lang.en) "[Redesign]: Redesign this image based on original idea:\n$origPrompt" else "[إعادة التصميم]: أعد تصميم هالصورة بناءً عالفكرة الأصلية:\n$origPrompt"
                                     selectedImageModal = null
                                 },
@@ -2472,7 +2568,7 @@ fun CreativeAiProChat(
     if (isGalleryOpen) {
         CreativeGalleryModal(
             items = gallery,
-            onDelete = { id -> gallery = gallery.filterNot { it.id == id } },
+            onDelete = ::deleteGalleryItem,
             onDismiss = { isGalleryOpen = false },
         )
     }
@@ -2482,11 +2578,26 @@ fun CreativeAiProChat(
             onDismissRequest = { confirmClearAll = false },
             title = { Text(WebData.t(ctx, "creative.m291", if (Lang.en) "Delete all chats?" else "متأكد بدك تحذف كل المحادثات؟"), fontSize = 15.sp, fontWeight = FontWeight.Bold) },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = !clearingAll, onClick = {
+                    if (clearingAll) return@TextButton
+                    clearingAll = true
+                    // Reset all chat state, not just the session list ([6]): composer leftovers
+                    // (attachments/input/modal/rename) must not leak into the fresh session.
+                    // The gallery is a separate media library with its own per-item delete: kept.
                     val fresh = newSession(1)
                     sessions = listOf(fresh)
                     currentSessionId = fresh.id
+                    attachments.clear()
+                    input = ""
+                    showAttachmentMenu = false
+                    selectedImageModal = null
+                    editingSessionId = null
+                    editTitleInput = ""
+                    // Persist synchronously; the remote chats doc follows via the sessions LaunchedEffect.
+                    CreativeProStore.saveSessions(ctx, listOf(fresh))
+                    CreativeProStore.saveCurrentId(ctx, fresh.id)
                     confirmClearAll = false
+                    clearingAll = false
                 }) { Text(WebData.t(ctx, "common.delete", if (Lang.en) "Delete" else "حذف"), color = Color(0xFFEF4444)) }
             },
             dismissButton = {

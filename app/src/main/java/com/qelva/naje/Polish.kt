@@ -314,6 +314,8 @@ fun humanError(t: Throwable, fallbackAr: String = "صار شي غلط — جرّ
     }
     return when {
         m.isBlank() -> if (Lang.en) fallbackEn else fallbackAr
+        // Raw HTML error pages (502 Bad Gateway, Cloud Run) are never user-facing.
+        m.trimStart().startsWith('<') || Regex("(?i)<(!doctype|html)\\b").containsMatchIn(m) -> if (Lang.en) fallbackEn else fallbackAr
         m.contains('{') || m.contains("\"code\"") -> if (Lang.en) fallbackEn else fallbackAr
         m.firstOrNull()?.isDigit() == true -> if (Lang.en) fallbackEn else fallbackAr
         Regex("""(?i)^(error|code|http)\b""").containsMatchIn(m) -> if (Lang.en) fallbackEn else fallbackAr

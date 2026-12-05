@@ -60,7 +60,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.json.JSONObject
 
 val TIERS get() = listOf(tr(R.string.s_f3d8cfb6) to null, tr(R.string.s_feafe6f4) to "lite", tr(R.string.s_157d7087) to "core", tr(R.string.s_fd96a386) to "max", "Naje Ultra" to "ultra")
@@ -2247,7 +2251,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         runCatching {
                             val f = Backend.downloadTo("/api/developer/export", JSONObject().put("workspaceId", workspaceId), java.io.File(java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }, "workspace-naje.zip"))
                             ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/zip").putExtra(android.content.Intent.EXTRA_STREAM, androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), f.name))
-                        }.onFailure { android.widget.Toast.makeText(ctx, it.message, android.widget.Toast.LENGTH_SHORT).show() }
+                        }.onFailure { android.widget.Toast.makeText(ctx, userFacingError(it), android.widget.Toast.LENGTH_SHORT).show() }
                     }
                 }
                 "snaps" -> {
@@ -2264,6 +2268,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
         }
         if (showSkills) SkillsSheet(SkillCreator.historyOf(msgs)) { showSkills = false }
+        // Hoisted: one sheet for the whole screen (StepList rows only set StepsSheetState.open).
+        if (StepsSheetState.open != null) StepsSheet()
         if (isDeveloper) LaunchedEffect(workspaceId) { BuildView.workspace = workspaceId }
         if (showFiles) DevFiles(workspaceId, preview) { showFiles = false }
         var showLib by remember { mutableStateOf(preview && PreviewFlags.sub == "library") }
@@ -2320,7 +2326,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 Column(Modifier.weight(1f)) { Text(sn.optString("summary").ifBlank { sn.optString("id") }, color = Ink, fontSize = 14.sp, maxLines = 2)
                     Text(fmtTime(sn.optLong("createdAt")) + " · " + (sn.optJSONArray("modifiedPaths")?.length() ?: 0) + " " + tr(R.string.dv_files), color = Muted, fontSize = 12.sp) }
                 TextButton({ if (!preview) scope.launch { runCatching { Backend.call("/api/developer/rollback", JSONObject().put("workspaceId", workspaceId).put("snapshotId", sn.optString("id"))) }
-                    .onSuccess { msgs.add(Msg("assistant", it.optString("message").ifBlank { tr(R.string.dv_rolled) })); snaps = null }.onFailure { e -> android.widget.Toast.makeText(ctx, e.message, android.widget.Toast.LENGTH_SHORT).show() } } }) { Text(tr(R.string.dv_rollback)) } } } } }) }
+                    .onSuccess { msgs.add(Msg("assistant", it.optString("message").ifBlank { tr(R.string.dv_rolled) })); snaps = null }.onFailure { e -> android.widget.Toast.makeText(ctx, userFacingError(e), android.widget.Toast.LENGTH_SHORT).show() } } }) { Text(tr(R.string.dv_rollback)) } } } } }) }
         if (showSources) AgentSourcesSheet(agentSources, saveAgentSources, { showSources = false }, onLaunchWithSources = { prompt -> agentTab = "chat"; send(prompt) })
         if (showMemory) AgentMemorySheet(preview, { showMemory = false }, brandContext = agentMissions.firstOrNull()?.optJSONObject("brandContext"))
         BuildPub.chatPrompt?.let { pr -> LaunchedEffect(pr) { if (!busy) { BuildPub.chatPrompt = null; send(pr) } } }
@@ -2376,6 +2382,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             liveHint = if ((isBuildOrUi || isAgent || isDeveloper) && busy) activeMissionLiveStatus.ifBlank { liveToolLabel }.ifBlank { buildLiveActivity(workerId) } else "",
             najeComputer = if (isBuildOrUi || isAgent || isDeveloper) najeComputer else null,
             onSendComputerPrompt = if (isBuildOrUi || isAgent || isDeveloper) ({ msg -> najeComputer.enabled = true; send(msg) }) else null,
+            onOpenSkills = { BuildMore.fire("skills") },
             onStop = {
                 val id = workerId
                 stopTurnNow()
@@ -2447,7 +2454,7 @@ fun modeSub(m: String): String = when (m) {
 fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: Studio?, mode: String, onMode: (String) -> Unit,
              tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, tiers: List<Pair<String, String?>> = TIERS,
              menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, solid: Boolean = false, holdSend: Boolean = false, liveHint: String = "", onStop: (() -> Unit)? = null, onAttachUris: ((List<Uri>) -> Unit)? = null,
-             tierChipLabel: String? = null, onTierChipClick: (() -> Unit)? = null, najeComputer: NajeComputerState? = null, onSendComputerPrompt: ((String) -> Unit)? = null, onSend: () -> Unit) {
+             tierChipLabel: String? = null, onTierChipClick: (() -> Unit)? = null, najeComputer: NajeComputerState? = null, onSendComputerPrompt: ((String) -> Unit)? = null, onOpenSkills: (() -> Unit)? = null, onSend: () -> Unit) {
     // t413u: an uncluttered box. Text on top; one tool row: visual LEFT send + mic, visual RIGHT model chip + "+". Everything else is in the + sheet.
     LaunchedEffect(input.isNotBlank()) { if (input.isNotBlank()) Backend.warm() }   // warm the server while the user types
     val ctx = LocalContext.current
@@ -2662,9 +2669,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                 onFiles = { buildPlus = false; fileLauncher.launch(arrayOf("text/*", "application/json", "text/html", "text/css", "text/javascript", "application/javascript", "*/*")) },
                                 onSkills = {
                                     buildPlus = false
-                                    val inj = if (Lang.en) "Build an app with Three.js & Canvas 3D: create an advanced 3D scene with lights, shadows, and an orbit camera."
-                                        else "ابنِ تطبيقاً باستخدام تقنية Three.js & Canvas 3D: أنشئ مشهد 3D متطور باستخدام Three.js مع إضاءات وظلال حركية وكاميرا قابلة للتدوير."
-                                    onInput(if (input.isBlank()) inj else (input.trimEnd() + "\n\n" + inj))
+                                    onOpenSkills?.invoke()
                                 },
                                 onLinks = { buildPlus = false; linkDlg = true },
                                 najeComputer = najeComputer?.enabled == true,
@@ -2845,8 +2850,8 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         }
         if (m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
             m.quick.forEach { q -> SuggestionChip({ onQuick(q) }, { Text(q) }, Modifier.padding(end = 8.dp)) } }
-        m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove) }
-        m.proposal?.optJSONArray("questions")?.takeIf { m.kind == "clarify" }?.let { ClarifyCard(it, busy, onQuick) }
+        m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove, m.id) }
+        m.proposal?.optJSONArray("questions")?.takeIf { m.kind == "clarify" }?.let { ClarifyCard(it, busy, onQuick, m.id) }
         if (m.steps.isNotEmpty() && !hasTimeline(m) && !useBlackBubble) StepList(m.steps)
         if (wantsReceipt(m, parseUi(m.text).second != null)) CostReceipt(m, PreviewFlags.screen == "receipt-open")
         ReplyCostAffordance(m, isStreaming)
@@ -3041,15 +3046,25 @@ object ReadAloud {
     }
 }
 
+/** Per-message proposal decision so scrolling the thread can never re-arm the approve button. */
+private val proposalDecisions = mutableStateMapOf<String, String>()
+
+/** Stable key for a proposal card: server id first, then the message it belongs to. */
+fun proposalKey(p: JSONObject, msgId: Long? = null): String =
+    p.optString("id").ifBlank { p.optString("proposalId") }
+        .ifBlank { msgId?.takeIf { it != 0L }?.toString().orEmpty() }
+        .ifBlank { p.toString().hashCode().toString() }
+
 @Composable
-fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
-    var state by remember { mutableStateOf("open") }
+fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit, msgId: Long? = null) {
+    val key = remember(p, msgId) { proposalKey(p, msgId) }
+    var state by remember(key) { mutableStateOf(proposalDecisions[key] ?: "open") }
     val steps = p.optJSONArray("steps"); val pts = p.optDouble("totalEstimatedPoints", 0.0)
     // Build auto-runs its plan (owner T8): the card is just the step list — no prices, no approve/decline.
     val auto = p.optBoolean("_auto")
     Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp).padding(16.dp)) {
         Text(p.optString("missionTitle"), style = MaterialTheme.typography.titleMedium, color = Ink)
-        for (i in 0 until (steps?.length() ?: 0)) { val s = steps!!.optJSONObject(i) ?: continue
+        for (i in 0 until (steps?.length() ?: 0)) { val s = steps?.optJSONObject(i) ?: continue
             // f14: each step's own price = the sum of its tools' server-computed estimatedPoints (agentPlanner.computeProposalPricing).
             val tools = s.optJSONArray("tools"); val stepPts = (0 until (tools?.length() ?: 0)).sumOf { tools!!.optJSONObject(it)?.optDouble("estimatedPoints", 0.0) ?: 0.0 }
             Row(Modifier.padding(top = 10.dp)) { Text("${i + 1}", color = Muted, modifier = Modifier.width(22.dp), style = MaterialTheme.typography.bodyMedium)
@@ -3061,8 +3076,8 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f)) // owner T8: no price on the plan card
             when (state) {
-                "open" -> { TextButton({ state = "declined" }, Modifier.heightIn(min = 48.dp)) { Text(tr(R.string.s_b4ebd2b7)) }
-                    Button({ state = "approved"; onApprove() }, Modifier.heightIn(min = 48.dp), enabled = !busy, shape = RoundedCornerShape(10.dp)) { Text(tr(R.string.s_1e30465f)) } }
+                "open" -> { TextButton({ state = "declined"; proposalDecisions[key] = "declined" }, Modifier.heightIn(min = 48.dp)) { Text(tr(R.string.s_b4ebd2b7)) }
+                    Button({ state = "approved"; proposalDecisions[key] = "approved"; onApprove() }, Modifier.heightIn(min = 48.dp), enabled = !busy, shape = RoundedCornerShape(10.dp)) { Text(tr(R.string.s_1e30465f)) } }
                 "approved" -> Text(tr(R.string.s_2088d925), color = Accent, style = MaterialTheme.typography.bodyMedium)
                 else -> Text(tr(R.string.s_d32deaea), color = Muted, style = MaterialTheme.typography.bodyMedium)
             }
@@ -3077,40 +3092,63 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit) {
  * Chips (36dp, 12dp corners, picked = 1.5dp ink border), «اكتب شي ثاني», «كمّل بالافتراضي» (the model's own defaultOption).
  * The answers go back as one user message, so the planner sees them in the conversation like any reply.
  */
+/** Only well-formed question objects; skips nulls/strings so one bad row can't crash the thread. */
+fun clarifyItems(qs: JSONArray): List<JSONObject> = (0 until qs.length()).mapNotNull { qs.optJSONObject(it) }
+
+/** Per-message clarify answers so scrolling away and back never re-opens the card. */
+private val clarifyDone = mutableStateMapOf<Long, Boolean>()
+private val clarifyStoredAnswers = mutableStateMapOf<Long, Map<Int, List<String>>>()
+
 @Composable
-fun ClarifyCard(qs: JSONArray, busy: Boolean, onSend: (String) -> Unit) {
-    val n = qs.length(); val items = (0 until n).mapNotNull { qs.optJSONObject(it) }
-    var step by remember { mutableIntStateOf(0) }
-    val answers = remember { mutableStateMapOf<Int, List<String>>() }
-    var other by remember { mutableStateOf<String?>(null) }
-    var done by remember { mutableStateOf(PreviewFlags.sub == "clarify-done") }
+fun ClarifyCard(qs: JSONArray, busy: Boolean, onSend: (String) -> Unit, msgId: Long? = null) {
+    val qsKey = remember(qs) { qs.toString() }
+    val items = remember(qsKey) { clarifyItems(qs) }
+    if (items.isEmpty()) return
+    val n = items.size
+    var step by remember(msgId, qsKey) { mutableIntStateOf(0) }
+    val answers = remember(msgId, qsKey) {
+        mutableStateMapOf<Int, List<String>>().also { m ->
+            msgId?.let { clarifyStoredAnswers[it]?.let { saved -> m.putAll(saved) } }
+        }
+    }
+    var other by remember(msgId, qsKey) { mutableStateOf<String?>(null) }
+    var done by remember(msgId, qsKey) { mutableStateOf(clarifyDone[msgId] == true || PreviewFlags.sub == "clarify-done") }
+    // A fresh question gets a fresh custom-answer box.
+    LaunchedEffect(step) { other = null }
+    fun rememberAnswer(i: Int, v: List<String>) {
+        answers[i] = v
+        msgId?.let { clarifyStoredAnswers[it] = answers.toMap() }
+    }
     fun opts(q: JSONObject) = q.optJSONArray("options")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
     fun default(q: JSONObject) = q.optString("defaultOption").takeIf { it.isNotBlank() && it != "null" }
-    fun finish() { done = true
+    fun finish() {
+        done = true
+        msgId?.let { clarifyDone[it] = true }
         onSend(items.indices.joinToString("\n") { i -> "${items[i].optString("question")} ${answers[i]?.joinToString("، ") ?: default(items[i]) ?: if (Lang.en) "(your choice)" else "(على راحتك)"}" }) }
     Column(Modifier.padding(top = 4.dp).fillMaxWidth().tile(14.dp).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (Lang.en) "Let me get this right for you" else "خليني أحدد لك التنفيذ المناسب", color = Ink, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            if (n > 1 && !done) Text(if (Lang.en) "${step + 1} of $n" else "${step + 1} من $n", color = Muted, fontSize = 12.sp) }
+            if (n > 1 && !done) Text(if (Lang.en) "${(step + 1).coerceAtMost(n)} of $n" else "${(step + 1).coerceAtMost(n)} من $n", color = Muted, fontSize = 12.sp) }
         if (done) { items.forEachIndexed { i, q -> Text("${q.optString("question")} · ${answers[i]?.joinToString("، ") ?: default(q) ?: "—"}", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }; return@Column }
-        androidx.compose.animation.AnimatedContent(step, transitionSpec = {
+        androidx.compose.animation.AnimatedContent(step.coerceIn(0, n - 1), transitionSpec = {
             (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(200)) { if (targetState > initialState) -it else it } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200))) togetherWith
                 (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(200)) { if (targetState > initialState) it else -it } + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(200))) }, label = "clarify") { i ->
-            val q = items[i]; val multi = q.optBoolean("multi"); val picked = answers[i].orEmpty()
+            val q = items.getOrNull(i) ?: return@AnimatedContent
+            val multi = q.optBoolean("multi"); val picked = answers[i].orEmpty()
             Column {
                 Text(q.optString("question"), color = Ink, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 10.dp))
                 @OptIn(ExperimentalLayoutApi::class) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     opts(q).forEach { o -> val on = o in picked
                         Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Ink else Field).border(1.dp, if (on) Ink else Line, RoundedCornerShape(12.dp))
                             .clickable(enabled = !busy) {
-                                if (multi) answers[i] = if (on) picked - o else picked + o
-                                else { answers[i] = listOf(o); if (i < n - 1) step = i + 1 else finish() } }
+                                if (multi) rememberAnswer(i, if (on) picked - o else picked + o)
+                                else { rememberAnswer(i, listOf(o)); if (i < n - 1) step = i + 1 else finish() } }
                             .semantics { selected = on }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) { Text(o, color = if (on) Paper else Ink, fontSize = 14.sp) } }
                     Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(12.dp)).background(Field).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable(enabled = !busy) { other = "" }
                         .padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) { Text(if (Lang.en) "Something else" else "اكتب شي ثاني", color = Muted, fontSize = 14.sp) }
                 }
                 other?.let { t -> OutlinedTextField(t, { other = it }, Modifier.fillMaxWidth().padding(top = 10.dp), singleLine = true, textStyle = LocalTextStyle.current.copy(fontSize = 14.sp),
-                    trailingIcon = { TextButton({ if (t.isNotBlank()) { answers[i] = listOf(t.trim()); other = null; if (i < n - 1) step = i + 1 else finish() } }) { Text(if (Lang.en) "OK" else "تمام") } }) }
+                    trailingIcon = { TextButton({ if (t.isNotBlank()) { rememberAnswer(i, listOf(t.trim())); other = null; if (i < n - 1) step = i + 1 else finish() } }) { Text(if (Lang.en) "OK" else "تمام") } }) }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (i > 0) TextButton({ step = i - 1 }) { Text(if (Lang.en) "Back" else "رجوع") }
                     Spacer(Modifier.weight(1f))
@@ -3183,7 +3221,6 @@ suspend fun watchMission(id: String, onUpdate: (List<Step>, String?, String?, Li
             }
         }
     }
-    if (StepsSheetState.open != null) StepsSheet()
 }
 
 object StepsSheetState { var open by mutableStateOf<List<Step>?>(null) }
@@ -3210,12 +3247,95 @@ object StepsSheetState { var open by mutableStateOf<List<Step>?>(null) }
     Text(text.take(n), color = color, style = MaterialTheme.typography.bodyMedium, modifier = modifier)
 }
 
+/** True for platform URLs that need the session token (DownloadManager could never fetch them). */
+fun isProtectedServerUrl(u: String): Boolean {
+    val s = u.trim()
+    if (s.isBlank()) return false
+    if (s.startsWith("data:") || s.startsWith("blob:") || s.startsWith("file://") || s.startsWith("preview:")) return false
+    return s.startsWith(BuildConfig.API_BASE) || s.startsWith("/api/") || s.startsWith("/v1/")
+}
+
+/** Path (+query) form of a platform URL for Backend.downloadGet. */
+fun serverPathOf(url: String): String? {
+    val s = url.trim()
+    if (s.startsWith(BuildConfig.API_BASE)) return s.removePrefix(BuildConfig.API_BASE).takeIf { it.startsWith("/") }
+    if (s.startsWith("/api/") || s.startsWith("/v1/")) return s
+    return null
+}
+
+/** Decode a data: URL straight into Downloads (DownloadManager only speaks http/https). */
+fun saveDataUrlToDownloads(ctx: Context, url: String, name: String) {
+    val ok = runCatching {
+        val mime = url.substringAfter("data:", "").substringBefore(",", "").substringBefore(";").trim()
+        val ext = when {
+            mime.contains("png") -> "png"; mime.contains("jpeg") || mime.contains("jpg") -> "jpg"
+            mime.contains("webp") -> "webp"; mime.contains("gif") -> "gif"; mime.contains("pdf") -> "pdf"
+            mime.contains("mp4") -> "mp4"; mime.contains("mp3") -> "mp3"; mime.contains("wav") -> "wav"
+            else -> "bin"
+        }
+        val safe = sanitizeArtifactFileName(name.substringBefore('.').ifBlank { "naje-file" } + ".$ext", "naje-file.$ext")
+        val bytes = android.util.Base64.decode(url.substringAfter(",", ""), android.util.Base64.DEFAULT)
+        if (bytes.isEmpty()) error("empty")
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            val cv = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, safe)
+                put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val u = ctx.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv)!!
+            ctx.contentResolver.openOutputStream(u)!!.use { it.write(bytes) }
+            cv.clear(); cv.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+            ctx.contentResolver.update(u, cv, null, null)
+        } else {
+            java.io.File(ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), safe).writeBytes(bytes)
+        }
+    }.isSuccess
+    android.widget.Toast.makeText(ctx, if (ok) (if (Lang.en) "Saved to Downloads" else "انحفظ في التنزيلات") else (if (Lang.en) "Couldn't save the file" else "ما قدرنا نحفظ الملف"), android.widget.Toast.LENGTH_SHORT).show()
+}
+
+/** Content Uri for a file:// media URL, or null outside the FileProvider roots. Never throws. */
+fun fileUriForShare(ctx: Context, normUrl: String): Uri? = runCatching {
+    val path = Uri.parse(normUrl).path?.takeIf { it.isNotBlank() } ?: return null
+    androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", java.io.File(path))
+}.getOrNull()
+
+fun openExternal(ctx: Context, uri: Uri) {
+    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri)) }.onFailure {
+        android.widget.Toast.makeText(ctx, if (Lang.en) "No app can open this file" else "لا يوجد تطبيق لفتح هذا الملف", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
 fun download(ctx: Context, url: String) {
-    val name = url.substringAfterLast('/').substringBefore('?').ifBlank { "naje-file" }.take(80)
-    val r = DownloadManager.Request(Uri.parse(url)).setTitle(name).setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-        .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Naje/$name")
-    (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(r)
-    android.widget.Toast.makeText(ctx, tr(R.string.s_e34f9a42, name), android.widget.Toast.LENGTH_SHORT).show()
+    val rawName = url.substringAfterLast('/').substringBefore('?').substringBefore('#').ifBlank { "naje-file" }
+    val name = sanitizeArtifactFileName(rawName, "naje-file")
+    if (url.startsWith("data:")) { saveDataUrlToDownloads(ctx, url, name); return }
+    val path = serverPathOf(normalizeMediaUrl(url))
+    if (path != null) {
+        // Token-gated platform file: fetch in-app with the session, then hand it to Downloads.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+            val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    val dir = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }
+                    val tmp = resolveSafeFile(dir, name)
+                    Backend.downloadGet(path, tmp)
+                    tmp
+                }
+            }
+            saved.onSuccess { saveToDownloads(ctx, "file://" + it.path) }.onFailure { e ->
+                e.rethrowIfJobCancelled()
+                android.widget.Toast.makeText(ctx, userFacingError(e), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+        return
+    }
+    runCatching {
+        val r = DownloadManager.Request(Uri.parse(url)).setTitle(name).setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Naje/$name")
+        (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(r)
+    }.onSuccess {
+        android.widget.Toast.makeText(ctx, tr(R.string.s_e34f9a42, name), android.widget.Toast.LENGTH_SHORT).show()
+    }.onFailure {
+        android.widget.Toast.makeText(ctx, userFacingError(it), android.widget.Toast.LENGTH_SHORT).show()
+    }
 }
 fun isImage(u: String): Boolean {
     if (u.isBlank()) return false
@@ -3310,11 +3430,16 @@ fun MediaItem(url: String, voted: String? = null, fav: Boolean? = null, onVote: 
             Icon(fileIcon(normUrl), null, tint = Muted, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) { Text(normUrl.substringAfterLast('/').substringBefore('?').take(40), color = Ink, fontSize = 13.sp, maxLines = 1)
                 fileMeta(normUrl).takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 11.sp) } }
-            if (normUrl.startsWith("file://")) { val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", java.io.File(normUrl.removePrefix("file://")))
-                IconButton({ runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) } }) { Icon(Icons.Outlined.OpenInNew, tr(R.string.s_b42b9ec2)) }
+            if (normUrl.startsWith("file://")) {
+                fun shareUri(): Uri? = fileUriForShare(ctx, normUrl).also { u ->
+                    if (u == null) android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't open this file" else "تعذّر فتح هذا الملف", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                IconButton({ shareUri()?.let { u -> runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure {
+                    android.widget.Toast.makeText(ctx, if (Lang.en) "No app can open this file" else "لا يوجد تطبيق لفتح هذا الملف", android.widget.Toast.LENGTH_SHORT).show() } } }) { Icon(Icons.Outlined.OpenInNew, tr(R.string.s_b42b9ec2)) }
                 IconButton({ saveToDownloads(ctx, normUrl) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e)) }
-                IconButton({ ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("*/*").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), tr(R.string.s_81a50c9d))) }) { Icon(Icons.Outlined.Share, tr(R.string.s_81a50c9d)) } }
-            else { IconButton({ ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(normUrl))) }) { Icon(Icons.Outlined.OpenInNew, tr(R.string.s_b42b9ec2)) }
+                IconButton({ shareUri()?.let { u -> runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("*/*").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), tr(R.string.s_81a50c9d))) }.onFailure {
+                    android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't share this file" else "تعذّرت مشاركة هذا الملف", android.widget.Toast.LENGTH_SHORT).show() } } }) { Icon(Icons.Outlined.Share, tr(R.string.s_81a50c9d)) } }
+            else { IconButton({ openExternal(ctx, Uri.parse(normUrl)) }) { Icon(Icons.Outlined.OpenInNew, tr(R.string.s_b42b9ec2)) }
             IconButton({ download(ctx, normUrl) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e)) } }
         }
     }
@@ -3345,12 +3470,22 @@ val CV_COUNTRIES get() = listOf("SA" to tr(R.string.s_79af5b4d), "AE" to tr(R.st
 /** (sourceUrl, maskBase64Png?) → arms an image edit in the chat composer (web Chat.tsx editingMessageId / inpaint). */
 val LocalImageEdit = compositionLocalOf<((String, String?) -> Unit)?> { null }
 
+/** Aspect-preserving inpaint target: longest side capped at [maxSide]. Null when nothing is measurable. */
+fun inpaintTargetSize(rawW: Float, rawH: Float, maxSide: Float = 2048f): Pair<Int, Int>? {
+    if (!rawW.isFinite() || !rawH.isFinite() || rawW <= 0f || rawH <= 0f) return null
+    val scale = minOf(1f, maxSide / maxOf(rawW, rawH))
+    return (rawW * scale).roundToInt().coerceIn(1, 2048) to (rawH * scale).roundToInt().coerceIn(1, 2048)
+}
+
 /** web NajeImageInpainter: brush over the area to change; mask = white strokes on black, PNG base64, image resolution. */
 @Composable fun InpaintDialog(url: String, apply: (String) -> Unit, dismiss: () -> Unit) = androidx.compose.ui.window.Dialog(dismiss, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
     val strokes = remember { mutableStateListOf<MutableList<androidx.compose.ui.geometry.Offset>>() }
     var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }; var intrinsic by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Unspecified) }
     var brush by remember { mutableFloatStateOf(36f) }
-    fun imgRect(): androidx.compose.ui.geometry.Rect { if (intrinsic == androidx.compose.ui.geometry.Size.Unspecified || box.width == 0) return androidx.compose.ui.geometry.Rect(0f, 0f, box.width.toFloat(), box.height.toFloat())
+    val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    var working by remember { mutableStateOf(false) }
+    fun imgRect(): androidx.compose.ui.geometry.Rect { if (intrinsic == androidx.compose.ui.geometry.Size.Unspecified || box.width == 0 || !intrinsic.width.isFinite() || !intrinsic.height.isFinite() || intrinsic.width <= 0f || intrinsic.height <= 0f) return androidx.compose.ui.geometry.Rect(0f, 0f, box.width.toFloat(), box.height.toFloat())
         val sc = minOf(box.width / intrinsic.width, box.height / intrinsic.height); val w = intrinsic.width * sc; val h = intrinsic.height * sc
         return androidx.compose.ui.geometry.Rect((box.width - w) / 2, (box.height - h) / 2, (box.width + w) / 2, (box.height + h) / 2) }
     Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black).systemBarsPadding()) {
@@ -3359,27 +3494,64 @@ val LocalImageEdit = compositionLocalOf<((String, String?) -> Unit)?> { null }
             Text(tr(R.string.s_d1f72b91), color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.weight(1f))
             IconButton({ if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) }) { Icon(Icons.Outlined.Undo, tr(R.string.s_32d990bf), tint = androidx.compose.ui.graphics.Color.White) } }
         Box(Modifier.weight(1f).fillMaxWidth().onSizeChanged { box = it }) {
-            AsyncImage(url, tr(R.string.s_59df4772), Modifier.fillMaxSize(), contentScale = ContentScale.Fit, onSuccess = { intrinsic = it.painter.intrinsicSize })
+            AsyncImage(model = imageModel(url), contentDescription = tr(R.string.s_59df4772), modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit, onSuccess = { intrinsic = it.painter.intrinsicSize })
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize().pointerInput(Unit) { detectDragGestures(onDragStart = { strokes.add(mutableStateListOf(it)) }) { ch, _ -> strokes.lastOrNull()?.add(ch.position) } }) {
                 strokes.forEach { st -> for (i in 1 until st.size) drawLine(androidx.compose.ui.graphics.Color(0x99EF4444), st[i - 1], st[i], brush, cap = androidx.compose.ui.graphics.StrokeCap.Round)
                     if (st.size == 1) drawCircle(androidx.compose.ui.graphics.Color(0x99EF4444), brush / 2, st[0]) } }
         }
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr(R.string.s_f3a00453), color = androidx.compose.ui.graphics.Color.White, fontSize = 13.sp); Slider(brush, { brush = it }, Modifier.weight(1f).padding(horizontal = 12.dp), valueRange = 12f..96f, colors = SliderDefaults.colors(thumbColor = androidx.compose.ui.graphics.Color.White, activeTrackColor = androidx.compose.ui.graphics.Color.White, inactiveTrackColor = androidx.compose.ui.graphics.Color(0x55FFFFFF)))
-            Button({ val r = imgRect(); val iw = (if (intrinsic.isSpecified) intrinsic.width else r.width).toInt().coerceIn(64, 2048); val ih = (if (intrinsic.isSpecified) intrinsic.height else r.height).toInt().coerceIn(64, 2048)
-                val bmp = android.graphics.Bitmap.createBitmap(iw, ih, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(bmp); c.drawColor(android.graphics.Color.BLACK)
-                val k = iw / r.width; val p = android.graphics.Paint().apply { color = android.graphics.Color.WHITE; strokeWidth = brush * k; strokeCap = android.graphics.Paint.Cap.ROUND; isAntiAlias = false; style = android.graphics.Paint.Style.STROKE }
-                strokes.forEach { st -> val pts = st.map { ((it.x - r.left) * k) to ((it.y - r.top) * k) }; if (pts.size == 1) c.drawCircle(pts[0].first, pts[0].second, brush * k / 2, android.graphics.Paint(p).apply { style = android.graphics.Paint.Style.FILL })
-                    for (i in 1 until pts.size) c.drawLine(pts[i - 1].first, pts[i - 1].second, pts[i].first, pts[i].second, p) }
-                val out = java.io.ByteArrayOutputStream(); bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
-                apply(android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)) }, enabled = strokes.isNotEmpty(), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color.White, contentColor = androidx.compose.ui.graphics.Color.Black, disabledContainerColor = androidx.compose.ui.graphics.Color(0x33FFFFFF), disabledContentColor = androidx.compose.ui.graphics.Color(0x99FFFFFF))) { Text(tr(R.string.s_97ac1be9)) } }
+            Button({
+                val r = imgRect()
+                if (r.width <= 0f || r.height <= 0f) {
+                    android.widget.Toast.makeText(ctx, if (Lang.en) "Image isn't ready yet" else "الصورة لسّا ما جهزت", android.widget.Toast.LENGTH_SHORT).show()
+                    return@Button
+                }
+                val rawW = if (intrinsic.isSpecified) intrinsic.width else r.width
+                val rawH = if (intrinsic.isSpecified) intrinsic.height else r.height
+                val size = inpaintTargetSize(rawW, rawH)
+                if (size == null) {
+                    android.widget.Toast.makeText(ctx, if (Lang.en) "Image isn't ready yet" else "الصورة لسّا ما جهزت", android.widget.Toast.LENGTH_SHORT).show()
+                    return@Button
+                }
+                val (iw, ih) = size
+                val snap = strokes.map { it.toList() }; val bw = brush
+                working = true
+                scope.launch {
+                    val b64 = withContext(Dispatchers.Default) {
+                        val bmp = android.graphics.Bitmap.createBitmap(iw, ih, android.graphics.Bitmap.Config.ARGB_8888)
+                        try {
+                            val c = android.graphics.Canvas(bmp); c.drawColor(android.graphics.Color.BLACK)
+                            val k = iw / r.width
+                            val p = android.graphics.Paint().apply { color = android.graphics.Color.WHITE; strokeWidth = bw * k; strokeCap = android.graphics.Paint.Cap.ROUND; isAntiAlias = false; style = android.graphics.Paint.Style.STROKE }
+                            snap.forEach { st -> val pts = st.map { ((it.x - r.left) * k) to ((it.y - r.top) * k) }; if (pts.size == 1) c.drawCircle(pts[0].first, pts[0].second, bw * k / 2, android.graphics.Paint(p).apply { style = android.graphics.Paint.Style.FILL })
+                                for (i in 1 until pts.size) c.drawLine(pts[i - 1].first, pts[i - 1].second, pts[i].first, pts[i].second, p) }
+                            val out = java.io.ByteArrayOutputStream(); bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                            android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+                        } finally {
+                            bmp.recycle()
+                        }
+                    }
+                    working = false
+                    if (b64.isNotBlank()) apply(b64)
+                    else android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't build the mask" else "ما قدرنا نجهّز القناع", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }, enabled = strokes.isNotEmpty() && !working, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color.White, contentColor = androidx.compose.ui.graphics.Color.Black, disabledContainerColor = androidx.compose.ui.graphics.Color(0x33FFFFFF), disabledContentColor = androidx.compose.ui.graphics.Color(0x99FFFFFF))) { Text(tr(R.string.s_97ac1be9)) } }
     }
 }
 
 /** web parseUiMessage: fenced ```html block or raw <!DOCTYPE html>/<html> → (chatText, html) */
 fun parseUi(content: String): Pair<String, String?> {
     val t = content.trim()
-    Regex("```html?\\s*([\\s\\S]*?)(?:```|$)", RegexOption.IGNORE_CASE).find(t)?.let { val h = it.groupValues[1].trim(); if (h.isNotEmpty()) return t.substring(0, t.indexOf("```")).trim() to h }
+    Regex("```html?\\s*([\\s\\S]*?)(?:```|$)", RegexOption.IGNORE_CASE).find(t)?.let {
+        val h = it.groupValues[1].trim()
+        if (h.isNotEmpty()) {
+            val before = t.substring(0, it.range.first).trim()
+            val after = t.substring(minOf(t.length, it.range.last + 1)).trim()
+            val text = listOf(before, after).filter { s -> s.isNotBlank() }.joinToString("\n\n")
+            return text to h
+        }
+    }
     // A raw document inside another fence (```naje-stage …) is that block's body, not a UI page (v7: stages render in ReplyStage).
     Regex("(<!DOCTYPE\\s+html[\\s\\S]*|<html[\\s\\S]*)", RegexOption.IGNORE_CASE).find(t)?.takeIf { m -> Regex("```").findAll(t.substring(0, m.range.first)).count() % 2 == 0 }?.let { return t.substring(0, it.range.first).trim() to it.value }
     return t to null
@@ -3396,7 +3568,8 @@ fun parseUi(content: String): Pair<String, String?> {
 /** Preserve real server build error messages (scrubbing vendor/model names only) instead of hiding them behind generic fallbacks. */
 internal fun realBuildServerError(e: Throwable): String {
     val raw = brand(((e as? ApiError)?.message ?: e.message).orEmpty().trim())
-    if (raw.isNotBlank() && !raw.startsWith("{") && !raw.startsWith("[")) {
+    if (raw.isNotBlank() && !raw.startsWith("{") && !raw.startsWith("[") && !raw.startsWith("<") &&
+        !raw.contains("<html", ignoreCase = true) && !raw.contains("<!doctype", ignoreCase = true)) {
         return raw.take(400)
     }
     return humanError(e)
@@ -3464,6 +3637,30 @@ internal fun realBuildServerError(e: Throwable): String {
     if (full) androidx.compose.ui.window.Dialog({ full = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Bar).systemBarsPadding()) { Row { IconButton({ full = false }) { Icon(Icons.Outlined.Close, tr(R.string.s_9932cca0)) } }; HtmlView(html, Modifier.fillMaxSize()) } }
 }
+/** Unique opaque origin per preview so localStorage/IndexedDB can never leak across projects. */
+fun htmlPreviewOrigin(html: String): String =
+    "https://p-${html.hashCode().toUInt().toString(36)}.naje.invalid/"
+
+/** True when a WebView sub-request must be dropped: non-https schemes, the cleartext web, LAN/loopback. */
+fun htmlRequestBlocked(scheme: String?, host: String?): Boolean {
+    if (scheme == null) return true
+    if (scheme == "data" || scheme == "blob" || scheme == "about") return false
+    if (scheme != "https") return true
+    val h = (host ?: return true).lowercase().trim().removePrefix("[").removeSuffix("]")
+    if (h == "naje.invalid" || h.endsWith(".naje.invalid")) return false
+    if (h == "localhost" || h == "0.0.0.0" || h == "::" || h == "::1" || h == "::ffff:127.0.0.1") return true
+    if (h.startsWith("127.") || h.startsWith("10.") || h.startsWith("192.168.") || h.startsWith("169.254.")) return true
+    if (h.startsWith("172.")) {
+        val second = h.split(".").getOrNull(1)?.toIntOrNull()
+        if (second != null && second in 16..31) return true
+    }
+    if (h.startsWith("::ffff:")) {
+        val v4 = h.removePrefix("::ffff:")
+        if (v4.startsWith("127.") || v4.startsWith("10.") || v4.startsWith("192.168.") || v4.startsWith("169.254.")) return true
+    }
+    return false
+}
+
 @android.annotation.SuppressLint("SetJavaScriptEnabled")
 @Composable fun HtmlView(
     html: String,
@@ -3504,9 +3701,9 @@ internal fun realBuildServerError(e: Throwable): String {
                     if (v != null && vpState[0] > 0) applyWebViewViewport(v, vpState[0], vpState[1])
                 }
                 override fun shouldInterceptRequest(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?): android.webkit.WebResourceResponse? {
-                    val scheme = r?.url?.scheme ?: return null
-                    if (scheme == "https" || scheme == "http" || scheme == "data" || scheme == "blob" || scheme == "about") return null
-                    return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                    val u = r?.url ?: return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                    if (htmlRequestBlocked(u.scheme, u.host)) return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                    return null
                 }
                 override fun onRenderProcessGone(view: android.webkit.WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
                     if (BuildView.web === view) BuildView.web = null
@@ -3519,13 +3716,13 @@ internal fun realBuildServerError(e: Throwable): String {
             if (viewportWidthPx > 0) applyWebViewViewport(this, viewportWidthPx, frameWidthPx)
             if (trackActiveWebView) BuildView.web = this
             tag = renderKey
-            loadDataWithBaseURL("https://naje.invalid/", preparedHtml, "text/html", "utf-8", null)
+            loadDataWithBaseURL(htmlPreviewOrigin(preparedHtml), preparedHtml, "text/html", "utf-8", null)
         } }, modifier = modifier, update = { wv ->
             if (trackActiveWebView) BuildView.web = wv
             if (wv.tag != renderKey) {
                 if (viewportWidthPx > 0) applyWebViewViewport(wv, viewportWidthPx, frameWidthPx)
                 wv.tag = renderKey
-                wv.loadDataWithBaseURL("https://naje.invalid/", preparedHtml, "text/html", "utf-8", null)
+                wv.loadDataWithBaseURL(htmlPreviewOrigin(preparedHtml), preparedHtml, "text/html", "utf-8", null)
             }
         }, onRelease = {
             if (BuildView.web === it) BuildView.web = null
@@ -3541,37 +3738,128 @@ fun isAudioUrl(u: String) = Regex("(?i)\\.(mp3|wav|m4a|ogg|aac)(\\?|$)").contain
 
 /** Inline video result: plays right in the thread (system controls), first frame as the poster. */
 @Composable fun InlineVideo(url: String) {
+    val ctx = LocalContext.current
+    var playUrl by remember(url) { mutableStateOf(if (isProtectedServerUrl(url) || url.startsWith("data:")) null else url) }
+    var failed by remember(url) { mutableStateOf(false) }
+    LaunchedEffect(url) {
+        failed = false
+        if (playUrl == null) {
+            playUrl = mediaPlayablePath(ctx, url)
+            if (playUrl == null) failed = true
+        }
+    }
+    if (failed) {
+        Text(if (Lang.en) "Couldn't load this video" else "تعذّر تحميل هذا الفيديو", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
+        return
+    }
+    val src = playUrl
+    if (src == null) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(androidx.compose.ui.graphics.Color.Black), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = androidx.compose.ui.graphics.Color.White)
+        }
+        return
+    }
     androidx.compose.ui.viewinterop.AndroidView({ c ->
         android.widget.VideoView(c).apply {
             val mc = android.widget.MediaController(c); mc.setAnchorView(this); setMediaController(mc)
-            setVideoURI(Uri.parse(url)); setOnPreparedListener { seekTo(1) }
-        } }, Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(androidx.compose.ui.graphics.Color.Black))
+            tag = src
+            setVideoURI(Uri.parse(src))
+            setOnPreparedListener { seekTo(1) }
+            setOnErrorListener { _, _, _ ->
+                android.widget.Toast.makeText(c, if (Lang.en) "Couldn't play this video" else "تعذّر تشغيل هذا الفيديو", android.widget.Toast.LENGTH_SHORT).show()
+                true
+            }
+        } }, Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(androidx.compose.ui.graphics.Color.Black),
+        update = { vv ->
+            if (vv.tag != src) {
+                vv.tag = src
+                runCatching { vv.setVideoURI(Uri.parse(src)) }
+            }
+        },
+        onRelease = { runCatching { it.stopPlayback() } })
+}
+
+/** Local playable path for audio/video: data: decoded to cache, token-gated platform
+ *  files fetched with the session, everything else streamed as-is. Null = unplayable. */
+suspend fun mediaPlayablePath(ctx: Context, url: String): String? = withContext(Dispatchers.IO) {
+    val norm = normalizeMediaUrl(url)
+    if (norm.startsWith("data:")) {
+        runCatching {
+            val bytes = android.util.Base64.decode(norm.substringAfter(",", ""), android.util.Base64.DEFAULT)
+            if (bytes.isEmpty()) error("empty")
+            val dir = java.io.File(ctx.cacheDir, "media").apply { mkdirs() }
+            val ext = if (norm.contains("video")) "mp4" else if (norm.contains("wav")) "wav" else "mp3"
+            val f = resolveSafeFile(dir, "play-${abs(norm.hashCode())}.$ext")
+            if (!f.exists()) f.writeBytes(bytes)
+            f.path
+        }.getOrNull()
+    } else {
+        val path = serverPathOf(norm)
+        if (path != null) {
+            runCatching {
+                val dir = java.io.File(ctx.cacheDir, "media").apply { mkdirs() }
+                val name = sanitizeArtifactFileName(norm.substringAfterLast('/').substringBefore('?').substringBefore('#').ifBlank { "media" }, "media")
+                val f = resolveSafeFile(dir, "${abs(norm.hashCode())}-$name")
+                if (!f.exists() || f.length() == 0L) Backend.downloadGet(path, f)
+                f.path
+            }.getOrNull()
+        } else norm.takeIf { it.isNotBlank() }
+    }
 }
 
 /** Inline audio result (voice): play/pause + progress, no external app. */
 @Composable fun InlineAudio(url: String) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var mp by remember(url) { mutableStateOf<android.media.MediaPlayer?>(null) }
     var playing by remember(url) { mutableStateOf(false) }; var loading by remember(url) { mutableStateOf(false) }
     var pos by remember(url) { mutableIntStateOf(0) }; var dur by remember(url) { mutableIntStateOf(0) }
     DisposableEffect(url) { onDispose { runCatching { mp?.release() }; mp = null } }
     LaunchedEffect(playing) { while (playing) { pos = runCatching { mp?.currentPosition ?: 0 }.getOrDefault(0); kotlinx.coroutines.delay(250) } }
+    fun fail(msg: String) {
+        loading = false; playing = false
+        android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
+    }
     fun toggle() {
         val p = mp
-        if (p == null) { loading = true
-            mp = android.media.MediaPlayer().apply {
-                runCatching { setDataSource(url) }.onFailure { loading = false; return }
-                setOnPreparedListener { dur = it.duration; loading = false; it.start(); playing = true }
-                setOnCompletionListener { playing = false; pos = 0 }
-                setOnErrorListener { _, _, _ -> loading = false; playing = false; true }
-                prepareAsync() }
-        } else if (playing) { p.pause(); playing = false } else { p.start(); playing = true }
+        if (p == null) {
+            if (loading) return
+            loading = true
+            scope.launch {
+                val src = mediaPlayablePath(ctx, url)
+                if (src == null) { fail(if (Lang.en) "Couldn't load this audio" else "تعذّر تحميل هذا الصوت"); return@launch }
+                val fresh = android.media.MediaPlayer()
+                if (!runCatching { fresh.setDataSource(src) }.isSuccess) {
+                    runCatching { fresh.release() }; mp = null
+                    fail(if (Lang.en) "Couldn't play this audio" else "تعذّر تشغيل هذا الصوت")
+                    return@launch
+                }
+                fresh.setOnPreparedListener { dur = it.duration; loading = false; it.start(); playing = true }
+                fresh.setOnCompletionListener { playing = false; pos = 0 }
+                fresh.setOnErrorListener { it, _, _ ->
+                    runCatching { it.release() }; mp = null
+                    fail(if (Lang.en) "Couldn't play this audio" else "تعذّر تشغيل هذا الصوت")
+                    true
+                }
+                mp = fresh
+                runCatching { fresh.prepareAsync() }.onFailure {
+                    runCatching { fresh.release() }; mp = null
+                    fail(if (Lang.en) "Couldn't play this audio" else "تعذّر تشغيل هذا الصوت")
+                }
+            }
+        } else if (playing) { runCatching { p.pause() }; playing = false } else {
+            if (loading) return
+            runCatching { p.start() }.onSuccess { playing = true }.onFailure {
+                fail(if (Lang.en) "Couldn't play this audio" else "تعذّر تشغيل هذا الصوت")
+            }
+        }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton({ toggle() }) {
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Ink)
-            else Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (playing) "Pause" else "Play", tint = Ink) }
+            else Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (playing) (if (Lang.en) "Pause" else "إيقاف مؤقت") else (if (Lang.en) "Play" else "تشغيل"), tint = Ink) }
         LinearProgressIndicator({ if (dur > 0) pos / dur.toFloat() else 0f }, Modifier.weight(1f).padding(horizontal = 8.dp), color = Ink, trackColor = Line)
-        Text(String.format("%d:%02d", (if (dur > 0) dur else pos) / 60000, ((if (dur > 0) dur else pos) / 1000) % 60), color = Muted, fontSize = 12.sp)
+        Text(String.format(java.util.Locale.US, "%d:%02d", (if (playing || pos > 0) pos else dur) / 60000, ((if (playing || pos > 0) pos else dur) / 1000) % 60), color = Muted, fontSize = 12.sp)
     }
 }
 
@@ -3747,6 +4035,51 @@ fun SourceToolActivityPill(label: String, onClick: () -> Unit) {
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }
+}
+
+/** First usable slide image across the known server keys (content first, then slide level). */
+fun deckImageUrl(slide: JSONObject, content: JSONObject?): String {
+    val keys = listOf("imageUrl", "image", "backgroundImage", "background_image", "coverImage", "cover_image")
+    for (k in keys) content?.optString(k)?.takeIf { it.isNotBlank() }?.let { return normalizeMediaUrl(it) }
+    for (k in keys) slide.optString(k)?.takeIf { it.isNotBlank() }?.let { return normalizeMediaUrl(it) }
+    return ""
+}
+
+/** Normalized card-icon kind for a server iconKeyword; "" = no match, hide the label. */
+fun deckIconKind(keyword: String): String = when (keyword.trim().lowercase().replace(Regex("[\\s_\\-]+"), "")) {
+    "chart", "charts", "analytics", "graph", "graphs", "bars", "stats", "statistics", "growth", "trend" -> "chart"
+    "rocket", "launch", "startup" -> "rocket"
+    "bulb", "lightbulb", "idea", "ideas", "tip", "tips", "light" -> "idea"
+    "star", "favorite", "favourite", "highlight", "award", "trophy" -> "star"
+    "check", "checkcircle", "done", "success", "tick" -> "check"
+    "image", "picture", "photo", "camera" -> "image"
+    "code", "developer", "terminal" -> "code"
+    "palette", "design", "brush", "color", "colors" -> "design"
+    "build", "tools", "tool", "settings", "gear", "wrench", "hammer" -> "build"
+    "school", "education", "learn", "book", "graduation" -> "learn"
+    "work", "business", "briefcase" -> "work"
+    "heart", "love" -> "heart"
+    "bolt", "zap", "fast", "speed" -> "fast"
+    else -> ""
+}
+
+@Composable private fun DeckCardIcon(kind: String, tint: Color) {
+    val v = when (kind) {
+        "chart" -> Icons.Outlined.BarChart
+        "rocket" -> Icons.Outlined.RocketLaunch
+        "idea" -> Icons.Outlined.Lightbulb
+        "star" -> Icons.Outlined.Star
+        "check" -> Icons.Outlined.CheckCircle
+        "image" -> Icons.Outlined.Image
+        "code" -> Icons.Outlined.Code
+        "design" -> Icons.Outlined.Palette
+        "build" -> Icons.Outlined.Build
+        "learn" -> Icons.Outlined.School
+        "work" -> Icons.Outlined.Work
+        "heart" -> Icons.Outlined.Favorite
+        else -> Icons.Outlined.Bolt
+    }
+    Icon(v, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
 }
 
 private fun parseDeckHexColor(raw: String?, fallback: Color): Color {
@@ -3969,6 +4302,7 @@ private fun DeckSlideStageView(
     val slideMuted = if (isDarkSlide) Color(0xFFCBD5E1) else Color(0xFF334155)
     val slideFaint = if (isDarkSlide) Color(0xFF94A3B8) else Color(0xFF64748B)
     val slideLine = if (isDarkSlide) Color(0xFF1E293B) else Color(0xFFE2E8F0)
+    val bgImg = remember(slide) { deckImageUrl(slide, content) }
 
     Column(
         Modifier
@@ -3982,14 +4316,27 @@ private fun DeckSlideStageView(
         Box(Modifier.fillMaxWidth().height(6.dp).background(accent))
 
         if (isTitleSlide) {
-            Column(
+            Box(
                 Modifier
                     .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
+                    .fillMaxWidth(),
             ) {
+                if (isDarkSlide && bgImg.isNotBlank()) {
+                    coil.compose.AsyncImage(
+                        model = imageModel(bgImg),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop,
+                    )
+                    Box(Modifier.fillMaxSize().background(Color(0xFF0F172A).copy(alpha = .62f)))
+                }
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                 if (eyebrow.isNotBlank()) {
                     Text(
                         eyebrow,
@@ -4033,6 +4380,7 @@ private fun DeckSlideStageView(
                         maxLines = 3,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
+                }
                 }
             }
         } else {
@@ -4124,8 +4472,10 @@ private fun DeckSlideStageView(
                                             .border(1.dp, slideLine, RoundedCornerShape(10.dp))
                                             .padding(8.dp),
                                     ) {
-                                        if (ck.isNotBlank()) {
-                                            Text(ck, color = accent, fontSize = 9.5.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                        val ckKind = remember(ck) { deckIconKind(ck) }
+                                        if (ckKind.isNotBlank()) {
+                                            DeckCardIcon(ckKind, accent)
+                                            Spacer(Modifier.height(4.dp))
                                         }
                                         Text(ct.ifBlank { "${ci + 1}" }, color = slideInk, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2)
                                         if (cx.isNotBlank()) {
@@ -4144,7 +4494,7 @@ private fun DeckSlideStageView(
                             }
                         }
                         layoutIn == "split_image_left" || layoutIn == "split_image_right" -> {
-                            val promptTxt = content?.optString("aiImagePrompt").orEmpty().ifBlank { subtitle.ifBlank { title } }
+                            val slideImg = remember(slide) { deckImageUrl(slide, content) }
                             val flip = layoutIn == "split_image_left"
                             Row(
                                 Modifier.fillMaxSize(),
@@ -4173,28 +4523,27 @@ private fun DeckSlideStageView(
                                 }
                                 @Composable
                                 fun VisualPane(m: Modifier) {
-                                    Column(
-                                        m.fillMaxHeight()
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(
-                                                androidx.compose.ui.graphics.Brush.linearGradient(
-                                                    listOf(accent, Color(0xFF0F172A)),
-                                                ),
-                                            )
-                                            .padding(10.dp),
-                                        verticalArrangement = Arrangement.Bottom,
-                                    ) {
-                                        Text("VISUAL", color = Color.White.copy(alpha = .8f), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold)
-                                        Spacer(Modifier.height(4.dp))
-                                        Text(
-                                            promptTxt,
-                                            color = Color.White,
-                                            fontSize = 11.5.sp,
-                                            lineHeight = 15.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 4,
-                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    if (slideImg.isNotBlank()) {
+                                        coil.compose.AsyncImage(
+                                            model = imageModel(slideImg),
+                                            contentDescription = null,
+                                            modifier = m.fillMaxHeight().clip(RoundedCornerShape(12.dp)),
+                                            contentScale = ContentScale.Crop,
                                         )
+                                    } else {
+                                        // Clean placeholder: no prompt text, no fake labels.
+                                        Box(
+                                            m.fillMaxHeight()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(
+                                                    androidx.compose.ui.graphics.Brush.linearGradient(
+                                                        listOf(accent.copy(alpha = .28f), slideLine),
+                                                    ),
+                                                ),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(Icons.Outlined.Image, contentDescription = null, tint = slideFaint, modifier = Modifier.size(28.dp))
+                                        }
                                     }
                                 }
                                 if (flip) {
@@ -4336,12 +4685,14 @@ fun exportDeckPdf(ctx: Context, title: String, slides: JSONArray) {
     val slug = title.replace(Regex("[^\\p{L}\\p{N}\\-_ ]"), "").trim().replace(Regex("\\s+"), "-").take(48).ifBlank { "naje-deck" }
     val dir = java.io.File(ctx.cacheDir, "docs").apply { mkdirs() }
     val f = java.io.File(dir, "$slug.pdf")
-    runCatching {
+    try {
         f.outputStream().use { pdf.writeTo(it) }
-        pdf.close()
         saveToDownloads(ctx, "file://" + f.path)
         Viewer.open("file://" + f.path, f.name)
-    }.onFailure {
+    } catch (t: Throwable) {
+        t.rethrowIfJobCancelled()
+        android.widget.Toast.makeText(ctx, userFacingError(t), android.widget.Toast.LENGTH_SHORT).show()
+    } finally {
         runCatching { pdf.close() }
     }
 }

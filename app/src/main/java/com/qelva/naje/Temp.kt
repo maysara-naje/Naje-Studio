@@ -110,7 +110,9 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
 object TempLeave {
     var pending by mutableStateOf<(() -> Unit)?>(null)
     fun ask(msgCount: Int, go: () -> Unit) {
-        if (!TempChat.on || msgCount <= 3) go() else pending = go
+        if (!TempChat.on) go()
+        else if (msgCount <= 0) { TempChat.on = false; go() }
+        else pending = go
     }
 }
 

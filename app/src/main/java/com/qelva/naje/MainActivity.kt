@@ -915,9 +915,11 @@ fun Field(v: String, onV: (String) -> Unit, label: String, secret: Boolean = fal
     OutlinedTextField(v, onV, modifier, label = { Text(label) }, singleLine = true, shape = RoundedCornerShape(12.dp), keyboardOptions = KeyboardOptions(keyboardType = kb),
         visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None)
 
-/** Google sign-in errors are always shown (never swallowed), in Arabic with the exception type. */
-fun googleAuthError(e: Throwable): String = when (e) { is Backend.GoogleSignInError -> e.arabic()
-    else -> "صار خطأ بالدخول بجوجل.\n(${e.javaClass.simpleName}: ${e.message.orEmpty().take(160)})" }
+/** Google sign-in errors are always shown (never swallowed), in Arabic; technical details stay DEBUG-only. */
+fun googleAuthError(e: Throwable): String = when (e) { is Backend.GoogleSignInError -> e.arabic() +
+    if (BuildConfig.DEBUG) "\n" + e.debugDetails() else ""
+    else -> "صار خطأ بالدخول بجوجل." +
+        if (BuildConfig.DEBUG) "\n(${e.javaClass.simpleName}: ${e.message.orEmpty().take(160)})" else "" }
 
 fun authError(e: Throwable): String { val m = e.message.orEmpty()
     return when { "password" in m.lowercase() || "credential" in m.lowercase() -> tr(R.string.s_c9b444ab)

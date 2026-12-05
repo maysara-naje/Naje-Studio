@@ -13,6 +13,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
@@ -53,11 +54,14 @@ data class QueuedState(val items: List<QueuedItem> = emptyList()) {
 /**
  * Callbacks supplied by the chat screen while a run is active. Call sites without a provider
  * simply render nothing, so the pending bubble looks exactly like before.
+ *
+ * Every callback carries the pending bubble's [Msg.id] (null when unknown) so duplicate
+ * texts never cause a bulk edit/cancel: matching is done by id, never by text.
  */
 class QueuedActions(
-    val onEditSubmit: (oldText: String, newText: String) -> Unit,
-    val onCancel: (text: String) -> Unit,
-    val onSendNow: (text: String) -> Unit,
+    val onEditSubmit: (id: Long?, oldText: String, newText: String) -> Unit,
+    val onCancel: (id: Long?, text: String) -> Unit,
+    val onSendNow: (id: Long?, text: String) -> Unit,
 )
 
 val LocalQueuedActions = compositionLocalOf<QueuedActions?> { null }
@@ -66,6 +70,8 @@ val LocalQueuedActions = compositionLocalOf<QueuedActions?> { null }
 @Composable
 fun QueuedMessageInline(text: String) {
     val host = LocalQueuedActions.current ?: return
+    // The pending bubble's Msg.id (provided by the caller via LocalMsgId); null when unknown.
+    val msgId = LocalMsgId.current
     var editing by remember(text) { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(top = 2.dp),
@@ -75,10 +81,10 @@ fun QueuedMessageInline(text: String) {
         TextButton({ editing = true }, Modifier.padding(0.dp)) {
             Text(tr(R.string.cp_edit), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
-        TextButton({ host.onCancel(text) }, Modifier.padding(0.dp)) {
+        TextButton({ host.onCancel(msgId, text) }, Modifier.padding(0.dp)) {
             Text(tr(R.string.cp_cancel), color = Muted, fontSize = 12.sp)
         }
-        TextButton({ host.onSendNow(text) }, Modifier.padding(0.dp)) {
+        TextButton({ host.onSendNow(msgId, text) }, Modifier.padding(0.dp)) {
             Text(tr(R.string.cp_send_now), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
@@ -86,7 +92,7 @@ fun QueuedMessageInline(text: String) {
         QueuedEditDialog(
             initial = text,
             onDismiss = { editing = false },
-            onSave = { next -> host.onEditSubmit(text, next); editing = false },
+            onSave = { next -> host.onEditSubmit(msgId, text, next); editing = false },
         )
     }
 }
@@ -116,6 +122,18 @@ fun QueuedEditDialog(initial: String, onDismiss: () -> Unit, onSave: (String) ->
     )
 }
 
+/**
+ * Index of the single pending user bubble an action applies to: matched by [Msg.id] when
+ * known, otherwise the first text match. Single-item (never bulk) so two queued bubbles with
+ * the same text can no longer wipe each other out. Pure so it is unit tested.
+ */
+fun pendingMsgIndex(msgs: List<Msg>, id: Long?, text: String): Int =
+    if (id != null) {
+        msgs.indexOfFirst { it.id == id && it.role == "user" && it.kind == "pending" }
+    } else {
+        msgs.indexOfFirst { it.role == "user" && it.kind == "pending" && it.text == text }
+    }
+
 /** Wires the queued bubble buttons to the chat state without duplicating the send/stop logic. */
 @Composable
 fun rememberQueuedActions(
@@ -124,30 +142,39 @@ fun rememberQueuedActions(
     held: SnapshotStateList<String>,
     onStop: () -> Unit,
     sendNow: (String) -> Unit,
-): QueuedActions = remember(msgs, queued, held) {
-    QueuedActions(
-        onEditSubmit = { old, next ->
-            val pending = msgs.filter { it.role == "user" && it.kind == "pending" && it.text == old }
-            pending.forEach { m ->
-                val i = msgs.indexOfFirst { it.id == m.id }
-                if (i >= 0) msgs[i] = m.copy(text = next)
-            }
-            val qi = queued.indexOf(old)
-            if (qi >= 0) queued[qi] = next
-            val hi = held.indexOf(old)
-            if (hi >= 0) held[hi] = next
-        },
-        onCancel = { old ->
-            msgs.removeAll { it.role == "user" && it.kind == "pending" && it.text == old }
-            queued.remove(old)
-            held.remove(old)
-        },
-        onSendNow = { old ->
-            msgs.removeAll { it.role == "user" && it.kind == "pending" && it.text == old }
-            queued.remove(old)
-            held.remove(old)
-            onStop()
-            sendNow(old)
-        },
-    )
+): QueuedActions {
+    // onStop/sendNow capture chat state (busy flags, jobs, chatId) that changes every turn;
+    // always invoke the latest lambdas instead of the ones frozen at first composition.
+    val curStop by rememberUpdatedState(onStop)
+    val curSend by rememberUpdatedState(sendNow)
+    return remember(msgs, queued, held) {
+        QueuedActions(
+            onEditSubmit = { id, old, next ->
+                val i = pendingMsgIndex(msgs, id, old)
+                if (i >= 0) msgs[i] = msgs[i].copy(text = next)
+                val qi = queued.indexOf(old)
+                if (qi >= 0) queued[qi] = next
+                val hi = held.indexOf(old)
+                if (hi >= 0) held[hi] = next
+            },
+            onCancel = { id, old ->
+                val i = pendingMsgIndex(msgs, id, old)
+                if (i >= 0) msgs.removeAt(i)
+                queued.remove(old)
+                held.remove(old)
+            },
+            onSendNow = { id, old ->
+                // Remove exactly the bubble the button belongs to; queued/held drop one
+                // matching entry each, so the visible list and the backing queues stay in sync.
+                val i = pendingMsgIndex(msgs, id, old)
+                if (i >= 0) msgs.removeAt(i)
+                queued.remove(old)
+                held.remove(old)
+                // Stop the running turn first (synchronously resets busy/detached), then
+                // send into the idle state — never interleaved with the stopping stream.
+                curStop()
+                curSend(old)
+            },
+        )
+    }
 }

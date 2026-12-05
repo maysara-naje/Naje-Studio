@@ -147,7 +147,11 @@ fun LiveCameraTile(
             val currentVideoMode by rememberUpdatedState(videoMode)
             LaunchedEffect(pvRef, facingFront, videoMode) {
                 val view = pvRef ?: return@LaunchedEffect
-                if (videoMode == "none") return@LaunchedEffect
+                if (videoMode == "none") {
+                    // Stop sharing must release the camera: unbind even though no new use cases bind.
+                    runCatching { ProcessCameraProvider.getInstance(ctx).get().unbindAll() }
+                    return@LaunchedEffect
+                }
                 delay(60L)
                 val fut = ProcessCameraProvider.getInstance(ctx)
                 fut.addListener({

@@ -66,7 +66,7 @@ object QuoteBus {
 fun quotePrefix(text: String): String {
     val clean = text.trim().replace("\r\n", "\n")
     if (clean.isEmpty()) return ""
-    val quoted = clean.lines().joinToString("\n") { line -> if (line.isEmpty()) ">" else "> $line" }
+    val quoted = clean.lines().joinToString("\n") { line -> val t = line.trim(); if (t.isEmpty()) ">" else "> $t" }
     return quoted.trimEnd() + "\n\n"
 }
 

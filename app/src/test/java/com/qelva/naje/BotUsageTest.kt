@@ -2,11 +2,14 @@ package com.qelva.naje
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -358,13 +361,27 @@ class BotUsageTest {
         composeRule.onNodeWithTag("bot_computer_queue_card").assertIsDisplayed()
         composeRule.onNodeWithText("بالدور").assertIsDisplayed()
         composeRule.onNodeWithText("دورك رقم 3 من 6").assertIsDisplayed()
+        composeRule.onNodeWithTag("bot_usage_alerts_card").performScrollTo()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("bot_usage_alerts_card").assertIsDisplayed()
+        // The limits card sits below the fold: scroll it into view before asserting.
+        composeRule.onNodeWithTag("bot_plan_limits_card").performScrollTo()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("bot_plan_limits_card").assertIsDisplayed()
 
+        composeRule.onNodeWithTag("bot_usage_tab_by_bot").performScrollTo()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("bot_usage_tab_by_bot").performClick()
+        composeRule.onNodeWithText("مساعد المبيعات").performScrollTo()
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("مساعد المبيعات").assertIsDisplayed()
 
+        composeRule.onNodeWithTag("bot_usage_tab_by_feature").performScrollTo()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("bot_usage_tab_by_feature").performClick()
-        composeRule.onNodeWithText("الكمبيوتر القوي").assertIsDisplayed()
+        // "الكمبيوتر القوي" shows twice by design: the queued heavy-tier label in the
+        // queue card plus the heavy-compute row of the by-feature breakdown
+        // (both live in plain Columns, so counting needs no scrolling).
+        composeRule.onAllNodesWithText("الكمبيوتر القوي").assertCountEquals(2)
     }
 }

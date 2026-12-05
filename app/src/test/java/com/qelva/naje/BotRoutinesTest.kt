@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import org.json.JSONArray
 import org.json.JSONObject
@@ -257,6 +258,9 @@ class BotRoutinesTest {
         composeRule.onNodeWithTag("bot_routine_runs_rt_morning_digest").performClick()
         assertEquals("rt_morning_digest", openedRunsFor)
 
+        // The webhook card sits below the fold: scroll it into view, settle, then tap.
+        composeRule.onNodeWithTag("bot_routine_copy_webhook_rt_order_webhook").performScrollTo()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("bot_routine_copy_webhook_rt_order_webhook").performClick()
         assertNotNull(copiedUrl)
         assertTrue(copiedUrl!!.contains("/api/bot/hooks/rt_order_webhook"))

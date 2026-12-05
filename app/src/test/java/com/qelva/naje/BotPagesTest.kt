@@ -3,10 +3,12 @@ package com.qelva.naje
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.LayoutDirection
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -258,6 +260,9 @@ class BotPagesTest {
         composeRule.onNodeWithTag("bot_page_revoke_btn").assertIsDisplayed().performClick()
         assertTrue(revokeClicked)
         composeRule.onNodeWithText("ملخص الرحلة").assertIsDisplayed()
+        // Blocks render in a LazyColumn: the checklist is virtualized until scrolled into view.
+        composeRule.onNodeWithTag("bot_page_blocks_list")
+            .performScrollToNode(hasTestTag("bot_page_check_item_c2"))
         composeRule.onNodeWithTag("bot_page_check_item_c2").performClick()
         assertEquals(Triple("chk1", "c2", true), toggledItem)
     }

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -33,6 +34,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class AgentToolUiTest {
@@ -428,6 +431,8 @@ class AgentToolUiTest {
 
 @OptIn(ExperimentalRoborazziApi::class)
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34])
 class AgentToolsShotTest {
     @get:Rule
     val rule = createComposeRule()
@@ -479,6 +484,7 @@ class AgentToolsShotTest {
                             ),
                             // The real flow confirms on the feed only after the server
                             // acknowledges; the test drives that confirmation directly.
+                            // Mirror production (Chat/WebChat): record the tap AND mark the feed decided.
                             onApprovalDecision = { approval, choice ->
                                 approvals.add(approval.id to choice)
                                 sectionFeed.decideApproval(approval.id, choice)
@@ -514,6 +520,10 @@ class AgentToolsShotTest {
         rule.onAllNodesWithText("token", substring = true).assertCountEquals(0)
         rule.onAllNodesWithText("تكلفة", substring = true).assertCountEquals(0)
 
+        // The approval card sits below the fold: scroll it into view, settle, then tap
+        // (the tap is a real gesture and silently misses while the scroll is settling).
+        rule.onNodeWithText("السماح مرة").performScrollTo()
+        rule.waitForIdle()
         rule.onNodeWithText("السماح مرة").performClick()
         rule.waitForIdle()
         assertEquals(listOf("appr_preview" to AgentApprovalChoice.ONCE), approvals)
@@ -543,10 +553,18 @@ class AgentToolsShotTest {
             }
         }
         rule.waitForIdle()
+        rule.onNodeWithTag("agent-diff-toggle").performScrollTo()
+        rule.waitForIdle()
         rule.onNodeWithTag("agent-diff-toggle").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("قهوة الحارة").assertIsDisplayed()
+        // Expanded diff lines sit below the fold and carry the +/- prefix, so match by
+        // substring: scroll, settle, then assert visibility.
+        rule.onNodeWithText("قهوة الحارة", substring = true).performScrollTo()
+        rule.waitForIdle()
+        rule.onNodeWithText("قهوة الحارة", substring = true).assertIsDisplayed()
 
+        rule.onNodeWithTag("agent-rewind-entry").performScrollTo()
+        rule.waitForIdle()
         rule.onNodeWithTag("agent-rewind-entry").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("agent-rewind-sheet").assertIsDisplayed()

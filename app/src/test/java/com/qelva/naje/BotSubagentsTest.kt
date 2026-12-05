@@ -8,11 +8,17 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
@@ -352,15 +358,21 @@ class BotSubagentsParallelShotTest {
             rule.onNodeWithTag("subagent_transcript_btn_${run.id}").assertIsDisplayed()
             rule.onNodeWithTag("subagent_cancel_btn_${run.id}").assertIsDisplayed()
         }
-        rule.onNodeWithText("68%").assertIsDisplayed()
-        rule.onNodeWithText("42%").assertIsDisplayed()
-        rule.onNodeWithText("85%").assertIsDisplayed()
+        // Each progress value renders twice by design: once in the overview strip chip
+        // and once in the card's own progress row.
+        rule.onAllNodesWithText("68%").assertCountEquals(2)
+        rule.onAllNodesWithText("42%").assertCountEquals(2)
+        rule.onAllNodesWithText("85%").assertCountEquals(2)
 
         // Capture screenshot of 3 parallel subagent cards (light RTL)
         captureScreenRoboImage("screens/bot-subagents-3-parallel-light.png")
 
-        // Verify «شو صار» and «إيقاف» actions wire through cleanly
+        // Verify «شو صار» and «إيقاف» actions wire through cleanly (scroll: cards sit below the fold)
+        rule.onNodeWithTag("subagent_transcript_btn_sub_research_1").performScrollTo()
+        rule.waitForIdle()
         rule.onNodeWithTag("subagent_transcript_btn_sub_research_1").performClick()
+        rule.onNodeWithTag("subagent_cancel_btn_sub_executor_2").performScrollTo()
+        rule.waitForIdle()
         rule.onNodeWithTag("subagent_cancel_btn_sub_executor_2").performClick()
         rule.waitForIdle()
 
@@ -398,6 +410,7 @@ class BotSubagentsParallelShotTest {
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w400dp-h1600dp-xxhdpi")
     fun transcriptSheetLoadsMultiplePagesOnDemand() {
         val run = sampleParallelSubagentRuns().first()
         val (page1, page2) = sampleSubagentTranscriptPages(run.id)
@@ -422,10 +435,18 @@ class BotSubagentsParallelShotTest {
 
         rule.onNodeWithTag("bot_transcript_sheet").assertIsDisplayed()
         rule.onNodeWithText("شو صار").assertIsDisplayed()
-        rule.onNodeWithTag("bot_transcript_load_more").assertIsDisplayed().performClick()
+        // The pager footer lives at the end of a LazyColumn: poll-scroll the list until
+        // each footer state is visible (sheet height settles variably in the test window).
+        rule.onNodeWithTag("bot_transcript_list").performScrollToNode(hasTestTag("bot_transcript_load_more"))
+        rule.waitForIdle()
+        rule.onNodeWithTag("bot_transcript_load_more").performClick()
         rule.waitForIdle()
 
         assertEquals(listOf(1, 2), requestedPages)
+        // The footer is the last LazyColumn item (5 paged entries + footer item): jump the
+        // list straight to it, then assert visibility.
+        rule.onNodeWithTag("bot_transcript_list").performScrollToIndex(5)
+        rule.waitForIdle()
         rule.onNodeWithText("نهاية السجل").assertIsDisplayed()
     }
 }

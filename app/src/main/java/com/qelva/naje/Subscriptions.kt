@@ -54,9 +54,7 @@ fun activeSub(planId: String): JSONObject? {
 }
 
 /** Shown under a plan: monthly renewal + 3-month expiry, said plainly. */
-fun subscriptionTerms(points: Int): String = if (Lang.en)
-    "$points points every month. Renews automatically each month; cancel anytime in Google Play. Each month's points expire 3 months after they're added."
-else "$points نقطة كل شهر. الاشتراك بيتجدد تلقائياً كل شهر، وبتقدر تلغيه من Google Play بأي وقت. نقاط كل شهر بتخلص بعد 3 شهور من إضافتها."
+fun subscriptionTerms(points: Int): String = PlanCatalog.pointsLine.t.replace("{points}", points.toString()) + (if (Lang.en) ". " else ". ") + PlanCatalog.renewNote.t
 
 @Composable fun ManageSubscriptionButton(productId: String?) {
     val ctx = LocalContext.current

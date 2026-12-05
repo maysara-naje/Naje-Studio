@@ -28,6 +28,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -78,15 +83,14 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
         PlansLabel(l("الباقات الشهرية", "Monthly plans"))
         PlanTabs(tab) { tab = it }
         val list = when (tab) { "designers" -> DESIGN_PACKAGES; "devs" -> DEV_PACKAGES; else -> PACKAGES }
-        if (tab != "all") Text(l("بتنضاف فوق باقتك الحالية بدون ما تغيّر مستواها.", "Added on top of your current plan without changing its level."),
+        if (tab != "all") Text(PlanCatalog.specialistNote.t,
             color = W.muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 10.dp))
         Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { list.forEach { p -> PlanRow(p, blocked) } }
         PlansLabel(l("شحن رصيد", "Top up"))
         Text(l("دفعة لمرة وحدة، بدون اشتراك. النقاط بتخلص بعد 3 شهور من إضافتها.", "One payment, no subscription. Points expire 3 months after they're added."),
             color = W.muted, fontSize = 13.sp, lineHeight = 20.sp)
         TopUpGrid(blocked)
-        Text(l("الاشتراك بيتجدد تلقائياً كل شهر، وبتقدر تلغيه من Google Play بأي وقت. نقاط كل شهر بتخلص بعد 3 شهور من إضافتها.",
-            "Plans renew automatically each month; cancel anytime in Google Play. Each month's points expire 3 months after they're added."),
+        Text(PlanCatalog.renewNote.t,
             color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 28.dp))
     }
     if (botUsageOpen && BotFeatureFlags.usageEnabled) {
@@ -95,7 +99,7 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
 }
 
 @Composable private fun PlanTabs(tab: String, onPick: (String) -> Unit) {
-    val items = listOf("all" to l("للجميع", "Everyone"), "designers" to l("للمصممين", "Designers"), "devs" to l("للمبرمجين", "Developers"))
+    val items = listOf("all" to PlanCatalog.groupAll.t, "designers" to PlanCatalog.groupDesigners.t, "devs" to PlanCatalog.groupDevs.t)
     val track = if (IsDark) Color(0xFF1A1A1D) else Color.White
     val line = if (IsDark) Color.White.copy(0.10f) else Color(0x1409090B)
     Row(Modifier.fillMaxWidth().padding(top = 4.dp).shadow(4.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black.copy(if (IsDark) 0.28f else 0.04f), spotColor = Color.Black.copy(if (IsDark) 0.28f else 0.04f))
@@ -148,7 +152,8 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
         Text(p.name, color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Text(p.tagline, color = W.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 3.dp))
         Text(price, color = W.ink, fontSize = 32.sp, fontWeight = FontWeight.Bold, fontFamily = Cairo, modifier = Modifier.padding(top = 10.dp))
-        Text(l("شهري · ${p.points} نقطة", "${p.points} points / month"), color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(PlanCatalog.pointsLine.t.replace("{points}", p.points.toString()), color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+        PlanCatalog.plan(p.id)?.takeIf { it.bonus > 0 }?.let { Text(PlanCatalog.bonusLine.t.replace("{bonus}", it.bonus.toString()), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 1.dp)) }
         if (sub != null) {
             Text(sub.optLong("renewsAt", 0L).takeIf { it > 0 }?.let { l("مشترك · بيتجدد بتاريخ ${walletDate(it)}", "Subscribed · renews on ${walletDate(it)}") } ?: l("مشترك · التجديد موقّف", "Subscribed · renewal is off"),
                 color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
@@ -164,7 +169,8 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
                 TextButton({ Billing.retryStore() }) { Text(l("إعادة المحاولة", "Retry"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
             }
         }
-        Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val spec = PlanCatalog.plan(p.id)
+        if (spec != null) PlanProductList(spec) else Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             p.features.drop(1).forEach { f ->
                 Row(verticalAlignment = Alignment.Top) {
                     Icon(Icons.Outlined.Check, null, Modifier.padding(top = 1.dp).size(16.dp), tint = W.ink.copy(alpha = .50f))
@@ -341,3 +347,53 @@ private fun lerpColor(a: Color, b: Color, t: Float) = androidx.compose.ui.graphi
 fun activeSubName(): String? { val s = Billing.wallet.value?.optJSONArray("subscriptions") ?: return null
     for (i in 0 until s.length()) { val o = s.optJSONObject(i) ?: continue; if (o.optBoolean("active")) return planPkg(o.optString("plan"))?.name }
     return null }
+
+
+/** Every product a plan unlocks: name + (i) + one simple line. (i) opens a short explanation sheet. */
+@Composable internal fun PlanProductList(spec: PlanSpecUi) {
+    var open by remember { mutableStateOf<PlanProduct?>(null) }
+    Text(PlanCatalog.included.t, color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        spec.entries.forEach { e ->
+            Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Outlined.Check, null, Modifier.padding(top = 2.dp).size(16.dp), tint = W.ink.copy(alpha = .55f))
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(e.product.name.t, color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        PlanInfoDot(PlanCatalog.moreInfo.t.replace("{name}", e.product.name.t)) { open = e.product }
+                    }
+                    Text(e.detail?.let { e.product.line.t + " " + it.t } ?: e.product.line.t, color = W.row, fontSize = 13.sp, lineHeight = 18.sp)
+                }
+            }
+        }
+        spec.extras.forEach { x ->
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(Icons.Outlined.Star, null, Modifier.padding(top = 2.dp).size(16.dp), tint = W.ink.copy(alpha = .55f))
+                Text(x.t, color = W.row, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 10.dp))
+            }
+        }
+    }
+    open?.let { pr -> PlanProductSheet(pr) { open = null } }
+}
+
+@Composable private fun PlanInfoDot(desc: String, onClick: () -> Unit) {
+    Box(Modifier.padding(start = 6.dp).size(32.dp).clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = desc; role = Role.Button }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(18.dp).clip(CircleShape).border(1.3.dp, W.ink.copy(alpha = .55f), CircleShape), contentAlignment = Alignment.Center) {
+            Text("i", color = W.ink.copy(alpha = .75f), fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 11.sp)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun PlanProductSheet(p: PlanProduct, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = if (IsDark) Color(0xFF1C1C1F) else Color.White) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp).testTag("plan_product_sheet")) {
+            Text(p.name.t, color = W.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(p.line.t, color = W.muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp))
+            Text(p.info.t, color = W.row, fontSize = 15.sp, lineHeight = 24.sp, modifier = Modifier.padding(top = 16.dp))
+            Button(onDismiss, Modifier.fillMaxWidth().padding(top = 24.dp).height(46.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(W.ink, W.inverse)) {
+                Text(l("تم", "Got it"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}

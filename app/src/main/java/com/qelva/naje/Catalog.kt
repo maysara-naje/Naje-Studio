@@ -58,71 +58,18 @@ val TYPE_STARTERS get() = mapOf(
 
 /** Naje tiers: monthly Play subscriptions naje_<id>_monthly, base plan `monthly` (t425u). The tier comes from the active subscription. */
 data class Pkg(val id: String, val name: String, val tagline: String, val points: Int, val usdFallback: Int, val badge: String?, val features: List<String>, val tier: Int = 0)
-val PACKAGES get() = listOf(   // PRICING.md §4: names and prices unchanged; Core/Pro/Ultra carry a quiet bonus.
-    Pkg("lite", tr(R.string.t_lite), tr(R.string.t_lite_tag), 50, 5, null, listOf(tr(R.string.f_pts50), tr(R.string.f_img_all), tr(R.string.f_vid10), tr(R.string.f_caps_lite), tr(R.string.f_live_lite)), tier = 1),
-    Pkg("core", tr(R.string.t_core), tr(R.string.t_core_tag), 110, 10, null, listOf(tr(R.string.f_pts100), tr(R.string.f_all_lite), tr(R.string.f_vid20), tr(R.string.f_vid_lite15), tr(R.string.f_caps_core), tr(R.string.f_live_core), tr(R.string.f_dev)), tier = 2),
-    Pkg("pro", tr(R.string.t_pro), tr(R.string.t_pro_tag), 230, 20, if (Lang.en) "Most chosen" else "الأكثر اختياراً", listOf(tr(R.string.f_pts200), tr(R.string.f_all_core), tr(R.string.f_vid30), tr(R.string.f_caps_pro), tr(R.string.f_live_pro), tr(R.string.f_agent), tr(R.string.f_bot), tr(R.string.f_ad)), tier = 3),
-    Pkg("ultra", tr(R.string.t_ultra), tr(R.string.t_ultra_tag), 600, 50, null, listOf(tr(R.string.f_pts500), tr(R.string.f_all_pro), tr(R.string.f_caps_ultra), tr(R.string.f_live_ultra), tr(R.string.f_build_ultra), tr(R.string.f_bots_ultra), tr(R.string.f_brand_ultra), tr(R.string.f_early), tr(R.string.f_queue), tr(R.string.f_badge)), tier = 4))
+/** Plans come from PlanCatalog (generated; same source as the website). Prices: Play is the authority, usd is display fallback. */
+internal fun pkgOf(id: String, tier: Int = 0): Pkg {
+    val p = PlanCatalog.plan(id)!!
+    val features = listOf(PlanCatalog.pointsLine.t.replace("{points}", p.points.toString())) +
+        p.entries.map { e -> e.product.name.t + " — " + (e.detail?.t ?: e.product.line.t) } + p.extras.map { it.t }
+    return Pkg(p.id, p.name.t, p.tagline.t, p.points, p.usd, p.badge?.t, features, tier)
+}
+val PACKAGES get() = listOf(pkgOf("lite", 1), pkgOf("core", 2), pkgOf("pro", 3), pkgOf("ultra", 4))
 
 /** Specialist plans sit beside the 4 general tiers and never change highestPurchasedTier. */
-val DESIGN_PACKAGES get() = listOf(
-    Pkg("design_lite", if (Lang.en) "Design Lite" else "ديزاين لايت",
-        if (Lang.en) "Naje Brand, Creatively, and Naje CV" else "ناجي براند، Creatively، والسيرة الذاتية",
-        110, 10, null, if (Lang.en) listOf(
-            "110 points every month",
-            "Naje Brand designs your identity or ad, then reviews the result.",
-            "Real product photos stay untouched.",
-            "Access to Creatively and Naje CV",
-            "Images up to 2K in Brand, with Imagine and Lite models",
-            "Video up to 20 seconds when you ask Brand for video") else listOf(
-            "110 نقاط كل شهر",
-            "ناجي براند يصمّم هويتك أو إعلانك، ويراجع النتيجة.",
-            "صور المنتج الحقيقية تبقى كما هي.",
-            "وصول لاستوديو Creatively ولناجي للسيرة الذاتية",
-            "صور حتى 2K بنماذج Imagine وLite في براند",
-            "فيديو حتى 20 ثانية إذا طلبت فيديو من براند")),
-    Pkg("design_pro", if (Lang.en) "Design Pro" else "ديزاين برو",
-        if (Lang.en) "Everything in Design Lite, plus our strongest video model" else "كل مزايا ديزاين لايت، مع أقوى نموذج فيديو",
-        230, 20, if (Lang.en) "For studios" else "للمحترفين", if (Lang.en) listOf(
-            "230 points every month",
-            "Everything in Design Lite, with video up to 40 seconds on Naje Video Ultra",
-            "Every model in Creatively and Brand, including Pro models",
-            "Access to Naje Ad for professional commercials",
-            "Images up to 4K") else listOf(
-            "230 نقطة كل شهر",
-            "كل مزايا ديزاين لايت، مع فيديو حتى 40 ثانية بألترا فيديو",
-            "كل النماذج في Creatively ومسار براند، بما فيها نماذج برو",
-            "وصول لناجي آد لصناعة الإعلانات",
-            "صور حتى 4K")))
-val DEV_PACKAGES get() = listOf(
-    Pkg("dev_lite", if (Lang.en) "Developer Lite" else "المطوّر لايت",
-        if (Lang.en) "Build, inspect, and ship" else "ابنِ وافحص وانشر",
-        110, 10, null, if (Lang.en) listOf(
-            "110 points every month",
-            "Build and Developer: make a site or app and edit the code",
-            "Naje Source, Naje Prompt, and Naje Bot",
-            "5 apps on Build, 2 GB each, plus a custom domain",
-            "Images up to 1K, and video up to 10 seconds") else listOf(
-            "110 نقاط كل شهر",
-            "بيلد والمطوّر: ابنِ موقعاً أو تطبيقاً وعدّل الكود",
-            "ناجي المصدر وناجي برومبت، مع ناجي بوت",
-            "5 تطبيقات على بيلد، 2 غيغابايت لكل تطبيق، ونطاق خاص",
-            "صور حتى 1K، وفيديو حتى 10 ثوانٍ")),
-    Pkg("dev_pro", if (Lang.en) "Developer Pro" else "المطوّر برو",
-        if (Lang.en) "Everything in Developer Lite, plus Brand at Design Lite strength" else "كل أدوات المطوّر لايت، مع براند بقوة ديزاين لايت",
-        230, 20, null, if (Lang.en) listOf(
-            "230 points every month",
-            "Every Developer Lite tool: Build, Developer, Source, Prompt, and bots",
-            "Naje Brand at Design Lite strength: designs and reviews the result.",
-            "Real product photos stay untouched.",
-            "Images up to 2K, and video up to 20 seconds with regular Imagine and Lite models",
-            "5 apps on Build, 2 GB each, plus a custom domain") else listOf(
-            "230 نقطة كل شهر",
-            "كل أدوات المطوّر لايت: بيلد، المطوّر، المصدر، البرومبت، والبوتات",
-            "ناجي براند بقوة ديزاين لايت: يصمّم ويراجع النتيجة.",
-            "صور المنتج الحقيقية تبقى كما هي.",
-            "صور حتى 2K، وفيديو حتى 20 ثانية بنماذج Imagine العادية وLite",
-            "5 تطبيقات على بيلد، 2 غيغابايت لكل تطبيق، ونطاق خاص")))
+val DESIGN_PACKAGES get() = listOf(pkgOf("design_lite"), pkgOf("design_pro"))
+val DEV_PACKAGES get() = listOf(pkgOf("dev_lite"), pkgOf("dev_pro"))
 val SPECIALIST_PACKAGES get() = DESIGN_PACKAGES + DEV_PACKAGES
 fun planPkg(id: String): Pkg? {
     val key = when (id) { "design" -> "design_pro"; "dev" -> "dev_lite"; else -> id }

@@ -301,9 +301,12 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
     if (norm in SITE_FENCES) return SiteBlock(norm, body)   // fallback for any remaining site fence
     if (norm !in setOf("naje-quiz", "naje-cards", "naje-map", "naje-geo", "naje-choose", "naje-split", "naje-points")) {
         if (norm == "naje-copy") { CopyCard(body); return true }
+        // Unknown interactive block type (newer than this app): never show raw JSON — show its text.
+        if (norm.startsWith("naje-") || norm.startsWith("interactive-")) { if (live) NajeWidgetStreamingSkeleton(L("جاري تجهيز المكون التفاعلي...", "Preparing interactive widget...")) else BlockPlainFallback(body); return true }
         return false
     }
     val j = remember(body) { parseLooseJson(body) }
+    if (j == null && !live) { BlockPlainFallback(body); return true }   // finished but malformed: readable text, not a stuck skeleton
     if (j == null) {   // still streaming: exact per-widget streaming skeleton
         val label = when (norm) {
             "naje-map" -> L("جاري بناء الخريطة التفاعلية...", "Building interactive map...")
@@ -7039,4 +7042,29 @@ private fun NajeCompareWidget(raw: String, live: Boolean) {
             }
         }
     }
+}
+
+
+/** Readable text of any block body: strings pulled out of JSON in order (titles, items, answers…), or the raw text if not JSON. */
+internal fun blockPlainText(body: String): String {
+    val t = body.trim()
+    val root: Any? = runCatching { if (t.startsWith("[")) JSONArray(t) else JSONObject(t) }.getOrNull()
+    if (root == null) return t
+    val out = mutableListOf<String>()
+    fun walk(v: Any?, depth: Int) {
+        if (out.size > 60 || depth > 6) return
+        when (v) {
+            is JSONObject -> v.keys().forEach { k -> if (k !in setOf("id", "type", "icon", "domain", "src", "url", "color", "lat", "lng", "correct", "answerIndex")) walk(v.opt(k), depth + 1) }
+            is JSONArray -> for (i in 0 until v.length()) walk(v.opt(i), depth + 1)
+            is String -> v.trim().takeIf { it.isNotEmpty() && !it.startsWith("http") && it.length < 600 }?.let { out += it }
+        }
+    }
+    walk(root, 0)
+    return out.distinct().joinToString("\n")
+}
+
+@Composable internal fun BlockPlainFallback(body: String) {
+    val text = remember(body) { blockPlainText(body) }
+    if (text.isBlank()) return
+    Text(text, color = Ink, fontSize = 15.sp, lineHeight = 24.sp, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
 }

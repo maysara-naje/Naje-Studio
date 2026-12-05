@@ -525,10 +525,8 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
     }
     if (adVid && adFace == "studio") { val pts = adPoints(adPro.duration, adPro.resolution, remember { WebData.load(ctx, "lib__omniAd") })
         Surface(color = Paper.copy(alpha = .94f), modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { Column { NajeDivider()
-            var ask by remember { mutableStateOf<String?>(null) }; var short by remember { mutableStateOf(false) }; var bal by remember { mutableStateOf<Double?>(null) }
-            LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); bal = runCatching { Backend.balance() }.getOrNull() } }
-            ask?.let { r -> SpendConfirm(r, short, { ask = null; produceRef.value() }, { ask = null; PayGate.show = true }) { ask = null } }
-            Button({ if (!preview && studioLocked(s.id)) { PayGate.show = true; return@Button }; val r = if (preview) null else SpendGuard.ask(pts.toDouble(), bal); if (r == null) produceRef.value() else { short = bal != null && bal!! < pts; ask = r } }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(50.dp), enabled = !busy && prompt.isNotBlank(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) {
+            LaunchedEffect(Unit) { if (!preview) SpendGuard.load(ctx) }
+            Button({ if (!preview && studioLocked(s.id)) { PayGate.show = true; return@Button }; produceRef.value() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(50.dp), enabled = !busy && prompt.isNotBlank(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else { Icon(Icons.Outlined.Movie, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text(WebData.t(ctx, "adui.produceCta").replace("{{points}}", "$pts"), fontWeight = FontWeight.SemiBold) } } } } }
     }
 }

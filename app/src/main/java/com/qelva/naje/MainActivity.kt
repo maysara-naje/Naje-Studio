@@ -508,8 +508,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     }) { chatsSheet = false }
     LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin; if (PreviewFlags.screen == "agent-tools") AgentUiFlags.setAllForPreview() } else { UserFlags.load(); BotFeatureFlags.refresh(); AgentUiFlags.refresh() } }
     val ctxSpend = LocalContext.current
-    LaunchedEffect(Unit) { if (preview) { if (PreviewFlags.screen == "spend-consent") { SpendGuard.loaded = true; SpendGuard.sheet = true } } else SpendGuard.loadServer(ctxSpend) }
-    SpendConsentSheet(preview)
+    LaunchedEffect(Unit) { if (preview) { if (PreviewFlags.screen == "spend-consent") SpendGuard.loaded = true } else SpendGuard.loadServer(ctxSpend) }
     LaunchedEffect(Unit) { if (preview) { Caps.live = a.screen in listOf("live", "live-door", "chat", "msgmenu", "msgcost", "convsheet", "chatreply", "thinking"); LiveCall.open = a.screen == "live" } else Caps.load() }
     if (LiveCall.open) LiveCallScreen(preview) { LiveCall.open = false }
     val pendingApprovalNav by BotApprovalDeepLink.pending

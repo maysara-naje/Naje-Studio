@@ -222,7 +222,6 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         PreviewFlags.screen == "msgcost" -> 9880.0
         else -> LiveBalance.value
     } else LiveBalance.value
-    var spendAsk by remember { mutableStateOf<Pair<String, Boolean>?>(null) }; var spendOk by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { if (!preview) { SpendGuard.load(ctx); LiveBalance.refresh() } }
     // DETAILS #289 — blink logo when returning with a finished reply waiting
     val lifeOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -645,10 +644,6 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             }
             return
         }
-        val spend = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }
-        if (spend != null && !spendOk && !preview && SpendGuard.holdFirst { send(t0, resend, ack, forceModel, asIs, retryMessageId) }) return
-        if (spend != null && !spendOk && !preview) { SpendGuard.ask(spend, currentBalance)?.let { r -> spendAsk = r to (currentBalance != null && currentBalance < spend); return } }
-        spendOk = false
         // Queued follow-up messages while a job is running: show as pending under the user bubble; never insert auto/system ack replies.
         val aboutRunning = !detached || Regex("(?i)(غيّر|غير |عدّل|عدل |بدّل|بدل |ضيف|أضف|اضف|احذف|شيل|الملف|التقرير|المستند|الصورة|الفيديو|وقّف|وقف|كنسل|الغي|ألغ|\\b(change|edit|add|remove|make it|the (file|report|doc|document|pdf|image|video)|stop|cancel)\\b)").containsMatchIn(raw)
         if (busy && detached && aboutRunning) {
@@ -1656,7 +1651,6 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     SnackbarHost(stageSnackbar, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp).padding(bottom = dockH))
     CompositionLocalProvider(LocalNajeScreenBg provides (if (temp) Paper else null)) {
     Column(Modifier.align(Alignment.BottomCenter).asDock(dock).najeComposerSurround()) {
-        spendAsk?.let { (r, short) -> SpendConfirm(r, short, { spendAsk = null; spendOk = true; send(input) }, { spendAsk = null; PayGate.show = true }) { spendAsk = null } }
         // Mode pills stay on the empty chat while the keyboard is open or the user is typing.
         if (msgs.isEmpty() && !loading && !busy && !temp && !TempChat.on && editSrc == null && pendingEdit == null) ModeTabs(type, paired = false) { id -> if (id.startsWith("studio:")) OpenStudio.id = id.removePrefix("studio:") else if (id != type) onType(id) }
         ActiveSkillChip()

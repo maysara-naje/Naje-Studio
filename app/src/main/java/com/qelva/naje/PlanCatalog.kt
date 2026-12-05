@@ -37,7 +37,7 @@ object PlanCatalog {
     )
     fun plan(id: String): PlanSpecUi? = PLANS.firstOrNull { it.id == id }
     val pointsLine = PlanText("{points} نقطة شهريًا", "{points} points every month")
-    val bonusLine = PlanText("تشمل {bonus} نقطة هدية", "Includes {bonus} bonus points")
+    val bonusLine = PlanText("تشمل نقاط هدية: {bonus}", "Includes {bonus} bonus points")
     val perMonth = PlanText("شهريًا", "/ month")
     val included = PlanText("يشمل", "Includes")
     val groupAll = PlanText("للجميع", "Everyone")

@@ -12,17 +12,23 @@ val TEXT_TIERS get() = listOf(Opt("lite", "Naje Lite", tr(R.string.s_bd1d1402)),
     Opt("core", "Naje Core", tr(R.string.s_633b895a)),
     Opt("max", "Naje Max", tr(R.string.s_9fbcd671)),
     Opt("ultra", "Naje Ultra", if (Lang.en) "Deepest — maximum reasoning capacity." else "الأعمق — أقصى قدرة استدلالية."))
-// No fixed prices here: costs come only from GenPricing (live /api/pricing/current).
+// No fixed prices are shown here: the Play store price (Billing.prices) is the authority.
+// usdFallback is display-only for the brief moment before Play prices load — and the
+// point grants are the single source of truth for what each plan carries.
 val IMAGE_MODELS = listOf(Opt("lite", "Naje Imagine Lite"), Opt("spectra", "Naje Imagine"), Opt("nova", "Naje Imagine Pro"))
-val IMAGE_QUALITY = listOf(Opt("standard", "Standard 1K"), Opt("hd", "HD 2K"))
+/** "ultra" is 4K and needs a Pro plan (needImage); lite is locked to standard. */
+val IMAGE_QUALITY = listOf(Opt("standard", "Standard 1K"), Opt("hd", "HD 2K"), Opt("ultra", "Ultra 4K"))
 val IMAGE_PRESETS get() = listOf(Opt("", tr(R.string.s_503ef21e), ""), Opt("ig_square", tr(R.string.s_d76de130), "1:1"), Opt("ig_portrait", tr(R.string.s_aaefc168), "4:5"), Opt("ig_story", tr(R.string.s_17d305df), "9:16"),
     Opt("fb_post", tr(R.string.s_912be952), "1:1"), Opt("fb_cover", tr(R.string.s_e8f9155e), "16:9"), Opt("tw_post", tr(R.string.s_dc8b25ed), "16:9"), Opt("tw_header", tr(R.string.s_d53efacb), "16:9"),
     Opt("yt_thumb", tr(R.string.s_5abfc3b3), "16:9"), Opt("yt_cover", tr(R.string.s_3de8c8c2), "16:9"), Opt("li_post", tr(R.string.s_307b0ca7), "1:1"), Opt("li_cover", tr(R.string.s_f176671b), "16:9"),
     Opt("sc_story", tr(R.string.s_4ae80036), "9:16"), Opt("tt_video", tr(R.string.s_4d91be93), "9:16"))
 val ASPECTS get() = listOf(Opt("1:1", tr(R.string.s_1afda052)), Opt("16:9", tr(R.string.s_c154c9cf)), Opt("9:16", tr(R.string.s_76edef5b)), Opt("4:5", "4:5"))
 val VIDEO_MODELS get() = listOf(Opt("veo", "Naje Video Lite", "Naje Motion Lite"), Opt("core", "Naje Video Core", "Naje Motion"), Opt("veo-pro", "Naje Video Pro", tr(R.string.s_b3416de3)), Opt("veo-ultra", "Naje Video Ultra", tr(R.string.s_b33b035a)))
-val VIDEO_RES = listOf(Opt("360p", "360p SD"), Opt("720p", "720p HD"), Opt("1080p", "1080p Full HD"), Opt("4k", "4K Ultra HD"))
-val VIDEO_DUR get() = listOf(Opt("4", tr(R.string.s_e0513328)), Opt("6", tr(R.string.s_b0bdd0bd)), Opt("8", tr(R.string.s_ed25322a)), Opt("11", durLabel("11")), Opt("13", durLabel("13")), Opt("15", durLabel("15")))
+/**
+ * Video resolution/duration pickers must be per-model (videoResFor/videoDursFor
+ * in GenControls): the flat lists used to cap every model at 15s/any-res,
+ * which hid the 10/20/30/40s durations the plans promise. No flat list here.
+ */
 val VOICE_TIERS = listOf(Opt("core", "Naje Voice Core"), Opt("pro", "Naje Voice Pro"))
 val DELIVERY get() = listOf(Opt("default", tr(R.string.s_56665fe8)), Opt("professional", tr(R.string.s_bd98ce60)), Opt("warm", tr(R.string.s_d0623d6c)), Opt("energetic", tr(R.string.s_f5d786c4)), Opt("news", tr(R.string.s_33083bea)))
 data class Voice(val id: String, val ar: String, val gender: String, val tone: String)
@@ -47,7 +53,7 @@ val TYPE_STARTERS get() = mapOf(
     "ui" to listOf(Starter(tr(R.string.s_d59318f5), tr(R.string.s_72f42675), tr(R.string.s_077b1911)), Starter(tr(R.string.s_7c039ae8), tr(R.string.s_f61e7772), tr(R.string.s_821f8fe9))))
 
 /** Naje tiers: monthly Play subscriptions naje_<id>_monthly, base plan `monthly` (t425u). The tier comes from the active subscription. */
-data class Pkg(val id: String, val name: String, val tagline: String, val points: Int, val usd: Int, val badge: String?, val features: List<String>, val tier: Int = 0)
+data class Pkg(val id: String, val name: String, val tagline: String, val points: Int, val usdFallback: Int, val badge: String?, val features: List<String>, val tier: Int = 0)
 val PACKAGES get() = listOf(   // PRICING.md §4: names and prices unchanged; Core/Pro/Ultra carry a quiet bonus.
     Pkg("lite", tr(R.string.t_lite), tr(R.string.t_lite_tag), 50, 5, null, listOf(tr(R.string.f_pts50), tr(R.string.f_img_all), tr(R.string.f_vid10), tr(R.string.f_caps_lite), tr(R.string.f_live_lite)), tier = 1),
     Pkg("core", tr(R.string.t_core), tr(R.string.t_core_tag), 110, 10, null, listOf(tr(R.string.f_pts100), tr(R.string.f_all_lite), tr(R.string.f_vid20), tr(R.string.f_vid_lite15), tr(R.string.f_caps_core), tr(R.string.f_live_core), tr(R.string.f_dev)), tier = 2),

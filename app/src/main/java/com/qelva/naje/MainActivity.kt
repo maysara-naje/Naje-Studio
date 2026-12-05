@@ -1308,7 +1308,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 Text(p.name, style = MaterialTheme.typography.titleMedium, color = Ink)
                 Text(listOfNotNull(p.tagline, p.badge).joinToString(" · "), color = Muted, fontSize = 13.sp) }
                 Column(horizontalAlignment = Alignment.End) {
-                Text((Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usd}") + (if (Lang.en) " / month" else " · شهري"), style = MaterialTheme.typography.titleMedium, color = Ink)
+                Text((Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usdFallback}") + (if (Lang.en) " / month" else " · شهري"), style = MaterialTheme.typography.titleMedium, color = Ink)
                 Text(if (Lang.en) "${p.points} points a month" else "${p.points} نقطة كل شهر", color = Muted, fontSize = 12.sp)
             } }
             val sub = activeSub(p.id)

@@ -1,5 +1,6 @@
 package com.qelva.naje
 
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -960,38 +961,45 @@ fun NajeAgentMark(
 
 // ── PNG / SVG export & share ─────────────────────────────────────────────────
 
+/** Export pixel size clamped to the supported range (shared by PNG and SVG). */
+internal fun avatarExportSize(px: Int): Int = px.coerceIn(64, 2048)
+
 object NajeAvatarExport {
     fun pngBytes(spec: NajeAvatarSpec, dark: Boolean, px: Int = 512): ByteArray {
-        val size = px.coerceIn(64, 2048)
+        val size = avatarExportSize(px)
         val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
-        val canvas = androidx.compose.ui.graphics.Canvas(bmp.asImageBitmap())
-        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas, Size(size.toFloat(), size.toFloat())) {
-            val canvasSize = this.size
-            val k = canvasSize.minDimension / NAJE_VIEW
-            val cw = canvasSize.width
-            val ch = canvasSize.height
-            withTransform({
-                translate(cw / 2f, ch / 2f)
-                scale(k, k, pivot = Offset.Zero)
-            }) {
-                drawNajeAvatar(ComposeNajeSink(this), spec, spec.face, NajePose(), dark)
+        try {
+            val canvas = androidx.compose.ui.graphics.Canvas(bmp.asImageBitmap())
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, canvas, Size(size.toFloat(), size.toFloat())) {
+                val canvasSize = this.size
+                val k = canvasSize.minDimension / NAJE_VIEW
+                val cw = canvasSize.width
+                val ch = canvasSize.height
+                withTransform({
+                    translate(cw / 2f, ch / 2f)
+                    scale(k, k, pivot = Offset.Zero)
+                }) {
+                    drawNajeAvatar(ComposeNajeSink(this), spec, spec.face, NajePose(), dark)
+                }
             }
+            val out = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            return out.toByteArray()
+        } finally {
+            bmp.recycle()
         }
-        val out = ByteArrayOutputStream()
-        bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
-        bmp.recycle()
-        return out.toByteArray()
     }
 
     fun svg(spec: NajeAvatarSpec, dark: Boolean, px: Int = 512): String {
+        val size = avatarExportSize(px)
         val sink = SvgNajeSink()
         drawNajeAvatar(sink, spec, spec.face, NajePose(), dark)
-        val k = px.toFloat() / NAJE_VIEW
+        val k = size.toFloat() / NAJE_VIEW
         return buildString {
             append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-            append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"$px\" height=\"$px\" viewBox=\"0 0 $px $px\">\n")
+            append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"$size\" height=\"$size\" viewBox=\"0 0 $size $size\">\n")
             append("<title>Naje avatar ${spec.code}</title>\n")
-            append("<g transform=\"translate(${px / 2f} ${px / 2f}) scale(${n(k)})\">\n")
+            append("<g transform=\"translate(${size / 2f} ${size / 2f}) scale(${n(k)})\">\n")
             append(sink.out)
             append("\n</g>\n</svg>\n")
         }
@@ -1017,11 +1025,17 @@ object NajeAvatarExport {
 
     private fun share(ctx: Context, f: File, mime: String) {
         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
-        val i = Intent(Intent.ACTION_SEND)
-            .setType(mime)
-            .putExtra(Intent.EXTRA_STREAM, uri)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        ctx.startActivity(Intent.createChooser(i, if (Lang.en) "Share avatar" else "مشاركة الأفاتار"))
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = mime
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri("", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val chooser = Intent.createChooser(send, if (Lang.en) "Share avatar" else "مشاركة الأفاتار").apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (ctx !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        ctx.startActivity(chooser)
     }
 }
 
@@ -1124,12 +1138,21 @@ fun NajeAvatarStudio(
         if (Lang.en) "Colour" else "لون",
     )
 
+    // One export at a time: rapid taps must not write the same file twice or open stacked choosers.
+    var exporting by remember { mutableStateOf(false) }
+
     fun export(kind: Int) {
+        if (exporting) return
+        exporting = true
         toast = null
         scope.launch {
-            runCatching {
-                if (kind == 0) NajeAvatarExport.sharePng(ctx, spec, dark) else NajeAvatarExport.shareSvg(ctx, spec, dark)
-            }.onFailure { toast = if (Lang.en) "Could not export the avatar" else "ما قدرنا نصدّر الأفاتار" }
+            try {
+                runCatching {
+                    if (kind == 0) NajeAvatarExport.sharePng(ctx, spec, dark) else NajeAvatarExport.shareSvg(ctx, spec, dark)
+                }.onFailure { toast = if (Lang.en) "Could not export the avatar" else "ما قدرنا نصدّر الأفاتار" }
+            } finally {
+                exporting = false
+            }
         }
     }
 
@@ -1227,7 +1250,7 @@ fun NajeAvatarStudio(
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
                 Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(W.ink)
-                    .clickable { export(0) }.padding(vertical = 11.dp),
+                    .clickable(enabled = !exporting) { export(0) }.padding(vertical = 11.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(if (Lang.en) "PNG 512" else "PNG ٥١٢", color = W.inverse, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -1235,7 +1258,7 @@ fun NajeAvatarStudio(
             Box(
                 Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(W.canvas)
                     .border(1.dp, W.line, RoundedCornerShape(14.dp))
-                    .clickable { export(1) }.padding(vertical = 11.dp),
+                    .clickable(enabled = !exporting) { export(1) }.padding(vertical = 11.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text("SVG", color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)

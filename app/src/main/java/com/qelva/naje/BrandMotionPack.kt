@@ -81,15 +81,26 @@ internal object BrandMotionFlags {
     private val HYBRID_KEYS = arrayOf("brandHybrid", "NAJE_BRAND_HYBRID", "brand_hybrid")
     private val FROM_BUILD_KEYS = arrayOf("brandFromBuild", "NAJE_BRAND_FROM_BUILD", "brand_from_build")
 
-    suspend fun load() {
-        val uid = Backend.uid ?: return
-        if (loadedFor == uid) return
-        val flags = runCatching { JSONObject(Backend.get("/api/me/flags")) }.getOrNull()
-        val me = runCatching { Backend.v1Get("/me") }.getOrNull()
+    suspend fun load() { loadFor(Backend.uid) }
+
+    /** True on a definitive answer, so a network failure is retried on the next call instead of hiding the packs for the rest of the session. */
+    internal suspend fun loadFor(
+        uid: String?,
+        fetchFlags: suspend () -> JSONObject? = { brandFlagsNet { JSONObject(Backend.get("/api/me/flags")) } },
+        fetchMe: suspend () -> JSONObject? = { brandFlagsNet { Backend.v1Get("/me") } },
+    ): Boolean {
+        if (uid == null) return false
+        if (loadedFor == uid) return true
+        val flags = fetchFlags()
+        val me = fetchMe()
         motionPack = brandFlagOn(flags, *PACK_KEYS) || brandFlagOn(me, *PACK_KEYS)
         hybrid = brandFlagOn(flags, *HYBRID_KEYS) || brandFlagOn(me, *HYBRID_KEYS)
         fromBuild = brandFlagOn(flags, *FROM_BUILD_KEYS) || brandFlagOn(me, *FROM_BUILD_KEYS)
-        loadedFor = uid
+        // Cache only when both sources answered or a flag was found on: a single failed
+        // source with the other saying off must retry instead of locking the packs off.
+        val definitive = (flags != null && me != null) || motionPack || hybrid || fromBuild
+        if (definitive) loadedFor = uid
+        return definitive
     }
 
     fun packVisible(preview: Boolean = false) = preview || (motionPack && BrandAccess.allowed)

@@ -80,8 +80,10 @@ import androidx.core.content.FileProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -264,6 +266,28 @@ private const val PROMPT_HISTORY_CAP = 12
 private const val PROMPT_READY_STACK_CAP = 6
 private const val PROMPT_MAX_ATTACH = 3
 private const val PROMPT_MAX_ATTACH_BYTES = 8L * 1024L * 1024L
+
+/**
+ * App-lifetime session-write queue: every persistSession() takes a sequence number and
+ * only the newest holder writes (older queued writes are dropped), serialized by a Mutex.
+ * Unlike rememberCoroutineScope, this scope survives leaving the Studio screen, so a
+ * message sent right before navigating away still reaches Firestore. Cancellation is
+ * never swallowed: job cancellations are rethrown, only real errors are logged.
+ */
+private val promptPersistScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+internal class PromptPersistGate {
+    private val mutex = kotlinx.coroutines.sync.Mutex()
+    private val seq = java.util.concurrent.atomic.AtomicInteger(0)
+    fun next(): Int = seq.incrementAndGet()
+    fun isLatest(mySeq: Int): Boolean = mySeq == seq.get()
+    suspend fun <T> runIfLatest(mySeq: Int, block: suspend () -> T): T? =
+        mutex.withLock { if (mySeq != seq.get()) null else block() }
+}
+internal val promptPersistGate = PromptPersistGate()
+
+/** Retry a second model call only when the first call was NOT already forced-ready (billing guard). */
+internal fun shouldRetryAskForReady(replyIsAsk: Boolean, requestedForced: Boolean, firstCallForced: Boolean): Boolean =
+    replyIsAsk && requestedForced && !firstCallForced
 
 private val BEST_FOR_SET = setOf("image", "video", "ad", "intro", "outro", "text", "ui", "code", "cv")
 private val EXECUTABLE_BEST_FOR = setOf("text", "code", "ui")
@@ -1709,11 +1733,17 @@ fun PromptStudio(preview: Boolean) {
         PromptStore.saveSessionLocal(ctx, targetId, rawPayload)
         if (uidNow.isNullOrBlank()) return
         val cleaned = cleanPromptFirestoreValue(rawPayload) as? JSONObject ?: rawPayload
-        scope.launch {
-            runCatching {
-                Backend.fsSet("chats", targetId, cleaned)
-            }.onFailure { err ->
-                logPromptFirestoreError(err, PromptFirestoreOp.WRITE, "chats/$targetId")
+        // Serialized app-lifetime write: only the newest persist wins (older queued writes
+        // are dropped), and leaving the screen no longer cancels the in-flight write.
+        val mySeq = promptPersistGate.next()
+        promptPersistScope.launch {
+            promptPersistGate.runIfLatest(mySeq) {
+                runCatching {
+                    Backend.fsSet("chats", targetId, cleaned)
+                }.onFailure { err ->
+                    err.rethrowIfJobCancelled()
+                    logPromptFirestoreError(err, PromptFirestoreOp.WRITE, "chats/$targetId")
+                }
             }
         }
     }
@@ -1810,6 +1840,7 @@ fun PromptStudio(preview: Boolean) {
                         ?.optString("_id")
                         ?.takeIf { it.isNotBlank() }
                 }.onFailure { err ->
+                    err.rethrowIfJobCancelled()
                     logPromptFirestoreError(err, PromptFirestoreOp.LIST, "chats")
                 }.getOrNull()
                 if (!existingId.isNullOrBlank()) {
@@ -1842,6 +1873,7 @@ fun PromptStudio(preview: Boolean) {
         if (!uidNow.isNullOrBlank()) {
             runCatching { Backend.fsGet("chats", curId) }
                 .onFailure { err ->
+                    err.rethrowIfJobCancelled()
                     logPromptFirestoreError(err, PromptFirestoreOp.GET, "chats/$curId")
                 }
                 .getOrNull()?.let { remoteDoc ->
@@ -2225,9 +2257,15 @@ fun PromptStudio(preview: Boolean) {
                     return parseEngineResponse(raw)
                 }
 
+                // Billing guard: when forceReady was requested, invoke(false) already
+                // builds the forced prompt (forceNow || forceReady), so a second
+                // invoke(true) would bill a full duplicate model call for identical
+                // input. Retry only if the first call was NOT already forced; when the
+                // forced call still asks, the Ask branch below raises the close error.
+                val firstWasForced = forceReady
                 var reply = invoke(false)
                 if (myTurn != turnSeq) return@launch
-                if (reply is ParsedEngineReply.Ask && forceReady) {
+                if (shouldRetryAskForReady(reply is ParsedEngineReply.Ask, forceReady, firstWasForced)) {
                     reply = invoke(true)
                     if (myTurn != turnSeq) return@launch
                 }
@@ -2807,6 +2845,20 @@ fun PromptStudio(preview: Boolean) {
                                         sharePromptMarkdown(ctx, fname, item.text)
                                     },
                                     onFollowUp = { instr, lbl -> executeFollowUp(instr, item.text, item.bestFor, item.title, lbl) },
+                                    onFeedback = { vote ->
+                                        if (vote == "up") {
+                                            Toast.makeText(ctx, if (Lang.en) "Got it — thanks for the feedback" else "تمام، شكراً على التقييم", Toast.LENGTH_SHORT).show()
+                                        } else {
+                                            messages.add(
+                                                PItem.Notice(
+                                                    pUid("n"),
+                                                    if (Lang.en) "What missed the mark? Tell me and I'll adjust."
+                                                    else "شو ما عجبك؟ احكيلي وبأظبط الاتجاه.",
+                                                ),
+                                            )
+                                            ComposerFocus.request()
+                                        }
+                                    },
                                 )
                                 is PItem.Notice -> Box(
                                     Modifier
@@ -2969,13 +3021,27 @@ fun PromptStudio(preview: Boolean) {
                         deletingChat = true
                         scope.launch {
                             try {
-                                PromptStore.deleteSessionLocal(ctx, targetId)
-                                if (!Backend.uid.isNullOrBlank()) {
-                                    runCatching { Backend.fsDelete("chats", targetId) }
-                                        .onFailure { err ->
-                                            logPromptFirestoreError(err, PromptFirestoreOp.DELETE, "chats/$targetId")
-                                        }
+                                // Remote first: a local-only delete whose remote write fails or is
+                                // cancelled resurrects as a ghost chat on the next sync. The remote
+                                // delete runs NonCancellable so leaving the screen mid-delete cannot
+                                // leave the server copy behind; a remote failure aborts the whole op.
+                                val remoteOk = if (Backend.uid.isNullOrBlank()) true else try {
+                                    withContext(NonCancellable) { Backend.fsDelete("chats", targetId) }
+                                    true
+                                } catch (err: Throwable) {
+                                    err.rethrowIfJobCancelled()
+                                    logPromptFirestoreError(err, PromptFirestoreOp.DELETE, "chats/$targetId")
+                                    false
                                 }
+                                if (!remoteOk) {
+                                    Toast.makeText(
+                                        ctx,
+                                        if (Lang.en) "Couldn't delete, try again" else "تعذّر الحذف، جرّب مرة تانية",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                    return@launch
+                                }
+                                PromptStore.deleteSessionLocal(ctx, targetId)
                                 Toast.makeText(
                                     ctx,
                                     if (Lang.en) "Chat deleted" else "تم حذف المحادثة",
@@ -3984,6 +4050,7 @@ private fun PromptResultCard(
     onCopy: () -> Unit,
     onExportMd: () -> Unit,
     onFollowUp: (instruction: String, label: String) -> Unit,
+    onFeedback: ((String) -> Unit)?,
 ) {
     val isCodeLike = item.bestFor == "code" || item.bestFor == "ui"
     var rawMode by remember(item.id) { mutableStateOf(isCodeLike) }
@@ -4179,8 +4246,8 @@ private fun PromptResultCard(
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (Lang.en) "Useful?" else "مفيد؟", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = W.muted)
-                FeedbackIconBtn(LuThumbsUp, selected = vote == "up", danger = false, enabled = true) { vote = "up" }
-                FeedbackIconBtn(LuThumbsDown, selected = vote == "down", danger = true, enabled = true) { vote = "down" }
+                FeedbackIconBtn(LuThumbsUp, selected = vote == "up", danger = false, enabled = !busy) { vote = "up"; onFeedback?.invoke("up") }
+                FeedbackIconBtn(LuThumbsDown, selected = vote == "down", danger = true, enabled = !busy) { vote = "down"; onFeedback?.invoke("down") }
             }
         }
     }
@@ -4713,8 +4780,8 @@ private fun PromptWorkspaceIntegrationModal(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = if (en) "Connected directly to Docs, Sheets, Drive, Slides & Forms"
-                                else "ربط مباشر مع Docs, Sheets, Drive, Slides و Forms",
+                                text = if (en) "Copies your text to the clipboard, then opens it in your browser"
+                                else "بنسخ النص للحافظة وبعدها بنفتحه بالمتصفح",
                                 color = mutedColor,
                                 fontSize = 11.sp,
                                 maxLines = 1,
@@ -5017,9 +5084,9 @@ private fun PromptWorkspaceIntegrationModal(
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Icon(LuCheckCirclePrompt, null, Modifier.size(14.dp), tint = Color(0xFF10B981))
+                            Icon(Icons.Outlined.Info, null, Modifier.size(14.dp), tint = mutedColor)
                             Text(
-                                text = if (en) "Encrypted & Secured via Google OAuth" else "اتصال مشفر وآمن عبر Google OAuth",
+                                text = if (en) "Copies your text to clipboard, then opens Google Docs" else "بنسخ النص للحافظة وبعدها بنفتح Google Docs",
                                 color = mutedColor,
                                 fontSize = 10.sp,
                                 maxLines = 1,

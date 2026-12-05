@@ -117,7 +117,8 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
                     "new" -> SkcNew(preview, costs, ::fail) { saved -> list.add(0, saved); cur = saved; page = "skill"; err = null }
                     "skill" -> cur?.let { s -> SkcDetail(preview, s, costs, ::fail, onChange = { n -> cur = n; val i = list.indexOfFirst { it.optString("id") == n.optString("id") }; if (i >= 0) list[i] = n },
                         onDeleted = { list.removeAll { it.optString("id") == s.optString("id") }; cur = null; page = "list" }) }
-                    else -> SkcList(preview, list, loading, onNew = { page = "new"; err = null }, onOpen = ::open, onErr = ::fail)
+                    else -> SkcList(preview, list, loading, onNew = { page = "new"; err = null }, onOpen = ::open, onErr = ::fail,
+                        onBotsUpdated = { sid, bots -> val i = list.indexOfFirst { it.optString("id") == sid }; if (i >= 0) list[i] = JSONObject(list[i].toString()).put("bots", JSONArray(bots)) })
                 }
             }
         }
@@ -125,7 +126,7 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
 }
 
 // ───────────── list ─────────────
-@Composable private fun SkcList(preview: Boolean, list: List<JSONObject>, loading: Boolean, onNew: () -> Unit, onOpen: (String) -> Unit, onErr: (Throwable) -> Unit) {
+@Composable private fun SkcList(preview: Boolean, list: List<JSONObject>, loading: Boolean, onNew: () -> Unit, onOpen: (String) -> Unit, onErr: (Throwable) -> Unit, onBotsUpdated: (skillId: String, bots: List<String>) -> Unit = { _, _ -> }) {
     val scope = rememberCoroutineScope()
     val bot = SkillCreator.botId
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 24.dp)) {
@@ -159,12 +160,22 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
                 if (bot != null) {
                     val on = id in SkillCreator.botSkills
                     Switch(on, { v -> if (!qReport.status.canActivate && v) return@Switch
-                        if (v) SkillCreator.botSkills.add(id) else SkillCreator.botSkills.remove(id)
+                        val snapshot = SkillCreator.botSkills.toList()
+                        val optimistic = nextBotSkills(snapshot, id, v)
+                        val nextBots = nextSkillBots(s.optJSONArray("bots").strs(), bot, v)
+                        SkillCreator.botSkills.clear()
+                        SkillCreator.botSkills.addAll(optimistic)
                         if (!preview) scope.launch { runCatching {
-                            Bots.update(bot, JSONObject().put("skills", JSONArray(SkillCreator.botSkills.toList())))
-                            val bots = s.optJSONArray("bots").strs().toMutableSet().apply { if (v) add(bot) else remove(bot) }
-                            Backend.send("/v1/skills/$id", JSONObject().put("bots", JSONArray(bots.toList())), "PATCH") }.onFailure(onErr) } },
-                        enabled = qReport.status.canActivate,
+                            Bots.update(bot, JSONObject().put("skills", JSONArray(optimistic)))
+                            try {
+                                Backend.send("/v1/skills/$id", JSONObject().put("bots", JSONArray(nextBots)), "PATCH")
+                            } catch (e: Throwable) {
+                                runCatching { Bots.update(bot, JSONObject().put("skills", JSONArray(snapshot))) }
+                                throw e
+                            }
+                        }.onSuccess { onBotsUpdated(id, nextBots) }
+                            .onFailure { SkillCreator.botSkills.clear(); SkillCreator.botSkills.addAll(snapshot); onErr(it) } } },
+                        enabled = canToggleBotSkill(qReport.status.canActivate, on),
                         colors = SwitchDefaults.colors(checkedTrackColor = W.ink, checkedThumbColor = W.inverse, uncheckedBorderColor = W.line))
                 } else Icon(if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = W.muted)
             }
@@ -193,9 +204,14 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
     var draft by remember { mutableStateOf(if (sub == "skc-draft") SkcSample.skill() else null) }
     var busy by remember { mutableStateOf(false) }
     var spent by remember { mutableStateOf(0.0) }
+    var sendFailed by remember { mutableStateOf(false) }
+    var box by remember { mutableStateOf("") }
+    var sent by remember { mutableStateOf(sub == "skc-new-q" || sub == "skc-draft") }
     fun run(skipQ: Boolean = false) {
+        if (busy) return
         if (preview) { if (questions.isEmpty() && !skipQ) questions = listOf("الردود بدك ياها باللهجة ولا بالفصحى؟") else { questions = emptyList(); draft = SkcSample.skill() }; return }
         busy = true
+        sendFailed = false
         scope.launch { runCatching {
             val body = JSONObject().put("text", if (fromChat) text.ifBlank { "" } else text)
             if (fromChat) body.put("history", SkillCreator.history ?: JSONArray())
@@ -204,25 +220,32 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
             Backend.v1("/skills/draft", body)
         }.onSuccess { j -> spent += j.optDouble("points", 0.0)
             val qs = j.optJSONArray("questions").strs()
-            if (qs.isNotEmpty()) { questions = qs; answers.clear(); answers.addAll(qs.map { "" }) } else { questions = emptyList(); draft = j.optJSONObject("draft") }
-        }.onFailure(onErr); busy = false }
+            val d = j.optJSONObject("draft")
+            when {
+                qs.isNotEmpty() -> { questions = qs; answers.clear(); answers.addAll(qs.map { "" }) }
+                d != null -> { questions = emptyList(); draft = d }
+                else -> { answers.clear(); if (questions.isEmpty()) sent = false; sendFailed = true; onErr(IllegalStateException("empty_draft")) }
+            }
+        }.onFailure { if (questions.isEmpty()) sent = false; sendFailed = true; onErr(it) }; busy = false }
     }
-    var box by remember { mutableStateOf("") }
-    var sent by remember { mutableStateOf(sub == "skc-new-q" || sub == "skc-draft") }
     fun sendBox() {
         val v = box.trim(); if (v.isBlank() || busy || draft != null) return
         box = ""
         if (!sent) { text = v; sent = true; run() }
+        else if (questions.isEmpty()) { text = v; sent = true; run() }
         else {
             val i = answers.indexOfFirst { it.isBlank() }
             if (i >= 0) { answers[i] = v.take(600); if (answers.all { it.isNotBlank() }) run() }
         }
     }
+    // Stable across recompositions: `JSONObject` has no value `equals()`, so a fresh
+    // instance here would reset every field of the manual form on any recomposition.
+    val emptyManualInitial = remember { JSONObject() }
     Column(Modifier.fillMaxSize()) {
         val d = draft
         if (d == null && mode == "manual") {
             SkcSkillMdEditorForm(
-                initial = JSONObject(),
+                initial = emptyManualInitial,
                 preview = preview,
                 busy = busy,
                 modeTabs = buildList {
@@ -265,6 +288,7 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
                     if (answers.getOrElse(i) { "" }.isNotBlank()) SkcBubble(true, answers[i])
                 }
                 if (busy) Text(L("ناجي عم يكتب…", "Naje is writing…"), color = W.muted, fontSize = 12.sp)
+                if (sendFailed) TextButton({ sendFailed = false; run() }, enabled = !busy) { Text(L("إعادة المحاولة", "Retry"), color = W.ink) }
                 CostLine(L("كتابة المسودة", "Writing the draft"), costs.optDouble("draft_max_points", 0.0), spent)
             }
             Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -607,16 +631,25 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
     val comments = remember(shown) { mutableStateMapOf<String, String>() }
     var general by remember(shown) { mutableStateOf("") }
     var note by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(id, cases.size) { if (!preview && cases.isNotEmpty()) runCatching { Backend.v1Get("/skills/$id/tests/quote") }.onSuccess { quote = it } }
+    var quoteError by remember { mutableStateOf(false) }
+    fun refreshQuote() {
+        if (preview || cases.isEmpty()) return
+        quoteError = false
+        scope.launch { runCatching { Backend.v1Get("/skills/$id/tests/quote") }.onSuccess { quote = it; quoteError = false }.onFailure { quoteError = true } }
+    }
+    LaunchedEffect(id, cases.size) { refreshQuote() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
         Text(L("ناجي بيجرّب كل حالة مرتين بنفس الوقت: مرة مع المهارة ومرة بدونها، بالـ sandbox، وبيحطّهم جنب بعض.", "Each case runs twice in parallel in the sandbox, with and without the skill, side by side."), color = W.muted, fontSize = 12.5.sp, lineHeight = 18.sp)
         Spacer(Modifier.height(12.dp))
         if (cases.isEmpty()) {
             CostLine(L("كتابة حالات الاختبار", "Writing test cases"), costs.optDouble("plan_max_points", 0.0), 0.0)
             Spacer(Modifier.height(8.dp))
-            SkcButton(L("خلّي ناجي يكتب ٢–٣ حالات", "Let Naje write 2–3 cases"), busy == "plan") {
+            SkcButton(L("خلّي ناجي يكتب ٢–٣ حالات", "Let Naje write 2–3 cases"), busy == "plan", enabled = busy == null) {
                 if (preview) { cases = SkcSample.skill().optJSONArray("evals").objs(); return@SkcButton }
-                busy = "plan"; scope.launch { runCatching { Backend.v1("/skills/$id/tests/plan") }.onSuccess { j -> cases = j.optJSONArray("cases").objs(); quote = j.optJSONObject("quote") }.onFailure(onErr); busy = null } }
+                if (busy != null) return@SkcButton
+                busy = "plan"; scope.launch { runCatching { Backend.v1("/skills/$id/tests/plan") }
+                    .onSuccess { j -> val fresh = j.optJSONArray("cases") ?: JSONArray(); cases = fresh.objs(); quote = j.optJSONObject("quote") ?: quote; quoteError = false; onChange(mergeSkillEvals(s, fresh)) }
+                    .onFailure(onErr); busy = null } }
         } else {
             cases.forEachIndexed { i, c -> Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).border(1.dp, W.line, RoundedCornerShape(14.dp)).padding(12.dp)) {
                 Text("${i + 1}. " + c.optString("id"), color = W.muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
@@ -626,14 +659,21 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
             quote?.let { q -> Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(W.zinc50).border(1.dp, W.line, RoundedCornerShape(14.dp)).padding(12.dp)) {
                 Text(L("قبل ما تشغّل", "Before you run"), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Text(L("${q.optInt("cases")} حالات × مع وبدون = ${q.optInt("runs")} تشغيلات", "${q.optInt("cases")} cases × with/without = ${q.optInt("runs")} runs"), color = W.zinc700, fontSize = 12.5.sp)
-                Text(L("تقريباً ${pts(q.optDouble("estimate_points"))} نقطة · الحد الأعلى ${pts(q.optDouble("max_points"))} — بينخصم بس اللي بينصرف فعلاً", "About ${pts(q.optDouble("estimate_points"))} pts · at most ${pts(q.optDouble("max_points"))}; only what is used is charged"), color = W.muted, fontSize = 12.sp)
+                Text(L("تقريباً ${pts(q.optFiniteDouble("estimate_points"))} نقطة · الحد الأعلى ${pts(q.optFiniteDouble("max_points"))} — بينخصم بس اللي بينصرف فعلاً", "About ${pts(q.optFiniteDouble("estimate_points"))} pts · at most ${pts(q.optFiniteDouble("max_points"))}; only what is used is charged"), color = W.muted, fontSize = 12.sp)
             } }
+            if (!preview && cases.isNotEmpty() && quote == null) {
+                if (quoteError) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(L("تعذّر تحميل التسعيرة.", "Couldn't load pricing."), color = W.rose, fontSize = 12.5.sp, modifier = Modifier.weight(1f))
+                    TextButton({ refreshQuote() }) { Text(L("إعادة المحاولة", "Retry"), color = W.ink) }
+                } else Text(L("عم حمّل التسعيرة…", "Loading pricing…"), color = W.muted, fontSize = 12.sp)
+            }
             Spacer(Modifier.height(10.dp))
-            SkcButton(if (iters.isEmpty()) L("شغّل الاختبارات", "Run tests") else L("شغّل كمان مرة", "Run again"), busy == "run") {
+            SkcButton(if (iters.isEmpty()) L("شغّل الاختبارات", "Run tests") else L("شغّل كمان مرة", "Run again"), busy == "run", enabled = busy == null && (preview || quote != null)) {
                 if (preview) return@SkcButton
+                if (busy != null) return@SkcButton
                 busy = "run"; val tid = "skc-$id-${System.currentTimeMillis()}"
                 BgTasks.start(tid, "skills", L("اختبار مهارة ", "Testing skill ") + s.optString("title")); BgTasks.update(tid, listOf(L("عم شغّل ${cases.size * 2} تشغيلات بنفس الوقت…", "Running ${cases.size * 2} runs in parallel…")))
-                scope.launch { runCatching { Backend.v1("/skills/$id/tests/run", JSONObject().put("max_points", quote?.optDouble("max_points") ?: 0.0)) }
+                scope.launch { runCatching { Backend.v1("/skills/$id/tests/run", JSONObject().put("max_points", skillTestsMaxPoints(quote))) }
                     .onSuccess { it2 -> shown = it2; BgTasks.finish(tid); runCatching { Backend.v1Get("/skills/$id") }.onSuccess(onChange) }
                     .onFailure { BgTasks.finish(tid, "failed"); if ((it as? ApiError)?.errorCode == "quote_changed" || it.message?.contains("السعر") == true) runCatching { quote = Backend.v1Get("/skills/$id/tests/quote") }; onErr(it) }; busy = null } }
         }
@@ -648,7 +688,7 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
                 Box(Modifier.width(1.dp).height(44.dp).background(W.line))
                 Stat(L("بدونها", "Without"), if (sm.isNull("without_pass")) "—" else "${sm.optInt("without_pass")}٪", secs(sm.optInt("without_ms")), Modifier.weight(1f))
             }
-            Text(L("انصرف ${pts(r.optDouble("points"))} نقطة على هالجولة", "This round used ${pts(r.optDouble("points"))} pts"), color = W.muted, fontSize = 11.5.sp, modifier = Modifier.padding(top = 6.dp))
+            Text(L("انصرف ${pts(r.optFiniteDouble("points"))} نقطة على هالجولة", "This round used ${pts(r.optFiniteDouble("points"))} pts"), color = W.muted, fontSize = 11.5.sp, modifier = Modifier.padding(top = 6.dp))
             r.optJSONArray("cases").objs().forEach { c -> val cid = c.optString("id")
                 Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, W.line, RoundedCornerShape(16.dp)).padding(12.dp)) {
                     Text(c.optString("prompt"), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 19.sp)
@@ -672,8 +712,9 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
             Spacer(Modifier.height(10.dp))
             CostLine(L("تحسين المهارة", "Improving the skill"), costs.optDouble("improve_max_points", 0.0), 0.0)
             Spacer(Modifier.height(8.dp))
-            SkcButton(L("حسّن المهارة من ملاحظاتي", "Improve from my feedback"), busy == "improve", enabled = rating.isNotEmpty() || comments.values.any { it.isNotBlank() } || general.isNotBlank()) {
+            SkcButton(L("حسّن المهارة من ملاحظاتي", "Improve from my feedback"), busy == "improve", enabled = busy == null && (rating.isNotEmpty() || comments.values.any { it.isNotBlank() } || general.isNotBlank())) {
                 if (preview) { note = "صارت الردود أقصر وبتسأل عن رقم الطلب قبل أي وعد."; return@SkcButton }
+                if (busy != null) return@SkcButton
                 val rv = JSONArray(); r.optJSONArray("cases").objs().forEach { c -> val cid = c.optString("id"); rv.put(JSONObject().put("id", cid).put("rating", rating[cid] ?: JSONObject.NULL).put("comment", comments[cid] ?: "")) }
                 busy = "improve"; scope.launch { runCatching { Backend.v1("/skills/$id/improve", JSONObject().put("iteration", r.optInt("n")).put("reviews", rv).put("comment", general)) }
                     .onSuccess { n -> note = n.optString("note").ifBlank { null }; onChange(n) }.onFailure(onErr); busy = null } }
@@ -692,7 +733,7 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
     var more by remember { mutableStateOf(false) }
     Column(modifier.fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(if (strong) W.zinc50 else W.canvas).border(1.dp, if (strong) W.zinc300 else W.line, RoundedCornerShape(12.dp)).padding(10.dp)) {
         Text(label, color = if (strong) W.ink else W.muted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-        Text(secs(r.optInt("ms")) + " · " + pts(r.optDouble("points")) + L(" نقطة", " pts"), color = W.muted, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
+        Text(secs(r.optInt("ms")) + " · " + pts(r.optFiniteDouble("points")) + L(" نقطة", " pts"), color = W.muted, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace)
         Spacer(Modifier.height(6.dp))
         Text(r.optString("output"), color = W.zinc800, fontSize = 12.sp, lineHeight = 17.sp, maxLines = if (more) Int.MAX_VALUE else 7, overflow = TextOverflow.Ellipsis, modifier = Modifier.clickable { more = !more })
         r.optJSONArray("checks").objs().forEach { k -> Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.Top) {
@@ -706,15 +747,17 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
     val id = s.optString("id")
     var res by remember(s) { mutableStateOf(s.optJSONObject("trigger")?.takeIf { it.has("best") }) }
     var busy by remember { mutableStateOf(false) }
+    var applying by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp)) {
         Text(L("ناجي ما بيحمّل كل مهاراتك بكل رسالة: بيشوف الاسم والوصف بس، وبيفتح المهارة لما طلبك يناسبها. هون منتأكد إنها بتشتغل لما لازم، وما بتشتغل لما مش لازم.",
             "Naje only sees each skill's name and description, and opens the skill when your request fits. Here we check it triggers when it should, and not when it shouldn't."), color = W.muted, fontSize = 12.5.sp, lineHeight = 18.sp)
         Spacer(Modifier.height(12.dp))
         CostLine(L("تحسين الوصف", "Tuning the description"), costs.optDouble("trigger_max_points", 0.0), 0.0)
         Spacer(Modifier.height(8.dp))
-        SkcButton(if (res == null) L("جرّب الوصف وحسّنه", "Test and tune the description") else L("جرّب كمان مرة", "Run again"), busy) {
+        SkcButton(if (res == null) L("جرّب الوصف وحسّنه", "Test and tune the description") else L("جرّب كمان مرة", "Run again"), busy, enabled = busy == null) {
             if (preview) { res = SkcSample.trigger(); return@SkcButton }
-            busy = true; scope.launch { runCatching { Backend.v1("/skills/$id/trigger/optimize") }.onSuccess { res = it }.onFailure(onErr); busy = false } }
+            if (busy) return@SkcButton
+            busy = true; scope.launch { runCatching { Backend.v1("/skills/$id/trigger/optimize") }.onSuccess { r -> res = r; onChange(mergeSkillTrigger(s, r)) }.onFailure(onErr); busy = false } }
         if (busy) Text(L("عم جرّب ١٤ رسالة: ٧ لازم تشغّلها و٧ قريبة منها بس ما لازم…", "Trying 14 messages: 7 that should trigger, 7 near-misses…"), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         res?.let { r ->
             val before = r.optJSONObject("before") ?: JSONObject(); val best = r.optJSONObject("best") ?: JSONObject()
@@ -728,9 +771,12 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
                 Text(L("الوصف المقترح", "Suggested description"), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
                 Text(best.optString("description"), color = W.zinc800, fontSize = 12.5.sp, lineHeight = 18.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(W.zinc50).padding(10.dp))
                 Spacer(Modifier.height(10.dp))
-                SkcButton(L("اعتمد الوصف الجديد", "Use the new description"), false) {
-                    if (preview) return@SkcButton
-                    scope.launch { runCatching { Backend.send("/v1/skills/$id", JSONObject().put("description", best.optString("description")).put("note", L("وصف محسّن للتفعيل", "Tuned trigger description")), "PATCH") }.onSuccess(onChange).onFailure(onErr) } }
+                SkcButton(L("اعتمد الوصف الجديد", "Use the new description"), applying) {
+                    if (preview || applying) return@SkcButton
+                    val desc = best.optString("description").trim()
+                    if (desc.isBlank()) return@SkcButton
+                    applying = true
+                    scope.launch { runCatching { Backend.send("/v1/skills/$id", triggerDescriptionPatch(desc, L("وصف محسّن للتفعيل", "Tuned trigger description")), "PATCH") }.onSuccess(onChange).onFailure(onErr); applying = false } }
             } else Text(L("الوصف الحالي هو الأحسن، ما في داعي تغيّره.", "The current description is already the best."), color = W.zinc700, fontSize = 12.5.sp, modifier = Modifier.padding(top = 12.dp))
             Text(L("الرسائل اللي جرّبناها", "Messages tried"), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
             val misses = r.optJSONArray("rounds").objs().lastOrNull()?.optJSONArray("misses").strs().toSet()

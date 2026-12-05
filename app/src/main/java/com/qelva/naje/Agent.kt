@@ -68,6 +68,16 @@ fun compactSources(src: List<JSONObject>, mediaLabel: String): JSONArray {
     })
 }
 
+/** Records a finished /v1/files (or /api/upload-media) upload on an agent image source so compactSources
+ *  forwards a fetchable `url`/`fileId` — i.e. the agent receives the image itself, not just name+size.
+ *  Local `previewUrl` (file://) stays for on-device display; sanitizeSourcesForRemote strips it remotely. */
+fun stampSourceUpload(src: JSONObject, url: String?, fileId: String?, mime: String?): JSONObject {
+    if (!url.isNullOrBlank()) src.put("url", url)
+    if (!fileId.isNullOrBlank()) src.put("fileId", fileId)
+    if (!mime.isNullOrBlank() && src.optString("mimeType").isBlank()) src.put("mimeType", mime)
+    return src
+}
+
 /** Strips oversized inline image previews before saving sources to Firestore chats/{id}.sources. */
 fun sanitizeSourcesForRemote(src: List<JSONObject>): JSONArray {
     val out = JSONArray()
@@ -209,7 +219,10 @@ private fun parseArtifactJson(obj: JSONObject, fallbackMissionId: String? = null
     )
 }
 
-/** Synthesizes an artifact JSONObject from a tool execution response when server didn't attach explicit artifact(s). */
+/** A synthesized artifact is a finished deliverable only when the tool output carries a viewable payload.
+ * Pending/partial outputs (an operation name with no playable URL, a bare title with no file, an empty report)
+ * synthesize to null: the running step already shows progress, and the Results gallery must not offer
+ * "ready" cards that open onto an empty dialog. */
 fun synthesizeToolArtifact(missionId: String, stepId: String, tcId: String, toolName: String, stepTitle: String, out: JSONObject?): JSONObject? {
     if (out == null) return null
     val recId = "step_art_${missionId}_${stepId}_${tcId.ifBlank { toolName }}"
@@ -224,22 +237,24 @@ fun synthesizeToolArtifact(missionId: String, stepId: String, tcId: String, tool
             .put("title", stepTitle.ifBlank { al("تصميم إبداعي", "Creative visual") })
             .put("url", out.optString("url").ifBlank { out.optString("imageUrl") })
             .put("createdAt", now).put("sourceTool", toolName).put("sourceMission", missionId)
-        toolName == "video_director" && (out.optString("url").isNotBlank() || out.optString("videoUrl").isNotBlank() || out.optString("videoOperationName").isNotBlank()) -> JSONObject()
+        toolName == "video_director" && (out.optString("url").isNotBlank() || out.optString("videoUrl").isNotBlank()) -> JSONObject()
             .put("id", recId).put("type", "video")
             .put("title", stepTitle.ifBlank { al("فيديو ترويجي", "Video clip") })
             .put("url", out.optString("url").ifBlank { out.optString("videoUrl") })
             .put("data", out).put("createdAt", now).put("sourceTool", toolName).put("sourceMission", missionId)
-        (toolName == "voice_narration" || toolName == "audio_music_lab") && (out.optString("url").isNotBlank() || out.optString("audioUrl").isNotBlank() || out.optString("trackTitle").isNotBlank()) -> JSONObject()
+        (toolName == "voice_narration" || toolName == "audio_music_lab") && (out.optString("url").isNotBlank() || out.optString("audioUrl").isNotBlank()) -> JSONObject()
             .put("id", recId).put("type", "audio")
             .put("title", out.optString("trackTitle").ifBlank { stepTitle.ifBlank { al("ملف صوتي", "Audio clip") } })
             .put("url", out.optString("url").ifBlank { out.optString("audioUrl") })
             .put("data", out).put("createdAt", now).put("sourceTool", toolName).put("sourceMission", missionId)
-        toolName == "fullstack_engineer" -> JSONObject()
+        toolName == "fullstack_engineer" && ((out.optJSONArray("files")?.length() ?: 0) > 0 ||
+            out.optString("previewHtml").isNotBlank() || out.optString("previewUrl").isNotBlank()) -> JSONObject()
             .put("id", recId).put("type", "code_project")
             .put("title", out.optString("projectName").ifBlank { stepTitle.ifBlank { al("مشروع ويب", "Web project") } })
             .put("data", out).apply { out.optJSONArray("files")?.let { put("files", it) } }
             .put("createdAt", now).put("sourceTool", toolName).put("sourceMission", missionId)
-        toolName == "deep_web_researcher" || toolName == "web_grounding" -> JSONObject()
+        (toolName == "deep_web_researcher" || toolName == "web_grounding") && ((out.optJSONArray("sources")?.length() ?: 0) > 0 ||
+            out.optString("reportMarkdown").isNotBlank() || out.optString("analysis").isNotBlank()) -> JSONObject()
             .put("id", recId).put("type", "grounding_search")
             .put("title", stepTitle.ifBlank { al("تقرير بحث السوق", "Research report") })
             .put("data", out).apply { out.optJSONArray("sources")?.let { put("sources", it) } }
@@ -248,7 +263,10 @@ fun synthesizeToolArtifact(missionId: String, stepId: String, tcId: String, tool
             .put("id", recId).put("type", "social_campaign")
             .put("title", out.optString("campaignName").ifBlank { stepTitle.ifBlank { al("حملة نشر ومحتوى", "Social campaign") } })
             .put("data", out).put("createdAt", now).put("sourceTool", toolName).put("sourceMission", missionId)
-        toolName == "document_architect" || toolName == "compose_artifact" -> JSONObject()
+        (toolName == "document_architect" || toolName == "compose_artifact") && ((out.optJSONArray("slides")?.length() ?: 0) > 0 ||
+            out.optString("content").isNotBlank() || out.optString("text").isNotBlank() || out.optString("textBody").isNotBlank() ||
+            out.optString("markdown").isNotBlank() || out.optString("summary").isNotBlank() ||
+            out.optString("url").isNotBlank() || out.optString("downloadFilename").isNotBlank()) -> JSONObject()
             .put("id", recId).put("type", "document")
             .put("title", out.optString("title").ifBlank { stepTitle.ifBlank { al("مستند جاهز", "Document") } })
             .put("data", out).put("createdAt", now).put("sourceTool", toolName).put("sourceMission", missionId)
@@ -672,6 +690,7 @@ fun AgentSourcesTabView(
     var adding by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
+    val upScope = rememberCoroutineScope()
 
     fun addSource(o: JSONObject) {
         sources.add(
@@ -690,19 +709,28 @@ fun AgentSourcesTabView(
         runCatching {
             val cr = ctx.contentResolver
             val meta = uriMeta(cr, u, if (image) "image.jpg" else "file.txt")
+            val mime = runCatching { cr.getType(u) }.getOrNull()
             val bytes = readCapped(cr, u, 12 * 1024 * 1024, meta.size)
             if (image) {
                 val localUrl = saveSourceImageLocally(ctx, bytes, meta.name)
-                addSource(
-                    JSONObject()
-                        .put("title", meta.name)
-                        .put("type", "image")
-                        .put("content", a(ctx, "refImage", al("صورة مرجعية: {{name}} ({{size}} KB)", "Reference image: {{name}} ({{size}} KB)"))
-                            .replace("{{name}}", meta.name)
-                            .replace("{{size}}", "%.1f".format(java.util.Locale.US, bytes.size / 1024.0)))
-                        .put("size", bytes.size)
-                        .apply { localUrl?.let { put("previewUrl", it) } }
-                )
+                val src = JSONObject()
+                    .put("title", meta.name)
+                    .put("type", "image")
+                    .put("content", a(ctx, "refImage", al("صورة مرجعية: {{name}} ({{size}} KB)", "Reference image: {{name}} ({{size}} KB)"))
+                        .replace("{{name}}", meta.name)
+                        .replace("{{size}}", "%.1f".format(java.util.Locale.US, bytes.size / 1024.0)))
+                    .put("size", bytes.size)
+                    .apply {
+                        localUrl?.let { put("previewUrl", it) }
+                        if (!mime.isNullOrBlank()) put("mimeType", mime)
+                    }
+                addSource(src)
+                // Real media upload (same contract as chat attachments): without a fetchable url/fileId
+                // the agent would only ever see this image's name and size.
+                upScope.launch {
+                    runCatching { Backend.uploadFileWithProgress(meta.name, mime ?: "image/jpeg", bytes, purpose = "agent-source") { _, _ -> } }
+                        .getOrNull()?.let { up -> stampSourceUpload(src, up.url, up.fileId, mime); save() }
+                }
             } else {
                 val text = bytes.decodeToString().take(10_000)
                 addSource(
@@ -1221,7 +1249,7 @@ private fun AgentArtifactCard(
                     contentScale = ContentScale.Crop,
                 )
             }
-            "video" -> Box(
+            "video" -> if (!art.url.isNullOrBlank()) Box(
                 Modifier
                     .fillMaxWidth()
                     .height(92.dp)
@@ -1233,6 +1261,18 @@ private fun AgentArtifactCard(
                     Icon(Icons.Outlined.PlayCircleOutline, null, tint = Color.White, modifier = Modifier.size(28.dp))
                     Text(al("اضغط للمشاهدة", "Tap to play"), color = Color.White.copy(alpha = 0.8f), fontSize = 10.5.sp)
                 }
+            } else Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(92.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (dark) Color(0xFF1F222C) else Color(0xFFF4F4F5)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(Icons.Outlined.HourglassTop, null, tint = W.muted, modifier = Modifier.size(24.dp))
+                    Text(al("الفيديو قيد التجهيز…", "Video processing…"), color = W.muted, fontSize = 10.5.sp)
+                }
             }
             "audio" -> Column(
                 Modifier
@@ -1243,7 +1283,9 @@ private fun AgentArtifactCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(art.data?.optString("trackTitle").orEmpty().ifBlank { art.title }, color = W.ink, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(art.data?.optString("genre").orEmpty().ifBlank { al("ملف صوتي جاهز", "Ready to listen") }, color = W.muted, fontSize = 10.sp, maxLines = 1)
+                Text(art.data?.optString("genre").orEmpty().ifBlank {
+                    if (art.url.isNullOrBlank()) al("قيد التجهيز…", "Processing…") else al("ملف صوتي جاهز", "Ready to listen")
+                }, color = W.muted, fontSize = 10.sp, maxLines = 1)
             }
             "brand_palette" -> {
                 val pal = art.data?.optJSONObject("palette") ?: art.data?.optJSONObject("colorPalette")
@@ -1403,6 +1445,12 @@ private fun AgentArtifactPreviewDialog(art: AgentArtifactItem, preview: Boolean,
                     "video" -> if (!art.url.isNullOrBlank()) {
                         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
                             InlineVideo(art.url)
+                        }
+                    } else {
+                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Outlined.HourglassTop, null, tint = W.muted, modifier = Modifier.size(40.dp))
+                            Spacer(Modifier.height(10.dp))
+                            Text(al("الفيديو قيد التجهيز…", "Video is still processing…"), color = W.muted, fontSize = 13.sp)
                         }
                     }
                     "audio" -> Column(
@@ -1616,6 +1664,7 @@ fun AgentSourcesSheet(
     var adding by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf("") }
     var body by remember { mutableStateOf("") }
+    val upScope = rememberCoroutineScope()
     fun add(o: JSONObject) {
         sources.add(0, o.put("id", "src_${System.currentTimeMillis()}_${(Math.random() * 1e6).toInt().toString(36)}").put("addedAt", System.currentTimeMillis()))
         save()
@@ -1627,15 +1676,24 @@ fun AgentSourcesSheet(
         runCatching {
             val cr = ctx.contentResolver
             val meta = uriMeta(cr, u, if (image) "image.jpg" else "file")
+            val mime = runCatching { cr.getType(u) }.getOrNull()
             val bytes = readCapped(cr, u, 12 * 1024 * 1024, meta.size)
             if (image) {
                 val localUrl = saveSourceImageLocally(ctx, bytes, meta.name)
-                add(
-                    JSONObject().put("title", meta.name).put("type", "image")
-                        .put("content", a(ctx, "refImage").replace("{{name}}", meta.name).replace("{{size}}", "%.1f".format(java.util.Locale.US, bytes.size / 1024.0)))
-                        .put("size", bytes.size)
-                        .apply { localUrl?.let { put("previewUrl", it) } }
-                )
+                val src = JSONObject().put("title", meta.name).put("type", "image")
+                    .put("content", a(ctx, "refImage").replace("{{name}}", meta.name).replace("{{size}}", "%.1f".format(java.util.Locale.US, bytes.size / 1024.0)))
+                    .put("size", bytes.size)
+                    .apply {
+                        localUrl?.let { put("previewUrl", it) }
+                        if (!mime.isNullOrBlank()) put("mimeType", mime)
+                    }
+                add(src)
+                // Real media upload (same contract as chat attachments): without a fetchable url/fileId
+                // the agent would only ever see this image's name and size.
+                upScope.launch {
+                    runCatching { Backend.uploadFileWithProgress(meta.name, mime ?: "image/jpeg", bytes, purpose = "agent-source") { _, _ -> } }
+                        .getOrNull()?.let { up -> stampSourceUpload(src, up.url, up.fileId, mime); save() }
+                }
             } else {
                 add(JSONObject().put("title", meta.name).put("type", "file").put("content", bytes.decodeToString().take(10000)).put("size", bytes.size))
             }
@@ -1846,16 +1904,39 @@ fun BackgroundRuns(preview: Boolean, onOpen: (String) -> Unit) {
     }
 }
 
-/** A Build mission is driven by the app; "executing" with no write for 20 min means that run died. Settles the doc
- *  (completed when every step finished, else failed) in place and on the server. Returns true if it changed. */
-suspend fun settleStaleMission(d: JSONObject): Boolean {
-    if (d.optString("status") != "executing") return false
-    val upd = d.optLong("updatedAt").takeIf { it > 0 } ?: d.optLong("createdAt")
-    if (upd <= 0 || System.currentTimeMillis() - upd <= 20 * 60_000L) return false
+/** Pure settle decision for a mission doc: the terminal status when the run is stale, null otherwise.
+ *  "Stale" means still executing with no heartbeat write for 20 min. */
+fun staleMissionTarget(d: JSONObject, now: Long = System.currentTimeMillis()): String? {
+    if (d.optString("status") != "executing") return null
+    val upd = d.optLong("updatedAt").takeIf { it > 0 } ?: d.optLong("createdAt").takeIf { it > 0 } ?: return null
+    if (now - upd <= 20 * 60_000L) return null
     val ws = d.optJSONArray("steps") ?: JSONArray()
     val allDone = ws.length() > 0 && (0 until ws.length()).all { ws.optJSONObject(it)?.optString("status") == "completed" }
-    val st = if (allDone) "completed" else "failed"
-    d.optString("_id").takeIf { it.isNotBlank() }?.let { id -> runCatching { Backend.fsPatch("autonoma_missions", id, JSONObject().put("status", st).put("updatedAt", System.currentTimeMillis())) } }
+    return if (allDone) "completed" else "failed"
+}
+
+/** Only an app-driven Build mission ("platform": "android", or a blank legacy doc) may be settled here;
+ *  server/web-driven missions are never failed by this client. "Executing" with no write for 20 min means
+ *  that run died: reconcile with the server first (a mission the server kept alive must not be failed
+ *  locally), then settle on the server, and only mutate the local doc when that write succeeds.
+ *  Returns true if it changed. */
+suspend fun settleStaleMission(d: JSONObject, now: Long = System.currentTimeMillis()): Boolean {
+    if (d.optString("status") != "executing") return false
+    val platform = d.optString("platform")
+    if (platform.isNotBlank() && platform != "android") return false
+    val id = d.optString("_id").ifBlank { d.optString("id") }
+    val fresh = if (id.isNotBlank()) runCatching { Backend.fsGet("autonoma_missions", id) }.getOrNull() else null
+    val doc = fresh ?: d
+    if (fresh != null) {
+        d.put("status", doc.optString("status"))
+        d.put("updatedAt", doc.optLong("updatedAt"))
+        doc.optJSONArray("steps")?.let { d.put("steps", it) }
+    }
+    val st = staleMissionTarget(doc, now) ?: return false
+    if (id.isBlank()) { d.put("status", st); d.put("updatedAt", now); return true }
+    val ok = runCatching { Backend.fsPatch("autonoma_missions", id, JSONObject().put("status", st).put("updatedAt", now)); true }.getOrDefault(false)
+    if (!ok) return false
     d.put("status", st)
+    d.put("updatedAt", now)
     return true
 }

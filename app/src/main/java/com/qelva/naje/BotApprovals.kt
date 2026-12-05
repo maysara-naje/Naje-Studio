@@ -52,15 +52,21 @@ enum class BotApprovalStatus(val wire: String) {
     PENDING("pending"),
     APPROVED("approved"),
     DENIED("denied"),
-    EXPIRED("expired");
+    EXPIRED("expired"),
+    /** Server sent a state we do not recognize (e.g. failed, executing, running). Fail closed: never actionable. */
+    UNKNOWN("");
 
     val isPending: Boolean get() = this == PENDING
+
+    /** Only an explicit pending state can still be acted on; everything else (incl. unknown) is resolved. */
+    val isActionable: Boolean get() = this == PENDING
 
     fun label(en: Boolean = Lang.en): String = when (this) {
         PENDING -> if (en) "Waiting for you" else "بانتظار موافقتك"
         APPROVED -> if (en) "Approved" else "تمت الموافقة"
         DENIED -> if (en) "Declined" else "تم الرفض"
         EXPIRED -> if (en) "Expired" else "انتهت المهلة"
+        UNKNOWN -> if (en) "Unknown status" else "حالة غير معروفة"
     }
 
     fun toneColor(): Color = when (this) {
@@ -68,15 +74,22 @@ enum class BotApprovalStatus(val wire: String) {
         APPROVED -> W.emerald
         DENIED -> W.rose500
         EXPIRED -> Color(0xFF8B8B93)
+        UNKNOWN -> Color(0xFF8B8B93)
     }
 
     companion object {
-        fun fromWire(raw: String?): BotApprovalStatus = when (raw?.trim()?.lowercase()) {
-            "pending", "waiting", "waiting_approval", "open", "requested" -> PENDING
-            "approved", "allow", "allowed", "accepted", "sent", "executed" -> APPROVED
-            "denied", "deny", "rejected", "declined", "cancelled", "canceled" -> DENIED
-            "expired", "timed_out", "timeout" -> EXPIRED
-            else -> PENDING
+        fun fromWire(raw: String?): BotApprovalStatus {
+            val norm = raw?.trim()?.lowercase()
+            // Absent field: legacy pending-list payloads predate the status field; keep
+            // previous behaviour. Any EXPLICIT but unrecognized state fails closed.
+            if (norm.isNullOrEmpty()) return PENDING
+            return when (norm) {
+                "pending", "waiting", "waiting_approval", "open", "requested" -> PENDING
+                "approved", "allow", "allowed", "accepted", "sent", "executed" -> APPROVED
+                "denied", "deny", "rejected", "declined", "cancelled", "canceled" -> DENIED
+                "expired", "timed_out", "timeout" -> EXPIRED
+                else -> UNKNOWN
+            }
         }
     }
 }
@@ -1026,13 +1039,13 @@ fun BotApprovalCard(
             BotDraftCard(
                 draft = approval.draft,
                 approvalId = approval.id,
-                enabled = approval.status.isPending,
+                enabled = approval.status.isActionable,
                 busy = busy,
-                showActions = approval.status.isPending,
+                showActions = approval.status.isActionable,
                 onApproveDraft = { edited -> onApprove(edited) },
                 onDeny = onDeny,
             )
-        } else if (approval.status.isPending) {
+        } else if (approval.status.isActionable) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = onDeny,

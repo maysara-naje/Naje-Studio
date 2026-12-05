@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -57,6 +59,9 @@ import org.json.JSONObject
  */
 
 internal const val BRAND_KITS_EMPTY_AR = "ما عندك طقم بعد. احفظ هوية أو استخرج من موقع."
+
+/** Shown when extraction is off (BRAND_EXTRACT_READY = false): no extract promise. */
+internal const val BRAND_KITS_EMPTY_NO_EXTRACT_AR = "ما عندك طقم بعد. احفظ هوية من نتائجك."
 
 private fun bk(ar: String, en: String) = if (Lang.en) en else ar
 
@@ -228,16 +233,37 @@ internal fun brandSafeMediaUrl(raw: String?): String? {
     return s
 }
 
-internal fun brandKitSafeError(t: Throwable, fallbackAr: String, fallbackEn: String): String {
-    val raw = ((t as? ApiError)?.message ?: t.message).orEmpty()
-    val one = raw.lineSequence().firstOrNull().orEmpty().trim()
+/**
+ * Provider/model names and raw network or tech tokens must never reach the user.
+ * Anything suspicious falls back to a short localized line, and the survivor is
+ * passed through [brand] so prose vendor mentions are scrubbed too.
+ */
+private val VENDOR_OR_TECH = Regex(
+    """(?i)\b(gemini|vertex|nvidia|kimi|deepseek|grok|openai|chatgpt|claude|anthropic|veo|imagen|nemotron|remotion|flux|midjourney|sora|qwen|llama|mistral|cohere|perplexity)\b""" +
+        """|(?i)\b(unable to resolve host|failed to connect|connection (refused|reset|timed?\s?out)|timed?\s?out|unknown ?host|ssl\w*|socket\w*|http\s*\d{3}|econn\w*|etimedout|enospc|enoent)\b"""
+)
+
+internal fun brandKitSafeMessage(raw: String?, fallbackAr: String, fallbackEn: String): String {
+    val one = raw?.lineSequence()?.firstOrNull().orEmpty().trim()
     val bad = one.isBlank() || one.length > 180 ||
+        VENDOR_OR_TECH.containsMatchIn(one) ||
         one.contains("Exception") || one.contains("\tat ") || one.contains(".kt:") || one.contains(".ts:") ||
         one.contains("{") || one.contains("Bearer") || one.contains("token", ignoreCase = true) ||
         Regex("""^(خطأ|Error)\s*\d+\s*$""").containsMatchIn(one) ||
         one.contains("stack", ignoreCase = true)
-    return if (bad) bk(fallbackAr, fallbackEn) else one
+    return if (bad) bk(fallbackAr, fallbackEn) else brand(one)
 }
+
+internal fun brandKitSafeError(t: Throwable, fallbackAr: String, fallbackEn: String): String =
+    brandKitSafeMessage((t as? ApiError)?.message ?: t.message, fallbackAr, fallbackEn)
+
+/**
+ * Only "method not allowed / not implemented" means the route itself is absent.
+ * A bare 404 on a specific id means that item is gone — it must never hide the
+ * whole feature. The root list probe (GET /brand/kits) keeps its 404 → hidden
+ * mapping because there a 404 really means "no such route on this server".
+ */
+internal fun brandRouteGone(e: ApiError) = e.code == 405 || e.code == 501
 
 /**
  * Canonical 32-bit value of a numeric IPv4 host, accepting the `inet_aton` short forms
@@ -418,7 +444,7 @@ internal sealed class KitFetch {
     data class Fail(val message: String) : KitFetch()
 }
 
-/** The extract sheet is still a stub; keep its entry points hidden instead of opening a sheet that closes itself. */
+/** The extract sheet is still a stub; keep its entry points hidden instead of opening a sheet that closes itself. The empty card copy above stays honest about that. */
 internal const val BRAND_EXTRACT_READY = false
 
 private suspend fun brandKitsRefresh(): KitFetch = try {
@@ -443,7 +469,9 @@ private suspend fun brandKitFetch(id: String): BrandKit? {
     } catch (e: CancellationException) {
         throw e
     } catch (e: ApiError) {
-        if (e.code == 404 || e.code == 405 || e.code == 501) BrandKitFlags.hideRoute()
+        // 404 here means this kit is gone, not that the route is gone: refresh the
+        // list so the deleted kit disappears instead of hiding the whole feature.
+        if (brandRouteGone(e)) BrandKitFlags.hideRoute() else BrandKitFlags.bump()
         null
     } catch (_: Exception) { null }
 }
@@ -470,11 +498,16 @@ internal suspend fun brandKitById(id: String): BrandKit? = brandKitFetch(id)
     var social by remember { mutableStateOf<BrandKit?>(null) }
     var motion by remember { mutableStateOf<Pair<BrandKit, String>?>(null) }
     var extract by remember { mutableStateOf(false) }
+    // Flag loading mutates BrandKitFlags.kits, so it must not share an effect key
+    // with the list load below — otherwise the effect cancels and restarts itself
+    // mid-fetch and the server gets hit twice.
+    LaunchedEffect(fixture, Backend.uid) {
+        if (!fixture) BrandKitFlags.load()
+    }
     LaunchedEffect(BrandKitFlags.kits, BrandKitFlags.revision, fixture, BrandAccess.allowed) {
         if (fixture) {
             kits = brandKitPreviewSamples(); BrandApply.noteList(kits); ready = true; return@LaunchedEffect
         }
-        BrandKitFlags.load()
         if (!BrandKitFlags.kits || !BrandAccess.allowed) return@LaunchedEffect
         when (val r = loader()) {
             KitFetch.Hidden -> { ready = false; kits = emptyList() }
@@ -531,7 +564,13 @@ internal suspend fun brandKitById(id: String): BrandKit? = brandKitFetch(id)
         Modifier.fillMaxWidth().padding(horizontal = 14.dp).najeEmptyCard(16.dp).padding(14.dp).testTag("brand-kits-empty"),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(bk(BRAND_KITS_EMPTY_AR, "No kit yet. Save an identity or extract one from a site."), color = W.ink, fontSize = 13.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium)
+        Text(
+            bk(
+                if (onExtract != null) BRAND_KITS_EMPTY_AR else BRAND_KITS_EMPTY_NO_EXTRACT_AR,
+                if (onExtract != null) "No kit yet. Save an identity or extract one from a site." else "No kit yet. Save an identity from your results.",
+            ),
+            color = W.ink, fontSize = 13.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium,
+        )
         val extractAction = onExtract
         if (extractAction != null) {
             Spacer(Modifier.height(10.dp))
@@ -616,7 +655,7 @@ internal suspend fun brandKitById(id: String): BrandKit? = brandKitFetch(id)
         if (!BrandKitFlags.routeOk) onClose()
     }
     ModalBottomSheet(onClose, containerColor = W.canvas) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BrandKitMark(current.logoUrl, current.swatches, 72.dp)
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
@@ -676,7 +715,7 @@ internal suspend fun brandKitById(id: String): BrandKit? = brandKitFetch(id)
                         val act = kitAct { Backend.v1("/brand/kits/${current.id}/default", JSONObject()) }
                         busy = false
                         if (act == KitAct.Hidden) { onGone(); return@launch }
-                        if (act != KitAct.Ok) return@launch
+                        (act as? KitAct.Fail)?.let { err = it.message; return@launch }
                         BrandKitFlags.bump(); onChanged(current.copy(isDefault = true)); current = current.copy(isDefault = true)
                     }
                 }.padding(horizontal = 12.dp, vertical = 8.dp), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
@@ -698,6 +737,7 @@ internal suspend fun brandKitById(id: String): BrandKit? = brandKitFetch(id)
                 val act = kitAct { Backend.v1Patch("/brand/kits/${current.id}", JSONObject().put("name", n)) }
                 busy = false
                 if (act == KitAct.Hidden) { onGone(); return@launch }
+                (act as? KitAct.Fail)?.let { err = it.message; return@launch }
                 if (act == KitAct.Ok) { current = current.copy(name = n); onChanged(current); BrandKitFlags.bump() }
             }
         }) { Text(bk("حفظ", "Save"), color = W.ink, fontWeight = FontWeight.Bold) } },
@@ -713,7 +753,9 @@ internal suspend fun brandKitById(id: String): BrandKit? = brandKitFetch(id)
                 busy = true
                 val act = kitAct { Backend.v1Delete("/brand/kits/${current.id}") }
                 busy = false
-                if (act == KitAct.Fail) return@launch
+                // Gone on the server counts as deleted: close and let the bumped
+                // list drop it. Other failures stay on screen with the message.
+                (act as? KitAct.Fail)?.let { if (!it.gone) err = it.message; else { if (BrandApply.selected?.id == current.id) BrandApply.selected = null; onGone() }; return@launch }
                 if (BrandApply.selected?.id == current.id) BrandApply.selected = null
                 onGone()
             }
@@ -722,24 +764,35 @@ internal suspend fun brandKitById(id: String): BrandKit? = brandKitFetch(id)
     )
 }
 
-private enum class KitAct { Ok, Hidden, Fail }
+internal sealed class KitAct {
+    data object Ok : KitAct()
+    data object Hidden : KitAct()
+    data class Fail(val message: String, val gone: Boolean = false) : KitAct()
+}
 
-/** 404 hides the feature. Other failures get one short Arabic line and no stack. */
+/**
+ * Only 405/501 hides the feature (the route itself is absent). A 404 on a
+ * specific kit means the kit is gone: the list refreshes and the caller shows
+ * the message in place. Other failures get one short safe line and no stack.
+ */
 private suspend fun kitAct(block: suspend () -> JSONObject): KitAct = try {
     block(); KitAct.Ok
 } catch (e: CancellationException) {
     throw e
 } catch (e: ApiError) {
-    if (e.code == 404 || e.code == 405 || e.code == 501) {
+    if (brandRouteGone(e)) {
         BrandKitFlags.hideRoute(); KitAct.Hidden
     } else {
-        BrandKitUi.say(brandKitSafeError(e, "ما تمّ الطلب.", "That didn't work.").let { if (Lang.en) "That didn't work." else it }, "That didn't work.")
+        if (e.code == 404) BrandKitFlags.bump()
+        val msg = brandKitSafeError(e, "ما تمّ الطلب.", "That didn't work.")
         // brandKitSafeError already picks the language. Don't double-wrap.
-        KitAct.Fail
+        BrandKitUi.say(msg, msg)
+        KitAct.Fail(msg, gone = e.code == 404)
     }
 } catch (e: Exception) {
-    BrandKitUi.say("ما تمّ الطلب.", "That didn't work.")
-    KitAct.Fail
+    val msg = bk("ما تمّ الطلب.", "That didn't work.")
+    BrandKitUi.say(msg, msg)
+    KitAct.Fail(msg)
 }
 
 @Composable fun BrandKitComposerChip() {
@@ -781,7 +834,7 @@ private suspend fun kitAct(block: suspend () -> JSONObject): KitAct = try {
                     ?: bk("طقم هوية", "Brand kit")
                 val act = kitAct { Backend.v1("/brand/kits", JSONObject().put("source_job_id", id).put("name", name.take(80))) }
                 busy = false
-                if (act != KitAct.Ok) return@launch
+                if (act !is KitAct.Ok) return@launch
                 done = true
                 BrandKitFlags.bump()
                 BrandKitUi.say("انحفظ الطقم. بتلاقيه بطقومي.", "Kit saved. You'll find it in My kits.")

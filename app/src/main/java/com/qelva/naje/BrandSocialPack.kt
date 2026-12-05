@@ -220,8 +220,10 @@ internal fun BrandSocialPackSheet(kit: BrandKit, preview: Boolean, onClose: () -
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
-                if (e.code == 404 || e.code == 405 || e.code == 501) { BrandToolFlags.hideSocial(); onClose() }
-                else err = brandKitSafeError(e, "ما قدرنا نجهّز الباقة.", "Couldn't build the pack.")
+                // Per kit: a 404 means this kit is gone, not the route.
+                // Only 405/501 hides the social-pack feature.
+                if (brandRouteGone(e)) { BrandToolFlags.hideSocial(); onClose() }
+                else err = brandKitSafeError(e, "الطقم غير موجود أو انتهت صلاحيته.", "This kit is gone or expired.")
             } catch (e: Exception) {
                 err = brandKitSafeError(e, "ما قدرنا نجهّز الباقة.", "Couldn't build the pack.")
             } finally {

@@ -219,8 +219,10 @@ private fun BrandCheckSheet(j: JSONObject, preview: Boolean, onTrack: ((String) 
         } catch (e: CancellationException) {
             throw e
         } catch (e: ApiError) {
-            if (e.code == 404 || e.code == 405 || e.code == 501) { BrandToolFlags.hideCheck(); onClose() }
-            else err = brandKitSafeError(e, "ما قدرنا نفحص الهوية.", "Couldn't check the brand.")
+            // A 404 here means the job is gone, not the route: report it, don't
+            // hide the check for every later job. Only 405/501 hides the route.
+            if (brandRouteGone(e)) { BrandToolFlags.hideCheck(); onClose() }
+            else err = brandKitSafeError(e, "الشغل غير موجود أو انتهت صلاحيته.", "This job is gone or expired.")
         } catch (e: Exception) {
             err = brandKitSafeError(e, "ما قدرنا نفحص الهوية.", "Couldn't check the brand.")
         } finally {
@@ -248,8 +250,10 @@ private fun BrandCheckSheet(j: JSONObject, preview: Boolean, onTrack: ((String) 
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: ApiError) {
-                    if (e.code == 404 || e.code == 405 || e.code == 501) { BrandToolFlags.hideCheck(); onClose() }
-                    else err = brandKitSafeError(e, "ما قدرنا نصلّح.", "Couldn't apply the fix.")
+                    // An expired checkId 404s: the check result is gone, not the
+                    // route. Only 405/501 hides the check feature.
+                    if (brandRouteGone(e)) { BrandToolFlags.hideCheck(); onClose() }
+                    else err = brandKitSafeError(e, "انتهت صلاحية الفحص. أعد الفحص من جديد.", "This check expired. Run the check again.")
                 } catch (e: Exception) {
                     err = brandKitSafeError(e, "ما قدرنا نصلّح.", "Couldn't apply the fix.")
                 } finally {

@@ -390,8 +390,10 @@ internal fun BrandLogoPackSection(job: JSONObject, onReload: (() -> Unit)? = nul
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: ApiError) {
-                            if (e.code == 404 || e.code == 405 || e.code == 501) BrandLogoPackFlags.hideRoute()
-                            else err = brandKitSafeError(e, "ما قدرنا نجهّز الباقة. جرّب كمان مرة.", "Couldn't prepare the pack. Try again.")
+                            // Per job/kit: a 404 means this item is gone, not the
+                            // route. Only 405/501 hides the logo-pack feature.
+                            if (brandRouteGone(e)) BrandLogoPackFlags.hideRoute()
+                            else err = brandKitSafeError(e, "الشغل غير موجود أو انتهت صلاحيته.", "This job is gone or expired.")
                         } catch (e: Exception) {
                             err = brandKitSafeError(e, "ما قدرنا نجهّز الباقة. جرّب كمان مرة.", "Couldn't prepare the pack. Try again.")
                         } finally {

@@ -98,6 +98,12 @@ object AppLock {
         if (!enabled) {
             locked = false
             sessionUnlocked = true
+        } else if (!sessionUnlocked) {
+            // Fresh process (or never-unlocked session) with the lock on: start locked.
+            // A live unlocked session in this process is kept: re-hydration on
+            // rotation/recomposition must not relock (backgroundAt==0 would also
+            // make shouldRelock return false, bypassing the cover).
+            locked = true
         }
     }
 
@@ -195,7 +201,14 @@ object AppLock {
         val activity = ctx.findActivity()
         SideEffect {
             val window = activity?.window
-            if (secure && window != null) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (window != null) {
+                if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                // Stuck FLAG_SECURE blocked screenshots forever after the feature was turned off.
+                // Only clear when no other tracked holder (e.g. an open vault/secure sheet) still needs it.
+                else if (BotSecureWindowTracker.activeCount(window) == 0) {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
             if (!preview && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && activity != null) {
                 activity.setRecentsScreenshotEnabled(!secure)
             }

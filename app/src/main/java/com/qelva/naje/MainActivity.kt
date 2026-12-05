@@ -135,6 +135,10 @@ class MainActivity : ComponentActivity() {
             BotApprovalDeepLink.pending.value = it
             return
         }
+        BotConnectorDeepLink.parseIntent(i)?.let {
+            BotConnectorDeepLink.pending.value = it
+            return
+        }
         (i?.getStringExtra("naje_link") ?: i?.getStringExtra("url"))?.let { DeepLink.pending.value = it }
         if (skipEntry) skipEntry = false else SystemEntry.consume(this, i)
     }
@@ -542,6 +546,17 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             fromPush = nav.fromPush,
             onDismiss = { BotApprovalDeepLink.pending.value = null },
         )
+    }
+    // OAuth return (P07-02): provider redirected back to naje://bot/connectors?... —
+    // open the sheet so the result notice is visible; the sheet consumes pending itself.
+    val pendingConnectorNav by BotConnectorDeepLink.pending
+    var connectorReturnOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(pendingConnectorNav) { if (pendingConnectorNav != null) connectorReturnOpen = true }
+    if (connectorReturnOpen && (BotFeatureFlags.connectorsEnabled || preview)) {
+        BotConnectorsScreenSheet(preview) {
+            connectorReturnOpen = false
+            BotConnectorDeepLink.pending.value = null
+        }
     }
 }
 

@@ -1432,7 +1432,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             BgTasks.start(pvId, type.ifBlank { "text" }, if (Lang.en) "Thinking…" else "عم يفكّر…")
             BgTasks.update(pvId, listOf(if (Lang.en) "Working on your reply…" else "شغّال على ردّك…"))
         }
-        onDispose { if (pvId != null) BgTasks.items.removeAll { it.id == pvId } }
+        onDispose { if (pvId != null) { BgTasks.items.removeAll { it.id == pvId }; WorkLive.drop(pvId) } }
     }
     val showMaintenance = (SystemStatus.isMaintenance || (preview && PreviewFlags.screen == "maintenance")) && !SystemStatus.dismissed
     Column(Modifier.fillMaxSize()) {

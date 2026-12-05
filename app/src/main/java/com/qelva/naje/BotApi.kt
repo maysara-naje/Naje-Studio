@@ -2101,6 +2101,76 @@ object BotApi {
         comingSoonEn = "Connectors are coming soon to your account.",
     ) { json -> parseBotConnectorList(json) }
 
+    /** Result of starting a connector sign-in: provider URL to open + optional updated connector. */
+    data class BotConnectorConnectResult(
+        val authUrl: String? = null,
+        val connector: BotConnector? = null,
+    )
+
+    /**
+     * `POST /api/bot/connectors/:id/connect` (fallback `POST /api/bot/connectors/:id`) —
+     * starts the provider sign-in. When the server returns a sign-in URL the app opens it
+     * in the browser; the provider redirects back to `naje://bot/connectors?...`
+     * (see [BotConnectorDeepLink]) and the sheet shows the result.
+     */
+    suspend fun connectConnector(id: String): BotApiResult<BotConnectorConnectResult> {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val primary = executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/connectors/$safeId/connect"),
+            body = JSONObject(),
+            comingSoonAr = "ربط الموصّلات قريباً على حسابك.",
+            comingSoonEn = "Connecting accounts is coming soon to your account.",
+        ) { json -> parseBotConnectorConnectResult(json, fallbackId = cleanId) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/connectors/$safeId"),
+            body = JSONObject().put("action", "connect"),
+            comingSoonAr = "ربط الموصّلات قريباً على حسابك.",
+            comingSoonEn = "Connecting accounts is coming soon to your account.",
+        ) { json -> parseBotConnectorConnectResult(json, fallbackId = cleanId) }
+    }
+
+    /** `GET /api/bot/connectors/:id` — refreshes one connector (health check target). */
+    suspend fun getConnector(id: String): BotApiResult<BotConnector> {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        return executeJson(
+            method = "GET",
+            url = buildUrl("/api/bot/connectors/$safeId"),
+            comingSoonAr = "حالة الموصّل قريباً على حسابك.",
+            comingSoonEn = "Connector status is coming soon to your account.",
+        ) { json -> parseSingleBotConnector(json, fallbackId = cleanId) ?: error("invalid_connector") }
+    }
+
+    /**
+     * `DELETE /api/bot/connectors/:id` (fallback `POST /api/bot/connectors/:id/disconnect`) —
+     * unlinks the account. Tokens stay server-side; the device never sees them.
+     */
+    suspend fun disconnectConnector(id: String): BotApiResult<Boolean> {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val primary = executeJson(
+            method = "DELETE",
+            url = buildUrl("/api/bot/connectors/$safeId"),
+            comingSoonAr = "فصل الموصّلات قريباً على حسابك.",
+            comingSoonEn = "Disconnecting accounts is coming soon.",
+        ) { json -> json.optBoolean("disconnected", json.optBoolean("ok", true)) }
+        if (primary !is BotApiResult.ComingSoon) return primary
+        return executeJson(
+            method = "POST",
+            url = buildUrl("/api/bot/connectors/$safeId/disconnect"),
+            body = JSONObject(),
+            comingSoonAr = "فصل الموصّلات قريباً على حسابك.",
+            comingSoonEn = "Disconnecting accounts is coming soon.",
+        ) { json -> json.optBoolean("disconnected", json.optBoolean("ok", true)) }
+    }
+
     // ── Bot Vault (P08-01) ───────────────────────────────────────────────────
     // Contract aligned with bot-s13: items are encrypted server-side per user;
     // raw passwords / card PANs are never returned or logged.

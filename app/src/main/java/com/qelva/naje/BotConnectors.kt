@@ -1,5 +1,8 @@
 package com.qelva.naje
 
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -508,6 +511,18 @@ fun parseBotConnectorList(json: JSONObject): List<BotConnector> {
     return out.distinctBy { it.id }
 }
 
+/** Parses a connect-start response: provider sign-in URL plus optional updated connector. Never throws. */
+internal fun parseBotConnectorConnectResult(json: JSONObject, fallbackId: String): BotApi.BotConnectorConnectResult {
+    val url = json.firstString("authUrl", "auth_url", "authorizeUrl", "authorizationUrl", "redirectUrl", "url", "loginUrl")
+        ?: json.optJSONObject("auth")?.firstString("url", "authUrl")
+        ?: json.optJSONObject("data")?.firstString("authUrl", "auth_url", "url")
+    val connector = parseSingleBotConnector(
+        json.optJSONObject("connector") ?: json.optJSONObject("item") ?: json.optJSONObject("data") ?: json,
+        fallbackId = fallbackId,
+    )
+    return BotApi.BotConnectorConnectResult(authUrl = url?.takeIf { it.isNotBlank() }, connector = connector)
+}
+
 /** Unwraps a single-connector response (`{connector:{…}}` / `{item:{…}}` / bare object). */
 fun parseSingleBotConnector(json: JSONObject, fallbackId: String? = null): BotConnector? {
     val obj = json.optJSONObject("connector") ?: json.optJSONObject("item") ?: json
@@ -744,6 +759,98 @@ fun BotConnectorsEntryBanner(
     }
 }
 
+// ── OAuth return (P07-02) ────────────────────────────────────────────────────
+// The provider redirects back to `naje://bot/connectors?...` (scheme registered in
+// the manifest). [MainActivity.takeLink] parks the result in [pending]; the sheet
+// consumes it into a [BotConnectorNotice] and reloads from the server (truth).
+
+data class BotConnectorOAuthReturn(
+    val connectorId: String,
+    val success: Boolean,
+    val messageAr: String,
+    val messageEn: String,
+)
+
+object BotConnectorDeepLink {
+    val pending = mutableStateOf<BotConnectorOAuthReturn?>(null)
+
+    fun buildLink(connectorId: String, success: Boolean, messageAr: String = "", messageEn: String = ""): String {
+        val params = buildList {
+            add("connectorId=${Uri.encode(connectorId)}")
+            add("status=${if (success) "connected" else "error"}")
+            if (messageAr.isNotBlank()) add("messageAr=${Uri.encode(messageAr)}")
+            if (messageEn.isNotBlank()) add("messageEn=${Uri.encode(messageEn)}")
+        }
+        return "naje://bot/connectors?${params.joinToString("&")}"
+    }
+
+    fun parseLink(rawLink: String?): BotConnectorOAuthReturn? {
+        val link = rawLink?.trim().orEmpty()
+        if (link.isEmpty()) return null
+        val uri = runCatching {
+            Uri.parse(if (link.startsWith("/")) "https://naje-ai.qelvaai.com$link" else link)
+        }.getOrNull() ?: return null
+        val host = uri.host?.lowercase().orEmpty()
+        val path = (if (host == "bot") "/bot" else "") + (uri.pathSegments.orEmpty().joinToString("/"))
+        val isConnectorPath = path.contains("connector", ignoreCase = true)
+        if (!isConnectorPath) return null
+        val connectorId = uri.getQueryParameter("connectorId")
+            ?: uri.getQueryParameter("connector_id")
+            ?: uri.getQueryParameter("connector")
+            ?: uri.getQueryParameter("id") ?: ""
+        if (connectorId.isBlank()) return null
+        val status = (uri.getQueryParameter("status") ?: uri.getQueryParameter("result") ?: uri.getQueryParameter("state") ?: uri.getQueryParameter("outcome")).orEmpty().lowercase()
+        val failed = status in setOf("error", "failed", "failure", "cancelled", "canceled", "denied", "expired")
+            || uri.getQueryParameter("error")?.isNotBlank() == true
+            || uri.getQueryParameter("errorCode")?.isNotBlank() == true
+        val success = !failed
+        val messageAr = uri.getQueryParameter("messageAr") ?: uri.getQueryParameter("message_ar")
+            ?: uri.getQueryParameter("message")
+            ?: if (success) "تم ربط الموصّل." else "تعذّر إكمال الربط."
+        val messageEn = uri.getQueryParameter("messageEn") ?: uri.getQueryParameter("message_en")
+            ?: if (success) "Connector connected." else "Couldn't finish connecting."
+        return BotConnectorOAuthReturn(
+            connectorId = connectorId,
+            success = success,
+            messageAr = messageAr,
+            messageEn = messageEn,
+        )
+    }
+
+    fun parseIntent(intent: Intent?): BotConnectorOAuthReturn? {
+        if (intent == null) return null
+        val directId = intent.getStringExtra("connectorId")?.trim()?.takeIf { it.isNotEmpty() }
+            ?: intent.getStringExtra("connector_id")?.trim()?.takeIf { it.isNotEmpty() }
+        if (directId != null) {
+            val status = (intent.getStringExtra("status") ?: intent.getStringExtra("result")).orEmpty().lowercase()
+            val success = status !in setOf("error", "failed", "failure", "cancelled", "canceled", "denied")
+            return BotConnectorOAuthReturn(
+                connectorId = directId,
+                success = success,
+                messageAr = intent.getStringExtra("messageAr") ?: intent.getStringExtra("message") ?: if (success) "تم ربط الموصّل." else "تعذّر إكمال الربط.",
+                messageEn = intent.getStringExtra("messageEn") ?: if (success) "Connector connected." else "Couldn't finish connecting.",
+            )
+        }
+        val candidates = listOfNotNull(
+            intent.getStringExtra("naje_link"),
+            intent.getStringExtra("link"),
+            intent.getStringExtra("url"),
+            intent.dataString,
+        )
+        return candidates.firstNotNullOfOrNull { parseLink(it) }
+    }
+}
+
+private fun openConnectorUrl(ctx: Context, url: String) {
+    val clean = url.trim()
+    if (clean.isEmpty()) return
+    runCatching {
+        ctx.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(clean)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+
 // ── Top-level screen sheet ──────────────────────────────────────────────────
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -752,6 +859,7 @@ fun BotConnectorsScreenSheet(
     preview: Boolean = false,
     onDismiss: () -> Unit,
 ) {
+    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var connectors by remember { mutableStateOf(if (preview) sampleBotConnectors() else emptyList()) }
     var filter by remember { mutableStateOf(BotConnectorFilter.ALL) }
@@ -760,7 +868,9 @@ fun BotConnectorsScreenSheet(
     var comingSoon by remember { mutableStateOf(false) }
     var comingSoonMsg by remember { mutableStateOf<Pair<String, String>?>(null) }
     var bannerError by remember { mutableStateOf<BotArabicError?>(null) }
-    val busyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var busyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var notice by remember { mutableStateOf<BotConnectorNotice?>(null) }
+    var toolsFor by remember { mutableStateOf<BotConnector?>(null) }
 
     fun applyList(list: List<BotConnector>) {
         connectors = list
@@ -787,8 +897,85 @@ fun BotConnectorsScreenSheet(
         }
     }
 
+    fun doConnect(c: BotConnector) {
+        if (preview || c.id in busyIds) return
+        busyIds = busyIds + c.id
+        bannerError = null
+        scope.launch {
+            when (val r = BotApi.connectConnector(c.id)) {
+                is BotApiResult.Success -> {
+                    r.data.connector?.let { updated -> applyList(upsertBotConnector(connectors, updated)) }
+                    val url = r.data.authUrl
+                    if (url != null) {
+                        notice = BotConnectorNotice(
+                            "فتحنا صفحة تسجيل الدخول — كمّل الخطوات بالمتصفح ورجع.",
+                            "Opened the sign-in page — finish the steps in the browser and come back.",
+                            true,
+                        )
+                        openConnectorUrl(ctx, url)
+                    } else {
+                        notice = BotConnectorNotice(
+                            "تم بدء الربط — عم نحدّث الحالة…",
+                            "Sign-in started — refreshing status…",
+                            true,
+                        )
+                    }
+                    load(silent = true)
+                }
+                is BotApiResult.ComingSoon -> notice = BotConnectorNotice(r.messageAr, r.messageEn, false)
+                is BotApiResult.Error -> notice = BotConnectorNotice(r.error.message(false), r.error.message(true), false)
+            }
+            busyIds = busyIds - c.id
+        }
+    }
+
+    fun doDisconnect(c: BotConnector) {
+        if (preview || c.id in busyIds) return
+        busyIds = busyIds + c.id
+        scope.launch {
+            when (val r = BotApi.disconnectConnector(c.id)) {
+                is BotApiResult.Success -> {
+                    notice = BotConnectorNotice("انفصل الموصّل.", "Connector disconnected.", true)
+                    load(silent = true)
+                }
+                is BotApiResult.ComingSoon -> notice = BotConnectorNotice(r.messageAr, r.messageEn, false)
+                is BotApiResult.Error -> notice = BotConnectorNotice(r.error.message(false), r.error.message(true), false)
+            }
+            busyIds = busyIds - c.id
+        }
+    }
+
+    fun doCheckHealth(c: BotConnector) {
+        if (preview || c.id in busyIds) return
+        busyIds = busyIds + c.id
+        scope.launch {
+            when (val r = BotApi.getConnector(c.id)) {
+                is BotApiResult.Success -> {
+                    applyList(upsertBotConnector(connectors, r.data))
+                    notice = if (r.data.status == BotConnectorStatus.CONNECTED) {
+                        BotConnectorNotice("الموصّل شغّال.", "Connector is healthy.", true)
+                    } else {
+                        BotConnectorNotice(r.data.displayError(false), r.data.displayError(true), false)
+                    }
+                }
+                is BotApiResult.ComingSoon -> notice = BotConnectorNotice(r.messageAr, r.messageEn, false)
+                is BotApiResult.Error -> notice = BotConnectorNotice(r.error.message(false), r.error.message(true), false)
+            }
+            busyIds = busyIds - c.id
+        }
+    }
+
     LaunchedEffect(preview) {
         if (preview) BotConnectorHealth.update(connectors) else load()
+    }
+
+    // OAuth return (P07-02): parked by takeLink, consumed once here.
+    val oauthReturn by BotConnectorDeepLink.pending
+    LaunchedEffect(oauthReturn) {
+        val ret = oauthReturn ?: return@LaunchedEffect
+        BotConnectorDeepLink.pending.value = null
+        notice = BotConnectorNotice(ret.messageAr, ret.messageEn, ret.success)
+        if (!preview) load(silent = true)
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Bar) {
@@ -804,8 +991,15 @@ fun BotConnectorsScreenSheet(
             onFilterChange = { filter = it },
             onQueryChange = { query = it },
             onRefresh = { load() },
+            onConnect = { doConnect(it) },
+            onDisconnect = { doDisconnect(it) },
+            onOpenTools = { toolsFor = it },
+            onCheckHealth = { doCheckHealth(it) },
+            notice = notice,
+            onDismissNotice = { notice = null },
         )
     }
+    toolsFor?.let { c -> BotConnectorToolsSheet(connector = c, onDismiss = { toolsFor = null }) }
 }
 
 // ── Pure, Compose-testable content ──────────────────────────────────────────
@@ -1022,6 +1216,92 @@ fun BotConnectorNoticeRow(notice: BotConnectorNotice, onDismiss: () -> Unit, mod
         Text(notice.message(Lang.en), color = Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
         IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
             Icon(Icons.Outlined.Close, contentDescription = bc("إغلاق", "Dismiss"), tint = W.muted, modifier = Modifier.size(15.dp))
+        }
+    }
+}
+
+// ── Per-connector tools (P07-10 display) ───────────────────────────────────────
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BotConnectorToolsSheet(connector: BotConnector, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Bar) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .padding(bottom = 28.dp)
+                .testTag("bot_connector_tools_${connector.id}"),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Icon(connector.icon(), contentDescription = null, tint = connector.status.toneColor(), modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = connector.displayName(Lang.en),
+                        color = Ink,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = bc("الأدوات والصلاحيات", "Tools & permissions"),
+                        color = W.muted,
+                        fontSize = 12.sp,
+                    )
+                }
+                BotConnectorStatusBadge(connector.status)
+            }
+            if (connector.tools.isEmpty()) {
+                Text(
+                    text = bc("لا أدوات معلنة لهذا الموصّل بعد.", "No tools listed for this connector yet."),
+                    color = W.muted,
+                    fontSize = 13.sp,
+                )
+            } else {
+                connector.tools.forEach { t ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .najeGlass(radius = 14.dp, lift = 3.dp)
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = t.title(Lang.en),
+                                color = Ink,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (t.write) {
+                                RoutineMetaChip(icon = Icons.Outlined.Edit, text = bc("يغيّر", "Writes"))
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            RoutineMetaChip(icon = Icons.Outlined.Shield, text = t.policy.label(Lang.en))
+                        }
+                        val desc = t.description(Lang.en)
+                        if (desc.isNotBlank()) {
+                            Text(text = desc, color = W.muted, fontSize = 12.sp, lineHeight = 17.sp)
+                        }
+                        Text(text = t.policy.hint(Lang.en), color = W.muted, fontSize = 11.5.sp)
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Lock, contentDescription = null, tint = W.muted, modifier = Modifier.size(13.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = bc(
+                        "التوكنات محفوظة مشفّرة على خوادم ناجي وما بتنحفظ على جهازك.",
+                        "Tokens are stored encrypted on Naje servers — never on your device.",
+                    ),
+                    color = W.muted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                )
+            }
         }
     }
 }

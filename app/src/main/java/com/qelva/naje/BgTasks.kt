@@ -37,27 +37,44 @@ import org.json.JSONObject
 data class BgTask(val id: String, val section: String, val request: String, val title: String? = null, val lines: List<String> = emptyList(),
                   val progress: Float? = null, val status: String = "running", val stop: (suspend () -> Unit)? = null, val at: Long = System.currentTimeMillis(), val touch: Long = System.currentTimeMillis())
 
+/** Snapshot state below must be touched on the main thread. All production callers
+ * (composables, `rememberCoroutineScope`, `AppScope`/`MainScope`, SSE callbacks which
+ * re-dispatch via `withContext(Dispatchers.Main)`) already are; this posts any future
+ * off-main caller instead of risking torn snapshot writes. */
+internal fun ensureBgMainOrPost(block: () -> Unit) {
+    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) block()
+    else BgTasks.post(block)
+}
+
 object BgTasks {
     val items = mutableStateListOf<BgTask>()
     private val scope = MainScope()
-    fun start(id: String, section: String, request: String, stop: (suspend () -> Unit)? = null) {
-        if (id.isBlank()) return
+    internal fun post(block: () -> Unit) { scope.launch { block() } }
+    fun start(id: String, section: String, request: String, stop: (suspend () -> Unit)? = null) = ensureBgMainOrPost {
+        if (id.isBlank()) return@ensureBgMainOrPost
         val i = items.indexOfFirst { it.id == id }
-        if (i >= 0) { items[i] = items[i].copy(status = "running", stop = stop ?: items[i].stop, touch = System.currentTimeMillis()); return }
+        // Restart of a live id: keep the WorkLive slot (it holds the rerun's live log).
+        // The stale delayed drop from the previous finish is restart-safe: it only
+        // removes non-running items and only drops when no entry with this id remains.
+        if (i >= 0) { items[i] = items[i].copy(status = "running", stop = stop ?: items[i].stop, touch = System.currentTimeMillis()); return@ensureBgMainOrPost }
         items.add(BgTask(id, section, request.trim(), stop = stop))
-        if (PreviewFlags.sub.startsWith("bg")) return
+        if (PreviewFlags.sub.startsWith("bg")) return@ensureBgMainOrPost
         scope.launch {
             val t = runCatching { Backend.v1("/decide", JSONObject().put("task", "task_title").put("text", request.take(1500)).put("section", section)).optString("title") }.getOrNull()
             if (!t.isNullOrBlank()) set(id) { it.copy(title = t) }
         }
     }
-    fun update(id: String, lines: List<String>, progress: Float? = null) = set(id) { it.copy(lines = lines.map { l -> WorkLive.clean(l).trim() }.filter { l -> l.isNotBlank() }.takeLast(5), progress = progress ?: it.progress, touch = System.currentTimeMillis()) }
-        .also { lines.lastOrNull()?.let { WorkLive.lineOn(id, it) } }
-    fun finish(id: String, status: String = "done") {
+    fun update(id: String, lines: List<String>, progress: Float? = null) = ensureBgMainOrPost {
+        set(id) { it.copy(lines = lines.map { l -> WorkLive.clean(l).trim() }.filter { l -> l.isNotBlank() }.takeLast(5), progress = progress ?: it.progress, touch = System.currentTimeMillis()) }
+        lines.lastOrNull()?.let { WorkLive.lineOn(id, it) }
+    }
+    fun finish(id: String, status: String = "done") = ensureBgMainOrPost {
         val i = items.indexOfFirst { it.id == id }
-        if (i < 0) return
+        // No tracked entry but a live-log slot may remain (e.g. begin without start,
+        // or an item removed without drop): release it instead of leaking.
+        if (i < 0) { WorkLive.drop(id); return@ensureBgMainOrPost }
         // A stop already marked this cancelled. The worker's finally must not flip it back to done.
-        if (items[i].status != "running" && status == "done") return
+        if (items[i].status != "running" && status == "done") return@ensureBgMainOrPost
         set(id) { it.copy(status = status, stop = null) }
         scope.launch {
             delay(if (status == "done") 2500 else 6000)
@@ -68,7 +85,7 @@ object BgTasks {
     private fun set(id: String, f: (BgTask) -> BgTask) { val i = items.indexOfFirst { it.id == id }; if (i >= 0) items[i] = f(items[i]) }
     val running get() = items.count { it.status == "running" }
     /** A task nobody touched for 20 min is dead (worker killed): end it so the dock never sits on an idle screen. */
-    fun sweep() { val now = System.currentTimeMillis(); items.filter { it.status == "running" && now - it.touch > 20 * 60_000L }.forEach { finish(it.id, "failed") } }
+    fun sweep() = ensureBgMainOrPost { val now = System.currentTimeMillis(); items.filter { it.status == "running" && now - it.touch > 20 * 60_000L }.forEach { finish(it.id, "failed") } }
 }
 
 private fun sectionShape(s: String) = when (s) { "brand" -> 7; "build" -> 3; "image" -> 5; "video" -> 9; else -> 1 }
@@ -108,7 +125,7 @@ object WorkLive {
         log = s.log; file = s.file; fileN = s.fileN
     }
 
-    fun focus(id: String?) {
+    fun focus(id: String?) = ensureBgMainOrPost {
         focusId = id?.takeIf { it.isNotBlank() }
         val s = focusId?.let { slots[it] }
         log = s?.log ?: ""
@@ -117,16 +134,16 @@ object WorkLive {
     }
 
     /** Reset this job's buffer only. [takeFocus] false leaves another section's sheet alone. */
-    fun begin(id: String? = null, takeFocus: Boolean = true) {
+    fun begin(id: String? = null, takeFocus: Boolean = true) = ensureBgMainOrPost {
         val key = id?.takeIf { it.isNotBlank() } ?: focusId ?: "_chat"
         slots[key] = Slot()
         if (takeFocus || focusId == null || focusId == key) focus(key)
     }
 
-    fun drop(id: String) {
-        if (id.isBlank()) return
+    fun drop(id: String) = ensureBgMainOrPost {
+        if (id.isBlank()) return@ensureBgMainOrPost
         slots.remove(id)
-        if (focusId != id) return
+        if (focusId != id) return@ensureBgMainOrPost
         val next = BgTasks.items.firstOrNull { it.status == "running" && slots.containsKey(it.id) }?.id
         focus(next)
     }
@@ -136,25 +153,25 @@ object WorkLive {
     fun logOf(id: String?): String = id?.let { slots[it]?.log }.orEmpty()
 
     fun append(chunk: String) = appendOn(focusId ?: "_chat", chunk)
-    fun appendOn(id: String, chunk: String) {
-        if (id.isBlank() || chunk.isEmpty()) return
+    fun appendOn(id: String, chunk: String) = ensureBgMainOrPost {
+        if (id.isBlank() || chunk.isEmpty()) return@ensureBgMainOrPost
         val s = slot(id)
         s.log = merge(s.log, chunk)
         mirror(id)
     }
 
     fun line(s: String) = lineOn(focusId ?: "_chat", s)
-    fun lineOn(id: String, s: String) {
+    fun lineOn(id: String, s: String) = ensureBgMainOrPost {
         val t = s.trim()
-        if (id.isBlank() || t.isBlank()) return
+        if (id.isBlank() || t.isBlank()) return@ensureBgMainOrPost
         val s0 = slot(id)
-        if (s0.log.trimEnd().endsWith(t)) return
+        if (s0.log.trimEnd().endsWith(t)) return@ensureBgMainOrPost
         appendOn(id, (if (s0.log.isNotEmpty() && !s0.log.endsWith("\n")) "\n" else "") + t + "\n")
     }
 
     fun writing(path: String, done: Int, total: Int, note: String? = null) = writingOn(focusId ?: "_chat", path, done, total, note)
-    fun writingOn(id: String, path: String, done: Int, total: Int, note: String? = null) {
-        if (id.isBlank() || path.isBlank()) return
+    fun writingOn(id: String, path: String, done: Int, total: Int, note: String? = null) = ensureBgMainOrPost {
+        if (id.isBlank() || path.isBlank()) return@ensureBgMainOrPost
         val s = slot(id)
         s.file = path
         s.fileN = if (total > 0) "$done/$total" else ""
@@ -164,7 +181,7 @@ object WorkLive {
     }
 
     /** One event from a generate / tool / developer stream, written onto this job only. */
-    fun ingest(ev: JSONObject, id: String? = null) {
+    fun ingest(ev: JSONObject, id: String? = null) = ensureBgMainOrPost {
         val key = id?.takeIf { it.isNotBlank() } ?: focusId ?: "_chat"
         ev.optString("thoughtChunk").ifBlank { ev.optString("thought") }.takeIf { it.isNotBlank() }?.let { appendOn(key, it) }
         ev.optString("skillStep").takeIf { it.isNotBlank() }?.let { lineOn(key, it) }

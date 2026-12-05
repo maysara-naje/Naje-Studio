@@ -151,6 +151,7 @@ object DeepLink {
     }
     suspend fun resolveChat(link: String): Pair<String, String>? {
         val u = android.net.Uri.parse(if (link.startsWith("/")) "https://x$link" else link)
+        if (!u.isHierarchical) return null
         val pathStudio = studioFromPath(u.path)
         (u.getQueryParameter("chat") ?: u.getQueryParameter("chatId"))?.let { return it to (pathStudio ?: "agent") }
         val mid = u.getQueryParameter("mission")

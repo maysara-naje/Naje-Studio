@@ -96,26 +96,31 @@ object SystemEntry {
         val screenRaw = screen?.trim()?.lowercase()?.takeIf { it.isNotBlank() }
         val screenKey = screenRaw?.takeIf { it != "chat" }
         val link = raw?.trim()?.takeIf { it.isNotBlank() }
-        if (link == null && screenKey == null) return null
+        if (link == null && screenRaw == null) return null
         if (link != null && BotApprovalDeepLink.parseLink(link) != null) return null
 
         val uri = link?.let { Uri.parse(if (it.startsWith("/")) "https://naje-ai.qelvaai.com$it" else it) }
         val scheme = uri?.scheme?.lowercase().orEmpty()
         val host = uri?.host?.lowercase().orEmpty()
+        // Non-hierarchical uris (naje:chat, mailto:, tel:) throw on getQueryParameter — never route them.
+        if (uri != null && !uri.isHierarchical) return Routed("ignore")
+        // Only our own schemes route anywhere; anything else (ftp:, content:, file:, ...) is ignored.
+        if (scheme.isNotBlank() && scheme != "http" && scheme != "https" && scheme != "naje") return Routed("ignore")
         val ourHttps = (scheme == "https" || scheme == "http") && host == "naje-ai.qelvaai.com"
         val foreignWeb = (scheme == "https" || scheme == "http") && host.isNotBlank() && !ourHttps
         if (foreignWeb) return Routed("ignore")
 
         val fromHost = scheme == "naje" && host.isNotBlank()
-        val segments = buildList {
+        // Chat ids are case-sensitive: keep raw segments, lowercase only for comparisons.
+        val rawSegments = buildList {
             if (fromHost) add(host)
-            uri?.pathSegments?.forEach { add(it.lowercase()) }
+            uri?.pathSegments?.forEach { add(it) }
         }
-        val head = segments.firstOrNull().orEmpty()
+        val head = rawSegments.firstOrNull()?.lowercase().orEmpty()
         val key = screenKey ?: head
         val chatId = uri?.getQueryParameter("chat")?.takeIf { it.isNotBlank() }
             ?: uri?.getQueryParameter("chatId")?.takeIf { it.isNotBlank() }
-            ?: segments.getOrNull(1)?.takeIf { head == "chat" }
+            ?: rawSegments.getOrNull(1)?.takeIf { head == "chat" }
         val chatType = uri?.getQueryParameter("type")?.takeIf { it.isNotBlank() } ?: "text"
         val camera = uri?.getQueryParameter("camera") == "1" || key == "camera"
         if (camera) return Routed("camera")
@@ -126,8 +131,9 @@ object SystemEntry {
         if (key == "bot") return Routed("bot")
 
         // Exact "chat" first segment only: /chatty or /chats is not a chat link.
+        // screen "new"/"chat" with no link must still open a chat (shortcuts, widgets).
         val chatStar = ourHttps && head == "chat"
-        val isChat = key == "chat" || head == "chat" || chatStar
+        val isChat = key == "chat" || head == "chat" || chatStar || screenRaw == "chat" || screenRaw == "new"
         if (!isChat) {
             val studio = DeepLink.studioFromPath("/$key") ?: DeepLink.studioFromPath(uri?.path)
             if (studio != null) {

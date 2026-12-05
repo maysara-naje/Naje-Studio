@@ -468,20 +468,35 @@ private fun BrandBusyDialog(label: String, error: String?, onClose: () -> Unit) 
 
 // ───────────────────────── Result entry ─────────────────────────
 
+/** The kit_id stamped on a finished job, if any ("null"/blank treated as absent). */
+internal fun socialPackJobKitId(job: JSONObject): String? =
+    job.optString("kit_id").takeIf { it.isNotBlank() && it != "null" }
+
+/**
+ * Resolves which kit a finished job's social pack must be built from.
+ * The job's own kit_id always wins: a global [BrandApply.chipKit] applied to some
+ * other result must never rebrand this (paid) pack with the wrong identity.
+ * A deleted/unknown kit resolves to null so the caller falls back to manual picking.
+ */
+internal suspend fun resolveSocialPackKit(job: JSONObject, chipKit: BrandKit?): BrandKit? {
+    val id = socialPackJobKitId(job) ?: return chipKit
+    return brandKitById(id)
+}
+
 @Composable
 internal fun BrandSocialPackChip(j: JSONObject, preview: Boolean) {
     if (j.optString("status") != "done") return
     val jobId = j.optString("id")
     if (jobId.isBlank()) return
     var pick by remember(jobId) { mutableStateOf(false) }
-    var kit by remember(jobId) { mutableStateOf(BrandApply.chipKit) }
+    var kit by remember(jobId) { mutableStateOf<BrandKit?>(null) }
     var open by remember(jobId) { mutableStateOf(preview && PreviewFlags.sub == "social") }
 
     LaunchedEffect(jobId, BrandKitFlags.revision) {
-        if (kit != null) return@LaunchedEffect
         if (preview) { kit = brandKitPreviewSamples().firstOrNull(); return@LaunchedEffect }
-        val id = j.optString("kit_id").takeIf { it.isNotBlank() && it != "null" }
-        if (id != null) kit = brandKitById(id)
+        // brandKitById is null-safe (deleted kits -> null, network failures -> null);
+        // only coroutine cancellation propagates, which is normal teardown, not a crash.
+        kit = resolveSocialPackKit(j, BrandApply.chipKit)
     }
 
     if (!preview && kit == null && !BrandKitFlags.kits) return

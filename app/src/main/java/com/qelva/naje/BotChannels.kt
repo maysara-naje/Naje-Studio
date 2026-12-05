@@ -61,6 +61,7 @@ import java.io.File
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -348,24 +349,46 @@ fun parseBotTelegramLinkResult(
     fallbackBotId: String = "",
 ): BotTelegramLinkResult {
     val chObj = json.optJSONObject("channel") ?: json.optJSONObject("account") ?: json
-    val parsed = parseBotChannelAccount(chObj) ?: BotChannelAccount(
-        id = "tg_${System.currentTimeMillis()}",
+    val parsed = parseBotChannelAccount(chObj)
+    val linkCode = parseBotIdentityLinkCode(json, fallbackChannel = BotChannelKind.TELEGRAM)
+    if (parsed == null && linkCode == null) {
+        // Malformed payload: no channel/account AND no identity code. Never claim a
+        // successful link — surface an unconfirmed state instead (fake success otherwise).
+        return BotTelegramLinkResult(
+            channel = BotChannelAccount(
+                id = fallbackBotId.ifBlank { "tg_unconfirmed" },
+                channel = BotChannelKind.TELEGRAM,
+                status = BotChannelStatus.ERROR,
+                botId = fallbackBotId,
+                botUsername = sanitizeBotCopy(json.cStr("botUsername", "bot_username")),
+                identityVerified = false,
+            ),
+            linkCode = null,
+            savedToVault = false,
+            messageAr = "ما قدرنا نأكد الربط، جرّب تحديث الحالة.",
+            messageEn = "Couldn't confirm the link, try refreshing.",
+        )
+    }
+    val channel = parsed ?: BotChannelAccount(
+        // Code issued but no channel object yet: identity is still pending, not linked.
+        id = fallbackBotId.ifBlank { "tg_unconfirmed" },
         channel = BotChannelKind.TELEGRAM,
         status = BotChannelStatus.AWAITING_IDENTITY,
         botId = fallbackBotId,
         botUsername = sanitizeBotCopy(json.cStr("botUsername", "bot_username")),
         identityVerified = false,
     )
-    val linkCode = parseBotIdentityLinkCode(json, fallbackChannel = BotChannelKind.TELEGRAM)
     return BotTelegramLinkResult(
-        channel = if (parsed.botId.isBlank() && fallbackBotId.isNotBlank()) parsed.copy(botId = fallbackBotId) else parsed,
+        channel = if (channel.botId.isBlank() && fallbackBotId.isNotBlank()) channel.copy(botId = fallbackBotId) else channel,
         linkCode = linkCode,
         savedToVault = json.optBoolean("savedToVault", json.optBoolean("saved_to_vault", true)),
         messageAr = sanitizeBotCopy(json.cStr("messageAr", "message_ar")).ifBlank {
-            "تم حفظ التوكن في الخزنة وربط بوت تيليجرام بنجاح."
+            if (parsed == null) "تم إصدار كود التأكيد. أرسله عبر تيليجرام لإتمام الربط."
+            else "تم حفظ التوكن في الخزنة وربط بوت تيليجرام بنجاح."
         },
         messageEn = sanitizeBotCopy(json.cStr("messageEn", "message_en")).ifBlank {
-            "Token stored securely in Vault and Telegram bot linked."
+            if (parsed == null) "Verification code issued. Send it via Telegram to finish linking."
+            else "Token stored securely in Vault and Telegram bot linked."
         },
     )
 }
@@ -908,7 +931,16 @@ data class BotRecordedMemo(
     val file: File,
     val bytes: ByteArray,
     val durationMs: Long,
+    /**
+     * Stable idempotency key minted once per recording. Sent with the upload so a
+     * retry/double-tap can never execute (and bill) the same memo twice.
+     */
+    val clientMemoId: String = UUID.randomUUID().toString(),
 )
+
+/** True when the server explicitly reports the memo as not executed. */
+fun BotVoiceMemoResult.isFailed(): Boolean =
+    status.trim().lowercase(Locale.US) in setOf("failed", "error", "rejected")
 
 /**
  * On-device voice memo recorder reusing the existing `RECORD_AUDIO` permission.
@@ -1245,6 +1277,9 @@ fun BotChannelsScreenSheet(
     var voiceComingSoon by remember { mutableStateOf<Pair<String, String>?>(null) }
     var voiceError by remember { mutableStateOf<String?>(null) }
     var voiceUploading by remember { mutableStateOf(false) }
+    // Idempotency guard: the clientMemoId of the last memo the server confirmed,
+    // so re-sending the same recording can never execute (and bill) twice.
+    var lastSentVoiceMemoId by remember { mutableStateOf<String?>(null) }
 
     fun refreshChannels() {
         if (preview) return
@@ -1480,6 +1515,7 @@ fun BotChannelsScreenSheet(
                 voiceError = voiceError,
                 onUploadVoiceMemo = { memo, wantAudioReply ->
                     if (voiceUploading) return@BotChannelsContent
+                    if (memo.clientMemoId == lastSentVoiceMemoId && voiceResult?.isFailed() == false) return@BotChannelsContent
                     voiceError = null
                     voiceComingSoon = null
                     if (preview) {
@@ -1499,10 +1535,16 @@ fun BotChannelsScreenSheet(
                             durationMs = memo.durationMs,
                             botId = botId,
                             wantAudioReply = wantAudioReply,
+                            clientMemoId = memo.clientMemoId,
                         )) {
                             is BotApiResult.Success -> {
                                 voiceResult = r.data
-                                runCatching { memo.file.delete() }
+                                lastSentVoiceMemoId = memo.clientMemoId
+                                // Keep the local file when the server reports failure so the
+                                // user can replay it and retry; drop it only on success.
+                                if (!r.data.isFailed()) {
+                                    runCatching { memo.file.delete() }
+                                }
                             }
                             is BotApiResult.ComingSoon -> {
                                 voiceComingSoon = r.messageAr to r.messageEn
@@ -2695,6 +2737,18 @@ fun BotVoiceMemoContent(
         }
     }
 
+    // Once the server confirms a memo, drop the local copy so «Send to bot» can no
+    // longer re-submit the same recording (which would execute and bill twice).
+    // A failed result keeps the recording so the user can replay it and retry.
+    LaunchedEffect(result?.memoId) {
+        val confirmed = result
+        if (confirmed != null && !confirmed.isFailed() && recordedMemo != null) {
+            stopPlayback()
+            runCatching { recordedMemo?.file?.delete() }
+            recordedMemo = null
+        }
+    }
+
     fun startRecording() {
         localError = null
         stopPlayback()
@@ -2969,20 +3023,28 @@ fun BotVoiceMemoContent(
 
         // Transcription + Bot Reply card
         result?.let { res ->
+            val failed = res.isFailed()
+            val accent = if (failed) W.rose else W.emerald
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .najeGlass(radius = 18.dp, lift = 8.dp)
-                    .border(1.dp, W.emerald.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
                     .padding(14.dp)
                     .testTag("bot_voice_memo_result_card"),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = W.emerald, modifier = Modifier.size(18.dp))
+                    Icon(
+                        if (failed) Icons.Outlined.ErrorOutline else Icons.Outlined.CheckCircle,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(18.dp),
+                    )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = bc("وصلت المذكرة الصوتية للبوت", "Voice memo received by bot"),
+                        text = if (failed) bc("تعذّر تنفيذ المذكرة", "Voice memo failed")
+                        else bc("وصلت المذكرة الصوتية للبوت", "Voice memo received by bot"),
                         color = Ink,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,

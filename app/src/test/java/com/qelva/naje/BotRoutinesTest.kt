@@ -261,4 +261,73 @@ class BotRoutinesTest {
         assertNotNull(copiedUrl)
         assertTrue(copiedUrl!!.contains("/api/bot/hooks/rt_order_webhook"))
     }
+
+    @Test
+    fun unknownRunStatusesNeverCountAsSucceeded() {
+        assertEquals(BotRoutineRunStatus.UNKNOWN, BotRoutineRunStatus.fromWire("skipped_permission"))
+        assertEquals(BotRoutineRunStatus.UNKNOWN, BotRoutineRunStatus.fromWire("error_quota"))
+        assertEquals(BotRoutineRunStatus.UNKNOWN, BotRoutineRunStatus.fromWire("denied"))
+        assertEquals(BotRoutineRunStatus.UNKNOWN, BotRoutineRunStatus.fromWire(""))
+        assertEquals(BotRoutineRunStatus.UNKNOWN, BotRoutineRunStatus.fromWire(null))
+        // Known mappings stay intact.
+        assertEquals(BotRoutineRunStatus.SUCCEEDED, BotRoutineRunStatus.fromWire("completed"))
+        assertEquals(BotRoutineRunStatus.FAILED, BotRoutineRunStatus.fromWire("timed_out"))
+        assertEquals(BotRoutineRunStatus.RUNNING, BotRoutineRunStatus.fromWire("queued"))
+        assertEquals(BotRoutineRunStatus.BUDGET_EXCEEDED, BotRoutineRunStatus.fromWire("skipped_budget"))
+        assertEquals(BotRoutineRunStatus.CANCELLED, BotRoutineRunStatus.fromWire("skipped"))
+
+        // Missing status in a payload must not parse as success either.
+        val missing = parseBotRoutineRunRecord(
+            JSONObject().put("id", "run_x").put("startedAt", 1764000000000L),
+        )
+        assertNotNull(missing)
+        assertEquals(BotRoutineRunStatus.UNKNOWN, missing!!.status)
+
+        val runs = listOf(
+            BotRoutineRunRecord(id = "r1", status = BotRoutineRunStatus.SUCCEEDED),
+            BotRoutineRunRecord(id = "r2", status = BotRoutineRunStatus.FAILED),
+            BotRoutineRunRecord(id = "r3", status = BotRoutineRunStatus.UNKNOWN),
+            BotRoutineRunRecord(id = "r4"),
+        )
+        assertEquals(BotRoutineRunStatus.UNKNOWN, runs[3].status)
+        val summary = summarizeRoutineRuns(runs)
+        assertEquals(4, summary.total)
+        assertEquals(1, summary.succeeded)
+        assertEquals(1, summary.failed)
+        assertEquals(1, filterRoutineRuns(runs, BotRoutineRunFilter.SUCCEEDED).size)
+        assertEquals(1, filterRoutineRuns(runs, BotRoutineRunFilter.FAILED).size)
+        assertEquals(4, filterRoutineRuns(runs, BotRoutineRunFilter.ALL).size)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [34])
+    fun routinesPreviewBannerMarksSampleData() {
+        Lang.en = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                BotRoutinesContent(
+                    preview = true,
+                    routines = sampleBotRoutines(),
+                    filter = BotRoutineFilter.ALL,
+                    query = "",
+                    loading = false,
+                    comingSoon = false,
+                    comingSoonMsg = null,
+                    bannerError = null,
+                    busyIds = emptySet(),
+                    onFilterChange = {},
+                    onQueryChange = {},
+                    onRefresh = {},
+                    onCreateClick = {},
+                    onEditClick = {},
+                    onTogglePause = {},
+                    onDeleteClick = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("bot_routines_preview_banner").assertIsDisplayed()
+        composeRule.onNodeWithText("وضع معاينة", substring = true).assertIsDisplayed()
+    }
 }

@@ -3344,9 +3344,11 @@ object BotApi {
      * - Multipart ONLY: the old JSON base64 fallback is deleted. Base64 inflates a 2-minute
      *   WAV by +33% and holds 3+ full copies (bytes → base64 string → JSONObject → request
      *   body) in memory at once, risking OOM on low-end devices plus extra bandwidth/STT cost.
-     * - The same stable `idempotencyKey` (UUID per memo upload) is sent as an
-     *   `Idempotency-Key` header AND a multipart `idempotencyKey` field on every attempt,
-     *   so the single 401 token-refresh retry cannot transcribe/bill the memo twice.
+     * - The same stable `idempotencyKey` (derived from caller's per-recording `clientMemoId`
+     *   when provided, else a UUID per memo upload) is sent as an `Idempotency-Key` header AND
+     *   a multipart `idempotencyKey` field (plus `clientMemoId` when provided) on every attempt,
+     *   so retries/double-taps and the single 401 token-refresh retry cannot transcribe/bill the
+     *   memo twice.
      * - Uses [httpVoiceUpload] with an explicit call timeout: STT+LLM+TTS takes far longer
      *   than the generic 45s read timeout, but a stalled socket still cannot hang forever.
      * - Uploads are validated to ≤ 5 MiB / 2 min before sending ([validateBotVoiceMemo]).
@@ -3360,6 +3362,7 @@ object BotApi {
         language: String = if (Lang.en) "en-US" else "ar-PS",
         wantAudioReply: Boolean = false,
         conversationId: String? = null,
+        clientMemoId: String? = null,
     ): BotApiResult<BotVoiceMemoResult> {
         val validation = validateBotVoiceMemo(audioBytes.size, durationMs)
         if (!validation.valid) {
@@ -3377,8 +3380,11 @@ object BotApi {
         }
         val safeMime = mimeType.ifBlank { "audio/wav" }
         val mediaType = safeMime.toMediaType()
-        // Stable for this upload call, reused across routes and the 401 retry.
-        val idempotencyKey = "vm_${java.util.UUID.randomUUID()}"
+        // Stable for this recording/upload call (reuses caller's clientMemoId when provided),
+        // reused across routes, retries, and the 401 token-refresh retry.
+        val cleanClientMemoId = clientMemoId?.trim()?.takeIf { it.isNotEmpty() }
+        val idempotencyKey = cleanClientMemoId?.let { if (it.startsWith("vm_")) it else "vm_$it" }
+            ?: "vm_${UUID.randomUUID()}"
         val bodyBuilder = {
             MultipartBody.Builder()
                 .setType(MultipartBody.FORM)
@@ -3391,6 +3397,7 @@ object BotApi {
                 .apply {
                     botId?.trim()?.takeIf { it.isNotEmpty() }?.let { addFormDataPart("botId", it) }
                     conversationId?.trim()?.takeIf { it.isNotEmpty() }?.let { addFormDataPart("conversationId", it) }
+                    cleanClientMemoId?.let { addFormDataPart("clientMemoId", it) }
                 }
                 .build()
         }

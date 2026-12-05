@@ -13,7 +13,9 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import java.io.File
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -231,5 +233,93 @@ class BotChannelsTest {
         composeRule.onNodeWithTag("bot_telegram_token_input").performTextReplacement(testToken)
         composeRule.onNodeWithTag("bot_telegram_connect_btn").performClick()
         assertEquals(testToken, submittedToken)
+    }
+
+    @Test
+    fun malformedTelegramLinkResultNeverClaimsSuccess() {
+        val res = parseBotTelegramLinkResult(JSONObject("{}"), fallbackBotId = "bot_9")
+        assertEquals(BotChannelStatus.ERROR, res.channel.status)
+        assertNull(res.linkCode)
+        assertFalse(res.savedToVault)
+        assertEquals("bot_9", res.channel.botId)
+        // Must not claim a stored token + linked bot, and must not mint a fake timestamp id.
+        assertFalse(res.messageAr.contains("نجاح"))
+        assertFalse(res.messageEn.contains("linked", ignoreCase = true))
+        assertEquals("bot_9", res.channel.id)
+
+        // Without a fallback id the placeholder stays deterministic, never a timestamp.
+        val noFallback = parseBotTelegramLinkResult(JSONObject("{}"))
+        assertEquals(BotChannelStatus.ERROR, noFallback.channel.status)
+        assertEquals("tg_unconfirmed", noFallback.channel.id)
+    }
+
+    @Test
+    fun telegramLinkCodeWithoutChannelStaysPendingNotLinked() {
+        val json = JSONObject(
+            """
+            {
+              "linkCode": {
+                "code": "naje-1200",
+                "channel": "telegram",
+                "expiresInSeconds": 300
+              }
+            }
+            """.trimIndent(),
+        )
+        val res = parseBotTelegramLinkResult(json, fallbackBotId = "bot_9")
+        assertEquals(BotChannelStatus.AWAITING_IDENTITY, res.channel.status)
+        assertNotNull(res.linkCode)
+        // A bare issued code is pending identity — never "linked successfully".
+        assertFalse(res.messageAr.contains("نجاح"))
+        assertFalse(res.messageEn.contains("linked", ignoreCase = true))
+    }
+
+    @Test
+    fun voiceMemoFailureStatusIsDetected() {
+        assertTrue(BotVoiceMemoResult(memoId = "a", status = "failed").isFailed())
+        assertTrue(BotVoiceMemoResult(memoId = "a", status = "error").isFailed())
+        assertTrue(BotVoiceMemoResult(memoId = "a", status = "REJECTED").isFailed())
+        assertFalse(BotVoiceMemoResult(memoId = "a", status = "completed").isFailed())
+        assertFalse(BotVoiceMemoResult(memoId = "a", status = "").isFailed())
+        assertFalse(BotVoiceMemoResult(memoId = "a", status = "processing").isFailed())
+
+        val parsed = parseBotVoiceMemoResult(
+            JSONObject().put("memoId", "vm_1").put("status", "failed"),
+        )
+        assertTrue(parsed.isFailed())
+    }
+
+    @Test
+    fun recordedMemoCarriesUniqueIdempotencyKey() {
+        val first = BotRecordedMemo(file = File("memo-a.wav"), bytes = ByteArray(100), durationMs = 2000L)
+        val second = BotRecordedMemo(file = File("memo-b.wav"), bytes = ByteArray(100), durationMs = 2000L)
+        assertTrue(first.clientMemoId.isNotBlank())
+        assertTrue(first.clientMemoId != second.clientMemoId)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [33])
+    fun failedVoiceMemoResultCardShowsFailureNotSuccess() {
+        Lang.en = false
+        val failed = BotVoiceMemoResult(
+            memoId = "vm_bad",
+            status = "failed",
+            transcript = "نص تجريبي",
+            replyText = "",
+            durationMs = 4000L,
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                BotVoiceMemoContent(
+                    preview = true,
+                    result = failed,
+                    onUpload = { _, _ -> },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("bot_voice_memo_result_card").assertIsDisplayed()
+        composeRule.onNodeWithText("تعذّر تنفيذ المذكرة").assertIsDisplayed()
     }
 }

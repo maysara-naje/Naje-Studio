@@ -48,12 +48,12 @@ class LegalAssetsTest {
                     ws()
                     if (s[i] != '}') while (true) { ws(); val k = str(); ws(); check(s[i++] == ':'); m[k] = value(); ws()
                         if (s[i] == ',') { i++; continue } else break }
-                    ws(); check(s[i++] == '}'); m }()
+                    ws(); check(s[i++] == '}'); m }
                 '[' -> { i++; val l = ArrayList<Any?>()
                     ws()
                     if (s[i] != ']') while (true) { l += value(); ws()
                         if (s[i] == ',') { i++; continue } else break }
-                    ws(); check(s[i++] == ']'); l }()
+                    ws(); check(s[i++] == ']'); l }
                 else -> error("unexpected token at $i")
             }
         }

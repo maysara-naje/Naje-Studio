@@ -5115,6 +5115,17 @@ private fun stageTitle(raw: String): String? {
     return null
 }
 
+/**
+ * Interactive stage (naje-stage) html freshness.
+ * Inline html is rebuilt fresh only when a reset happened after the last fullscreen close;
+ * a close re-reads the saved state so dialog progress carries over to the inline view.
+ */
+internal fun stageInlineFresh(reset: Int, syncAtReset: Int, closeSync: Int): Boolean =
+    reset > 0 && syncAtReset == closeSync
+
+/** Fullscreen html is fresh only when a reset happened after the dialog opened (keeps continuity otherwise). */
+internal fun stageFullFresh(reset: Int, resetAtOpen: Int): Boolean = reset != resetAtOpen
+
 /** AI Studio v7 ReplyStage: glass card, frosted header (title · إعادة ضبط · تكبير), live loading card, glass fullscreen. */
 @Composable private fun StageCard(raw: String) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -5122,6 +5133,8 @@ private fun stageTitle(raw: String): String? {
     val dark = IsDark; val rtl = !Lang.en
     val screenW = LocalConfiguration.current.screenWidthDp
     var reset by remember { mutableIntStateOf(0) }
+    var closeSync by remember { mutableIntStateOf(0) }
+    var syncAtReset by remember { mutableIntStateOf(0) }
     val sid = remember(raw) { StageRuntime.stageId(raw) }
     val accentColor = Accent
     val onAccent = if (accentColor.luminance() < 0.5f) Color.White else Color(0xFF09090B)
@@ -5147,11 +5160,13 @@ private fun stageTitle(raw: String): String? {
             .put("attachments", org.json.JSONArray(atts.take(8)))
             .toString()
     }
-    val html = remember(raw, reset) {
+    val html = remember(raw, reset, closeSync) {
         if (stageHtml(raw) == null) null
-        else (StageRuntime.page(ctx, raw, dark, rtl, atts, paletteJson, fresh = reset > 0) ?: stageHtml(raw))
+        else (StageRuntime.page(ctx, raw, dark, rtl, atts, paletteJson, fresh = stageInlineFresh(reset, syncAtReset, closeSync)) ?: stageHtml(raw))
     }
     var full by remember { mutableStateOf(false) }
+    fun doReset() { StageRuntime.clearSavedState(ctx, sid); syncAtReset = closeSync; reset++ }
+    fun closeFull() { closeSync++; full = false }
     var previewSrc by remember { mutableStateOf<String?>(null) }
     var height by remember { mutableIntStateOf(if (screenW < 520) 320 else 360) }
     val title = remember(raw) { stageTitle(raw) ?: L("بيئة تفاعلية حية", "Live interactive stage") }
@@ -5204,11 +5219,12 @@ private fun stageTitle(raw: String): String? {
     Column(Modifier.padding(vertical = 12.dp).fillMaxWidth().clip(shape).background(glassFill()).border(1.dp, glassLine(), shape)) {
         Row(Modifier.fillMaxWidth().background(glassBar()).padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BarBtn(Icons.Outlined.Refresh, null) { StageRuntime.clearSavedState(ctx, sid); reset++ }
+            BarBtn(Icons.Outlined.Refresh, null) { doReset() }
             BarBtn(Icons.Outlined.OpenInFull, L("تكبير", "Expand")) { full = true }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
-        key(reset) {
+        // Single live WebView: the inline one is parked while fullscreen owns the stage (same stageId).
+        if (!full) key(reset) {
             StageWeb(
                 html = html,
                 hostPayload = hostPayload,
@@ -5222,11 +5238,12 @@ private fun stageTitle(raw: String): String? {
         }
     }
     if (full) {
-        val fullHtml = remember(raw, reset, full) {
-            StageRuntime.page(ctx, raw, dark, rtl, atts, paletteJson, fresh = false) ?: html
+        val resetAtOpen = remember(raw) { reset }
+        val fullHtml = remember(raw, reset) {
+            StageRuntime.page(ctx, raw, dark, rtl, atts, paletteJson, fresh = stageFullFresh(reset, resetAtOpen)) ?: html
         }
         androidx.compose.ui.window.Dialog(
-            onDismissRequest = { full = false },
+            onDismissRequest = { closeFull() },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true),
         ) {
             Box(
@@ -5235,7 +5252,7 @@ private fun stageTitle(raw: String): String? {
                     .background(if (IsDark) Color(0xEB0C0D10) else Color(0xEBF8F9FA))
                     .systemBarsPadding()
                     .onPreviewKeyEvent {
-                        if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) { full = false; true } else false
+                        if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) { closeFull(); true } else false
                     },
             ) {
                 Column(Modifier.fillMaxSize()) {
@@ -5247,7 +5264,7 @@ private fun stageTitle(raw: String): String? {
                                 .heightIn(min = 38.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .border(1.dp, if (IsDark) Color(0x1FFFFFFF) else Color(0xE6E4E4E7), RoundedCornerShape(12.dp))
-                                .clickable { StageRuntime.clearSavedState(ctx, sid); reset++ }
+                                .clickable { doReset() }
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -5261,7 +5278,7 @@ private fun stageTitle(raw: String): String? {
                                 .heightIn(min = 38.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B))
-                                .clickable { full = false }
+                                .clickable { closeFull() }
                                 .padding(horizontal = 14.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -5279,7 +5296,7 @@ private fun stageTitle(raw: String): String? {
                             stageId = sid,
                             onHeight = { },
                             onPreview = { previewSrc = it },
-                            onCloseFull = { full = false },
+                            onCloseFull = { closeFull() },
                             onToast = ::dispatchToast,
                         )
                     }
@@ -5290,6 +5307,16 @@ private fun stageTitle(raw: String): String? {
     }
     previewSrc?.let { src -> DeckViewer(listOf(src), 0) { previewSrc = null } }
 }
+
+/** AskForm field key: the explicit `id`, or the positional `f<i>` fallback used by render + submit. */
+internal fun askFieldId(f: JSONObject?, index: Int): String = f?.optString("id", "f$index") ?: "f$index"
+
+/** True when any required field has no answer. Uses [askFieldId] so an id-less required field stays answerable. */
+internal fun askFormMissing(fields: JSONArray, vals: Map<String, String>): Boolean =
+    (0 until fields.length()).any { i ->
+        val f = fields.optJSONObject(i)
+        f != null && f.optBoolean("required") && vals[askFieldId(f, i)].isNullOrBlank()
+    }
 
 /**
  * ask_user form (MASTER_PLAN §C): only the missing fields, each with a «ليش بسأل؟» hint, skippable.
@@ -5330,7 +5357,7 @@ private fun stageTitle(raw: String): String? {
                     placeholder = { Text(f.optString("placeholder", if (f.optString("type") == "date") L("مثلًا: ٢٠٢٢ – ٢٠٢٤", "e.g. 2022 – 2024") else ""), color = Muted, fontSize = 13.sp) },
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = if (f.optString("type") == "number") androidx.compose.ui.text.input.KeyboardType.Number else androidx.compose.ui.text.input.KeyboardType.Text))
             } }
-        val missing = (0 until fields.length()).mapNotNull { fields.optJSONObject(it) }.any { it.optBoolean("required") && vals[it.optString("id")].isNullOrBlank() }
+        val missing = askFormMissing(fields, vals)
         Spacer(Modifier.height(14.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (sent) Row(verticalAlignment = Alignment.CenterVertically) { DrawnCheck(true, Ink, 18.dp); Spacer(Modifier.width(6.dp)); Text(L("انبعتت الإجابات", "Answers sent"), color = Muted, fontSize = 13.sp) }
@@ -5346,10 +5373,62 @@ private fun stageTitle(raw: String): String? {
     }
 }
 
+/** Quiz answer index: `answer` wins, else `answer_index`, else 0. */
+internal fun quizAnswerIndex(q: JSONObject?): Int {
+    if (q == null) return 0
+    return if (q.has("answer")) q.optInt("answer", 0) else q.optInt("answer_index", 0)
+}
+
+internal fun quizQuestionText(q: JSONObject?): String =
+    q?.optString("q")?.ifBlank { q.optString("question") }.orEmpty()
+
+/** One wrongly answered quiz question, with the user's pick and the right option resolved to text. */
+internal data class QuizMistake(val number: Int, val question: String, val yours: String, val correct: String)
+
+/** Wrongly answered questions in order (1-based numbers), capped at [max] entries. */
+internal fun quizMistakes(qs: JSONArray, answers: Map<Int, Int>, max: Int = 10): List<QuizMistake> {
+    val out = ArrayList<QuizMistake>()
+    for (idx in 0 until qs.length()) {
+        if (out.size >= max) break
+        val q = qs.optJSONObject(idx) ?: continue
+        val ans = quizAnswerIndex(q)
+        if ((answers[idx] ?: -1) == ans) continue
+        val opts = q.optJSONArray("options")
+        fun optText(k: Int): String = opts?.optString(k)?.takeIf { it.isNotBlank() }
+            ?: if (k < 0) "—" else "#${k + 1}"
+        out += QuizMistake(idx + 1, quizQuestionText(q).ifBlank { "#${idx + 1}" }, optText(answers[idx] ?: -1), optText(ans))
+    }
+    return out
+}
+
+/** «Review my mistakes» message: score plus each mistake's question, the user's pick, and the right answer. */
+internal fun quizReviewMessage(qs: JSONArray, answers: Map<Int, Int>, score: Int, en: Boolean): String = buildString {
+    if (en) {
+        append("Finished the quiz ($score/${qs.length()}). Go over the ones I missed.")
+        val wrong = quizMistakes(qs, answers)
+        if (wrong.isEmpty()) append(" I got everything right.")
+        else for (m in wrong) {
+            append("\n• Q${m.number}: ${m.question}\n  my answer: ${m.yours}\n  correct: ${m.correct}")
+        }
+        val rest = (0 until qs.length()).count { val q = qs.optJSONObject(it); q != null && (answers[it] ?: -1) != quizAnswerIndex(q) } - wrong.size
+        if (rest > 0) append("\n• (+$rest more missed)")
+    } else {
+        append("خلّصت الاختبار ($score/${qs.length()}). راجع معي الأسئلة اللي غلطت فيها.")
+        val wrong = quizMistakes(qs, answers)
+        if (wrong.isEmpty()) append(" كل إجاباتي صحيحة.")
+        else for (m in wrong) {
+            append("\n• س${m.number}: ${m.question}\n  إجابتي: ${m.yours}\n  الصحيحة: ${m.correct}")
+        }
+        val rest = (0 until qs.length()).count { val q = qs.optJSONObject(it); q != null && (answers[it] ?: -1) != quizAnswerIndex(q) } - wrong.size
+        if (rest > 0) append("\n• (+$rest أسئلة أخرى غلطت فيها)")
+    }
+}.trim()
+
 /** Learn with NAJE quiz: one question at a time, the right answer explains itself, a score at the end. */
 @Composable fun QuizCard(j: JSONObject) {
     val qs = j.optJSONArray("questions") ?: return; val reply = LocalReply.current; val view = rememberView()
     var i by rememberSaveable { mutableIntStateOf(0) }; var pick by rememberSaveable { mutableIntStateOf(-1) }; var score by rememberSaveable { mutableIntStateOf(0) }
+    val answers = remember { mutableStateMapOf<Int, Int>() }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).tile(18.dp).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(j.optString("title", L("اختبر نفسك", "Quick quiz")), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f).semantics { heading() })
@@ -5357,16 +5436,16 @@ private fun stageTitle(raw: String): String? {
         LinearProgressIndicator({ (i + if (pick >= 0) 1 else 0).toFloat() / qs.length() }, Modifier.fillMaxWidth().padding(vertical = 10.dp).height(3.dp).clip(CircleShape), color = Accent, trackColor = Field, drawStopIndicator = {})
         if (i >= qs.length()) {
             Text(L("النتيجة: $score من ${qs.length()}", "Score: $score of ${qs.length()}"), color = Ink, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-            TextButton({ reply(L("خلّصت الاختبار ($score/${qs.length()}). راجع معي الأسئلة اللي غلطت فيها.", "Finished the quiz ($score/${qs.length()}). Go over the ones I missed.")) }) { Text(L("راجع أخطائي", "Review my mistakes")) }
+            TextButton({ reply(L(quizReviewMessage(qs, answers, score, en = false), quizReviewMessage(qs, answers, score, en = true))) }) { Text(L("راجع أخطائي", "Review my mistakes")) }
             return@Column }
         val q = qs.optJSONObject(i) ?: return@Column
-        val ans = if (q.has("answer")) q.optInt("answer", 0) else q.optInt("answer_index", 0)
+        val ans = quizAnswerIndex(q)
         val opts = q.optJSONArray("options")
         Text(q.optString("q").ifBlank { q.optString("question") }, color = Ink, fontSize = 15.sp, lineHeight = 22.sp)
         Spacer(Modifier.height(10.dp))
         for (k in 0 until (opts?.length() ?: 0)) { val right = k == ans; val chosen = k == pick
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp).option(chosen || (pick >= 0 && right), 12.dp, accent = if (pick >= 0 && right) Accent else null).clickable(enabled = pick < 0) {
-                pick = k; if (right) { score++; Haptic.confirm(view) } else Haptic.reject(view) }.padding(14.dp, 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                pick = k; answers[i] = k; if (right) { score++; Haptic.confirm(view) } else Haptic.reject(view) }.padding(14.dp, 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(opts!!.optString(k), color = Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 if (pick >= 0 && right) DrawnCheck(true, Accent, 16.dp) } }
         if (pick >= 0) { q.optString("why").ifBlank { q.optString("explanation") }.takeIf { it.isNotBlank() }?.let { Text(L("اشرح: ", "Why: ") + it, color = Muted, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 8.dp)) }

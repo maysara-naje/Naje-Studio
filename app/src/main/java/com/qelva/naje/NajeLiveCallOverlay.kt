@@ -827,9 +827,13 @@ fun NajeLiveCallOverlay(
                     )
                 }
             },
-            onError = { errMsg ->
+            onError = { errMsg, lostTranscript ->
                 hadErr = true
                 isUserSpeakingNow = false
+                // Same no-drop rule as the composer path: keep the last interim the error path never promoted.
+                if (lostTranscript.isNotBlank() && !isProcessingTurn) {
+                    accumulatedSpeech = joinDictationText(accumulatedSpeech, lostTranscript)
+                }
                 Toast.makeText(ctx, errMsg, Toast.LENGTH_SHORT).show()
             },
             onEnded = { _ ->

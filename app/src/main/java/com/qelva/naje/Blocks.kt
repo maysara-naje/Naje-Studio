@@ -3712,23 +3712,95 @@ private data class AssessmentQuestionItem(
     val starterTags: List<String> = emptyList(),
 )
 
-private val DEFAULT_PERSONALITY_QUESTIONS: List<AssessmentQuestionItem> = listOf(
-    AssessmentQuestionItem("01", "الدور الغريزي", "تخيل أنك في وضع طارئ أو أزمة مفاجئة مع مجموعة من الناس. أي دور ستلعبه غريزيًا وتلقائيًا دون تفكير؟ (جندي، قائد، طبيب، معالج، مهندس، مخطط، مفاوض، مستشار... أو دور لم يخطر ببال أحد؟)", "الدور الذي سألعبه تلقائيًا هو... لأنني...", listOf("قائد يمسك زمام الأمور", "مخطط يحلل بهدوء", "معالج يحتوي الهلع", "جندي ينفذ فورًا", "مفاوض يمتص التوتر")),
-    AssessmentQuestionItem("02", "الغرفة المغلقة", "دخلت غرفة لا يوجد فيها أحد، وعلى طاولتها مرآة ورسالة وصندوق مغلق. قيل لك إن شيئًا واحدًا منها سيكشف حقيقة عن نفسك لم تكن تعرفها. ماذا ستختار؟ وماذا تتوقع أن تجد؟", "سأختار... لأنني أتوقع أن أكتشف...", listOf("المرآة لرؤية صورتي الحقيقية", "الرسالة لمعرفة كلام غائب", "الصندوق المغلق لفك لغز خفي")),
-    AssessmentQuestionItem("03", "الشخص الذي ظلمك", "شخص أساء إليك في الماضي، ثم عاد إليك في وقت أصبح فيه بحاجة حقيقية لمساعدتك. لا يوجد أحد يراقب موقفك. ماذا ستفعل؟ وما الذي سيحكم قرارك؟", "سأساعده، سأرفض، سأواجهه أولًا... ما السبب الحقيقي؟", listOf("أساعده احترامًا لمبادئي", "أرفض ليتحمل نتيجة أفعاله", "أواجهه بما فعل ثم أقرر", "أشترط اعتذارًا صريحًا")),
-    AssessmentQuestionItem("04", "أمام الجميع", "تحدثت أمام مجموعة من الناس، وفهم الجميع كلامك بطريقة خاطئة، وأصبحوا يحكمون عليك بناءً على ذلك. لديك فرصة واحدة لتوضيح موقفك. كيف ستتصرف؟", "سأشرح موقفي، سأصمت، سأغادر، سأواجههم...", listOf("أشرح بحزم وهدوء لمرة واحدة", "أصمت لأن التبرير ضعف", "أواجه سوء الظن مباشرة", "أنسحب وأترك الأيام توضح")),
-    AssessmentQuestionItem("05", "الثمن الخفي للنجاح", "عُرضت عليك فرصة تحقق بها أكبر أحلامك، لكنها تتطلب منك التنازل عن مبدأ أخلاقي تؤمن به. لن يعرف أحد أنك تنازلت عنه. ماذا ستقرر؟ وأين تضع حدودك؟", "الشيء الذي لا يمكن أن أتنازل عنه هو...", listOf("كرامتي ونزاهتي خط أحمر", "المبادئ تُكيّف بحسب الثمن والغاية", "أرفض تمامًا بلا تردد", "أحاول الالتفاف دون تنازل")),
-    AssessmentQuestionItem("06", "حين ينهار الفريق", "أنت ضمن فريق يعمل على مشروع مهم، وفجأة فشل المشروع، وبدأ الجميع يلوم بعضهم بعضًا. لا أحد يعرف ماذا يفعل. ما أول شيء ستفعله؟ وأي دور ستأخذه تلقائيًا؟", "سأجمع الفريق، سأبحث عن السبب، سأتحمل المسؤولية، سأعيد توزيع الأدوار...", listOf("إيقاف اللوم والتركيز على الحل", "تحمل المسؤولية لحماية الجميع", "تشخيص الخطأ الفني ببرود", "إعادة هيكلة المهام فورًا")),
-    AssessmentQuestionItem("07", "لقاء نفسك القديمة", "تخيّل أنك قابلت نفسك قبل خمس سنوات. لديك خمس دقائق فقط لتقول له شيئًا واحدًا. ماذا ستقول؟ وما الشيء الذي ستمنعه من فعله؟", "سأقول له... وأتمنى لو أنه يعرف...", listOf("لا تخف وكن أجرأ", "توقف عن إرضاء الجميع", "اختر من تثق به بعناية", "استمر فكل تعب سيؤتي ثماره")),
-    AssessmentQuestionItem("08", "الحقيقة المؤلمة", "هناك شخص يعرفك جيدًا، اقترب منك وقال: أستطيع أن أخبرك بحقيقة واحدة عن نفسك تتجنب مواجهتها. ما الحقيقة التي تتوقع أن يقولها؟", "ربما سيخبرني أنني...", listOf("أقسو على نفسي أكثر من اللازم", "أخاف من الضعف أو إظهار حاجتي", "أتردد في اتخاذ قرارات حاسمة", "أهرب من المواجهة")),
-    AssessmentQuestionItem("09", "الخيانة الصامتة", "اكتشفت أن شخصًا تثق به كان يخفي عنك جانبًا كبيرًا من حياته، لكنه لم يؤذك مباشرة. هل تتغير نظرتك إليه؟ وهل ستمنحه فرصة لتفسير نفسه؟", "أول شيء سأشعر به... وبعدها سأفعل...", listOf("تسقط الثقة تمامًا", "أسمع أسبابه بهدوء", "أتقبل حق خصوصيته بشرط الصدق", "أضع مسافة أمان جديدة")),
-    AssessmentQuestionItem("10", "السلطة المطلقة", "أصبحت مسؤولًا عن مدينة كاملة لمدة سنة. لا يوجد أحد يملي عليك قراراتك، لكن كل قرار سيؤثر في حياة الناس. ما أول ثلاثة أشياء ستغيرها؟ وما الشيء الذي سترفض فعله مهما تعرضت للضغط؟", "أول قرار... والثاني... والثالث...", listOf("العدالة ومحاربة المحسوبية", "إعادة بناء التعليم والصحة", "رفض الظلم الفردي بحجة الصالح العام")),
-    AssessmentQuestionItem("11", "الشيء الذي تحسده", "رأيت شخصًا يمتلك صفة لا تملكها، وشعرت بشيء من الغيرة تجاهه. ما الصفة التي قد تثير هذا الشعور لديك؟ ولماذا تعني لك الكثير؟", "أغبط من يمتلك... لأنني أشعر أن...", listOf("الهدوء النفسي وتجاهل آراء الناس", "الجرأة المطلقة في التعبير", "القدرة على التسامح والنسيان بسرعة", "الانضباط الحديدي")),
-    AssessmentQuestionItem("12", "اختفاء الضجيج", "استيقظت يومًا واكتشفت أنك أصبحت وحيدًا في عالم هادئ، لا أحد ينتظر منك شيئًا، ولا توجد توقعات أو مسؤوليات اجتماعية. كيف ستعيش يومك؟ وما أول شيء ستفتقده؟", "سأبدأ يومي بـ... وأكثر ما سأفتقده...", listOf("سأتنفس بحرية لأول مرة", "سأفتقد دفء العلاقات والحوار", "سأمارس شغفي دون إثبات شيء لأحد", "سأشعر بالوحشة والفراغ")),
-    AssessmentQuestionItem("13", "القرار الذي لا رجعة فيه", "أمامك طريقان: الأول آمن ومستقر لكنه لا يشبه طموحاتك، والثاني مجهول وقد يغير حياتك بالكامل، لكنه يحمل احتمال الفشل. كيف ستختار؟ وما الذي قد يجعلك تتراجع؟", "سأختار... لأن... والشيء الذي قد يخيفني هو...", listOf("أختار المجهول لأن الندم أسوأ من الفشل", "أختار الأمان أولاً ثم أوسع طموحي", "أحسب المخاطرة ثم أقفز", "المسؤولية تجاه أهلي قد تعيقني")),
-    AssessmentQuestionItem("14", "ما وراء القناع", "تخيّل أن شخصًا استطاع رؤية أفكارك دون أن يسمع كلماتك، وعرف كل ما تخفيه من طموحات ومخاوف وتناقضات. ما أكثر شيء ستخشى أن يراه؟ وما أكثر شيء تتمنى أن يفهمه؟", "أخشى أن يرى... وأتمنى أن يفهم...", listOf("أخشى أن يرى قلقي المستمر", "أتمنى أن يفهم نقاء نواياي رغم قلة كلماتي", "أخشى أن يرى خوفي من الخذلان", "أتمنى أن يدرك عمق معاناتي بصمت")),
-    AssessmentQuestionItem("15", "بعد مئة عام", "تخيّل أن مئة سنة مرت، ولم يعد أحد يعرفك شخصيًا، لكن بقيت آثار أفعالك. ماذا تتمنى أن يكون قد بقي منك؟ وما الجملة التي تتمنى أن يقولها شخص عنك بعد رحيلك؟", "أتمنى أن يبقى... وأن يقولوا عني...", listOf("أثر طيب خفف عن غيري", "«كان إنسانًا صادقًا لم يساوم على مبادئه»", "عمل علمي أو معرفي ينتفع به", "«ترك أثرًا لا يُمحى»")),
+
+
+internal data class AssessmentBlockData(
+    val title: String,
+    val badge: String,
+    val questions: List<AssessmentQuestionItem>,
 )
+
+/**
+ * Parses a server assessment payload. Returns null when the payload is not valid JSON or carries
+ * fewer than 5 usable questions. Production never substitutes fixture data for real questions:
+ * an incomplete payload is a load error, not a different test.
+ */
+internal fun parseAssessmentBlock(raw: String): AssessmentBlockData? {
+    val j = parseLooseJson(raw) ?: return null
+    val arr = j.optJSONArray("questions") ?: return null
+    val qs = (0 until arr.length()).mapNotNull { idx ->
+        val it = arr.optJSONObject(idx) ?: return@mapNotNull null
+        val scenario = it.optString("scenario").ifBlank { it.optString("q") }.trim()
+        val qTitle = it.optString("title").trim()
+        if (scenario.isBlank() && qTitle.isBlank()) return@mapNotNull null
+        val tagsArr = it.optJSONArray("starterTags")
+        val tags = if (tagsArr != null) {
+            (0 until tagsArr.length()).mapNotNull { ti -> tagsArr.optString(ti).trim().takeIf { s -> s.isNotBlank() } }
+        } else emptyList()
+        AssessmentQuestionItem(
+            number = it.optString("number").trim().ifBlank { String.format(java.util.Locale.US, "%02d", idx + 1) },
+            title = qTitle.ifBlank { L("سؤال استكشافي", "Question") },
+            scenario = scenario.ifBlank { qTitle },
+            placeholder = it.optString("placeholder").trim(),
+            starterTags = tags,
+        )
+    }
+    if (qs.size < 5) return null
+    return AssessmentBlockData(
+        title = j.optString("title").trim(),
+        badge = j.optString("badge").trim(),
+        questions = qs,
+    )
+}
+
+/**
+ * Storage key bound to the exact question set (FNV-1a of the raw payload): different tests —
+ * even with the same title — never share answers, and neither do two chats.
+ */
+internal fun assessmentStorageKey(raw: String, title: String): String {
+    var h = 2166136261L.toInt()
+    raw.forEach { ch -> h = h xor ch.code; h *= 16777619 }
+    val digest = java.lang.Long.toString(h.toLong() and 0xffffffffL, 36)
+    val slug = title.replace(Regex("\\s+"), "_").take(48).ifBlank { "test" }
+    return "naje_assessment_answers_" + slug + "_" + digest
+}
+
+/** Session-only answers: saved instance state (survives rotation), never SharedPreferences. */
+private val AssessmentAnswersSaver = androidx.compose.runtime.saveable.Saver<
+    androidx.compose.runtime.snapshots.SnapshotStateMap<Int, String>, ArrayList<String>>(
+    save = { state -> ArrayList(state.toSortedMap().values.toList()) },
+    restore = { saved ->
+        androidx.compose.runtime.mutableStateMapOf<Int, String>().apply {
+            saved.forEachIndexed { i, v -> put(i, v) }
+        }
+    },
+)
+
+@Composable
+private fun AssessmentLoadError(onRetry: (String) -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        modifier = Modifier
+            .padding(vertical = 8.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(glassFill())
+            .border(1.dp, glassLine(), shape)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = L("تعذر تحميل الاختبار — الأسئلة غير مكتملة", "Could not load the test — the questions are incomplete"),
+            color = Ink,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
+        TextButton({ onRetry(L("أعد توليد الاختبار من فضلك", "Please regenerate the test")) }) {
+            Text(L("إعادة التوليد", "Regenerate"), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
 
 @Composable
 private fun NajeAssessmentBlock(
@@ -3736,53 +3808,21 @@ private fun NajeAssessmentBlock(
     live: Boolean,
     onSubmitAnswers: (String) -> Unit,
 ) {
-    val parsed = remember(raw) {
-        val j = parseLooseJson(raw) ?: return@remember null
-        val title = j.optString("title").trim().ifBlank { L("ما وراء الشخصية", "Beyond the Persona") }
-        val badge = j.optString("badge").trim().ifBlank { L("اختبار استكشافي", "Exploratory Test") }
-        val arr = j.optJSONArray("questions")
-        val qs = if (arr != null) {
-            (0 until arr.length()).mapNotNull { idx ->
-                val it = arr.optJSONObject(idx) ?: return@mapNotNull null
-                val scenario = it.optString("scenario").ifBlank { it.optString("q") }.trim()
-                val qTitle = it.optString("title").trim()
-                if (scenario.isBlank() && qTitle.isBlank()) return@mapNotNull null
-                val tagsArr = it.optJSONArray("starterTags")
-                val tags = if (tagsArr != null) {
-                    (0 until tagsArr.length()).mapNotNull { ti -> tagsArr.optString(ti).trim().takeIf { s -> s.isNotBlank() } }
-                } else emptyList()
-                AssessmentQuestionItem(
-                    number = it.optString("number").trim().ifBlank { String.format(java.util.Locale.US, "%02d", idx + 1) },
-                    title = qTitle.ifBlank { L("سؤال استكشافي", "Question") },
-                    scenario = scenario.ifBlank { qTitle },
-                    placeholder = it.optString("placeholder").trim(),
-                    starterTags = tags,
-                )
-            }
-        } else emptyList()
-        Triple(title, badge, if (qs.size >= 5) qs else DEFAULT_PERSONALITY_QUESTIONS)
-    }
+    val parsed = remember(raw) { parseAssessmentBlock(raw) }
     if (parsed == null) {
         if (live) NajeWidgetStreamingSkeleton(L("جاري تجهيز الاختبار الاستكشافي...", "Preparing assessment..."))
+        else AssessmentLoadError(onRetry = onSubmitAnswers)
         return
     }
-    val (title, badge, questions) = parsed
+    val title = parsed.title.ifBlank { L("ما وراء الشخصية", "Beyond the Persona") }
+    val badge = parsed.badge.ifBlank { L("اختبار استكشافي", "Exploratory Test") }
+    val questions = parsed.questions
     val totalCount = questions.size.coerceAtLeast(1)
-    val ctx = LocalContext.current
-    val storageKey = remember(title) { "naje_assessment_answers_" + title.replace(Regex("\\s+"), "_") }
-    val answers = remember(storageKey) {
-        mutableStateMapOf<Int, String>().apply {
-            runCatching {
-                val saved = ctx.getSharedPreferences("naje_assessment_prefs", android.content.Context.MODE_PRIVATE).getString(storageKey, null)
-                if (!saved.isNullOrBlank()) {
-                    val o = JSONObject(saved)
-                    o.keys().forEach { k ->
-                        k.toIntOrNull()?.let { idx -> put(idx, o.optString(k)) }
-                    }
-                }
-            }
-        }
-    }
+    // Keyed by the exact question set: different tests - even with the same title - never share answers.
+    val storageKey = remember(raw) { assessmentStorageKey(raw, title) }
+    // Session-only answers: saved instance state (survives rotation), never SharedPreferences,
+    // so sensitive answers leave no plaintext trace on disk.
+    val answers = rememberSaveable(storageKey, saver = AssessmentAnswersSaver) { mutableStateMapOf<Int, String>() }
     var currentIndex by rememberSaveable(storageKey) { mutableIntStateOf(0) }
     var showSummary by rememberSaveable(storageKey) { mutableStateOf(false) }
     var isSubmitted by rememberSaveable(storageKey) { mutableStateOf(false) }
@@ -3795,18 +3835,8 @@ private fun NajeAssessmentBlock(
         }
     }
 
-    fun persistAnswers() {
-        runCatching {
-            val o = JSONObject()
-            answers.forEach { (k, v) -> o.put(k.toString(), v) }
-            ctx.getSharedPreferences("naje_assessment_prefs", android.content.Context.MODE_PRIVATE)
-                .edit().putString(storageKey, o.toString()).apply()
-        }
-    }
-
     fun updateAnswer(idx: Int, text: String) {
         answers[idx] = text
-        persistAnswers()
     }
 
     fun handleSubmit() {
@@ -3897,10 +3927,6 @@ private fun NajeAssessmentBlock(
                                     currentIndex = 0
                                     showSummary = false
                                     isSubmitted = false
-                                    runCatching {
-                                        ctx.getSharedPreferences("naje_assessment_prefs", android.content.Context.MODE_PRIVATE)
-                                            .edit().remove(storageKey).apply()
-                                    }
                                 }
                             }
                             .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -4266,6 +4292,13 @@ private fun NajeAssessmentBlock(
                 }
                 Text(
                     text = L("يمكنك الرجوع وتغيير إجاباتك قبل إرسالها.", "You can go back and edit your answers before submitting."),
+                    color = Muted,
+                    fontSize = 10.5.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = L("لا نحفظ إجاباتك — تبقى لجلسة الاختبار فقط. والتحليل للاستكشاف الذاتي وليس تشخيصاً طبياً.", "We don't store your answers — they last for this test session only. The analysis is for self-exploration, not a medical diagnosis."),
                     color = Muted,
                     fontSize = 10.5.sp,
                     textAlign = TextAlign.Center,

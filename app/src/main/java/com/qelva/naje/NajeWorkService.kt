@@ -55,12 +55,18 @@ class NajeWorkService : Service() {
             .setContentIntent(pi)
             .build()
 
-        runCatching {
+        val fgOk = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
+        }.onFailure { android.util.Log.w("NajeWork", "startForeground refused: ${it.javaClass.simpleName}") }.isSuccess
+        if (!fgOk) {
+            // Never leave a startForegroundService() call unanswered (that crashes the app on Android 12+).
+            WorkKeeper.markStopped()
+            stopSelf(startId)
+            return START_NOT_STICKY
         }
 
         runCatching {
@@ -90,6 +96,14 @@ class NajeWorkService : Service() {
 }
 
 object WorkKeeper {
+    internal fun markStopped() { started = false; lastText = null }
+
+    private fun isAppInForeground(ctx: Context): Boolean = runCatching {
+        val info = android.app.ActivityManager.RunningAppProcessInfo()
+        android.app.ActivityManager.getMyMemoryState(info)
+        info.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }.getOrDefault(false)
+
     @Volatile
     private var started = false
     @Volatile
@@ -98,6 +112,9 @@ object WorkKeeper {
     fun sync(ctx: Context, running: Boolean, text: String?) {
         val app = ctx.applicationContext
         if (running) {
+            // Android 12+ forbids starting a foreground service while the app is in the background
+            // (and the service would then crash the app); work resumes on the next foreground sync.
+            if (!isAppInForeground(app)) return
             if (!started || text != lastText) {
                 val intent = Intent(app, NajeWorkService::class.java).putExtra("text", text)
                 runCatching {

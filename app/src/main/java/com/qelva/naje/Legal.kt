@@ -39,14 +39,21 @@ private fun legal(ctx: Context, doc: String): List<Pair<String, String>>? = runC
 /** Shown once after the first successful sign-in. Same Firestore field as the web (users/{uid}.hasAcceptedTerms) plus termsAcceptedAt/termsVersion. */
 @Composable fun ConsentGate(preview: Boolean, force: Boolean = false, content: @Composable () -> Unit) {
     val ctx = LocalContext.current; val p = remember { ctx.getSharedPreferences("naje", 0) }
-    val uid = Backend.uid
+    // Follow sign-in live: signed-out users must reach the sign-in screen (inside content);
+    // consent is shown right after sign-in, before onboarding collects any name/age.
+    var uid by remember { mutableStateOf(Backend.uid) }
+    DisposableEffect(Unit) {
+        val l = com.google.firebase.auth.FirebaseAuth.AuthStateListener { uid = it.currentUser?.uid }
+        Backend.auth?.addAuthStateListener(l); onDispose { Backend.auth?.removeAuthStateListener(l) }
+    }
+    if (!preview && !force && uid == null) { content(); return }
     val key = "terms_ok_" + (uid ?: "preview")
     // Never trust the local pref as a substitute for the server: always re-check on uid/force change.
     // The pref stays only as a fast display cache written after a verified accept.
     var state by remember(uid, force) { mutableStateOf(if (force) 1 else if (preview) 2 else 0) } // 0 checking, 1 show, 2 accepted
     LaunchedEffect(uid, force) {
         if (preview || force) return@LaunchedEffect
-        val u = uid ?: run { state = 1; return@LaunchedEffect }
+        val u = uid ?: return@LaunchedEffect
         val remote = runCatching { Backend.fsGet("users", u) }.getOrNull()
         val okRemote = remote?.optBoolean("hasAcceptedTerms") == true &&
             remote.optString("termsVersion") == TERMS_VERSION

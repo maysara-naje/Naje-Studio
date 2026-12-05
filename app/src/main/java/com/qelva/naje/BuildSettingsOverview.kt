@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -175,8 +176,11 @@ private fun formatMotionAdError(raw: String?): String? {
     return scrubbed
 }
 
-private fun isMotionActiveStatus(st: String?): Boolean = st in setOf("running", "queued", "pending")
 private fun isMotionFailedStatus(st: String?): Boolean = st in setOf("failed", "error", "cancelled")
+private fun isMotionTerminalStatus(st: String?): Boolean = st == "done" || st == "completed" || st == "ready" || isMotionFailedStatus(st)
+
+/** Any non-terminal status (including null or an unknown server value such as "processing") keeps polling and shows progress. */
+internal fun isMotionOngoingStatus(st: String?): Boolean = !isMotionTerminalStatus(st)
 
 /** Naje Motion: create a bespoke ad video directly from this built site's code, preview & real screenshots (admin-only). */
 @Composable private fun BsMotionAdCard(pid: String, siteName: String, currentVersion: Int, preview: Boolean) {
@@ -229,9 +233,10 @@ private fun isMotionFailedStatus(st: String?): Boolean = st in setOf("failed", "
 
     val activeJobId = job.cleanStr("id")
     val activeStatus = job.cleanStr("status")
-    LaunchedEffect(activeJobId, activeStatus, pollResumeTick) {
+    LaunchedEffect(activeJobId, pollResumeTick) {
         val id = activeJobId ?: return@LaunchedEffect
-        if (!isMotionActiveStatus(activeStatus) || preview) return@LaunchedEffect
+        if (preview) return@LaunchedEffect
+        if (isMotionTerminalStatus(activeStatus)) return@LaunchedEffect
         var delayMs = 2000L
         var consecutiveErrors = 0
         var lastProg = job?.optInt("progress", -1) ?: -1
@@ -240,14 +245,19 @@ private fun isMotionFailedStatus(st: String?): Boolean = st in setOf("failed", "
         pollWarning = null
         while (true) {
             delay(delayMs)
-            val res = runCatching { Backend.v1Get("/brand/motion/jobs/$id") }
-            val next = res.getOrNull()
+            val next = try {
+                Backend.v1Get("/brand/motion/jobs/$id")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             if (next != null) {
                 consecutiveErrors = 0
                 pollWarning = null
                 job = next
                 val nextStatus = next.cleanStr("status")
-                if (!isMotionActiveStatus(nextStatus)) break
+                if (isMotionTerminalStatus(nextStatus)) break
                 val nextProg = next.optInt("progress", lastProg)
                 val nextEventCount = next.optJSONArray("events")?.length() ?: lastEventCount
                 if (nextProg != lastProg || nextEventCount != lastEventCount) {
@@ -299,7 +309,7 @@ private fun isMotionFailedStatus(st: String?): Boolean = st in setOf("failed", "
             onChange = { note = it },
             hint = L("مثال: ركّز على سرعة الطلب والعرض الافتتاحي", "e.g. Highlight quick booking and the launch offer")
         )
-        val running = isMotionActiveStatus(activeStatus)
+        val running = activeJobId != null && isMotionOngoingStatus(activeStatus)
         BsBtn(
             text = L("أنشئ إعلان", "Create ad"),
             onClick = ::startMotionAd,
@@ -323,7 +333,7 @@ private fun isMotionFailedStatus(st: String?): Boolean = st in setOf("failed", "
             val stageText = lastEventText ?: motionStageLabel(lastStage ?: st, prog)
             val planTitle = j.optJSONObject("plan").cleanStr("title") ?: L("إعلان الموقع", "Site ad")
             val statusBadge = when {
-                isMotionActiveStatus(st) -> "$prog%"
+                isMotionOngoingStatus(st) -> "$prog%"
                 st == "done" || st == "completed" || st == "ready" -> L("جاهز ✓", "Ready ✓")
                 st == "cancelled" -> L("ملغى", "Cancelled")
                 isMotionFailedStatus(st) -> L("فشل", "Failed")
@@ -335,7 +345,7 @@ private fun isMotionFailedStatus(st: String?): Boolean = st in setOf("failed", "
                     Spacer(Modifier.width(8.dp))
                     Text(statusBadge, color = if (isMotionFailedStatus(st)) W.rose else W.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
-                if (isMotionActiveStatus(st)) {
+                if (isMotionOngoingStatus(st)) {
                     LinearProgressIndicator(
                         progress = { (prog / 100f).coerceIn(0.04f, 1f) },
                         modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)),
@@ -352,7 +362,7 @@ private fun isMotionFailedStatus(st: String?): Boolean = st in setOf("failed", "
                 if (err != null) {
                     Text(err, color = W.rose, fontSize = 11.sp, lineHeight = 16.sp)
                 }
-                if (isMotionActiveStatus(st)) {
+                if (isMotionOngoingStatus(st)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (pollPaused) {
                             BsBtn(

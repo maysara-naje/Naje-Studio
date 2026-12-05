@@ -9,7 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -100,7 +100,7 @@ import org.json.JSONObject
                 Text(if (Lang.en) "Add text, a link, or a file — then ask." else "أضف نصاً أو رابطاً أو ملفاً، بعدين اسأل.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             }
             else -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(notebooks, key = { it.optString("id").ifBlank { it.optString("_id") } }) { n ->
+                itemsIndexed(notebooks, key = { i, n -> learnNotebookKey(n, i) }) { _, n ->
                     val id = n.optString("id").ifBlank { n.optString("_id") }
                     val sc = learnSourceCount(n)
                     Row(Modifier.fillMaxWidth().tile(16.dp).clickable { openId = id }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -170,6 +170,10 @@ import org.json.JSONObject
         },
     )
 }
+
+/** Stable LazyColumn key: server id, falling back to the position so blank ids never collide. */
+internal fun learnNotebookKey(n: JSONObject, index: Int): String =
+    n.optString("id").ifBlank { n.optString("_id") }.ifBlank { "idx_$index" }
 
 private fun learnSourceCount(n: JSONObject): Int {
     if (n.has("sources") && !n.isNull("sources")) {

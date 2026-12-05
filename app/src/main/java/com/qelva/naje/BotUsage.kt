@@ -463,6 +463,22 @@ data class BotPlansSnapshot(
             ?: tiers.firstOrNull()
 }
 
+/**
+ * Computer queue route chain. The mounted queue contract first, then the legacy
+ * bot-scoped alias, then session status (which also carries queue state).
+ * Every hop only fires when the previous route is unmounted ([BotApiResult.ComingSoon]).
+ */
+internal object BotComputerQueueRoutes {
+    const val QUEUE = "/api/computer/queue"
+    const val BOT_QUEUE = "/api/bot/computer/queue"
+    const val STATUS = "/api/computer/status"
+    val statusPaths: List<String> = listOf(QUEUE, BOT_QUEUE, STATUS)
+
+    const val QUEUE_CANCEL = "/api/computer/queue/cancel"
+    const val BOT_QUEUE_LEAVE = "/api/bot/computer/queue"
+    val leavePaths: List<String> = listOf(QUEUE, BOT_QUEUE_LEAVE)
+}
+
 // ── Heavy Computer Quota Queue Models (P11-07) ───────────────────────────────
 
 data class BotComputerQueueState(
@@ -517,6 +533,13 @@ data class BotComputerQueueState(
         }
     }
 }
+
+/**
+ * True only when a leave-queue response explicitly confirms the ticket was cancelled.
+ * `{}` or an unconfirmed body keeps the ticket live in the UI.
+ */
+internal fun isQueueLeaveConfirmed(json: JSONObject): Boolean =
+    json.optBoolean("ok", json.optBoolean("cancelled", json.optBoolean("left", json.optBoolean("disconnected", false))))
 
 // ── Defensive JSON Parsers ───────────────────────────────────────────────────
 

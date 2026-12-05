@@ -18,7 +18,6 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
-import android.util.Base64
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
@@ -485,6 +484,19 @@ object BotApi {
             .build()
     }
 
+    // Voice memo upload client: 2-minute WAV uploads need STT+LLM+TTS server time,
+    // so the generic 45s readTimeout would cut slow-but-healthy uploads. Bounded by
+    // an explicit callTimeout so a stalled socket can never hang forever.
+    private val httpVoiceUpload: OkHttpClient by lazy {
+        http.newBuilder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .callTimeout(150, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+    }
+
     private fun logDebug(msg: String) {
         if (BuildConfig.DEBUG) android.util.Log.w("NajeBotApi", msg)
     }
@@ -569,6 +581,7 @@ object BotApi {
         comingSoonEn: String = "Naje Bot is coming soon to your account.",
         client: OkHttpClient = http,
         acceptErrorJsonWhen: ((Int, JSONObject) -> Boolean)? = null,
+        idempotencyKey: String? = null,
         parse: (JSONObject) -> T,
     ): BotApiResult<T> = withContext(Dispatchers.IO) {
         var force = false
@@ -580,6 +593,9 @@ object BotApi {
             }
             val rb = Request.Builder().url(url).header("Accept", "application/json")
             tok?.let { rb.header("Authorization", "Bearer $it") }
+            // Stable key is reused across the single 401 token-refresh retry so the
+            // server can dedupe the retried request instead of executing it twice.
+            idempotencyKey?.trim()?.takeIf { it.isNotEmpty() }?.let { rb.header("Idempotency-Key", it) }
             when (method.uppercase()) {
                 "GET" -> rb.get()
                 "POST" -> rb.post((body ?: JSONObject()).toString().toRequestBody(JSON_MEDIA))
@@ -2211,29 +2227,32 @@ object BotApi {
         }
     }
 
-    /** `POST /api/bot/forms/:id/cancel` (fallback `POST /api/bot/forms/:id { cancelled: true }`). */
+    /**
+     * `POST /api/bot/forms/:id/cancel` — explicitly cancels a pending secure form.
+     *
+     * There is intentionally NO fallback to `POST /api/bot/forms/:id`: that endpoint
+     * submits field values, so reusing it with `{cancelled:true}` risks the server
+     * interpreting the cancel as an (empty) form submission. When the cancel route is
+     * unmounted the call fails closed to [BotApiResult.ComingSoon] and the form stays
+     * open instead of being silently "submitted".
+     */
     suspend fun cancelSecureForm(formId: String): BotApiResult<Boolean> {
         val cleanId = formId.trim()
         if (cleanId.isEmpty()) {
             return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
         }
         val safeId = URLEncoder.encode(cleanId, "UTF-8")
-        val primary = executeJson(
+        return executeJson(
             method = "POST",
             url = buildUrl("/api/bot/forms/$safeId/cancel"),
             body = JSONObject().put("cancelled", true),
             comingSoonAr = "النماذج الآمنة قريباً على حسابك.",
             comingSoonEn = "Secure forms are coming soon to your account.",
-        ) { json -> json.optBoolean("ok", true) }
-        if (primary !is BotApiResult.ComingSoon) return primary
-
-        return executeJson(
-            method = "POST",
-            url = buildUrl("/api/bot/forms/$safeId"),
-            body = JSONObject().put("cancelled", true),
-            comingSoonAr = "النماذج الآمنة قريباً على حسابك.",
-            comingSoonEn = "Secure forms are coming soon to your account.",
-        ) { json -> json.optBoolean("ok", true) }
+        ) { json ->
+            // Require explicit server confirmation; never treat `{}` as cancelled.
+            if (!isFormCancelConfirmed(json)) error("invalid_cancel_confirmation")
+            true
+        }
     }
 
     // ── Approvals & Editable Draft Cards (P08-03, P08-04) ────────────────────
@@ -2283,12 +2302,18 @@ object BotApi {
     /**
      * `POST /api/bot/approvals/:id` — submits `{ decision: "approve" | "deny", draft? }`.
      * For editable draft approvals, [editedDraft] carries the user's edited `to`/`subject`/`body`.
+     *
+     * Never returns `Success(null)`: a 200 without an `approval`/`item` object (including
+     * an empty 204-style body) is reported as [BotApiResult.Error] so the UI cannot render
+     * the decision as confirmed. The request carries a stable `Idempotency-Key`
+     * (`approval:<id>:<decision>`) reused across the 401 token-refresh retry, so a safe
+     * user retry after an ambiguous failure cannot double-execute an external action.
      */
     suspend fun decideApproval(
         approvalId: String,
         decision: BotApprovalDecision,
         editedDraft: BotMessageDraft? = null,
-    ): BotApiResult<BotApprovalRequest?> {
+    ): BotApiResult<BotApprovalRequest> {
         val cleanId = approvalId.trim()
         if (cleanId.isEmpty()) {
             return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
@@ -2301,9 +2326,10 @@ object BotApi {
             body = body,
             comingSoonAr = "الرد على الموافقات قريباً على حسابك.",
             comingSoonEn = "Responding to approvals is coming soon.",
+            idempotencyKey = botApprovalIdempotencyKey(cleanId, decision),
         ) { json ->
             val obj = json.optJSONObject("approval") ?: json.optJSONObject("item")
-            obj?.let { parseBotApprovalRequest(it) }
+            obj?.let { parseBotApprovalRequest(it) } ?: error("invalid_approval_response")
         }
     }
 
@@ -2318,6 +2344,7 @@ object BotApi {
         comingSoonAr: String = "ميزة ناجي بوت قريباً على حسابك.",
         comingSoonEn: String = "Naje Bot is coming soon to your account.",
         client: OkHttpClient = http,
+        idempotencyKey: String? = null,
         parse: (JSONObject) -> T,
     ): BotApiResult<T> = withContext(Dispatchers.IO) {
         var force = false
@@ -2332,6 +2359,9 @@ object BotApi {
                 .header("Accept", "application/json")
                 .post(bodyBuilder())
             tok?.let { rb.header("Authorization", "Bearer $it") }
+            // Same stable key across the 401 token-refresh retry so the server can
+            // dedupe instead of transcribing/billing the memo twice.
+            idempotencyKey?.trim()?.takeIf { it.isNotEmpty() }?.let { rb.header("Idempotency-Key", it) }
 
             val call = client.newCall(rb.build())
             val response = try {
@@ -2462,7 +2492,8 @@ object BotApi {
     }
 
     /**
-     * `POST /api/bot/channels/identity/code` (fallback `POST /api/bot/channels/:channel/link-code`) —
+     * `POST /api/bot/channels/identity/code` (fallback `POST /api/bot/channels/link-codes`,
+     * then `POST /api/bot/channels/:channel/link-code`) —
      * generates a short-lived one-time identity verification code (P09-05).
      */
     suspend fun createChannelLinkCode(
@@ -2472,91 +2503,144 @@ object BotApi {
         val body = JSONObject().put("channel", channel.wire).apply {
             botId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("botId", it) }
         }
+        val comingSoonAr = "كود ربط الهوية قريباً على حسابك."
+        val comingSoonEn = "Identity linking code is coming soon to your account."
+        fun parse(json: JSONObject): BotIdentityLinkCode =
+            parseBotIdentityLinkCode(json, fallbackChannel = channel) ?: error("invalid_link_code")
+
         val primary = executeJson(
             method = "POST",
-            url = buildUrl("/api/bot/channels/identity/code"),
+            url = buildUrl(BotChannelLinkCodeRoutes.PRIMARY),
             body = body,
-            comingSoonAr = "كود ربط الهوية قريباً على حسابك.",
-            comingSoonEn = "Identity linking code is coming soon to your account.",
-        ) { json -> parseBotIdentityLinkCode(json, fallbackChannel = channel) ?: error("invalid_link_code") }
+            comingSoonAr = comingSoonAr,
+            comingSoonEn = comingSoonEn,
+        ) { json -> parse(json) }
         if (primary !is BotApiResult.ComingSoon) return primary
+
+        val alias = executeJson(
+            method = "POST",
+            url = buildUrl(BotChannelLinkCodeRoutes.LINK_CODES_ALIAS),
+            body = body,
+            comingSoonAr = comingSoonAr,
+            comingSoonEn = comingSoonEn,
+        ) { json -> parse(json) }
+        if (alias !is BotApiResult.ComingSoon) return alias
 
         val safeCh = URLEncoder.encode(channel.wire, "UTF-8")
         return executeJson(
             method = "POST",
-            url = buildUrl("/api/bot/channels/$safeCh/link-code"),
+            url = buildUrl(BotChannelLinkCodeRoutes.legacyChannelPath(safeCh)),
             body = body,
-            comingSoonAr = "كود ربط الهوية قريباً على حسابك.",
-            comingSoonEn = "Identity linking code is coming soon to your account.",
-        ) { json -> parseBotIdentityLinkCode(json, fallbackChannel = channel) ?: error("invalid_link_code") }
+            comingSoonAr = comingSoonAr,
+            comingSoonEn = comingSoonEn,
+        ) { json -> parse(json) }
     }
 
-    /** `DELETE /api/bot/channels/:channel` (fallback `POST /api/bot/channels/:channel/disconnect`). */
+    /**
+     * `DELETE /api/bot/channels/:id` (fallback `POST /api/bot/channels/:id/disconnect`) —
+     * disconnects one channel by its id.
+     *
+     * [channelId] is REQUIRED and is always the path `:id`. Older code put
+     * `channel.wire` ("telegram") in the path and the real id only in the query string,
+     * which addresses a channel *kind* instead of the channel *resource* and could target
+     * the wrong channel if the server ever tolerates that alias.
+     */
     suspend fun disconnectChannel(
         channel: BotChannelKind,
         channelId: String? = null,
         botId: String? = null,
     ): BotApiResult<Boolean> {
-        val safeCh = URLEncoder.encode(channel.wire, "UTF-8")
+        val cleanId = channelId?.trim().orEmpty()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
         val query = mapOf(
-            "id" to channelId?.trim()?.takeIf { it.isNotEmpty() },
             "botId" to botId?.trim()?.takeIf { it.isNotEmpty() },
         )
+        val comingSoonAr = "فصل القناة قريباً على حسابك."
+        val comingSoonEn = "Disconnecting channels is coming soon."
+        fun parseDisconnect(json: JSONObject): Boolean {
+            if (!isDisconnectConfirmed(json)) error("invalid_disconnect_confirmation")
+            return true
+        }
         val primary = executeJson(
             method = "DELETE",
-            url = buildUrl("/api/bot/channels/$safeCh", query),
-            comingSoonAr = "فصل القناة قريباً على حسابك.",
-            comingSoonEn = "Disconnecting channels is coming soon.",
-        ) { json -> json.optBoolean("disconnected", json.optBoolean("ok", true)) }
+            url = buildUrl("/api/bot/channels/$safeId", query),
+            comingSoonAr = comingSoonAr,
+            comingSoonEn = comingSoonEn,
+        ) { json -> parseDisconnect(json) }
         if (primary !is BotApiResult.ComingSoon) return primary
 
         val body = JSONObject().apply {
-            channelId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("id", it) }
+            put("channel", channel.wire)
+            put("id", cleanId)
             botId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("botId", it) }
         }
         return executeJson(
             method = "POST",
-            url = buildUrl("/api/bot/channels/$safeCh/disconnect"),
+            url = buildUrl("/api/bot/channels/$safeId/disconnect"),
             body = body,
-            comingSoonAr = "فصل القناة قريباً على حسابك.",
-            comingSoonEn = "Disconnecting channels is coming soon.",
-        ) { json -> json.optBoolean("disconnected", json.optBoolean("ok", true)) }
+            comingSoonAr = comingSoonAr,
+            comingSoonEn = comingSoonEn,
+        ) { json -> parseDisconnect(json) }
     }
 
-    /** `GET /api/bot/notifications/settings` — fetches server-synced quiet hours & category preferences (P09-06). */
-    suspend fun getNotificationSettings(): BotApiResult<BotNotificationSettings> = executeJson(
-        method = "GET",
-        url = buildUrl("/api/bot/notifications/settings"),
-        comingSoonAr = "مزامنة إعدادات الإشعارات الذكية مع السيرفر قريباً.",
-        comingSoonEn = "Server sync for smart notification settings is coming soon.",
-    ) { json -> parseBotNotificationSettings(json) }
+    /**
+     * `GET /api/bot/notifications/settings` (fallback `GET /api/bot/notifications/preferences`) —
+     * fetches server-synced quiet hours & category preferences (P09-06).
+     */
+    suspend fun getNotificationSettings(): BotApiResult<BotNotificationSettings> {
+        val comingSoonAr = "مزامنة إعدادات الإشعارات الذكية مع السيرفر قريباً."
+        val comingSoonEn = "Server sync for smart notification settings is coming soon."
+        for (path in BotNotificationRoutes.getPaths) {
+            val attempt = executeJson(
+                method = "GET",
+                url = buildUrl(path),
+                comingSoonAr = comingSoonAr,
+                comingSoonEn = comingSoonEn,
+            ) { json -> parseBotNotificationSettings(json) }
+            if (attempt !is BotApiResult.ComingSoon) return attempt
+        }
+        return BotApiResult.ComingSoon(comingSoonAr, comingSoonEn)
+    }
 
-    /** `PUT /api/bot/notifications/settings` (fallback `POST`) — syncs quiet hours & category preferences to server. */
+    /**
+     * `PUT /api/bot/notifications/settings` (fallbacks: `POST` settings, then `PUT`/`POST`
+     * `.../notifications/preferences` with the same method priority and payload) —
+     * syncs quiet hours & category preferences to server.
+     */
     suspend fun updateNotificationSettings(
         settings: BotNotificationSettings,
     ): BotApiResult<BotNotificationSettings> {
         val body = buildBotNotificationSettingsPayload(settings)
-        val primary = executeJson(
-            method = "PUT",
-            url = buildUrl("/api/bot/notifications/settings"),
-            body = body,
-            comingSoonAr = "مزامنة إعدادات الإشعارات الذكية مع السيرفر قريباً.",
-            comingSoonEn = "Server sync for smart notification settings is coming soon.",
-        ) { json -> parseBotNotificationSettings(json, fallback = settings) }
-        if (primary !is BotApiResult.ComingSoon) return primary
-
-        return executeJson(
-            method = "POST",
-            url = buildUrl("/api/bot/notifications/settings"),
-            body = body,
-            comingSoonAr = "مزامنة إعدادات الإشعارات الذكية مع السيرفر قريباً.",
-            comingSoonEn = "Server sync for smart notification settings is coming soon.",
-        ) { json -> parseBotNotificationSettings(json, fallback = settings) }
+        val comingSoonAr = "مزامنة إعدادات الإشعارات الذكية مع السيرفر قريباً."
+        val comingSoonEn = "Server sync for smart notification settings is coming soon."
+        for ((path, method) in BotNotificationRoutes.updateChain) {
+            val attempt = executeJson(
+                method = method,
+                url = buildUrl(path),
+                body = body,
+                comingSoonAr = comingSoonAr,
+                comingSoonEn = comingSoonEn,
+            ) { json -> parseBotNotificationSettings(json, fallback = settings) }
+            if (attempt !is BotApiResult.ComingSoon) return attempt
+        }
+        return BotApiResult.ComingSoon(comingSoonAr, comingSoonEn)
     }
 
     /**
-     * `POST /api/bot/voice-memo` (multipart `audio/wav`, fallback JSON base64 `POST /api/bot/channels/voice-memo`) —
-     * uploads a recorded voice memo for STT transcription + bot turn + optional spoken reply (P09-07).
+     * Voice memo upload (multipart `audio/wav` — P09-07) for STT transcription + bot turn + optional spoken reply.
+     *
+     * - Multipart ONLY: the old JSON base64 fallback is deleted. Base64 inflates a 2-minute
+     *   WAV by +33% and holds 3+ full copies (bytes → base64 string → JSONObject → request
+     *   body) in memory at once, risking OOM on low-end devices plus extra bandwidth/STT cost.
+     * - The same stable `idempotencyKey` (UUID per memo upload) is sent as an
+     *   `Idempotency-Key` header AND a multipart `idempotencyKey` field on every attempt,
+     *   so the single 401 token-refresh retry cannot transcribe/bill the memo twice.
+     * - Uses [httpVoiceUpload] with an explicit call timeout: STT+LLM+TTS takes far longer
+     *   than the generic 45s read timeout, but a stalled socket still cannot hang forever.
+     * - Uploads are validated to ≤ 5 MiB / 2 min before sending ([validateBotVoiceMemo]).
      */
     suspend fun uploadVoiceMemo(
         audioBytes: ByteArray,
@@ -2584,46 +2668,39 @@ object BotApi {
         }
         val safeMime = mimeType.ifBlank { "audio/wav" }
         val mediaType = safeMime.toMediaType()
-        val primary = executeMultipart(
-            url = buildUrl("/api/bot/voice-memo"),
-            bodyBuilder = {
-                MultipartBody.Builder()
-                    .setType(MultipartBody.FORM)
-                    .addFormDataPart("audio", fileName, audioBytes.toRequestBody(mediaType))
-                    .addFormDataPart("mimeType", safeMime)
-                    .addFormDataPart("durationMs", durationMs.coerceAtLeast(0L).toString())
-                    .addFormDataPart("language", language)
-                    .addFormDataPart("wantAudioReply", wantAudioReply.toString())
-                    .apply {
-                        botId?.trim()?.takeIf { it.isNotEmpty() }?.let { addFormDataPart("botId", it) }
-                        conversationId?.trim()?.takeIf { it.isNotEmpty() }?.let { addFormDataPart("conversationId", it) }
-                    }
-                    .build()
-            },
-            comingSoonAr = "المذكرات الصوتية للبوت قريباً على حسابك.",
-            comingSoonEn = "Bot voice memos are coming soon to your account.",
-        ) { json -> parseBotVoiceMemoResult(json) }
-        if (primary !is BotApiResult.ComingSoon) return primary
-
-        val encoded = Base64.encodeToString(audioBytes, Base64.NO_WRAP)
-        val jsonBody = JSONObject()
-            .put("audioBase64", encoded)
-            .put("mimeType", safeMime)
-            .put("fileName", fileName)
-            .put("durationMs", durationMs.coerceAtLeast(0L))
-            .put("language", language)
-            .put("wantAudioReply", wantAudioReply)
-            .apply {
-                botId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("botId", it) }
-                conversationId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("conversationId", it) }
-            }
-        return executeJson(
-            method = "POST",
-            url = buildUrl("/api/bot/channels/voice-memo"),
-            body = jsonBody,
-            comingSoonAr = "المذكرات الصوتية للبوت قريباً على حسابك.",
-            comingSoonEn = "Bot voice memos are coming soon to your account.",
-        ) { json -> parseBotVoiceMemoResult(json) }
+        // Stable for this upload call, reused across routes and the 401 retry.
+        val idempotencyKey = "vm_${java.util.UUID.randomUUID()}"
+        val bodyBuilder = {
+            MultipartBody.Builder()
+                .setType(MultipartBody.FORM)
+                .addFormDataPart("audio", fileName, audioBytes.toRequestBody(mediaType))
+                .addFormDataPart("mimeType", safeMime)
+                .addFormDataPart("durationMs", durationMs.coerceAtLeast(0L).toString())
+                .addFormDataPart("language", language)
+                .addFormDataPart("wantAudioReply", wantAudioReply.toString())
+                .addFormDataPart("idempotencyKey", idempotencyKey)
+                .apply {
+                    botId?.trim()?.takeIf { it.isNotEmpty() }?.let { addFormDataPart("botId", it) }
+                    conversationId?.trim()?.takeIf { it.isNotEmpty() }?.let { addFormDataPart("conversationId", it) }
+                }
+                .build()
+        }
+        val comingSoonAr = "المذكرات الصوتية للبوت قريباً على حسابك."
+        val comingSoonEn = "Bot voice memos are coming soon to your account."
+        // Documented contract first, then the alternate mounted voice routes; all multipart,
+        // each attempt only fires when the previous route is unmounted (ComingSoon).
+        for (path in BotVoiceMemoRoutes.uploadPaths) {
+            val attempt = executeMultipart(
+                url = buildUrl(path),
+                bodyBuilder = bodyBuilder,
+                comingSoonAr = comingSoonAr,
+                comingSoonEn = comingSoonEn,
+                client = httpVoiceUpload,
+                idempotencyKey = idempotencyKey,
+            ) { json -> parseBotVoiceMemoResult(json) }
+            if (attempt !is BotApiResult.ComingSoon) return attempt
+        }
+        return BotApiResult.ComingSoon(comingSoonAr, comingSoonEn)
     }
 
     // ── Pages & Artifacts API (P10-01, P10-02) ───────────────────────────────
@@ -2660,7 +2737,13 @@ object BotApi {
         ) { json -> parseBotPageDocument(json) ?: error("invalid_page_payload") }
     }
 
-    /** `POST /api/bot/pages/:id/share` — generates an unguessable read-only share link for an owned page. */
+    /**
+     * `POST /api/bot/pages/:id/share` — generates an unguessable read-only share link for an owned page.
+     *
+     * Trusts the parser result as-is (which already rejects revoked/expired links):
+     * a stale `shareId`/`shareUrl` echo without an active `shared` state never flips the
+     * result to `shared=true` here. An empty `{}` body is an invalid response, not a share.
+     */
     suspend fun sharePage(pageId: String): BotApiResult<BotPageShareState> {
         val safeId = URLEncoder.encode(pageId.trim(), "UTF-8")
         return executeJson(
@@ -2669,46 +2752,80 @@ object BotApi {
             body = JSONObject(),
             comingSoonAr = "مشاركة الصفحات برابط قريباً على حسابك.",
             comingSoonEn = "Page link sharing is coming soon to your account.",
-        ) { json -> parseBotPageShareState(json).let { st -> if (st.shareUrl != null || st.shareId != null) st.copy(shared = true) else st } }
+        ) { json ->
+            if (!hasAnyShareSignal(json)) error("invalid_share_response")
+            parseBotPageShareState(json)
+        }
     }
 
-    /** `DELETE /api/bot/pages/:id/share` (fallback `POST /api/bot/pages/:id/share/revoke`) — revokes a page share link. */
+    /**
+     * `DELETE /api/bot/pages/:id/share` (fallback `POST /api/bot/pages/:id/share/revoke`) —
+     * revokes a page share link.
+     *
+     * Requires explicit server confirmation (a `revoked`/`deleted`/`ok`/`success` signal or
+     * `shared:false`). If the server still reports `shared:true`, or the body carries no
+     * revocation signal at all (e.g. `{}`), this returns [BotApiResult.Error] and the UI
+     * keeps showing the old link instead of pretending it was revoked.
+     */
     suspend fun revokePageShare(pageId: String): BotApiResult<BotPageShareState> {
         val safeId = URLEncoder.encode(pageId.trim(), "UTF-8")
+        val comingSoonAr = "إلغاء رابط مشاركة الصفحة قريباً على حسابك."
+        val comingSoonEn = "Revoking page share links is coming soon to your account."
+        fun parseRevoke(json: JSONObject): BotPageShareState =
+            parseBotPageRevokeConfirmation(json) ?: error("invalid_revoke_response")
         val primary = executeJson(
             method = "DELETE",
             url = buildUrl("/api/bot/pages/$safeId/share"),
-            comingSoonAr = "إلغاء رابط مشاركة الصفحة قريباً على حسابك.",
-            comingSoonEn = "Revoking page share links is coming soon to your account.",
-        ) { json -> parseBotPageShareState(json).copy(shared = false, shareId = null, shareUrl = null) }
+            comingSoonAr = comingSoonAr,
+            comingSoonEn = comingSoonEn,
+        ) { json -> parseRevoke(json) }
         if (primary !is BotApiResult.ComingSoon) return primary
 
         return executeJson(
             method = "POST",
             url = buildUrl("/api/bot/pages/$safeId/share/revoke"),
             body = JSONObject(),
-            comingSoonAr = "إلغاء رابط مشاركة الصفحة قريباً على حسابك.",
-            comingSoonEn = "Revoking page share links is coming soon to your account.",
-        ) { json -> parseBotPageShareState(json).copy(shared = false, shareId = null, shareUrl = null) }
+            comingSoonAr = comingSoonAr,
+            comingSoonEn = comingSoonEn,
+        ) { json -> parseRevoke(json) }
     }
 
-    /** `PATCH /api/bot/pages/:id` — persists a checklist item toggle on an owned page. */
+    /**
+     * `PATCH /api/bot/pages/:id` — persists a checklist item toggle on an owned page.
+     *
+     * - Every toggle carries a unique `operationId` so the single 401 token-refresh retry
+     *   (plus `Idempotency-Key` header) cannot apply the same toggle twice.
+     * - A 200 with an unparseable/missing page is NOT treated as success: the confirmed
+     *   page is re-fetched via [getPage] to reconcile. Only a confirmed document (or a
+     *   propagated error/ComingSoon) is returned, so concurrent edits from another device
+     *   surface as the server's truth instead of a silent `null`.
+     */
     suspend fun updatePageChecklistItem(
         pageId: String,
         blockId: String,
         itemId: String,
         checked: Boolean,
     ): BotApiResult<BotPageDocument?> {
-        val safeId = URLEncoder.encode(pageId.trim(), "UTF-8")
-        val body = JSONObject()
-            .put("checklistToggle", JSONObject().put("blockId", blockId).put("itemId", itemId).put("checked", checked))
-        return executeJson(
+        val cleanPageId = pageId.trim()
+        val safeId = URLEncoder.encode(cleanPageId, "UTF-8")
+        val operationId = newBotOperationId("chk")
+        val body = buildPageChecklistTogglePayload(blockId, itemId, checked, operationId)
+        val res = executeJson(
             method = "PATCH",
             url = buildUrl("/api/bot/pages/$safeId"),
             body = body,
             comingSoonAr = "تحديث قائمة التحقق قريباً على حسابك.",
             comingSoonEn = "Checklist sync is coming soon to your account.",
+            idempotencyKey = operationId,
         ) { json -> parseBotPageDocument(json) }
+        if (res is BotApiResult.Success && res.data == null) {
+            return when (val fresh = getPage(cleanPageId)) {
+                is BotApiResult.Success -> BotApiResult.Success(fresh.data)
+                is BotApiResult.ComingSoon -> BotApiResult.ComingSoon(fresh.messageAr, fresh.messageEn)
+                is BotApiResult.Error -> BotApiResult.Error(fresh.error, fresh.httpCode)
+            }
+        }
+        return res
     }
 
     /** `GET /api/bot/artifacts` — lists sandboxed HTML/chart artifacts owned by the caller. */
@@ -2781,61 +2898,70 @@ object BotApi {
     }
 
     /**
-     * `GET /api/bot/computer/queue` (fallback `GET /api/computer/queue`, then `GET /api/computer/status`) —
-     * checks whether the caller's heavy computer is currently queued («بالدور») and its live position.
+     * `GET /api/computer/queue` (fallbacks: `GET /api/bot/computer/queue`, then
+     * `GET /api/computer/status`) — checks whether the caller's heavy computer is currently
+     * queued («بالدور») and its live position.
+     *
+     * Never synthesizes `queued=false` on an unparseable payload: a 200 that carries no
+     * queue state is an invalid response ([BotApiResult.Error]), so the UI keeps the last
+     * known queue card instead of hiding an active wait.
      */
     suspend fun getComputerQueueStatus(sessionId: String? = null): BotApiResult<BotComputerQueueState> {
         val query = mapOf("sessionId" to sessionId?.trim()?.takeIf { it.isNotEmpty() })
         val acceptQueued: (Int, JSONObject) -> Boolean = { _, json ->
             parseBotComputerQueueState(json)?.isActiveQueue == true
         }
-        val primary = executeJson(
-            method = "GET",
-            url = buildUrl("/api/bot/computer/queue", query),
-            comingSoonAr = "حالة طابور الكمبيوتر القوي قريباً على حسابك.",
-            comingSoonEn = "Heavy computer queue status is coming soon.",
-            acceptErrorJsonWhen = acceptQueued,
-        ) { json -> parseBotComputerQueueState(json) ?: BotComputerQueueState(queued = false) }
-        if (primary !is BotApiResult.ComingSoon) return primary
-
-        val secondary = executeJson(
-            method = "GET",
-            url = buildUrl("/api/computer/queue", query),
-            comingSoonAr = "حالة طابور الكمبيوتر القوي قريباً على حسابك.",
-            comingSoonEn = "Heavy computer queue status is coming soon.",
-            acceptErrorJsonWhen = acceptQueued,
-        ) { json -> parseBotComputerQueueState(json) ?: BotComputerQueueState(queued = false) }
-        if (secondary !is BotApiResult.ComingSoon) return secondary
-
-        return executeJson(
-            method = "GET",
-            url = buildUrl("/api/computer/status", query),
-            comingSoonAr = "حالة طابور الكمبيوتر القوي قريباً على حسابك.",
-            comingSoonEn = "Heavy computer queue status is coming soon.",
-            acceptErrorJsonWhen = acceptQueued,
-        ) { json -> parseBotComputerQueueState(json) ?: BotComputerQueueState(queued = false) }
+        val comingSoonAr = "حالة طابور الكمبيوتر القوي قريباً على حسابك."
+        val comingSoonEn = "Heavy computer queue status is coming soon."
+        for (path in BotComputerQueueRoutes.statusPaths) {
+            val attempt = executeJson(
+                method = "GET",
+                url = buildUrl(path, query),
+                comingSoonAr = comingSoonAr,
+                comingSoonEn = comingSoonEn,
+                acceptErrorJsonWhen = acceptQueued,
+            ) { json -> parseBotComputerQueueState(json) ?: error("invalid_queue_state") }
+            if (attempt !is BotApiResult.ComingSoon) return attempt
+        }
+        return BotApiResult.ComingSoon(comingSoonAr, comingSoonEn)
     }
 
-    /** `DELETE /api/bot/computer/queue` (fallback `POST /api/computer/queue/cancel`) — leaves the waiting queue. */
+    /**
+     * Leaves the waiting queue: `DELETE /api/computer/queue` (fallbacks:
+     * `DELETE /api/bot/computer/queue`, then `POST /api/computer/queue/cancel`).
+     *
+     * Requires explicit server confirmation (`ok`/`cancelled`/`left`/`disconnected`).
+     * A 200 with no confirmation (e.g. `{}`) returns [BotApiResult.Error] so the ticket
+     * stays live in the UI instead of the user believing the wait was cancelled while a
+     * computer session — and its quota burn — may still start.
+     */
     suspend fun leaveComputerQueue(ticketId: String? = null): BotApiResult<Boolean> {
         val query = mapOf("ticketId" to ticketId?.trim()?.takeIf { it.isNotEmpty() })
-        val primary = executeJson(
-            method = "DELETE",
-            url = buildUrl("/api/bot/computer/queue", query),
-            comingSoonAr = "إلغاء الانتظار في الدور قريباً على حسابك.",
-            comingSoonEn = "Leaving the computer queue is coming soon.",
-        ) { json -> json.optBoolean("ok", true) }
-        if (primary !is BotApiResult.ComingSoon) return primary
+        val comingSoonAr = "إلغاء الانتظار في الدور قريباً على حسابك."
+        val comingSoonEn = "Leaving the computer queue is coming soon."
+        fun parseLeave(json: JSONObject): Boolean {
+            if (!isQueueLeaveConfirmed(json)) error("invalid_leave_confirmation")
+            return true
+        }
+        for (path in BotComputerQueueRoutes.leavePaths) {
+            val attempt = executeJson(
+                method = "DELETE",
+                url = buildUrl(path, query),
+                comingSoonAr = comingSoonAr,
+                comingSoonEn = comingSoonEn,
+            ) { json -> parseLeave(json) }
+            if (attempt !is BotApiResult.ComingSoon) return attempt
+        }
 
         val body = JSONObject().apply {
             ticketId?.trim()?.takeIf { it.isNotEmpty() }?.let { put("ticketId", it) }
         }
         return executeJson(
             method = "POST",
-            url = buildUrl("/api/computer/queue/cancel"),
+            url = buildUrl(BotComputerQueueRoutes.QUEUE_CANCEL),
             body = body,
-            comingSoonAr = "إلغاء الانتظار في الدور قريباً على حسابك.",
-            comingSoonEn = "Leaving the computer queue is coming soon.",
-        ) { json -> json.optBoolean("ok", true) }
+            comingSoonAr = comingSoonAr,
+            comingSoonEn = comingSoonEn,
+        ) { json -> parseLeave(json) }
     }
 }

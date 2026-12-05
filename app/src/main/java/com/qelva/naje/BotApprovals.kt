@@ -393,6 +393,13 @@ fun parseBotApprovalList(json: JSONObject): List<BotApprovalRequest> {
     }
 }
 
+/**
+ * Stable idempotency key for one approval decision (`approval:<id>:<decision>`), reused
+ * across the 401 token-refresh retry so a safe user retry cannot double-execute the action.
+ */
+internal fun botApprovalIdempotencyKey(approvalId: String, decision: BotApprovalDecision): String =
+    "approval:${approvalId.trim()}:${decision.wire}"
+
 fun buildBotApprovalDecisionPayload(
     decision: BotApprovalDecision,
     editedDraft: BotMessageDraft? = null,
@@ -1163,9 +1170,9 @@ fun BotApprovalsScreenSheet(
         scope.launch {
             when (val res = BotApi.decideApproval(approval.id, decision, editedDraft)) {
                 is BotApiResult.Success -> {
-                    val fallbackStatus = if (decision == BotApprovalDecision.APPROVE) BotApprovalStatus.APPROVED else BotApprovalStatus.DENIED
-                    val updated = res.data ?: approval.copy(status = fallbackStatus, draft = editedDraft ?: approval.draft)
-                    approvals = upsertBotApproval(approvals, updated)
+                    // Only the server-confirmed approval replaces local state: decideApproval
+                    // never returns Success(null), so reaching here means the decision was recorded.
+                    approvals = upsertBotApproval(approvals, res.data)
                     BotApprovalBadge.update(approvals)
                 }
                 is BotApiResult.ComingSoon -> {

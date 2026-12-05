@@ -1748,10 +1748,30 @@ private fun NajeComputerDesktopScreen(
                                         if (busyAction != null) return@BotComputerQueueCard
                                         scope.launch {
                                             busyAction = "queue"
-                                            runCatching { BotApi.leaveComputerQueue(activeQueue.ticketId) }
-                                            queueState = null
-                                            busyAction = null
-                                            onClose(true)
+                                            // Only close on explicit server confirmation: an ambiguous
+                                            // response keeps the ticket live so a computer session
+                                            // (and its quota burn) cannot start unnoticed.
+                                            when (val lr = BotApi.leaveComputerQueue(activeQueue.ticketId)) {
+                                                is BotApiResult.Success -> {
+                                                    if (lr.data) {
+                                                        queueState = null
+                                                        busyAction = null
+                                                        onClose(true)
+                                                    } else {
+                                                        busyAction = null
+                                                    }
+                                                }
+                                                is BotApiResult.ComingSoon -> {
+                                                    busyAction = null
+                                                }
+                                                is BotApiResult.Error -> {
+                                                    errorMsg = nc(
+                                                        "تعذّر إلغاء الانتظار: ${lr.error.messageAr}",
+                                                        "Could not leave the queue: ${lr.error.messageEn}",
+                                                    )
+                                                    busyAction = null
+                                                }
+                                            }
                                         }
                                     },
                                 )

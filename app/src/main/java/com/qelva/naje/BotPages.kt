@@ -177,9 +177,17 @@ data class BotPageShareState(
     val shareUrl: String? = null,
     val sharedAt: Long? = null,
     val revokedAt: Long? = null,
+    val expiresAt: Long? = null,
 ) {
     val activeShareUrl: String?
         get() = if (shared) shareUrl?.trim()?.takeIf { it.isNotEmpty() } else null
+
+    /** True when [expiresAt] is set and already in the past. */
+    val isExpired: Boolean
+        get() {
+            val exp = expiresAt ?: return false
+            return exp > 0L && exp <= System.currentTimeMillis()
+        }
 }
 
 data class BotPageDocument(
@@ -820,15 +828,77 @@ fun parseBotPageShareState(json: JSONObject?): BotPageShareState {
     } else {
         !explicitlyRevoked && (shareId != null || shareUrl != null)
     }
-    val effectiveShared = sharedFlag && !explicitlyRevoked
+    // An expired link is not active even if the server still echoes shareId/shareUrl:
+    // never derive `shared=true` from the mere presence of id/url fields.
+    val expiresAt = shareObj.pLong("expiresAt", "expires_at")
+    val expired = expiresAt != null && expiresAt > 0L && expiresAt <= System.currentTimeMillis()
+    val effectiveShared = sharedFlag && !explicitlyRevoked && !expired
     return BotPageShareState(
         shared = effectiveShared,
         shareId = if (effectiveShared) shareId else null,
         shareUrl = if (effectiveShared) shareUrl else null,
         sharedAt = shareObj.pLong("sharedAt", "shared_at"),
         revokedAt = revokedAt,
+        expiresAt = expiresAt,
     )
 }
+
+private fun shareSignalContainer(json: JSONObject): JSONObject =
+    json.optJSONObject("share") ?: json
+
+/** True when the payload carries any share-state field (nested `share` object or flat). */
+internal fun hasAnyShareSignal(json: JSONObject): Boolean {
+    if (json.has("share")) return true
+    val o = shareSignalContainer(json)
+    return listOf(
+        "shared", "isPublic", "public",
+        "shareId", "share_id", "publicId", "public_id", "token",
+        "shareUrl", "share_url", "publicUrl", "public_url", "url",
+        "sharedAt", "shared_at", "revoked", "revokedAt", "revoked_at",
+        "expiresAt", "expires_at",
+    ).any { o.has(it) }
+}
+
+/** True when the payload carries any revocation-confirmation field. */
+internal fun hasAnyRevokeSignal(json: JSONObject): Boolean {
+    if (json.has("share")) return hasAnyShareSignal(json)
+    val o = shareSignalContainer(json)
+    return listOf(
+        "revoked", "revokedAt", "revoked_at", "deleted",
+        "ok", "success", "shared", "isPublic", "public",
+    ).any { o.has(it) }
+}
+
+/**
+ * Parses a revoke-share response into the cleared share state, or returns null when the
+ * response does NOT explicitly confirm revocation (no revoke signal, or the server still
+ * reports `shared:true`). Callers must treat null as a failed revoke and keep the old link.
+ */
+internal fun parseBotPageRevokeConfirmation(json: JSONObject): BotPageShareState? {
+    if (!hasAnyRevokeSignal(json)) return null
+    val state = parseBotPageShareState(json)
+    if (state.shared) return null
+    return state.copy(
+        shared = false,
+        shareId = null,
+        shareUrl = null,
+        revokedAt = state.revokedAt ?: System.currentTimeMillis(),
+    )
+}
+
+/** Builds the `PATCH /api/bot/pages/:id` checklist-toggle body with an idempotency operation id. */
+internal fun buildPageChecklistTogglePayload(
+    blockId: String,
+    itemId: String,
+    checked: Boolean,
+    operationId: String,
+): JSONObject = JSONObject()
+    .put("operationId", operationId)
+    .put("checklistToggle", JSONObject().put("blockId", blockId).put("itemId", itemId).put("checked", checked))
+
+/** Unique per-attempt operation id (`<prefix>_<uuid>`) for idempotent mutations + retries. */
+internal fun newBotOperationId(prefix: String): String =
+    "${prefix.trim().ifBlank { "op" }}_${java.util.UUID.randomUUID()}"
 
 fun parseBotPageBlocks(arr: JSONArray?): List<BotPageBlock> {
     if (arr == null || arr.length() == 0) return emptyList()
@@ -1439,8 +1509,20 @@ fun BotPageViewerDialog(
                     if (!preview) {
                         scope.launch {
                             when (val res = BotApi.updatePageChecklistItem(cur.id, blockId, itemId, checked)) {
-                                is BotApiResult.Success -> res.data?.let { page = it }
-                                else -> Unit
+                                is BotApiResult.Success -> {
+                                    // Server-confirmed document wins (reconciles concurrent
+                                    // edits from another device); null keeps the optimistic toggle.
+                                    res.data?.let { page = it }
+                                }
+                                is BotApiResult.ComingSoon -> {
+                                    // Server has no checklist sync yet: keep the optimistic
+                                    // toggle locally, it will reconcile on next refresh.
+                                }
+                                is BotApiResult.Error -> {
+                                    errorBanner = res.error
+                                    // Revert the optimistic toggle to the last confirmed page.
+                                    page = cur
+                                }
                             }
                         }
                     }
@@ -1487,7 +1569,9 @@ fun BotPageViewerDialog(
                         scope.launch {
                             when (val res = BotApi.revokePageShare(cur.id)) {
                                 is BotApiResult.Success -> {
-                                    page = cur.copy(share = res.data.copy(shared = false, shareId = null, shareUrl = null))
+                                    // revokePageShare only succeeds on explicit server confirmation,
+                                    // so its state (cleared + server revokedAt) is used as-is.
+                                    page = cur.copy(share = res.data)
                                     Toast.makeText(ctx, bp("تم إلغاء رابط المشاركة", "Share link revoked"), Toast.LENGTH_SHORT).show()
                                 }
                                 is BotApiResult.ComingSoon -> {

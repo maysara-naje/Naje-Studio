@@ -196,9 +196,7 @@ fun StudiosHub(open: (Studio) -> Unit) {
                         Text(s.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                         Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
                     }
-                    val need = STUDIO_MIN_TIER[s.id] ?: 0
-                    if (s.id == "brand" && UserTier.known && !BrandAccess.allowed) Icon(Icons.Outlined.Lock, null, Modifier.padding(start = 10.dp).size(16.dp), tint = Muted)
-                    else if (need > 0 && UserTier.known && locked(need)) Icon(Icons.Outlined.Lock, null, Modifier.padding(start = 10.dp).size(16.dp), tint = Muted)
+                    if (UserTier.known && studioLocked(s.id)) Icon(Icons.Outlined.Lock, null, Modifier.padding(start = 10.dp).size(16.dp), tint = Muted)
                     else Text(pts, Modifier.padding(start = 12.dp), color = Muted, fontSize = 12.sp)
                 } } } } }
     }
@@ -391,7 +389,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
     var prompt by remember { mutableStateOf(if (preview) when (s.id) { "ident" -> tr(R.string.s_02312c81); "ad" -> tr(R.string.s_af0eee04); else -> tr(R.string.s_f0b80743) } else "") }
     var name by remember { mutableStateOf(if (preview && s.id == "ident") tr(R.string.s_e62ff0a8) else "") }
     var status by remember { mutableStateOf<String?>(null) }; var err by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }; var result by remember { mutableStateOf<List<String>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }; var sharing by remember { mutableStateOf(false) }; var result by remember { mutableStateOf<List<String>>(emptyList()) }
     var notes by remember { mutableStateOf<String?>(if (preview) tr(R.string.s_c5f1a8a1) else null) }
     val scope = rememberCoroutineScope()
     val adPro = remember { AdPro() }; val produceRef = remember { mutableStateOf<() -> Unit>({}) }
@@ -416,12 +414,12 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
         }
         if (s.formats.isNotEmpty() && s.id != "ad" && !(s.id == "ident" && mode in listOf(tr(R.string.s_02a21ca6), tr(R.string.s_19b8ea4c), tr(R.string.s_86c74bcc)))) Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState())) { s.formats.forEach { f -> val need = if (s.id == "ad") needVideo(f.second.toIntOrNull() ?: 0, "720p") else 0; val lk = locked(need)
             FilterChip(f == fmt, { if (lk) PayGate.show = true else fmt = f }, { Text(f.first) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp), trailingIcon = if (lk) ({ Icon(Icons.Outlined.Lock, TIER_NAME[need], Modifier.size(14.dp)) }) else null) } }
-        val produce: () -> Unit = { busy = true; err = null; result = emptyList(); notes = null; status = tr(R.string.s_3c7255bc)
+        val produce: () -> Unit = { if (!busy) { busy = true; err = null; result = emptyList(); notes = null; status = tr(R.string.s_3c7255bc)
             scope.launch {
                 if (preview) { delay(300); status = null; notes = tr(R.string.s_c1a11b69); busy = false; return@launch }
                 if (studioLocked(s.id)) { PayGate.show = true; status = null; busy = false; return@launch }
                 val gm = s.genMode(mode)
-                val b = JSONObject().put("prompt", prompt).put("mode", gm).put("logoName", name).put("complexity", "high")
+                val b = JSONObject().put("prompt", prompt).put("mode", gm).put("logoName", name).put("complexity", "high").put("idempotencyKey", newIdempotencyKey())
                 when (s.id) {
                     "creative" -> b.put("identityFormat", mapOf(tr(R.string.s_7c1243f9) to "social_post", tr(R.string.s_17d305df) to "story", tr(R.string.s_0aeb9a08) to "business_card", tr(R.string.s_3de8c8c2) to "youtube_cover")[mode])
                     "imagine" -> b.put("identityFormat", "social_post")
@@ -432,7 +430,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
                 if (motion != null || (s.id == "ad" && mode == tr(R.string.s_f58f599d))) {
                     // Same endpoint as web NajeIdent / NajeAd: /api/naje-ad/generate → generation_jobs
                     val kindLine = when (motion) { "intro" -> "Brand intro sting before content"; "outro" -> "Brand outro with a clear call to action"; "both" -> "Intro then outro"; "logo" -> "Logo animation reveal"; else -> "Short video ad" }
-                    val nb = JSONObject().put("prompt", "$kindLine for ${name.ifBlank { prompt.take(40) }}. $prompt").put("duration", if (s.id == "ad") (fmt?.second ?: "8").toInt() else 10)
+                    val nb = JSONObject().put("prompt", "$kindLine for ${name.ifBlank { prompt.take(40) }}. $prompt").put("idempotencyKey", newIdempotencyKey()).put("duration", if (s.id == "ad") (fmt?.second ?: "8").toInt() else 10)
                         .put("aspectRatio", if (s.id == "ident") (fmt?.second ?: "16:9") else "16:9").put("resolution", "720p").put("model", "omni-1.2").apply { if (s.id == "ident") put("surface", "motion") }.put("productName", name.ifBlank { prompt.take(40) })
                     if (s.id == "ad") { nb.put("duration", adPro.duration)
                         nb.put("beatInterval", adPro.beatInterval ?: JSONObject.NULL).put("beats", org.json.JSONArray(adPro.beats.map { JSONObject().put("from", it.first).put("to", it.second).put("text", it.third) }))
@@ -447,19 +445,24 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
                         val done = Backend.pollJob(jid, false) { status = tr(R.string.s_cdbce2dd, it) }
                         result = extractGeneratedMedia(done, "video")
                         MediaLibrary.saveAll(ctx, result, prompt = prompt.take(300), source = s.id)
-                    result.forEach { Local.addFile(ctx, it, s.name) }; adRecentTick++ }.onFailure { if ((it as? ApiError)?.code == 402) PayGate.show = true else { val m = it.message.orEmpty(); err = if (m.contains("refund", true) || m.contains("returned", true) || m.contains("أُعيد") || m.contains("رجّع")) (if (Lang.en) "Generation failed — your points were returned." else "التوليد فشل — رجّعنا نقاطك.") else m.ifBlank { tr(R.string.s_eb653a7c) } } }
+                    result.forEach { Local.addFile(ctx, it, s.name) }; adRecentTick++ }.onFailure { e ->
+                        if (e is kotlinx.coroutines.CancellationException) { status = null; busy = false; throw e }
+                        err = genErrorText(e) }
                     status = null; busy = false; return@launch
                 }
-                runCatching { Backend.creatively(b) }.onSuccess { j ->
+                runCatching {
+                    val j = Backend.creatively(b)
                     if (j.optString("type") == "video_operation") {
-                        val op = j.getString("operationName"); var tries = 0
+                        val op = j.optString("operationName")
+                        if (op.isBlank()) throw ApiError(j.optString("error").ifBlank { tr(R.string.s_1e6d2e6b) })
+                        var tries = 0
                         while (tries++ < 60) { status = tr(R.string.s_9e26629f, tries * 5); delay(5000)
                             val st = runCatching { Backend.videoStatus(op) }.getOrNull() ?: continue
                             if (st.optBoolean("done") || st.optString("status") in listOf("done", "completed")) { result = listOf(Backend.videoDownloadUrl(op)); break }
-                            if (st.optString("error").isNotBlank()) { val e = st.optString("error"); err = if (st.optBoolean("refunded") || e.contains("refund", true)) (if (Lang.en) "Generation failed — your points were returned." else "التوليد فشل — رجّعنا نقاطك.") else e; break } }
-                        if (result.isEmpty() && err == null) err = tr(R.string.s_eb653a7c)
+                            if (st.optString("error").isNotBlank()) throw ApiError(st.optString("error"), refunded = st.optBoolean("refunded", false)) }
+                        if (result.isEmpty()) throw ApiError(tr(R.string.s_eb653a7c))
                     } else if (j.optString("jobId").isNotBlank() && j.optString("imageUrl").isBlank()) {
-                        val done = Backend.pollJob(j.getString("jobId"), false) { status = tr(R.string.s_0b1afb6f, it) }
+                        val done = Backend.pollJob(j.optString("jobId"), false) { status = tr(R.string.s_0b1afb6f, it) }
                         result = findMedia(done)
                     } else {
                         result = listOfNotNull(j.optString("imageUrl").takeIf { it.isNotBlank() }?.let { if (it.startsWith("/")) BuildConfig.API_BASE + it else it }) + findMedia(j.opt("images"))
@@ -467,8 +470,10 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
                     }
                     MediaLibrary.saveAll(ctx, result, prompt = prompt.take(300), source = s.id)
                     result.forEach { Local.addFile(ctx, it, s.name) }
-                }.onFailure { err = it.message }
-                status = null; busy = false } }
+                }.onFailure { e ->
+                    if (e is kotlinx.coroutines.CancellationException) { status = null; busy = false; throw e }
+                    err = genErrorText(e) }
+                status = null; busy = false } } }
         produceRef.value = produce
         if (!adVid) Button(produce,
             Modifier.fillMaxWidth().padding(top = 18.dp).height(52.dp), enabled = !busy && prompt.isNotBlank(), shape = RoundedCornerShape(12.dp)) {
@@ -484,37 +489,47 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
             val shareUrl = result.first()
             TextButton({
                 // DETAILS #141: share the file bytes, not a bare link
+                if (!sharing) { sharing = true
                 scope.launch {
                     runCatching {
-                        val dir = java.io.File(ctx.cacheDir, "shared").apply { mkdirs() }
-                        val ext = when {
-                            shareUrl.contains(".mp4") || shareUrl.contains("video") -> "mp4"
-                            shareUrl.contains(".png") -> "png"
-                            shareUrl.contains(".jpg") || shareUrl.contains(".jpeg") -> "jpg"
-                            else -> "mp4"
+                        withContext(Dispatchers.IO) {
+                            val dir = java.io.File(ctx.cacheDir, "shared").apply { mkdirs() }
+                            val ext = when {
+                                shareUrl.contains(".mp4") || shareUrl.contains("video") -> "mp4"
+                                shareUrl.contains(".png") -> "png"
+                                else -> "jpg"
+                            }
+                            // Unique file per share so two rapid taps never write the same file at once.
+                            val f = java.io.File(dir, "naje-ad-${System.currentTimeMillis()}.$ext")
+                            dir.listFiles { d, n -> n.startsWith("naje-ad-") }?.sortedBy { it.lastModified() }?.dropLast(3)?.forEach { runCatching { it.delete() } }
+                            if (shareUrl.startsWith("file://")) {
+                                val src = java.io.File(shareUrl.removePrefix("file://"))
+                                if (src.length() > 200L * 1024 * 1024) throw ApiError(if (Lang.en) "File is too large to share." else "الملف كبير وما بينفع مشاركته.")
+                                src.copyTo(f, true)
+                            } else Backend.downloadToFile(shareUrl, f)
+                            f
+                        }.let { f ->
+                            val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+                            ctx.startActivity(android.content.Intent.createChooser(
+                                android.content.Intent(android.content.Intent.ACTION_SEND).setType(shareMimeForExt(f.extension))
+                                    .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                                if (Lang.en) "Share ad" else "شارك الإعلان"))
                         }
-                        val f = java.io.File(dir, "naje-ad.$ext")
-                        if (shareUrl.startsWith("file://")) java.io.File(shareUrl.removePrefix("file://")).copyTo(f, true)
-                        else withContext(Dispatchers.IO) {
-                            java.net.URL(shareUrl).openStream().use { inp -> f.outputStream().use { inp.copyTo(it) } }
-                        }
-                        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
-                        val mime = if (ext == "mp4") "video/mp4" else "image/$ext"
-                        ctx.startActivity(android.content.Intent.createChooser(
-                            android.content.Intent(android.content.Intent.ACTION_SEND).setType(mime)
-                                .putExtra(android.content.Intent.EXTRA_STREAM, uri)
-                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                            if (Lang.en) "Share ad" else "شارك الإعلان"))
-                    }.onFailure {
-                        android.widget.Toast.makeText(ctx, it.message ?: "—", android.widget.Toast.LENGTH_SHORT).show()
+                    }.onFailure { e ->
+                        if (e !is kotlinx.coroutines.CancellationException)
+                            android.widget.Toast.makeText(ctx, genErrorText(e), android.widget.Toast.LENGTH_SHORT).show()
                     }
-                }
-            }, Modifier.padding(top = 8.dp)) { Icon(Icons.Outlined.Share, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Share file" else "شارك الملف") }
+                    sharing = false
+                } }
+            }, Modifier.padding(top = 8.dp), enabled = !sharing) { Icon(Icons.Outlined.Share, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Share file" else "شارك الملف") }
         }
         if (s.id == "ad" && lastJob != null && result.isNotEmpty() && !busy) Column(Modifier.padding(top = 12.dp)) {
             // web NajeAd: /api/naje-ad/edit {jobId, instruction} and /api/naje-ad/extend {jobId}
-            fun follow(path: String, body: JSONObject) { busy = true; err = null; scope.launch { runCatching { val j = Backend.call(path, body); val jid = j.optString("jobId").ifBlank { throw ApiError(j.optString("error").ifBlank { tr(R.string.s_b1cd8cbc) }) }; lastJob = jid
-                val done = Backend.pollJob(jid, false) { status = tr(R.string.s_36ea0ed4, it) }; result = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { it.startsWith("http") }) + findMedia(done)).distinct() }.onFailure { err = it.message }; status = null; busy = false } }
+            fun follow(path: String, body: JSONObject) { if (busy) return; busy = true; err = null; scope.launch { runCatching { body.put("idempotencyKey", newIdempotencyKey()); val j = Backend.call(path, body); val jid = j.optString("jobId").ifBlank { throw ApiError(j.optString("error").ifBlank { tr(R.string.s_b1cd8cbc) }) }; lastJob = jid
+                val done = Backend.pollJob(jid, false) { status = tr(R.string.s_36ea0ed4, it) }; result = (listOfNotNull(done.optString("permanentMediaUrl").takeIf { it.startsWith("http") }) + findMedia(done)).distinct() }.onFailure { e ->
+                    if (e is kotlinx.coroutines.CancellationException) { status = null; busy = false; throw e }
+                    err = genErrorText(e) }; status = null; busy = false } }
             OutlinedTextField(editText, { editText = it }, Modifier.fillMaxWidth(), label = { Text(tr(R.string.s_eae4c59e)) }, shape = RoundedCornerShape(12.dp))
             Row(Modifier.padding(top = 8.dp)) { Button({ follow("/api/naje-ad/edit", JSONObject().put("jobId", lastJob).put("instruction", editText.trim())); editText = "" }, enabled = editText.isNotBlank(), shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_b453ea20)) }
                 Spacer(Modifier.width(8.dp)); OutlinedButton({ follow("/api/naje-ad/extend", JSONObject().put("jobId", lastJob)) }, shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_436495be)) } }
@@ -545,25 +560,69 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
                 Text(v.optString("prompt").take(40), Modifier.align(Alignment.BottomStart).padding(8.dp), fontSize = 10.sp, color = Muted, maxLines = 1) } } } }
 }
 
+/** One favorites row: the saved chat message behind it, resolved for display in one batch query. */
+private data class FavItem(val docId: String, val messageId: String, val createdAt: Long, val text: String, val chatId: String?, val media: List<String>)
+
 @Composable
 fun ListStudio(s: Studio, preview: Boolean) {
-    var items by remember { mutableStateOf<List<Pair<String, String>>?>(null) }; var err by remember { mutableStateOf<String?>(null) }
-    var ids by remember { mutableStateOf<List<String>>(emptyList()) }; var mem by remember { mutableStateOf<Pair<String, String>?>(if (preview && PreviewFlags.screen == "memory") "p1" to tr(R.string.s_5ee6394f) else null) }
-    LaunchedEffect(s.id) {
-        if (preview) { items = if (s.id == "projects") listOf(tr(R.string.s_5ee6394f) to tr(R.string.s_c0f7fdab), tr(R.string.s_22592970) to tr(R.string.s_8b09fcf6)) else listOf(tr(R.string.s_75e5e23b) to tr(R.string.s_22d88250), tr(R.string.s_ad28673a) to tr(R.string.s_f58f599d)); return@LaunchedEffect }
-        runCatching { val r = Backend.listOwned(s.id, "ownerId").ifEmpty { Backend.listOwned(s.id, "userId") }
-            ids = r.map { it.optString("_id") }
-            r.map { o -> (o.optString("title").ifBlank { o.optString("name") }.ifBlank { o.optString("prompt").take(50) }.ifBlank { tr(R.string.s_64997986) }) to o.optString("_updated").take(10) } }
-            .onSuccess { items = it }.onFailure { err = it.message }
+    // Only favorites reaches here (projects is routed to ProjectsScreen, which owns MemorySheet).
+    var items by remember { mutableStateOf<List<FavItem>?>(null) }; var err by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    var open by remember { mutableStateOf<FavItem?>(null) }
+    LaunchedEffect(s.id, reload) {
+        if (preview) { items = listOf(
+            FavItem("d1", "m1", System.currentTimeMillis(), tr(R.string.s_75e5e23b), "c1", emptyList()),
+            FavItem("d2", "m2", System.currentTimeMillis() - 86400000L, tr(R.string.s_ad28673a), "c2", emptyList())); return@LaunchedEffect }
+        runCatching {
+            val favs = Backend.fsQuery("favorites", mapOf("ownerId" to (Backend.uid ?: ""))).sortedByDescending { it.optLong("createdAt") }
+            val ids = favs.map { it.optString("messageId") }.filter { it.isNotBlank() }.toSet()
+            val msgs = if (ids.isEmpty()) emptyMap() else runCatching { Backend.fsQuery("messages", mapOf("ownerId" to (Backend.uid ?: "")), 200) }
+                .getOrDefault(emptyList()).filter { it.optString("_id") in ids }.associateBy { it.optString("_id") }
+            favs.map { f ->
+                val mid = f.optString("messageId"); val m = msgs[mid]
+                FavItem(f.optString("_id"), mid, f.optLong("createdAt"), m?.optString("content").orEmpty(), m?.optString("chatId")?.takeIf { it.isNotBlank() }, m?.let { findMedia(it) } ?: emptyList())
+            } }
+            .onSuccess { items = it }.onFailure { err = genErrorText(it) }
     }
     when {
         err != null -> StateMsg(Icons.Outlined.CloudOff, tr(R.string.s_a13751d3, s.name), err!!)
         items == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
-        items!!.isEmpty() -> StateMsg(s.icon, tr(R.string.s_364ccbe7), if (s.id == "projects") tr(R.string.s_21bced7c) else tr(R.string.s_cf24e9fc))
-        else -> LazyColumn { items(items!!.size) { i -> val (a, b) = items!![i]
-            Box(Modifier.clickable(enabled = s.id == "projects") { mem = (ids.getOrNull(i) ?: "p$i") to a }) { ListRow(a, b, s.icon) }; NajeDivider(Modifier.padding(start = 58.dp)) } }
+        items!!.isEmpty() -> StateMsg(s.icon, tr(R.string.s_364ccbe7), tr(R.string.s_cf24e9fc))
+        else -> LazyColumn { items(items!!.size) { i -> val a = items!![i]
+            Box(Modifier.clickable { open = a }) { ListRow(a.text.ifBlank { a.messageId }, fmtTime(a.createdAt), s.icon) }; NajeDivider(Modifier.padding(start = 58.dp)) } }
     }
-    mem?.let { (pid, title) -> MemorySheet(pid, title, preview) { mem = null } }
+    open?.let { FavDetail(it, preview, onRemoved = { reload++; open = null }) { open = null } }
+}
+
+/** Favorite detail: the saved text/media, jump back into its chat, or remove the favorite. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun FavDetail(f: FavItem, preview: Boolean, onRemoved: () -> Unit, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val openChat = LocalOpenChat.current
+    var busy by remember { mutableStateOf(false) }
+    fun toast(t: String) = android.widget.Toast.makeText(ctx, t, android.widget.Toast.LENGTH_SHORT).show()
+    Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
+        Text(tr(R.string.s_5018392b), style = MaterialTheme.typography.titleMedium, color = Ink)
+        Text(if (f.createdAt > 0) fmtTime(f.createdAt) else f.messageId, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+        if (f.text.isNotBlank()) Text(f.text, color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
+        else Text(if (Lang.en) "This message is no longer available." else "هالرسالة ما عادت متوفرة.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+        f.media.forEach { MediaItem(it) }
+        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (f.chatId != null) Button({
+                if (!busy) { busy = true; scope.launch {
+                    runCatching { Backend.fsGet("chats", f.chatId).optString("type", "text") }
+                        .onSuccess { ty -> dismiss(); openChat(f.chatId, ty) }
+                        .onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) toast(genErrorText(e)) }
+                    busy = false } }
+            }, enabled = !busy, shape = RoundedCornerShape(12.dp)) { Text(if (Lang.en) "Open chat" else "افتح المحادثة") }
+            OutlinedButton({
+                if (!busy) { busy = true; scope.launch {
+                    runCatching { if (!preview) Backend.fsDelete("favorites", f.docId) }
+                        .onSuccess { toast(tr(R.string.s_d4763383)); onRemoved() }
+                        .onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) toast(genErrorText(e)); busy = false }
+                } }
+            }, enabled = !busy, shape = RoundedCornerShape(12.dp)) { Text(if (Lang.en) "Remove" else "إزالة", color = MaterialTheme.colorScheme.error) }
+        }
+    }
 }
 
 @Composable
@@ -610,16 +669,16 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
     var list by remember { mutableStateOf<List<JSONObject>?>(null) }; var err by remember { mutableStateOf<String?>(null) }; var reload by remember { mutableIntStateOf(0) }
     var adding by remember { mutableStateOf(false) }; var editing by remember { mutableStateOf<JSONObject?>(null) }; var deleting by remember { mutableStateOf<JSONObject?>(null) }
     LaunchedEffect(pid, reload) { if (preview) { list = listOf(JSONObject().put("id", "m1").put("label", tr(R.string.s_b8570642)).put("type", "file").put("summary", tr(R.string.s_548312b2)).put("rawSizeBytes", 240000)); return@LaunchedEffect }
-        runCatching { val r = Backend.get("/api/projects/$pid/memory"); val arr = runCatching { org.json.JSONArray(r) }.getOrElse { JSONObject(r).optJSONArray("items") ?: org.json.JSONArray() }
+        runCatching { val r = Backend.get(projectMemoryPath(pid)); val arr = runCatching { org.json.JSONArray(r) }.getOrElse { JSONObject(r).optJSONArray("items") ?: org.json.JSONArray() }
             (0 until arr.length()).map { arr.getJSONObject(it) } }.recoverCatching { Backend.fsList("projects/$pid/memory_items").map { it.put("id", it.optString("_id")) } }
-            .onSuccess { list = it.sortedByDescending { o -> o.optLong("createdAt") } }.onFailure { err = it.message } }
+            .onSuccess { list = it.sortedByDescending { o -> o.optLong("createdAt") } }.onFailure { err = genErrorText(it) } }
     fun toast(t: String) = android.widget.Toast.makeText(ctx, t, android.widget.Toast.LENGTH_SHORT).show()
     Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(tr(R.string.s_59fda196), style = MaterialTheme.typography.titleMedium, color = Ink); Text(title, color = Muted, fontSize = 13.sp) }
             FilledTonalButton({ adding = true }) { Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_b9508aa2)) } }
         Text(tr(R.string.s_2ffd320e), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         val total = list?.sumOf { it.optLong("rawSizeBytes") } ?: 0L
-        if (list != null) { LinearProgressIndicator({ (total / (5f * 1024 * 1024)).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(top = 12.dp), color = Ink, trackColor = Line)
+        if (list != null) { LinearProgressIndicator({ (total / PROJECT_MEMORY_CAP_BYTES.toFloat()).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(top = 12.dp), color = Ink, trackColor = Line)
             Text(tr(R.string.s_5bd10ef5).format(total / 1024.0), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
         when { err != null -> Text(tr(R.string.s_cdfd93f4), color = Muted, modifier = Modifier.padding(top = 16.dp))
             list == null -> CircularProgressIndicator(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
@@ -631,35 +690,77 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
                 IconButton({ editing = m }) { Icon(Icons.Outlined.Edit, tr(R.string.s_759fdc24), Modifier.size(18.dp), tint = Muted) }
                 IconButton({ deleting = m }) { Icon(Icons.Outlined.DeleteOutline, tr(R.string.s_3b9854e1), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) } }; NajeDivider() } }
     }
-    if (adding) MemoryAddDialog(preview, { adding = false }) { body -> adding = false; if (preview) return@MemoryAddDialog
-        scope.launch { runCatching { Backend.call("/api/projects/$pid/memory", body) }.onSuccess { toast(tr(R.string.s_f553e839)); reload++ }.onFailure { toast(it.message ?: tr(R.string.s_4d3dea65)) } } }
+    if (adding) MemoryAddDialog(preview, { adding = false }, usedBytes = total) { body -> adding = false; if (preview) return@MemoryAddDialog
+        scope.launch { runCatching { Backend.call(projectMemoryPath(pid), body) }.onSuccess { toast(tr(R.string.s_f553e839)); reload++ }.onFailure { toast(genErrorText(it)) } } }
     editing?.let { m -> var l by remember(m) { mutableStateOf(m.optString("label")) }; var sm by remember(m) { mutableStateOf(m.optString("summary")) }
-        AlertDialog({ editing = null }, confirmButton = { TextButton({ editing = null; if (!preview) scope.launch { runCatching { Backend.fsPatch("projects/$pid/memory_items", m.optString("id").ifBlank { m.optString("_id") }, JSONObject().put("label", l.trim()).put("summary", sm.trim())) }
-            .onSuccess { toast(tr(R.string.s_25389a38)); reload++ }.onFailure { toast(tr(R.string.s_2d3adfe6, it.message)) } } }, enabled = l.isNotBlank()) { Text(tr(R.string.s_871a087a)) } }, dismissButton = { TextButton({ editing = null }) { Text(tr(R.string.s_b9568e86)) } },
+        AlertDialog({ editing = null }, confirmButton = { TextButton({ editing = null; if (!preview) scope.launch {
+            val itemId = m.optString("id").ifBlank { m.optString("_id") }
+            val patch = JSONObject().put("label", l.trim()).put("summary", sm.trim())
+            // Server route first (ownership/quota/audit); Firestore fallback keeps older projects working.
+            runCatching { Backend.send(projectMemoryItemPath(pid, itemId), patch, "PATCH") }
+                .recoverCatching { e -> if (e is kotlinx.coroutines.CancellationException) throw e; Backend.fsPatch("projects/$pid/memory_items", itemId, patch) }
+            .onSuccess { toast(tr(R.string.s_25389a38)); reload++ }.onFailure { toast(tr(R.string.s_2d3adfe6, genErrorText(it))) } } }, enabled = l.isNotBlank()) { Text(tr(R.string.s_871a087a)) } }, dismissButton = { TextButton({ editing = null }) { Text(tr(R.string.s_b9568e86)) } },
             title = { Text(tr(R.string.s_578edc8b)) }, text = { Column { OutlinedTextField(l, { l = it }, label = { Text(tr(R.string.s_6dc65880)) }, singleLine = true); OutlinedTextField(sm, { sm = it }, Modifier.padding(top = 8.dp), label = { Text(tr(R.string.s_c466d4a3)) }, minLines = 3) } }) }
-    deleting?.let { m -> AlertDialog({ deleting = null }, confirmButton = { TextButton({ deleting = null; if (!preview) scope.launch { runCatching { Backend.fsDelete("projects/$pid/memory_items", m.optString("id").ifBlank { m.optString("_id") }) }
-            .onSuccess { toast(tr(R.string.s_d4763383)); reload++ }.onFailure { toast(tr(R.string.s_a88b74b1)) } } }) { Text(tr(R.string.s_3b9854e1), color = MaterialTheme.colorScheme.error) } },
+    deleting?.let { m -> AlertDialog({ deleting = null }, confirmButton = { TextButton({ deleting = null; if (!preview) scope.launch {
+            val itemId = m.optString("id").ifBlank { m.optString("_id") }
+            runCatching { Backend.del(projectMemoryItemPath(pid, itemId)) }
+                .recoverCatching { e -> if (e is kotlinx.coroutines.CancellationException) throw e; Backend.fsDelete("projects/$pid/memory_items", itemId); "" }
+            .onSuccess { toast(tr(R.string.s_d4763383)); reload++ }.onFailure { toast(genErrorText(it)) } } }) { Text(tr(R.string.s_3b9854e1), color = MaterialTheme.colorScheme.error) } },
         dismissButton = { TextButton({ deleting = null }) { Text(tr(R.string.s_b9568e86)) } }, title = { Text(tr(R.string.m_del_q, m.optString("label"))) }, text = { Text(tr(R.string.s_b31d8b49)) }) }
 }
 
 /** web ProjectMemoryManager add modal: tabs text / url / file → POST payload {type,label,content|url|fileData,mimeType,fileName,fileSize} */
-@Composable fun MemoryAddDialog(preview: Boolean, dismiss: () -> Unit, submit: (JSONObject) -> Unit) {
-    val ctx = LocalContext.current
+@Composable fun MemoryAddDialog(preview: Boolean, dismiss: () -> Unit, usedBytes: Long = 0L, submit: (JSONObject) -> Unit) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     var tab by remember { mutableStateOf("text") }; var label by remember { mutableStateOf("") }; var text by remember { mutableStateOf("") }; var url by remember { mutableStateOf("") }
-    var file by remember { mutableStateOf<JSONObject?>(null) }
+    var file by remember { mutableStateOf<JSONObject?>(null) }; var fileErr by remember { mutableStateOf<String?>(null) }; var reading by remember { mutableStateOf(false) }
     val pick = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u -> u ?: return@rememberLauncherForActivityResult
-        runCatching { val cr = ctx.contentResolver; val b = cr.openInputStream(u)!!.use { it.readBytes() }
-            val n = cr.query(u, null, null, null, null)?.use { c -> c.moveToFirst(); c.getString(c.getColumnIndexOrThrow(android.provider.OpenableColumns.DISPLAY_NAME)) } ?: "file"
-            file = JSONObject().put("fileData", android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)).put("mimeType", cr.getType(u) ?: "application/octet-stream").put("fileName", n).put("fileSize", b.size)
-            if (label.isBlank()) label = n.substringBeforeLast('.') } }
-    val ok = label.isNotBlank() && when (tab) { "text" -> text.isNotBlank(); "url" -> url.isNotBlank(); else -> file != null }
-    AlertDialog(dismiss, confirmButton = { TextButton({ submit(JSONObject().put("type", tab).put("label", label.trim()).apply { when (tab) { "text" -> put("content", text); "url" -> put("url", url.trim()); else -> file!!.keys().forEach { k -> put(k, file!!.get(k)) } } }) }, enabled = ok) { Text(tr(R.string.s_b9508aa2)) } },
+        if (preview) return@rememberLauncherForActivityResult
+        reading = true; fileErr = null
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val cr = ctx.contentResolver
+                    var name = "file"
+                    cr.query(u, null, null, null, null)?.use { c ->
+                        if (c.moveToFirst()) {
+                            val ni = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                            if (ni >= 0) c.getString(ni)?.takeIf { !it.isNullOrBlank() }?.let { name = it }
+                        }
+                    }
+                    val bytes = cr.openInputStream(u)?.use { inp ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(32 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val n = inp.read(buf); if (n < 0) break
+                            total += n
+                            if (!memoryFileAllowed(total, usedBytes)) throw ApiError(if (Lang.en) "This file doesn't fit in the 5MB project memory." else "هالملف ما بيساع بذاكرة المشروع (5MB).")
+                            out.write(buf, 0, n)
+                        }
+                        out.toByteArray()
+                    } ?: throw ApiError(if (Lang.en) "Couldn't open this file." else "ما قدرنا نفتح هالملف.")
+                    Triple(name, bytes, cr.getType(u) ?: "application/octet-stream")
+                }
+            }.onSuccess { (name, bytes, mime) ->
+                file = JSONObject().put("fileData", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)).put("mimeType", mime).put("fileName", name).put("fileSize", bytes.size)
+                if (label.isBlank()) label = name.substringBeforeLast('.')
+                reading = false
+            }.onFailure { e ->
+                reading = false
+                if (e !is kotlinx.coroutines.CancellationException) fileErr = genErrorText(e)
+            }
+        } }
+    val ok = label.isNotBlank() && !reading && when (tab) { "text" -> text.isNotBlank(); "url" -> url.isNotBlank(); else -> file != null }
+    AlertDialog(dismiss, confirmButton = { TextButton({ submit(JSONObject().put("type", tab).put("label", label.trim()).apply { when (tab) { "text" -> put("content", text); "url" -> put("url", url.trim()); else -> file?.keys()?.forEach { k -> put(k, file!!.get(k)) } } }) }, enabled = ok) { Text(tr(R.string.s_b9508aa2)) } },
         dismissButton = { TextButton(dismiss) { Text(tr(R.string.s_b9568e86)) } }, title = { Text(tr(R.string.s_659a6677)) }, text = { Column {
             Row { listOf("text" to tr(R.string.s_ea433dcf), "url" to tr(R.string.s_30e9169b), "file" to tr(R.string.s_1e679e30)).forEach { (id, l) -> FilterChip(tab == id, { tab = id }, { Text(l) }, Modifier.padding(end = 6.dp)) } }
             OutlinedTextField(label, { label = it }, Modifier.padding(top = 8.dp), label = { Text(tr(R.string.s_c0c903b6)) }, singleLine = true)
             when (tab) { "text" -> OutlinedTextField(text, { text = it }, Modifier.padding(top = 8.dp), label = { Text(tr(R.string.s_09cff955)) }, minLines = 4)
                 "url" -> OutlinedTextField(url, { url = it }, Modifier.padding(top = 8.dp), label = { Text(tr(R.string.s_615e66bc)) }, singleLine = true)
-                else -> OutlinedButton({ pick.launch(arrayOf("*/*")) }, Modifier.padding(top = 8.dp)) { Text(file?.optString("fileName") ?: tr(R.string.s_5bae1e23)) } } } })
+                else -> { OutlinedButton({ pick.launch(arrayOf("*/*")) }, Modifier.padding(top = 8.dp), enabled = !reading) { Text(file?.optString("fileName") ?: tr(R.string.s_5bae1e23)) }
+                    if (reading) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+                    fileErr?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) } } } } })
 }
 
 
@@ -703,6 +804,34 @@ fun studioLocked(id: String): Boolean {
         feats.any { it in unlocked }
     }
 }
+
+/** Unified user-facing error text for generation flows: 402 opens PayGate, refunded jobs get the
+ *  returned-points line, everything else is scrubbed of vendor names and technical codes. */
+fun genErrorText(e: Throwable): String {
+    val api = e as? ApiError
+    if (api?.code == 402) { PayGate.show = true; return api.insufficient?.message ?: userFacingError(e) }
+    val raw = (api?.message ?: e.message).orEmpty()
+    if (api?.refunded == true || raw.contains("refund", true) || raw.contains("أُعيد") || raw.contains("رجّع"))
+        return if (Lang.en) "Generation failed — your points were returned." else "التوليد فشل — رجّعنا نقاطك."
+    return userFacingError(e)
+}
+
+/** Fresh idempotency key per generation attempt so a retried tap never bills twice. */
+fun newIdempotencyKey(): String = java.util.UUID.randomUUID().toString()
+
+const val PROJECT_MEMORY_CAP_BYTES = 5L * 1024 * 1024
+/** True when a memory file of [sizeBytes] fits in the remaining project-memory quota. Unknown or
+ *  over-cap sizes ([sizeBytes] <= 0 or > [capBytes]) are rejected. */
+fun memoryFileAllowed(sizeBytes: Long, usedBytes: Long, capBytes: Long = PROJECT_MEMORY_CAP_BYTES): Boolean {
+    if (sizeBytes <= 0L || sizeBytes > capBytes) return false
+    return usedBytes + sizeBytes <= capBytes
+}
+
+/** Share-sheet MIME for a file extension (the non-standard "image/jpg" is never emitted). */
+fun shareMimeForExt(ext: String): String = when (ext.lowercase(java.util.Locale.US)) { "mp4" -> "video/mp4"; "png" -> "image/png"; else -> "image/jpeg" }
+
+fun projectMemoryPath(pid: String): String = "/api/projects/" + android.net.Uri.encode(pid) + "/memory"
+fun projectMemoryItemPath(pid: String, itemId: String): String = projectMemoryPath(pid) + "/" + android.net.Uri.encode(itemId)
 
 @Composable fun StudioGate(name: String, need: Int) = Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
     Icon(Icons.Outlined.Lock, null, tint = Ink, modifier = Modifier.size(36.dp))

@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
@@ -104,13 +105,17 @@ object MotionClock { var foreground by mutableStateOf(true) }
 
 /** §D3 generation placeholder: a 6dp-pitch dot matrix whose opacity wave travels diagonally, sized to the final aspect.
  *  One grey status line cycles «بجهّز المشهد… بصقل التفاصيل… آخر لمسات». Still under reduce-motion. */
+/** Aspect ratios from the server can be zero/negative/NaN while media is generating; Compose requires > 0. */
+internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.isNaN() && !aspect.isInfinite()) aspect else 1f
+
 @Composable fun InkPlaceholder(kind: String, aspect: Float = 1f, label: String? = null) {
+    val safeAspect = safeAspectRatio(aspect)
     val still = reducedMotion(); val t = if (still) 0f else clock()
     val ink = MaterialTheme.colorScheme.onSurface; val bg = MaterialTheme.colorScheme.surfaceContainerHigh
     val lines = if (Lang.en) listOf("Setting the scene…", "Sharpening the details…", "Last touches…") else listOf("بجهّز المشهد…", "بصقل التفاصيل…", "آخر لمسات…")
     val line = lines[((t * .45f).toInt()) % lines.size]
     Column {
-        Box(Modifier.fillMaxWidth(if (kind == "voice") 1f else .82f).then(if (kind == "voice") Modifier.height(72.dp) else Modifier.aspectRatio(aspect))
+        Box(Modifier.fillMaxWidth(if (kind == "voice") 1f else .82f).then(if (kind == "voice") Modifier.height(72.dp) else Modifier.aspectRatio(safeAspect))
             .clip(RoundedCornerShape(16.dp)).background(bg), contentAlignment = Alignment.Center) {
             Canvas(Modifier.matchParentSize()) {
                 val pitch = 6.dp.toPx(); var y = pitch / 2
@@ -187,24 +192,24 @@ private fun popAt(c: Float): Pair<Float, Float> { // (opacity, scale) over one 0
             .najeLivingTapReaction(interactive = interactive && !still),
     ) {
         val k = this.size.width / 300f
-        drawContext.transform.translate(-106f * k, -146f * k)
-        fun el(i: Int, cx: Float, cy: Float, draw: androidx.compose.ui.graphics.drawscope.DrawScope.() -> Unit) {
+        withTransform({ translate(-106f * k, -146f * k) }) {
+        fun el(i: Int, cx: Float, cy: Float, draw: androidx.compose.ui.graphics.drawscope.DrawScope.(Float) -> Unit) {
             val c = (((t - i * .09f) / 1.9f) % 1f + 1f) % 1f; val (o, s) = if (still) (1f to 1f) else popAt(c)
             if (o <= .01f) return
             drawContext.canvas.save()
             drawContext.transform.translate(cx * k, cy * k); drawContext.transform.scale(s * k, s * k, Offset.Zero); drawContext.transform.translate(-cx, -cy)
-            drawIntoAlpha(o) { draw() }
+            draw(o)
             drawContext.canvas.restore()
         }
         val bars = listOf(106f to 146f, 106f to 220.8f, 106f to 295.6f, 344.9f to 146f, 344.9f to 220.8f, 344.9f to 295.6f)
         val order = listOf(0, 1, 2, -1, -2, 3, 4, 5)
         order.forEachIndexed { i, b ->
-            if (b >= 0) { val (x, y) = bars[b]; el(i, x + 30.5f, y + 30.5f) { drawRoundRect(ink.copy(alpha = alphaNow), Offset(x, y), androidx.compose.ui.geometry.Size(61.1f, 61.1f), androidx.compose.ui.geometry.CornerRadius(13.4f)) } }
+            if (b >= 0) { val (x, y) = bars[b]; el(i, x + 30.5f, y + 30.5f) { a -> drawRoundRect(ink.copy(alpha = a), Offset(x, y), androidx.compose.ui.geometry.Size(61.1f, 61.1f), androidx.compose.ui.geometry.CornerRadius(13.4f)) } }
             else {
                 val dx = if (b == -1) 0f else 73f
                 val dy = if (b == -1) 0f else 34f
                 val eyeGaze = if (b == -1) Offset(gaze.x * 2.2f, gaze.y * 2.2f) else Offset(-gaze.x * 2.2f, gaze.y * 2.2f)
-                el(i, 220f + dx, 240.5f + dy) { robot(dx, dy, eyeGaze, isBlinking) }
+                el(i, 220f + dx, 240.5f + dy) { a -> robot(dx, dy, alpha = a, eyeGaze = eyeGaze, isBlinking = isBlinking) }
             }
         }
         // G11-093: Satellite thought cube aligned with NajeLivingCharacters.tsx (2.1s infinite easeInOut: y [0,-3.5,0], rotate [0,18,-10,0], opacity [0.65,1,0.65])
@@ -224,19 +229,19 @@ private fun popAt(c: Float): Pair<Float, Float> { // (opacity, scale) over one 0
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(7.8f, 7.8f),
         )
         drawContext.canvas.restore()
+        }
     }
     if (label != null) { Spacer(Modifier.width(10.dp)); Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
 }
-private var alphaNow = 1f
-private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.drawIntoAlpha(a: Float, block: () -> Unit) { val p = alphaNow; alphaNow = a; block(); alphaNow = p }
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.robot(
     dx: Float,
     dy: Float,
+    alpha: Float = 1f,
     eyeGaze: Offset = Offset.Zero,
     isBlinking: Boolean = false,
 ) {
     val st = Stroke(7f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
-    drawRoundRect(GOLD_BRUSH, Offset(191.5f + dx, 225f + dy), androidx.compose.ui.geometry.Size(57f, 44f), androidx.compose.ui.geometry.CornerRadius(10f), style = st, alpha = alphaNow)
+    drawRoundRect(GOLD_BRUSH, Offset(191.5f + dx, 225f + dy), androidx.compose.ui.geometry.Size(57f, 44f), androidx.compose.ui.geometry.CornerRadius(10f), style = st, alpha = alpha)
     val p = androidx.compose.ui.graphics.Path().apply {
         moveTo(219.5f + dx, 225f + dy); lineTo(219.5f + dx, 212f + dy); lineTo(208f + dx, 212f + dy)
         moveTo(184f + dx, 247f + dy); lineTo(191.5f + dx, 247f + dy); moveTo(248.5f + dx, 247f + dy); lineTo(256f + dx, 247f + dy)
@@ -249,19 +254,25 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.robot(
             moveTo(229f + dx + gx, 242f + dy + gy); lineTo(229f + dx + gx, 252f + dy + gy)
         }
     }
-    drawPath(p, GOLD_BRUSH, style = st, alpha = alphaNow)
+    drawPath(p, GOLD_BRUSH, style = st, alpha = alpha)
 }
 
 /** Chained-video progress: one pill per segment — done = ink, current = breathing ink, pending = hairline. */
+internal fun clampSegmentIndex(index: Int, count: Int): Int = if (count <= 0) 1 else index.coerceIn(1, count)
+
 @Composable fun SegmentTrack(index: Int, count: Int) {
+    if (count <= 0) return
     val ink = MaterialTheme.colorScheme.onSurface; val line = MaterialTheme.colorScheme.outlineVariant
-    val br = if (reducedMotion()) 1f else rememberInfiniteTransition(label = "seg").animateFloat(.35f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "a").value
+    val stillSeg = reducedMotion() || LocalStill.current || !MotionClock.foreground
+    val brState: State<Float> = if (stillSeg) remember { mutableFloatStateOf(1f) }
+    else rememberInfiniteTransition(label = "seg").animateFloat(.35f, 1f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "a")
+    val br by brState
     Column(Modifier.fillMaxWidth(.82f).padding(top = 10.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             repeat(count) { i -> val n = i + 1
                 Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).let { m -> m.then(Modifier.graphicsLayer { alpha = if (n == index) br else 1f }) }
                     .then(Modifier.drawBehindColor(if (n <= index) ink else line))) } }
-        Text(if (Lang.en) "Scene ${index.coerceIn(1, count)} of $count" else "مشهد ${index.coerceIn(1, count)} من $count",
+        Text(if (Lang.en) "Scene ${clampSegmentIndex(index, count)} of $count" else "مشهد ${clampSegmentIndex(index, count)} من $count",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite })
     }
@@ -432,21 +443,26 @@ fun Modifier.najeLivingTapReaction(
     var tapTick by remember { mutableIntStateOf(0) }
     var excited by remember { mutableStateOf(false) }
     val prog = remember { Animatable(0f) }
+    val latestOnExcited by rememberUpdatedState(onExcitedChange)
+    val latestStillTap by rememberUpdatedState(still)
 
-    LaunchedEffect(tapTick, still) {
+    LaunchedEffect(tapTick) {
         if (tapTick == 0) return@LaunchedEffect
         excited = true
-        onExcitedChange?.invoke(true)
-        if (!still) {
-            launch {
-                prog.snapTo(0f)
-                prog.animateTo(1f, tween(550, easing = LivingEase))
+        latestOnExcited?.invoke(true)
+        try {
+            if (!latestStillTap) {
+                launch {
+                    prog.snapTo(0f)
+                    prog.animateTo(1f, tween(550, easing = LivingEase))
+                }
             }
+            kotlinx.coroutines.delay(750L)
+        } finally {
+            excited = false
+            prog.snapTo(0f)
+            latestOnExcited?.invoke(false)
         }
-        kotlinx.coroutines.delay(750L)
-        excited = false
-        prog.snapTo(0f)
-        onExcitedChange?.invoke(false)
     }
 
     fun sample(t: Float, values: FloatArray): Float {
@@ -785,7 +801,7 @@ private val GazeDirections = listOf(
     Offset(0f, -1.1f),
 )
 
-private fun sampleLivingKeyframes(t: Float, values: FloatArray): Float {
+internal fun sampleLivingKeyframes(t: Float, values: FloatArray): Float {
     if (values.size <= 1) return values.firstOrNull() ?: 0f
     val seg = t.coerceIn(0f, 1f) * (values.size - 1)
     val i = seg.toInt().coerceAtMost(values.size - 2)
@@ -910,47 +926,40 @@ fun NajeLivingCharacterInline(
     var excited by remember { mutableStateOf(false) }
 
     val excitedProg = remember { Animatable(0f) }
-    LaunchedEffect(tapTick, still) {
+    val latestStillInline by rememberUpdatedState(still)
+    LaunchedEffect(tapTick) {
         if (tapTick == 0) return@LaunchedEffect
         excited = true
-        if (!still) {
-            launch {
+        try {
+            if (!latestStillInline) {
+                launch {
+                    excitedProg.snapTo(0f)
+                    excitedProg.animateTo(1f, tween(550, easing = LivingEase))
+                }
+            } else {
                 excitedProg.snapTo(0f)
-                excitedProg.animateTo(1f, tween(550, easing = LivingEase))
             }
-        } else {
+            kotlinx.coroutines.delay(750L)
+        } finally {
+            excited = false
             excitedProg.snapTo(0f)
         }
-        kotlinx.coroutines.delay(750L)
-        excited = false
-        excitedProg.snapTo(0f)
     }
 
-    val inf = rememberInfiniteTransition(label = "livingInline")
-    val breathT by inf.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2200, easing = LinearEasing)),
-        label = "breathT",
-    )
-    val cubeT by inf.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2100, easing = LinearEasing)),
-        label = "cubeT",
-    )
-    val dotT by inf.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1800, easing = LinearEasing)),
-        label = "dotT",
-    )
-    val feetT by inf.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing)),
-        label = "feetT",
-    )
+    // No infinite transitions while still, backgrounded, or inactive: static frames, no 60fps recomposition.
+    val animInline = !still && isActive
+    val breathTState: State<Float> = if (animInline) rememberInfiniteTransition(label = "livingInlineBreath")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing)), label = "breathT")
+    else remember { mutableFloatStateOf(0f) }
+    val cubeTState: State<Float> = if (animInline) rememberInfiniteTransition(label = "livingInlineCube")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(2100, easing = LinearEasing)), label = "cubeT")
+    else remember { mutableFloatStateOf(0f) }
+    val dotTState: State<Float> = if (animInline) rememberInfiniteTransition(label = "livingInlineDot")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(1800, easing = LinearEasing)), label = "dotT")
+    else remember { mutableFloatStateOf(0f) }
+    val feetTState: State<Float> = if (animInline) rememberInfiniteTransition(label = "livingInlineFeet")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "feetT")
+    else remember { mutableFloatStateOf(0f) }
 
     // Keyframe helpers matching Framer Motion arrays
     fun sampleKeyframes(t: Float, values: FloatArray): Float {
@@ -961,12 +970,6 @@ fun NajeLivingCharacterInline(
         val eased = 0.5f - 0.5f * cos(f * PI.toFloat())
         return values[i] + (values[i + 1] - values[i]) * eased
     }
-
-    val ep = excitedProg.value
-    val outerScale = if (excited && !still) sampleKeyframes(ep, floatArrayOf(1f, 1.24f, 0.9f, 1.08f, 1f)) else 1f
-    val outerRot = if (excited && !still) sampleKeyframes(ep, floatArrayOf(0f, -8f, 8f, -3f, 0f)) else 0f
-    val outerY = if (!still && isActive && !excited) sampleKeyframes(breathT, floatArrayOf(0f, -1.5f, 0f)) else 0f
-    val outerScaleY = if (!still && isActive && !excited) sampleKeyframes(breathT, floatArrayOf(1f, 0.96f, 1.03f, 1f)) else outerScale
 
     val isTimeline = variant == LivingCharacterVariant.TIMELINE
     val bodyColor = when {
@@ -998,10 +1001,15 @@ fun NajeLivingCharacterInline(
                 } else Modifier,
             )
             .graphicsLayer {
-                translationY = outerY.dp.toPx()
-                scaleX = outerScale
-                scaleY = outerScaleY
-                rotationZ = outerRot
+                // Frame values are read here (draw phase), never during composition: no per-frame recomposition.
+                val epIn = excitedProg.value
+                val bT = breathTState.value
+                val ex = excited && !still
+                val sc = if (ex) sampleKeyframes(epIn, floatArrayOf(1f, 1.24f, 0.9f, 1.08f, 1f)) else 1f
+                translationY = (if (!still && isActive && !ex) sampleKeyframes(bT, floatArrayOf(0f, -1.5f, 0f)) else 0f).dp.toPx()
+                scaleX = sc
+                scaleY = if (!still && isActive && !ex) sampleKeyframes(bT, floatArrayOf(1f, 0.96f, 1.03f, 1f)) else sc
+                rotationZ = if (ex) sampleKeyframes(epIn, floatArrayOf(0f, -8f, 8f, -3f, 0f)) else 0f
             },
     ) {
         val k = this.size.minDimension / 40f
@@ -1009,9 +1017,10 @@ fun NajeLivingCharacterInline(
         drawContext.transform.scale(k, k, Offset.Zero)
 
         // Floating thought satellite cube (x=30 y=5 w=5 h=5 rx=1.5)
-        val cubeY = if (!still && isActive) sampleKeyframes(cubeT, floatArrayOf(0f, -3.5f, 0f)) else 0f
-        val cubeRot = if (!still && isActive) sampleKeyframes(cubeT, floatArrayOf(0f, 18f, -10f, 0f)) else 0f
-        val cubeAlpha = if (isActive) (if (still) 0.85f else sampleKeyframes(cubeT, floatArrayOf(0.65f, 1f, 0.65f))) else 0.4f
+        val cubeTv = cubeTState.value
+        val cubeY = if (!still && isActive) sampleKeyframes(cubeTv, floatArrayOf(0f, -3.5f, 0f)) else 0f
+        val cubeRot = if (!still && isActive) sampleKeyframes(cubeTv, floatArrayOf(0f, 18f, -10f, 0f)) else 0f
+        val cubeAlpha = if (isActive) (if (still) 0.85f else sampleKeyframes(cubeTv, floatArrayOf(0.65f, 1f, 0.65f))) else 0.4f
         drawContext.canvas.save()
         drawContext.transform.rotate(cubeRot, Offset(32.5f, 7.5f + cubeY))
         drawRoundRect(
@@ -1023,7 +1032,7 @@ fun NajeLivingCharacterInline(
         drawContext.canvas.restore()
 
         // Secondary thought dot (cx=7 cy=9 r=2, delay 0.4s)
-        val dotPhase = ((dotT - 0.4f / 1.8f) % 1f + 1f) % 1f
+        val dotPhase = ((dotTState.value - 0.4f / 1.8f) % 1f + 1f) % 1f
         val dotY = if (!still && isActive) sampleKeyframes(dotPhase, floatArrayOf(0f, -2.5f, 0f)) else 0f
         val dotScale = if (!still && isActive) sampleKeyframes(dotPhase, floatArrayOf(0.9f, 1.2f, 0.9f)) else 1f
         val dotAlpha = if (isActive) 0.7f else 0.3f
@@ -1042,8 +1051,9 @@ fun NajeLivingCharacterInline(
         )
 
         // Little playful alternating feet
-        val leftFootY = if (!still && isActive) sampleKeyframes(feetT, floatArrayOf(0f, -1.5f, 0f)) else 0f
-        val rightFootY = if (!still && isActive) sampleKeyframes(feetT, floatArrayOf(-1.5f, 0f, -1.5f)) else 0f
+        val feetTv = feetTState.value
+        val leftFootY = if (!still && isActive) sampleKeyframes(feetTv, floatArrayOf(0f, -1.5f, 0f)) else 0f
+        val rightFootY = if (!still && isActive) sampleKeyframes(feetTv, floatArrayOf(-1.5f, 0f, -1.5f)) else 0f
         drawRoundRect(feetColor, Offset(13.5f, 31f + leftFootY), androidx.compose.ui.geometry.Size(4f, 4.5f), androidx.compose.ui.geometry.CornerRadius(2f, 2f))
         drawRoundRect(feetColor, Offset(22.5f, 31f + rightFootY), androidx.compose.ui.geometry.Size(4f, 4.5f), androidx.compose.ui.geometry.CornerRadius(2f, 2f))
 
@@ -1082,35 +1092,52 @@ private fun NajeLivingCharacterDuoFull(
 
     val leftExcitedProg = remember { Animatable(0f) }
     val rightExcitedProg = remember { Animatable(0f) }
-    LaunchedEffect(tapTick, still) {
+    val latestStillDuo by rememberUpdatedState(still)
+    LaunchedEffect(tapTick) {
         if (tapTick == 0) return@LaunchedEffect
         excited = true
-        if (!still) {
-            launch {
+        try {
+            if (!latestStillDuo) {
+                launch {
+                    leftExcitedProg.snapTo(0f)
+                    leftExcitedProg.animateTo(1f, tween(500, easing = LivingEase))
+                }
+                launch {
+                    rightExcitedProg.snapTo(0f)
+                    rightExcitedProg.animateTo(1f, tween(550, delayMillis = 50, easing = LivingEase))
+                }
+            } else {
                 leftExcitedProg.snapTo(0f)
-                leftExcitedProg.animateTo(1f, tween(500, easing = LivingEase))
-            }
-            launch {
                 rightExcitedProg.snapTo(0f)
-                rightExcitedProg.animateTo(1f, tween(550, delayMillis = 50, easing = LivingEase))
             }
-        } else {
+            kotlinx.coroutines.delay(750L)
+        } finally {
+            excited = false
             leftExcitedProg.snapTo(0f)
             rightExcitedProg.snapTo(0f)
         }
-        kotlinx.coroutines.delay(750L)
-        excited = false
-        leftExcitedProg.snapTo(0f)
-        rightExcitedProg.snapTo(0f)
     }
 
-    val inf = rememberInfiniteTransition(label = "livingDuoFull")
-    val leftT by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "leftT")
-    val rightT by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2100, easing = LinearEasing)), label = "rightT")
-    val cube1T by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "cube1T")
-    val cube2T by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(2000, easing = LinearEasing)), label = "cube2T")
-    val dotT by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1900, easing = LinearEasing)), label = "dotT")
-    val antT by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "antT")
+    // No infinite transitions while still, backgrounded, or inactive: static frames, no per-frame recomposition.
+    val animDuo = !still && isActive
+    val leftTState: State<Float> = if (animDuo) rememberInfiniteTransition(label = "livingDuoLeft")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "leftT")
+    else remember { mutableFloatStateOf(0f) }
+    val rightTState: State<Float> = if (animDuo) rememberInfiniteTransition(label = "livingDuoRight")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(2100, easing = LinearEasing)), label = "rightT")
+    else remember { mutableFloatStateOf(0f) }
+    val cube1TState: State<Float> = if (animDuo) rememberInfiniteTransition(label = "livingDuoCube1")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "cube1T")
+    else remember { mutableFloatStateOf(0f) }
+    val cube2TState: State<Float> = if (animDuo) rememberInfiniteTransition(label = "livingDuoCube2")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(2000, easing = LinearEasing)), label = "cube2T")
+    else remember { mutableFloatStateOf(0f) }
+    val duoDotTState: State<Float> = if (animDuo) rememberInfiniteTransition(label = "livingDuoDot")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(1900, easing = LinearEasing)), label = "dotT")
+    else remember { mutableFloatStateOf(0f) }
+    val antTState: State<Float> = if (animDuo) rememberInfiniteTransition(label = "livingDuoAnt")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing)), label = "antT")
+    else remember { mutableFloatStateOf(0f) }
 
     fun sample(t: Float, values: FloatArray): Float = sampleLivingKeyframes(t, values)
 
@@ -1144,10 +1171,11 @@ private fun NajeLivingCharacterDuoFull(
         drawOval(shadowCol, Offset(17f, 60f), androidx.compose.ui.geometry.Size(76f, 6f))
 
         // 1) Satellite thought cube #1 (x=48 y=7 w=7 h=7 rx=2)
-        val c1Y = if (!still) sample(cube1T, floatArrayOf(0f, -5f, 0f)) else 0f
-        val c1Rot = if (!still) sample(cube1T, floatArrayOf(0f, 15f, -12f, 0f)) else 0f
+        val cube1Tv = cube1TState.value
+        val c1Y = if (!still) sample(cube1Tv, floatArrayOf(0f, -5f, 0f)) else 0f
+        val c1Rot = if (!still) sample(cube1Tv, floatArrayOf(0f, 15f, -12f, 0f)) else 0f
         val c1Scale = if (!still) {
-            if (excited) sample(cube1T, floatArrayOf(1f, 1.35f, 1f)) else sample(cube1T, floatArrayOf(1f, 1.08f, 1f))
+            if (excited) sample(cube1Tv, floatArrayOf(1f, 1.35f, 1f)) else sample(cube1Tv, floatArrayOf(1f, 1.08f, 1f))
         } else 1f
         drawContext.canvas.save()
         drawContext.transform.translate(51.5f, 10.5f + c1Y)
@@ -1157,7 +1185,7 @@ private fun NajeLivingCharacterDuoFull(
         drawContext.canvas.restore()
 
         // 2) Satellite thought cube #2 (x=60 y=14 w=4.5 h=4.5 rx=1.2, delay 0.35s)
-        val c2Phase = ((cube2T - 0.35f / 2.0f) % 1f + 1f) % 1f
+        val c2Phase = ((cube2TState.value - 0.35f / 2.0f) % 1f + 1f) % 1f
         val c2Y = if (!still) sample(c2Phase, floatArrayOf(0f, -3.5f, 0f)) else 0f
         val c2Rot = if (!still) sample(c2Phase, floatArrayOf(0f, -20f, 10f, 0f)) else 0f
         drawContext.canvas.save()
@@ -1167,7 +1195,7 @@ private fun NajeLivingCharacterDuoFull(
         drawContext.canvas.restore()
 
         // 3) Satellite thought dot (cx=41 cy=15 r=2.5, delay 0.7s)
-        val dPhase = ((dotT - 0.7f / 1.9f) % 1f + 1f) % 1f
+        val dPhase = ((duoDotTState.value - 0.7f / 1.9f) % 1f + 1f) % 1f
         val dY = if (!still) sample(dPhase, floatArrayOf(0f, -4f, 0f)) else 0f
         val dAlpha = if (!still) sample(dPhase, floatArrayOf(0.5f, 1f, 0.5f)) else 0.75f
         drawCircle(LivingTerracotta.copy(alpha = 0.75f * dAlpha), 2.5f, Offset(41f, 15f + dY))
@@ -1176,16 +1204,16 @@ private fun NajeLivingCharacterDuoFull(
         val leftY = when {
             still -> 0f
             excited -> sample(epLeft, floatArrayOf(0f, -9f, 0f))
-            isActive -> sample(leftT, floatArrayOf(0f, -2.5f, 0f))
+            isActive -> sample(leftTState.value, floatArrayOf(0f, -2.5f, 0f))
             else -> 0f
         }
         val leftRot = when {
             still -> 0f
             excited -> sample(epLeft, floatArrayOf(0f, -6f, 4f, 0f))
-            isActive -> sample(leftT, floatArrayOf(0f, -1.2f, 0.8f, 0f))
+            isActive -> sample(leftTState.value, floatArrayOf(0f, -1.2f, 0.8f, 0f))
             else -> 0f
         }
-        val antScale = if (!still && isActive) sample(antT, floatArrayOf(1f, 1.3f, 1f)) else 1f
+        val antScale = if (!still && isActive) sample(antTState.value, floatArrayOf(1f, 1.3f, 1f)) else 1f
 
         drawContext.canvas.save()
         drawContext.transform.translate(28f, 38f + leftY)
@@ -1220,7 +1248,7 @@ private fun NajeLivingCharacterDuoFull(
         drawContext.canvas.restore()
 
         // ── Right Character: Warm Terracotta Companion Blob (2.1s squash, delay 0.3s) ──
-        val rPhase = ((rightT - 0.3f / 2.1f) % 1f + 1f) % 1f
+        val rPhase = ((rightTState.value - 0.3f / 2.1f) % 1f + 1f) % 1f
         val rightY = when {
             still -> 0f
             excited -> sample(epRight, floatArrayOf(0f, -12f, 0f))
@@ -1319,14 +1347,22 @@ fun FluidWaveCanvas(
         label = "fluidEnergy",
     )
 
-    val inf = rememberInfiniteTransition(label = "fluidWave")
-    val primarySlow by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(10_000, easing = LinearEasing)), label = "pSlow")
-    val primaryFast by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(2_400, easing = FluidFastCurve)), label = "pFast")
-    val counterSlow by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(12_000, easing = LinearEasing)), label = "cSlow")
-    val counterFast by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(2_800, easing = FluidFastCurve)), label = "cFast")
-    val crestSlow by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(7_000, easing = LinearEasing)), label = "crSlow")
-    val crestFast by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(1_800, easing = FluidFastCurve)), label = "crFast")
-    val surgePulse by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = CssEaseInOut), RepeatMode.Reverse), label = "surge")
+    // No infinite transitions while still/backgrounded: fixed representative frames, no per-frame recomposition.
+    val tau = (2.0 * PI).toFloat()
+    val primarySlowS: State<Float> = if (still) remember { mutableFloatStateOf(0f) } else rememberInfiniteTransition(label = "fluidWavePSlow")
+        .animateFloat(0f, tau, infiniteRepeatable(tween(10_000, easing = LinearEasing)), label = "pSlow")
+    val primaryFastS: State<Float> = if (still) remember { mutableFloatStateOf(0f) } else rememberInfiniteTransition(label = "fluidWavePFast")
+        .animateFloat(0f, tau, infiniteRepeatable(tween(2_400, easing = FluidFastCurve)), label = "pFast")
+    val counterSlowS: State<Float> = if (still) remember { mutableFloatStateOf(0f) } else rememberInfiniteTransition(label = "fluidWaveCSlow")
+        .animateFloat(0f, tau, infiniteRepeatable(tween(12_000, easing = LinearEasing)), label = "cSlow")
+    val counterFastS: State<Float> = if (still) remember { mutableFloatStateOf(0f) } else rememberInfiniteTransition(label = "fluidWaveCFast")
+        .animateFloat(0f, tau, infiniteRepeatable(tween(2_800, easing = FluidFastCurve)), label = "cFast")
+    val crestSlowS: State<Float> = if (still) remember { mutableFloatStateOf(0f) } else rememberInfiniteTransition(label = "fluidWaveCrSlow")
+        .animateFloat(0f, tau, infiniteRepeatable(tween(7_000, easing = LinearEasing)), label = "crSlow")
+    val crestFastS: State<Float> = if (still) remember { mutableFloatStateOf(0f) } else rememberInfiniteTransition(label = "fluidWaveCrFast")
+        .animateFloat(0f, tau, infiniteRepeatable(tween(1_800, easing = FluidFastCurve)), label = "crFast")
+    val surgePulseS: State<Float> = if (still) remember { mutableFloatStateOf(0f) } else rememberInfiniteTransition(label = "fluidWaveSurge")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = CssEaseInOut), RepeatMode.Reverse), label = "surge")
 
     val isDock = variant == FluidFrameVariant.DOCK
 
@@ -1335,11 +1371,13 @@ fun FluidWaveCanvas(
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
 
-        val pPhase = if (still) 0.9f else if (isActive) primaryFast else primarySlow
-        val cPhase = if (still) 1.7f else if (isActive) counterFast else counterSlow
-        val crPhase = if (still) 0.5f else if (isActive) crestFast else crestSlow
-        val pulseAlpha = if (still) 0.55f else 0.35f + 0.50f * surgePulse
-        val pulseScale = if (still) 1f else 0.98f + 0.07f * surgePulse
+        // Frame values are read here (draw phase), never during composition: no per-frame recomposition.
+        val pPhase = if (still) 0.9f else if (isActive) primaryFastS.value else primarySlowS.value
+        val cPhase = if (still) 1.7f else if (isActive) counterFastS.value else counterSlowS.value
+        val crPhase = if (still) 0.5f else if (isActive) crestFastS.value else crestSlowS.value
+        val surge = surgePulseS.value
+        val pulseAlpha = if (still) 0.55f else 0.35f + 0.50f * surge
+        val pulseScale = if (still) 1f else 0.98f + 0.07f * surge
 
         // 1. Internal Ambient Glow Layer
         val glowRadius = max(w * 0.65f, 300.dp.toPx()) * pulseScale
@@ -1534,20 +1572,30 @@ fun Modifier.najeFluidWaveBackground(
     radius: androidx.compose.ui.unit.Dp = 24.dp,
 ): Modifier = composed {
     val still = reducedMotion() || LocalStill.current || !MotionClock.foreground
-    val energy by animateFloatAsState(
-        targetValue = if (isActive) intensity.factor else 0f,
-        animationSpec = if (still) snap() else tween(420, easing = FastOutSlowInEasing),
-        label = "fluidBgEnergy",
-    )
-    val inf = rememberInfiniteTransition(label = "fluidBg")
-    val pPhase by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(if (isActive) 2_400 else 10_000, easing = if (isActive) FluidFastCurve else LinearEasing)), label = "bgP")
-    val cPhase by inf.animateFloat(0f, (2.0 * PI).toFloat(), infiniteRepeatable(tween(if (isActive) 2_800 else 12_000, easing = if (isActive) FluidFastCurve else LinearEasing)), label = "bgC")
-    val surge by inf.animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = CssEaseInOut), RepeatMode.Reverse), label = "bgSurge")
+    // No infinite transitions while still/backgrounded: fixed representative frames instead.
+    val tauBg = (2.0 * PI).toFloat()
+    val energyS: State<Float> = if (still) remember(isActive, intensity) { mutableFloatStateOf(if (isActive) intensity.factor else 0f) } else {
+        val e by animateFloatAsState(
+            targetValue = if (isActive) intensity.factor else 0f,
+            animationSpec = tween(420, easing = FastOutSlowInEasing),
+            label = "fluidBgEnergy",
+        )
+        rememberUpdatedState(e)
+    }
+    val pPhaseS: State<Float> = if (still) remember { mutableFloatStateOf(0.9f) } else rememberInfiniteTransition(label = "fluidBgP")
+        .animateFloat(0f, tauBg, infiniteRepeatable(tween(if (isActive) 2_400 else 10_000, easing = if (isActive) FluidFastCurve else LinearEasing)), label = "bgP")
+    val cPhaseS: State<Float> = if (still) remember { mutableFloatStateOf(1.7f) } else rememberInfiniteTransition(label = "fluidBgC")
+        .animateFloat(0f, tauBg, infiniteRepeatable(tween(if (isActive) 2_800 else 12_000, easing = if (isActive) FluidFastCurve else LinearEasing)), label = "bgC")
+    val surgeS: State<Float> = if (still) remember { mutableFloatStateOf(0f) } else rememberInfiniteTransition(label = "fluidBgSurge")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = CssEaseInOut), RepeatMode.Reverse), label = "bgSurge")
 
     clip(RoundedCornerShape(radius)).drawWithContent {
+        // Frame values are read here (draw phase), never during composition: no per-frame recomposition.
+        val energy = energyS.value
         val w = size.width; val h = size.height
         if (w > 0f && h > 0f) {
             if (isActive) {
+                val surge = surgeS.value
                 val pulseAlpha = if (still) 0.55f else 0.35f + 0.50f * surge
                 val pulseScale = if (still) 1f else 0.98f + 0.07f * surge
                 val glowR = max(w * 0.65f, 240.dp.toPx()) * pulseScale
@@ -1564,8 +1612,8 @@ fun Modifier.najeFluidWaveBackground(
             val baseY = h - min(h * 0.45f, 68.dp.toPx()) + 10.dp.toPx() - energy * 22.dp.toPx()
             val amp1 = (10f + energy * 18f).dp.toPx()
             val freq1 = (2f * PI.toFloat()) / max(w * 0.72f, 200.dp.toPx())
-            val p1 = if (still) 0.9f else pPhase
-            val c1 = if (still) 1.7f else cPhase
+            val p1 = pPhaseS.value
+            val c1 = cPhaseS.value
             val wave = androidx.compose.ui.graphics.Path().apply {
                 moveTo(0f, h); lineTo(0f, baseY)
                 val step = max(w / 24f, 8f)

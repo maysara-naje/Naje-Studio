@@ -109,6 +109,8 @@ private val BRAND = listOf(
     "Gemini Omni(?: \\d(?:\\.\\d)?)?" to "Naje Motion", "Gemini TTS" to "Naje Voice", "Imagen(?: \\d(?:\\.\\d)?)?(?: Pro)?" to "Naje Imagine",
     "Veo(?: \\d(?:\\.\\d)?)?" to "Naje Video", "Vertex(?: AI)?" to "Naje", "Google AI Studio" to "Naje", "Google AI" to "Naje", "Gemini(?: \\d(?:\\.\\d)?)?(?: (?:Pro|Flash|Lite))?" to "Naje",
     "OpenAI" to "Naje", "ChatGPT" to "Naje", "GPT-\\d\\w*" to "Naje", "Flux" to "Naje Imagine", "Midjourney" to "Naje Imagine", "Sora" to "Naje Video", "Claude" to "Naje",
+    "NVIDIA(?: NIM)?" to "Naje", "NIM" to "Naje", "Nemotron" to "Naje", "DeepSeek" to "Naje", "Grok" to "Naje",
+    "Qwen" to "Naje", "Llama" to "Naje", "Meta(?: AI)?" to "Naje", "Mistral" to "Naje", "Kimi" to "Naje",
     "جيميني" to "ناجي", "جيمناي" to "ناجي"
 ).map { (a, b) -> Regex("(?<![\\w/._=-])(?:Naje )?$a(?![\\w/_=-]|\\.\\w)") to b }
 fun brand(s: String): String = if (s.isEmpty()) s else BRAND.fold(s) { acc, (r, b) -> r.replace(acc, b) }

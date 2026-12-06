@@ -874,7 +874,7 @@ fun TopBar(
     } else {
         // Transparent chat top bar (Chat.tsx header + StudioHeader alignment, showBalance=false)
         val inChat = ChatBusy.msgCount > 0
-        val showMediaBadge = currentType == "image" || currentType == "video"
+        val showMediaBadge = false  // ANDROID-UI-1206 (#11): the header never shows the chat title or a studio chip; same as the website.
         val mediaTitle = CurrentChat.title.takeIf {
             it.isNotBlank() && it !in listOf("دردشة جديدة", "New Chat", "توليد صور", "توليد فيديو")
         } ?: if (currentType == "image") (if (Lang.en) "Image Studio" else "توليد صور")
@@ -910,13 +910,7 @@ fun TopBar(
             actions = {
                 val isImageOrVideo = currentType == "image" || currentType == "video"
                 // The model switcher: opens ModelSheet so the current mode is visible and changeable.
-                if (model != null) {
-                    TextButton(onClick = onModel, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                        Text(model, color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                        Icon(Icons.Outlined.ExpandMore, null, Modifier.size(14.dp), tint = W.zinc700)
-                    }
-                }
+                // ANDROID-UI-1206 (#11): model/power picker removed from every header; it lives only inside the composer, like the website.
                 BgHeaderIcon()
                 if (isImageOrVideo) {
                     // Image & Video chats: no temp-chat button; show new chat + ⋮ menu instead.
@@ -932,7 +926,7 @@ fun TopBar(
                     ) { sheet = false }
                 } else {
                     // Normal chats: Temp chat button stays visible both before and after the first message.
-                    if (onTemp != null) WIconBtn(
+                    if (onTemp != null && !inChat) WIconBtn(
                         NajeGhost,
                         if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "الدردشة المؤقتة شغّالة، اضغط لإنهائها") else (if (Lang.en) "Temporary chat" else "دردشة مؤقتة"),
                         size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp,

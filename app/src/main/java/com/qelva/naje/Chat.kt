@@ -2513,6 +2513,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                     val showTalk = !hasText && !dictation.active && !busy && studio == null
                     val face = composerFace(showTalk, ready, showStop)
                     val view = androidx.compose.ui.platform.LocalView.current
+                    val sendFocus = androidx.compose.ui.platform.LocalFocusManager.current
+                    val sendKbd = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
                     PopSwap(face) {
                     val sendShape = if (buildBox) RoundedCornerShape(12.dp) else CircleShape
                     val sendBg = W.ink
@@ -2524,6 +2526,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                             else -> {
                                 if (dictation.active) dictation.commitAndStop()
                                 Haptic.confirm(view); onSend()
+                                // ANDROID-UI-1206 (#11): after sending, hide the keyboard and drop focus so the box sits back down (all chats share this Composer).
+                                sendKbd?.hide(); sendFocus.clearFocus()
                             }
                         }
                     }, contentAlignment = Alignment.Center) {
@@ -3387,8 +3391,9 @@ fun MediaItem(url: String, voted: String? = null, fav: Boolean? = null, onVote: 
         if (zoom) ZoomDialog(normUrl, { zoom = false }, onVote, voted, fav, onFav)
         val edit = LocalImageEdit.current; var paint by remember { mutableStateOf(PreviewFlags.screen == "inpaint") }
         if (edit != null && isImage(normUrl)) Row(Modifier.padding(start = 8.dp, top = 4.dp)) {
-            TextButton({ edit(normUrl, null) }) { Icon(Icons.Outlined.Edit, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_b453ea20)) }
-            TextButton({ paint = true }) { Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(tr(R.string.s_5ecc1faf)) } }
+            // ANDROID-UI-1206 (#11): edit and brush under an image are icons only (no text), like copy / download / like.
+            IconButton({ edit(normUrl, null) }, Modifier.size(40.dp)) { Icon(Icons.Outlined.Edit, tr(R.string.s_b453ea20), Modifier.size(18.dp)) }
+            IconButton({ paint = true }, Modifier.size(40.dp)) { Icon(Icons.Outlined.Brush, tr(R.string.s_5ecc1faf), Modifier.size(18.dp)) } }
         if (paint && edit != null) InpaintDialog(normUrl, { m -> paint = false; edit(normUrl, m) }) { paint = false }
         if (isVideoUrl(normUrl)) { InlineVideo(normUrl); TextButton({ Viewer.open(normUrl) }) { Icon(Icons.Outlined.Fullscreen, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Full screen" else "ملء الشاشة") } } else if (isAudioUrl(normUrl)) InlineAudio(normUrl)
         else if (normUrl.startsWith("file://") && !isImage(normUrl)) LocalFilePreview(normUrl)

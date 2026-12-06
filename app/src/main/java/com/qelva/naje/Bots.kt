@@ -2335,19 +2335,22 @@ private fun BotTaskTurn(
                         if (task.status == "running") {
                             InkCaret(blinking = !LocalStill.current)
                         }
+                        if (task.status != "running") {
+                            val extraActions = buildList {
+                                if (showRetry) add(Triple(Icons.Outlined.Refresh, b("إعادة", "Retry"), onRetry))
+                                if (isLatest) add(Triple(LuPencil, b("تعديل", "Edit"), onEdit))
+                                if (showSkill) add(Triple(LuSparkles, b("حفظ كمهارة", "Save as skill"), onSaveSkill))
+                            }
+                            BlackBubbleActionBar(
+                                visible = true,
+                                copyText = body,
+                                extraItems = extraActions,
+                                cost = task.usageCharged,
+                                onDismissBar = { activeBar?.value = null },
+                                inside = true,
+                            )
+                        }
                     }
-                    val extraActions = buildList {
-                        if (showRetry) add(Triple(Icons.Outlined.Refresh, b("إعادة", "Retry"), onRetry))
-                        if (isLatest) add(Triple(LuPencil, b("تعديل", "Edit"), onEdit))
-                        if (showSkill) add(Triple(LuSparkles, b("حفظ كمهارة", "Save as skill"), onSaveSkill))
-                    }
-                    BlackBubbleActionBar(
-                        visible = barOpen,
-                        copyText = body,
-                        extraItems = extraActions,
-                        cost = task.usageCharged,
-                        onDismissBar = { activeBar?.value = null },
-                    )
                 }
 
                 Insufficient.parse(task.insufficientJson)?.let { InsufficientCard(it) }

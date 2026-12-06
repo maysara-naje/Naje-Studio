@@ -2243,10 +2243,9 @@ private fun BotTaskTurn(
             Box(
                 Modifier
                     .widthIn(max = 312.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(W.card)
-                    .border(1.dp, W.line, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(if (IsDark) Color(0xFF27272A) else Color(0xFFF4F4F5))
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 Text(task.goal, color = W.ink, fontSize = 15.sp, lineHeight = 28.sp)
             }

@@ -98,7 +98,7 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
                 scope.launch { runCatching { Backend.googleSignIn(ctx) }.onSuccess { onDone() }.onFailure {
                     android.util.Log.e("NajeAuth", "google login failed", it); err = googleAuthError(it) }; busy = false } },
                 Modifier.fillMaxWidth().height(56.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(28.dp), color = ink, shadowElevation = 6.dp) {
-                PillRow(busy, MaterialTheme.colorScheme.background, { Image(painterResource(R.drawable.ic_google), null, Modifier.size(18.dp)) }, tr(R.string.login_google)) }
+                PillRow(busy, MaterialTheme.colorScheme.background, { Image(painterResource(R.drawable.ic_google), null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(MaterialTheme.colorScheme.background)) }, tr(R.string.login_google)) }
         }
         Spacer(Modifier.height(12.dp))
         Enter(t, 1.62f) {
@@ -132,7 +132,7 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
 /** Layered ambient background: three soft light pools drifting at different speeds (parallax depth)
  *  and a hairline ink orbit. Pure Canvas, no bitmaps; frozen when motion is reduced (t is fixed). */
 @Composable private fun Aura(t: Float, ink: Color, modifier: Modifier) {
-    val warm = if (MaterialTheme.colorScheme.background.luminance() < .5f) TungstenDark else TungstenLight
+    val warm = ink // black-and-white only: no tinted pools
     val fade = ((t - .1f) / 1.2f).coerceIn(0f, 1f)
     Canvas(modifier) {
         val w = size.width; val h = size.height; val r = max(w, h)

@@ -2812,6 +2812,35 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 }
             }
             if (m.memoryNotes.isNotEmpty()) MemoryChips(m.memoryNotes) }
+            if (useBlackBubble && m.kind != "note" && m.text.isNotBlank() && !isStreaming) {
+            BlackBubbleActionBar(
+                visible = true,
+                copyText = shareText,
+                voted = voted,
+                onVote = onVote,
+                onDismissBar = { activeBar?.value = null },
+                inside = true,
+                moreMenu = { more, dismissMore ->
+                    MsgMoreMenu(
+                        more,
+                        dismissMore,
+                        onBranch = onBranch,
+                        onRetry = onRegenerate,
+                        onSearch = onSearch,
+                        cost = m.cost,
+                        balance = balance,
+                        tokensIn = m.tokIn,
+                        tokensOut = m.tokOut,
+                        fav = fav,
+                        onFav = onFav,
+                        extra = listOfNotNull(
+                            onVersions?.let { v -> Triple(LuRefreshCw, tr(R.string.s_70c71ac7), v) },
+                            onRunSandbox?.takeIf { !busy }?.let { run -> Triple(Icons.Outlined.PlayArrow, if (Lang.en) "Run in sandbox" else "شغّل بالصندوق الرملي", run) },
+                        ),
+                    )
+                },
+            )
+            }
             }
         }
         if (m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
@@ -2943,32 +2972,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         val canShowActions = hasContentOrDoc && !(busy && onRegenerate == null && m.text.isEmpty() && m.media.isEmpty() && docData == null && sbJson == null)
         val shareText = m.text.ifBlank { docData?.optString("title").orEmpty() }
         if (canShowActions && blackBubble) {
-            BlackBubbleActionBar(
-                visible = activeBar?.value == m.id,
-                copyText = shareText,
-                voted = voted,
-                onVote = onVote,
-                onDismissBar = { activeBar?.value = null },
-                moreMenu = { more, dismissMore ->
-                    MsgMoreMenu(
-                        more,
-                        dismissMore,
-                        onBranch = onBranch,
-                        onRetry = onRegenerate,
-                        onSearch = onSearch,
-                        cost = m.cost,
-                        balance = balance,
-                        tokensIn = m.tokIn,
-                        tokensOut = m.tokOut,
-                        fav = fav,
-                        onFav = onFav,
-                        extra = listOfNotNull(
-                            onVersions?.let { v -> Triple(LuRefreshCw, tr(R.string.s_70c71ac7), v) },
-                            onRunSandbox?.takeIf { !busy }?.let { run -> Triple(Icons.Outlined.PlayArrow, if (Lang.en) "Run in sandbox" else "شغّل بالصندوق الرملي", run) },
-                        ),
-                    )
-                },
-            )
+            // action bar renders inside the black bubble (item 17)
         } else if (canShowActions) Box(Modifier.padding(top = 20.dp)) {
             var more by remember { mutableStateOf(PreviewFlags.screen == "msgmenu" || PreviewFlags.screen == "msgcost") }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

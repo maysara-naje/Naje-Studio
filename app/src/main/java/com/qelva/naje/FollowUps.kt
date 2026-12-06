@@ -106,13 +106,7 @@ fun FollowUpsRow(
     }
 
     Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            PolishChip(tr(R.string.cp_think_harder), emphasised = true) { onThinkHarder() }
-            PolishChip(tr(R.string.cp_quick_answer)) { onQuickAnswer() }
-        }
+        // Owner request (relayed by Yazan, Issue #1): no "think harder" / "quick answer" buttons under messages. The follow-up chips below stay.
         if (suggestions.isNotEmpty()) {
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),

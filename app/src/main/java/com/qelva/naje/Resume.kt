@@ -414,9 +414,9 @@ object BgGenJobs {
         if (entry.placeholderMsgId != 0L) MsgExtrasStore.clearPendingMedia(entry.placeholderMsgId)
         val docUrls = docFiles(ctx, done.optJSONObject("documentData") ?: done.optJSONObject("result")?.optJSONObject("documentData"))
         val media = (extractGeneratedMedia(done, entry.genType) + docUrls).distinctMedia()
-        val text = done.optString("message")
+        val text = dedupeRepeatedParagraphs(done.optString("message")
             .ifBlank { done.optString("assistantReply") }
-            .ifBlank { tr(R.string.s_9d6429f7) }
+            .ifBlank { tr(R.string.s_9d6429f7) })
         val docId = "assistant_${entry.jobId}"
         val cost = done.optDouble("consumedBalance").takeIf { !done.isNull("consumedBalance") && !it.isNaN() }
             ?: done.optDouble("cost").takeIf { !done.isNull("cost") && !it.isNaN() }
@@ -448,6 +448,7 @@ object BgGenJobs {
                     remoteId = docId,
                     cost = cost ?: prev.cost,
                     costInfo = costInfo ?: prev.costInfo,
+                    steps = emptyList(),
                 ).also { msgs[targetIdx] = it }
             } else {
                 // Guard against duplicate insertion if already loaded from Firestore

@@ -450,7 +450,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     LaunchedEffect(chatIdIn) { val id = chatIdIn ?: return@LaunchedEffect; if (preview) return@LaunchedEffect
         if (skipRemoteLoad) { loading = false; return@LaunchedEffect }
         runCatching { Backend.remoteMessages(id) }.onSuccess { r ->
-            val mapped = r.map { m -> val u = m.optJSONObject("usage"); val uCost = u?.optJSONObject("cost"); val det = usageDetail(u); val msg = Msg(if (m.optString("role") == "user") "user" else "assistant", m.optString("content"), media = findMedia(m), remoteId = m.optString("_id").ifBlank { null },
+            val mapped = r.map { m -> val u = m.optJSONObject("usage"); val uCost = u?.optJSONObject("cost"); val det = usageDetail(u); val role = if (m.optString("role") == "user") "user" else "assistant"; val content = if (role == "user" || findMedia(m).isEmpty()) m.optString("content") else dedupeRepeatedParagraphs(m.optString("content")); val msg = Msg(role, content, media = findMedia(m), remoteId = m.optString("_id").ifBlank { null },
             cost = m.optDouble("costInPoints").takeIf { !m.isNull("costInPoints") && !it.isNaN() }
                 ?: u?.optDouble("charged")?.takeIf { !u.isNull("charged") && !it.isNaN() }
                 ?: uCost?.optDouble("points")?.takeIf { !uCost.isNull("points") && !it.isNaN() }, tokIn = u?.optInt("inputTokens")?.takeIf { !u.isNull("inputTokens") } ?: det.prompt.takeIf { it > 0 }, tokOut = u?.optInt("outputTokens")?.takeIf { !u.isNull("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 },
@@ -1391,7 +1391,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         val resolvedMedia = extractGeneratedMedia(done, et, cur.media)
                         resolvedMedia.forEach { u -> if (isImage(u)) MsgExtrasStore.setMediaAspect(u, targetAspect) }
                         MsgExtrasStore.clearPendingMedia(cur.id)
-                        upd { it.copy(text = done.optString("message").ifBlank { done.optString("assistantReply") }.ifBlank { tr(R.string.s_9d6429f7) }, media = resolvedMedia, remoteId = assistantDocId ?: it.remoteId) }
+                        upd { it.copy(text = dedupeRepeatedParagraphs(done.optString("message").ifBlank { done.optString("assistantReply") }.ifBlank { tr(R.string.s_9d6429f7) }), media = resolvedMedia, remoteId = assistantDocId ?: it.remoteId, steps = emptyList()) }
                         // Ensure the live chat registered by chatId has this message even if user navigated away and re-mounted a new Live instance.
                         if (id != null && !temp) {
                             LiveChats.get(id)?.takeIf { it !== liveHolder }?.let { otherLive ->
@@ -1408,7 +1408,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         val resolvedMedia = extractGeneratedMedia(j, et, cur.media)
                         resolvedMedia.forEach { u -> if (isImage(u)) MsgExtrasStore.setMediaAspect(u, targetAspect) }
                         MsgExtrasStore.clearPendingMedia(cur.id)
-                        upd { it.copy(text = j.optString("message").ifBlank { j.optString("assistantReply").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { tr(R.string.s_dbe22575) } } } }, media = resolvedMedia) }
+                        upd { it.copy(text = dedupeRepeatedParagraphs(j.optString("message").ifBlank { j.optString("assistantReply").ifBlank { j.optString("chatReply").ifBlank { outputText(j).ifBlank { tr(R.string.s_dbe22575) } } } }), media = resolvedMedia, steps = emptyList()) }
                     }
                 }
             }.onFailure { e -> if (e is Done) Unit else if (e is kotlinx.coroutines.CancellationException) { aborted = true; endStatus = if (e is StallCancel) "failed" else "cancelled"; if (e is StallCancel && input.isBlank()) input = raw; if (cur.text.isBlank() && cur.media.isEmpty()) upd { it.copy(text = if (e is StallCancel) tr(R.string.ct_stalled) else tr(R.string.ct_stopped), kind = if (e is StallCancel) "error" else "note") } } else if (RetryOnReconnect.intercept(appCtx, id, et, t, raw, e, msgs, userMessageId)) { endStatus = "failed"; msgs.remove(cur); cur = Msg("assistant", "", "note") } else if (Insufficient.of(e) != null) { runCatching { Haptic.reject(view) }; val ins = Insufficient.of(e)!!; if (cur.text.isBlank() && cur.media.isEmpty()) { val i = msgs.indexOfFirst { it.id == cur.id }; if (i >= 0) msgs[i] = ins.toMsg() } else msgs.add(ins.toMsg()) }
@@ -1434,7 +1434,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 val hist = msgs.filter { it.text.isNotBlank() && it.kind != "progress" && it.kind != "note" }.takeLast(8).map { (if (it.role == "user") "user" else "assistant") to it.text }
                 val spoke = Converse.turn(workerSection, hist, listOf(raw.take(400)), status = "done", hold = true, pending = null, statusLine = (if (cur.media.isNotEmpty()) "artifact ready. " else "") + cur.text.take(280))
                 spoke?.takeIf { !it.silent }?.reply?.takeIf { it.isNotBlank() }?.let { line -> upd { m ->
-                    if (m.text.isBlank()) m.copy(text = line) else m.copy(text = line + "\n\n" + m.text)
+                    if (m.text.isBlank()) m.copy(text = line) else m.copy(text = dedupeRepeatedParagraphs(line + "\n\n" + m.text))
                 } }
             }
             if (et == "ui" && cur.kind != "error" && cur.text.isNotBlank()) id?.let { rid -> runCatching { val n = Backend.fsQuery("edit_history", mapOf("docId" to rid, "ownerId" to (Backend.uid ?: ""))).size + 1

@@ -98,7 +98,7 @@ internal fun parseClarify(raw: String): List<ClarifyQ> {
     Text("$n", color = Paper, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
 
 @Composable private fun StepsCard(heading: String, rows: List<Pair<String, String>>) =
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).tile(18.dp).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).chatCard(18.dp).padding(16.dp)) {
         CardHead(heading)
         rows.forEachIndexed { i, (t, b) ->
             Spacer(Modifier.height(12.dp))
@@ -108,7 +108,7 @@ internal fun parseClarify(raw: String): List<ClarifyQ> {
     }
 
 @Composable private fun ArchitectureCard(heading: String, rows: List<Pair<String, String>>) =
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).tile(18.dp).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).chatCard(18.dp).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         CardHead(heading)
         rows.forEachIndexed { i, (t, b) ->
             Spacer(Modifier.height(10.dp))
@@ -119,7 +119,7 @@ internal fun parseClarify(raw: String): List<ClarifyQ> {
     }
 
 @Composable private fun DecisionsCard(heading: String, rows: List<Pair<String, String>>) =
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).tile(18.dp).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).chatCard(18.dp).padding(16.dp)) {
         CardHead(heading)
         rows.forEach { (t, b) ->
             Spacer(Modifier.height(10.dp))
@@ -133,7 +133,7 @@ internal fun parseClarify(raw: String): List<ClarifyQ> {
     var title: String? = null; var sub: String? = null; var start = 0
     if (lines.firstOrNull()?.startsWith("# ") == true) { title = lines[0].removePrefix("# ").trim(); start = 1
         if (lines.getOrNull(1)?.startsWith("## ") == true) { sub = lines[1].removePrefix("## ").trim(); start = 2 } }
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).tile(18.dp).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).chatCard(18.dp).padding(16.dp)) {
         title?.let { CardHead(it) }; sub?.let { Text(it, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
         Spacer(Modifier.height(8.dp))
         Text(lines.drop(start).joinToString("\n").trim(), color = Ink, fontSize = 13.sp, lineHeight = 21.sp)
@@ -144,7 +144,7 @@ internal fun parseClarify(raw: String): List<ClarifyQ> {
     val reply = LocalReply.current
     val opts = j.optJSONArray("options")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty().filter { it.isNotBlank() }
     var chosen by rememberSaveable { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).tile(18.dp).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).chatCard(18.dp).padding(16.dp)) {
         CardHead(j.optString("question", L("اختر للمتابعة", "Pick one to continue")))
         opts.forEach { o -> val on = chosen == o
             Spacer(Modifier.height(8.dp))
@@ -158,7 +158,7 @@ internal fun parseClarify(raw: String): List<ClarifyQ> {
     val reply = LocalReply.current
     val pick = remember { mutableStateMapOf<Int, String>().apply { qs.forEach { put(it.n, it.options.first()) } } }
     var sent by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).tile(18.dp).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).chatCard(18.dp).padding(16.dp)) {
         CardHead(L("خليني أحدد لك التنفيذ المناسب", "Let me pin down the right build"))
         qs.forEach { q ->
             Spacer(Modifier.height(12.dp)); Text("${q.n}. ${q.q}", color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Medium); Spacer(Modifier.height(6.dp))
@@ -184,7 +184,7 @@ internal fun parseClarify(raw: String): List<ClarifyQ> {
     var idx by rememberSaveable { mutableIntStateOf(0) }
     var sent by rememberSaveable { mutableStateOf(false) }
     val q = qs[idx.coerceIn(0, qs.lastIndex)]
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).tile(18.dp).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).chatCard(18.dp).padding(16.dp)) {
         CardHead(title, j.optString("badge"))
         Spacer(Modifier.height(10.dp))
         LinearProgressIndicator(progress = { answers.count { it.value.isNotBlank() } / qs.size.toFloat() }, Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)), color = Ink, trackColor = Line)

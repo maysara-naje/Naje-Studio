@@ -3048,7 +3048,7 @@ fun ProposalCard(p: JSONObject, busy: Boolean, onApprove: () -> Unit, msgId: Lon
     val steps = p.optJSONArray("steps"); val pts = p.optDouble("totalEstimatedPoints", 0.0)
     // Build auto-runs its plan (owner T8): the card is just the step list — no prices, no approve/decline.
     val auto = p.optBoolean("_auto")
-    Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp).padding(16.dp)) {
+    Column(Modifier.padding(top = 12.dp).fillMaxWidth().chatCard(14.dp).padding(16.dp)) {
         Text(p.optString("missionTitle"), style = MaterialTheme.typography.titleMedium, color = Ink)
         for (i in 0 until (steps?.length() ?: 0)) { val s = steps?.optJSONObject(i) ?: continue
             // f14: each step's own price = the sum of its tools' server-computed estimatedPoints (agentPlanner.computeProposalPricing).
@@ -3111,7 +3111,7 @@ fun ClarifyCard(qs: JSONArray, busy: Boolean, onSend: (String) -> Unit, msgId: L
         done = true
         msgId?.let { clarifyDone[it] = true }
         onSend(items.indices.joinToString("\n") { i -> "${items[i].optString("question")} ${answers[i]?.joinToString("، ") ?: default(items[i]) ?: if (Lang.en) "(your choice)" else "(على راحتك)"}" }) }
-    Column(Modifier.padding(top = 4.dp).fillMaxWidth().tile(14.dp).padding(16.dp)) {
+    Column(Modifier.padding(top = 4.dp).fillMaxWidth().chatCard(14.dp).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (Lang.en) "Let me get this right for you" else "خليني أحدد لك التنفيذ المناسب", color = Ink, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             if (n > 1 && !done) Text(if (Lang.en) "${(step + 1).coerceAtMost(n)} of $n" else "${(step + 1).coerceAtMost(n)} من $n", color = Muted, fontSize = 12.sp) }
@@ -3360,7 +3360,7 @@ fun MediaItem(url: String, voted: String? = null, fav: Boolean? = null, onVote: 
         }
         return
     }
-    Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp)) {
+    Column(Modifier.padding(top = 12.dp).fillMaxWidth().chatCard(14.dp)) {
         var zoom by remember { mutableStateOf(false) }
         if (isImage(normUrl)) {
             var failed by remember(normUrl) { mutableStateOf(false) }; var tick by remember(normUrl) { mutableIntStateOf(0) }
@@ -3611,7 +3611,7 @@ internal fun realBuildServerError(e: Throwable): String {
 /** web UI chat: preview / code tabs, full-screen preview (non-Build / legacy) */
 @Composable fun UiPreview(html: String) {
     var tab by remember { mutableStateOf("preview") }; var full by remember { mutableStateOf(false) }; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
-    Column(Modifier.padding(top = 12.dp).fillMaxWidth().tile(14.dp)) {
+    Column(Modifier.padding(top = 12.dp).fillMaxWidth().chatCard(14.dp)) {
         Row(Modifier.fillMaxWidth().background(Raised).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf("preview" to tr(R.string.s_d9d31308), "code" to tr(R.string.s_1f41be38)).forEach { (id, l) -> TextButton({ tab = id }) { Text(l, color = if (tab == id) Ink else Muted) } }
             Spacer(Modifier.weight(1f)); Text(tr(R.string.s_8e6c7fe5, html.lines().size), color = Muted, fontSize = 12.sp)

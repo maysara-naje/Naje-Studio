@@ -6267,7 +6267,7 @@ internal fun askFormMissing(fields: JSONArray, vals: Map<String, String>): Boole
     val vals = remember { mutableStateMapOf<String, String>() }
     var sent by rememberSaveable { mutableStateOf(false) }
     var why by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).tile(18.dp).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).chatCard(18.dp).padding(16.dp)) {
         val filled = (0 until fields.length()).count { i -> !vals[fields.optJSONObject(i)?.optString("id", "f$i").orEmpty()].isNullOrBlank() }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(j.optString("title", L("كم تفصيلة ناقصة", "A few details")), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f).semantics { heading() })
@@ -6369,7 +6369,7 @@ internal fun quizReviewMessage(qs: JSONArray, answers: Map<Int, Int>, score: Int
     val reply = LocalReply.current; val view = rememberView()
     var i by rememberSaveable { mutableIntStateOf(0) }; var pick by rememberSaveable { mutableIntStateOf(-1) }; var score by rememberSaveable { mutableIntStateOf(0) }
     val answers = remember { mutableStateMapOf<Int, Int>() }
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).tile(18.dp).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).chatCard(18.dp).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(j.optString("title", L("اختبر نفسك", "Quick quiz")), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f).semantics { heading() })
             Text("${minOf(i + 1, qs.length())}/${qs.length()}", color = Muted, fontSize = 12.sp) }
@@ -6405,7 +6405,7 @@ internal fun quizReviewMessage(qs: JSONArray, answers: Map<Int, Int>, score: Int
     val rot by animateFloatAsState(if (back) 180f else 0f, if (calm) snap() else tween(280, easing = FastOutSlowInEasing), label = "flip")
     val c = cs.optJSONObject(i.coerceIn(0, count - 1)) ?: return
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 150.dp).graphicsLayer { rotationY = rot; cameraDistance = 14 * density }.tile(18.dp).clickable { back = !back }.padding(20.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 150.dp).graphicsLayer { rotationY = rot; cameraDistance = 14 * density }.chatCard(18.dp).clickable { back = !back }.padding(20.dp), contentAlignment = Alignment.Center) {
             Text(if (rot <= 90f) c.optString("front") else c.optString("back"), color = Ink, fontSize = if (rot <= 90f) 18.sp else 15.sp, lineHeight = 24.sp,
                 fontWeight = if (rot <= 90f) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.graphicsLayer { rotationY = if (rot > 90f) 180f else 0f }) }
         // DETAILS #255 — عرفتها / ما عرفتها after the flip

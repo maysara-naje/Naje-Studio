@@ -260,6 +260,17 @@ fun ProvideNajeColorTheme(
 val IsDark @Composable get() = MaterialTheme.colorScheme.background.luminance() < .5f
 
 /** Group card: a slip on the page. Hairline only — no shadow, no glass. */
+// Item 33 (decision 1206): cards in the middle of a chat get their own slightly different shade
+// plus a soft professional shadow attached to the card. Only chat cards use this; Modifier.tile stays as is.
+val ChatCardFill @Composable get() = if (IsDark) Color(0xFF1C1C1F) else Color(0xFFF7F7F8)
+fun Modifier.chatCard(radius: Dp = 18.dp): Modifier = composed {
+    val shape = RoundedCornerShape(radius)
+    shadow(elevation = 6.dp, shape = shape, clip = false,
+        ambientColor = Color.Black.copy(alpha = if (IsDark) 0.5f else 0.10f),
+        spotColor = Color.Black.copy(alpha = if (IsDark) 0.6f else 0.14f))
+        .clip(shape).background(ChatCardFill).border(1.dp, Line, shape)
+}
+
 fun Modifier.tile(radius: Dp = 20.dp, lift: Dp = 0.dp): Modifier = composed {
     val shape = RoundedCornerShape(radius)
     var pressed by remember { mutableStateOf(false) }

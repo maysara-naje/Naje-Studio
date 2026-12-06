@@ -90,8 +90,10 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
         Text(l("دفعة لمرة وحدة، بدون اشتراك. النقاط بتخلص بعد 3 شهور من إضافتها.", "One payment, no subscription. Points expire 3 months after they're added."),
             color = W.muted, fontSize = 13.sp, lineHeight = 20.sp)
         TopUpGrid(blocked)
+        val ctxPlay = LocalContext.current
         Text(PlanCatalog.renewNote.t,
             color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 28.dp))
+        Text(l("متوفر على Google Play", "Get it on Google Play"), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp).clickable { runCatching { ctxPlay.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.qelva.naje"))) } })
     }
     if (botUsageOpen && BotFeatureFlags.usageEnabled) {
         BotUsageScreenSheet(preview = PreviewFlags.preview, onOpenPlans = { botUsageOpen = false }) { botUsageOpen = false }

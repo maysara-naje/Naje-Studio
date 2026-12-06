@@ -144,7 +144,7 @@ fun buildLiveActivity(id: String? = null): String {
     Popup(alignment = Alignment.BottomEnd, offset = androidx.compose.ui.unit.IntOffset(0, -48),
         onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
         Column(Modifier.width(248.dp).shadow(16.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
-            .background(if (IsDark) Color(0xFF151824) else Color.White)
+            .background(if (IsDark) Color(0xFF25252B) else Color(0xFFE1E2E8))
             .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(16.dp))
             .padding(6.dp)) {
             PlusRow(LuCamera, L("كاميرا", "Camera"), Color(0xFF71717A), onCamera)

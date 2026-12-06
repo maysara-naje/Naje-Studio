@@ -2383,24 +2383,24 @@ fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit, previ
     // Only Naje Build uses BuildEmptyHome (Hammer + «ابني التطبيق» + previous Build projects).
     // Agent, Developer, and UI Design each render their own title, description, and starters.
     if (studio?.id == "build") { BuildEmptyHome(modifier, preview); return }
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.Center) {
-        Spacer(Modifier.height(14.dp))
-        Text(studio?.name ?: tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)
-        Text(studio?.desc ?: tr(R.string.s_01735082),
-            style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
-        Spacer(Modifier.height(24.dp))
+    // Copied from the website's empty chat (TextChatPanel.tsx): centered serif greeting, muted subtitle, rounded suggestion chips that wrap.
+    val chipBg = if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA)
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(studio?.name ?: tr(R.string.s_a1c067e9), color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Normal, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(studio?.desc ?: tr(R.string.s_01735082), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(20.dp))
         val starters = studio?.starters ?: listOf(tr(R.string.s_97f49e10), tr(R.string.s_bc739e81), tr(R.string.s_5b601efa))
-        starters.forEach {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 5.dp)
-                    .heightIn(min = 52.dp)
-                    .najeEmptyCard(14.dp)
-                    .clickable { pick(it) }
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                contentAlignment = Alignment.CenterStart,
-            ) { Text(it, color = Ink, style = MaterialTheme.typography.bodyMedium) }
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.widthIn(max = 360.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            starters.forEach {
+                Text(
+                    it, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(chipBg).clickable { pick(it) }.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
         }
     }
 }

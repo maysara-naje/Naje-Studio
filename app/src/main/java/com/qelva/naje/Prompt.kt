@@ -2540,7 +2540,8 @@ fun PromptStudio(preview: Boolean) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Segmented tabs (Workspace / Library & Settings)
+            Spacer(Modifier.weight(1f))
+            // Segmented tabs (Workspace / Library & Settings), icons only, centered
             Row(
                 Modifier
                     .clip(RoundedCornerShape(12.dp))
@@ -2556,6 +2557,7 @@ fun PromptStudio(preview: Boolean) {
                     label = if (Lang.en) "Workspace" else "المحادثة",
                     badge = null,
                     onClick = { tab = "chat" },
+                    iconOnly = true,
                 )
                 PromptTabButton(
                     selected = tab == "library",
@@ -2563,6 +2565,7 @@ fun PromptStudio(preview: Boolean) {
                     label = if (Lang.en) "Library" else "السجل",
                     badge = history.size.takeIf { it > 0 },
                     onClick = { tab = "library" },
+                    iconOnly = true,
                 )
             }
 
@@ -2652,7 +2655,7 @@ fun PromptStudio(preview: Boolean) {
             }
         }
 
-        // Mode strip (Fast / Smart / Deep) + route hint on Workspace tab
+        // Route hint on Workspace tab (mode picker removed from the header)
         if (tab == "chat") {
             Row(
                 Modifier
@@ -2663,27 +2666,7 @@ fun PromptStudio(preview: Boolean) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                PromptMode.values().forEach { m ->
-                    val on = mode == m
-                    Row(
-                        Modifier
-                            .alpha(if (busy) 0.5f else 1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (on) W.ink else W.zinc50)
-                            .border(1.dp, if (on) W.ink else W.line, RoundedCornerShape(10.dp))
-                            .clickable(enabled = !busy) { mode = m }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            m.label(),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (on) W.inverse else W.zinc700,
-                        )
-                    }
-                }
+                // Fast / Smart / Deep removed from the header (issue #3). `mode` keeps its default value; the picker in settings is unchanged.
                 routeReason?.let { reason ->
                     Text(
                         reason,
@@ -3079,6 +3062,7 @@ private fun PromptTabButton(
     label: String,
     badge: Int?,
     onClick: () -> Unit,
+    iconOnly: Boolean = false,
 ) {
     Row(
         Modifier
@@ -3089,8 +3073,8 @@ private fun PromptTabButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Icon(icon, null, Modifier.size(14.dp), tint = if (selected) W.inverse else W.muted)
-        Text(
+        Icon(icon, if (iconOnly) label else null, Modifier.size(if (iconOnly) 18.dp else 14.dp), tint = if (selected) W.inverse else W.muted)
+        if (!iconOnly) Text(
             label,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,

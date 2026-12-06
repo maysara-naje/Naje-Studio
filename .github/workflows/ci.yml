@@ -13,23 +13,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-test:
-    name: assembleDebug + unit tests
+  build:
+    name: assembleDebug
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-
       - uses: gradle/actions/setup-gradle@v4
-
-      - name: Build debug APK and run unit tests
+      - name: Build debug APK
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace assembleDebug testDebugUnitTest
+          ./gradlew --no-daemon --stacktrace assembleDebug
+
+  unit-tests:
+    name: testDebugUnitTest
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace --max-workers=1 testDebugUnitTest

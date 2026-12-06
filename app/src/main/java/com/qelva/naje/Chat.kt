@@ -353,7 +353,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         if (!PendingChatDelete.isHidden(activeId)) {
             CurrentChat.id = activeId
             CurrentChat.title = msgs.firstOrNull { it.role == "user" }?.text?.take(40)?.replace('\n', ' ').orEmpty()
-            CurrentChat.transcript = msgs.joinToString("\n\n") { m -> (if (m.role == "user") "You: " else "Naje: ") + m.text }
+            CurrentChat.transcript = chatShareTranscript(msgs)
         }
     }
     LaunchedEffect(PendingChatDelete.tick) {

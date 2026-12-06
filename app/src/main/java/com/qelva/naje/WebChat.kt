@@ -152,6 +152,13 @@ internal fun shouldIncludeInModelHistory(m: Msg): Boolean =
     m.kind !in setOf("insufficient", "error", "note", "progress") &&
         !m.text.trimStart().startsWith("__NAJE_ERROR_JSON__:")
 
+/** Text used by "share chat" / copy transcript: no internal error payloads or empty bubbles, labels in the app language. */
+internal fun chatShareTranscript(msgs: List<Msg>): String =
+    msgs.filter { shouldIncludeInModelHistory(it) && it.text.isNotBlank() }
+        .joinToString("\n\n") { m ->
+            (if (m.role == "user") (if (Lang.en) "You: " else "أنت: ") else (if (Lang.en) "Naje: " else "ناجي: ")) + m.text
+        }
+
 internal fun shouldPersistAssistantMessage(m: Msg, hasComputerSession: Boolean): Boolean =
     shouldIncludeInModelHistory(m) && (m.text.isNotBlank() || m.media.isNotEmpty() || hasComputerSession)
 
@@ -334,7 +341,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         if (!temp) {
             CurrentChat.id = remoteId
             CurrentChat.title = msgs.firstOrNull { it.role == "user" }?.text?.take(40)?.replace('\n', ' ').orEmpty()
-            val transcript = msgs.joinToString("\n\n") { m -> (if (m.role == "user") "You: " else "Naje: ") + m.text }
+            val transcript = chatShareTranscript(msgs)
             CurrentChat.transcript = transcript
             ChatBusy.transcript = transcript
         }

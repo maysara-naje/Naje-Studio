@@ -219,6 +219,34 @@ fun persistSteerPatch(existing: JSONArray?, text: String, at: Long = System.curr
     return JSONObject().put("steer", next).put("updatedAt", at)
 }
 
+/**
+ * Collapse exact-duplicate repeats in a finished assistant reply (the video
+ * intro sometimes arrives doubled, e.g. streamed text + job result text or an
+ * echoed model reply, and stays doubled in history). Only
+ * whitespace-insensitive identical repeats collapse — two merely similar but
+ * distinct paragraphs are always kept, in order.
+ */
+fun dedupeRepeatedParagraphs(raw: String): String {
+    if (raw.isBlank() || raw.contains("```")) return raw
+    fun norm(s: String): String = s.replace(Regex("\\s+"), " ").trim()
+    val paras = raw.split(Regex("\\n\\s*\\n")).map { it.trim() }.filter { it.isNotEmpty() }
+    if (paras.isEmpty()) return raw
+    // Whole-text doubling: first half === second half paragraph-by-paragraph.
+    if (paras.size % 2 == 0) {
+        val half = paras.size / 2
+        if ((0 until half).all { norm(paras[it]) == norm(paras[it + half]) }) {
+            return paras.subList(0, half).joinToString("\n\n")
+        }
+    }
+    // Consecutive duplicate paragraphs: keep the first occurrence only.
+    val kept = mutableListOf<String>()
+    for (p in paras) {
+        if (kept.isEmpty() || norm(p) != norm(kept.last())) kept.add(p)
+    }
+    // Nothing collapsed: return the original untouched (keeps its exact whitespace).
+    return if (kept.size == paras.size) raw else kept.joinToString("\n\n")
+}
+
 fun userFacingError(e: Throwable): String = brand(humanError(e))
 
 fun userFacingText(raw: String?): String {

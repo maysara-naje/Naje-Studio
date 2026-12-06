@@ -381,8 +381,25 @@ private val NajeShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bot
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
         Box {
-            content(Modifier.combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null,
-                onClick = { toggleBar() }, onLongClick = { if (onReact != null) { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); react = true } }))
+            CompositionLocalProvider(LocalBubbleFooter provides (if (!user && text.isNotBlank()) ({
+                BlackBubbleActionBar(
+                    visible = true,
+                    copyText = text,
+                    voted = when (current) { "👍" -> "up"; "👎" -> "down"; else -> null },
+                    onVote = { v ->
+                        onReact?.invoke(when (v) {
+                            "up" -> if (current == "👍") null else "👍"
+                            "down" -> if (current == "👎") null else "👎"
+                            else -> null
+                        })
+                    },
+                    onDismissBar = { if (activeBar != null) activeBar.value = null else localBar = false },
+                    inside = true,
+                )
+            }) else null)) {
+                content(Modifier.combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null,
+                    onClick = { toggleBar() }, onLongClick = { if (onReact != null) { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); react = true } }))
+            }
             if (react && onReact != null) androidx.compose.ui.window.Popup(alignment = if (user) Alignment.TopEnd else Alignment.TopStart, offset = androidx.compose.ui.unit.IntOffset(0, with(dens) { -54.dp.roundToPx() }),
                 onDismissRequest = { react = false }, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
                 Row(Modifier.shadow(10.dp, RoundedCornerShape(24.dp)).clip(RoundedCornerShape(24.dp)).background(W.elevated).border(1.dp, W.line, RoundedCornerShape(24.dp)).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -404,20 +421,6 @@ private val NajeShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bot
                     chip(bt("نسخ", "Copy")) { clip.setText(androidx.compose.ui.text.AnnotatedString(text)); android.widget.Toast.makeText(ctx, bt("انتسخ", "Copied"), android.widget.Toast.LENGTH_SHORT).show() }
                 }
             }
-        } else {
-            BlackBubbleActionBar(
-                visible = barOpen,
-                copyText = text,
-                voted = when (current) { "👍" -> "up"; "👎" -> "down"; else -> null },
-                onVote = { v ->
-                    onReact?.invoke(when (v) {
-                        "up" -> if (current == "👍") null else "👍"
-                        "down" -> if (current == "👎") null else "👎"
-                        else -> null
-                    })
-                },
-                onDismissBar = { if (activeBar != null) activeBar.value = null else localBar = false },
-            )
         }
     }
 }
@@ -434,7 +437,7 @@ private val NajeShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bot
                     .background(BlackBubbleBg)
                     .then(if (IsDark) Modifier.border(1.dp, BlackBubbleDarkBorder, BlackBubbleShape) else Modifier)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
-                content = content,
+                content = { content(); LocalBubbleFooter.current?.invoke() },
             )
         }
     }

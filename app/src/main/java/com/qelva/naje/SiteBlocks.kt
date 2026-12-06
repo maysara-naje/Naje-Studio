@@ -28,7 +28,7 @@ import org.json.JSONObject
  * naje-decisions, naje-clarify, naje-canvas. Answers go back into the thread like the site does.
  */
 val SITE_FENCES = setOf("naje-assessment", "assessment", "interactive-assessment", "naje-poll", "poll", "naje-choice",
-    "naje-steps", "visual-steps", "naje-architecture", "architecture", "naje-decisions", "decisions", "naje-clarify", "clarification", "naje-canvas", "prompt-doc")
+    "naje-steps", "visual-steps", "naje-architecture", "architecture", "naje-decisions", "decisions", "naje-clarify", "clarification", "naje-canvas", "prompt-doc") + MORE_FENCES
 
 private fun L(ar: String, en: String) = if (Lang.en) en else ar
 
@@ -49,6 +49,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
         "naje-decisions", "decisions" -> parseRows(body, L("قرارات هندسية مهمة قبل الإطلاق", "Key decisions before launch")).let { (h, rows) -> if (rows.isEmpty()) return false; DecisionsCard(h, rows) }
         "naje-clarify", "clarification" -> { val qs = parseClarify(body); if (qs.isEmpty()) return false; ClarifyCard(qs) }
         "naje-canvas", "prompt-doc" -> CanvasCard(body)
+        else -> { val j = runCatching { JSONObject(body) }.getOrNull() ?: return Preparing(); NajeMoreBlock(lang, j) }
     }
     return true
 }

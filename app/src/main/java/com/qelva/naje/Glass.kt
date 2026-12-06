@@ -115,11 +115,11 @@ fun Modifier.najeComposerBox(radius: Dp = 24.dp): Modifier = composed {
     val shape = RoundedCornerShape(radius)
     val fill = if (dark) Color(0xFF161822) else Color(0xFFF9F9F9)
     shadow(
-        elevation = 3.dp,
+        elevation = 8.dp,
         shape = shape,
         clip = false,
-        ambientColor = if (dark) Color(0x33000000) else Color(0x140F172A),
-        spotColor = if (dark) Color(0x40000000) else Color(0x120F172A),
+        ambientColor = if (dark) Color(0x66000000) else Color(0x240F172A),
+        spotColor = if (dark) Color(0x80000000) else Color(0x300F172A),
     )
         .clip(shape)
         .background(fill)
@@ -131,8 +131,11 @@ fun Modifier.najeComposerBox(radius: Dp = 24.dp): Modifier = composed {
  * Never a different white, and never transparent over scrolling messages.
  */
 fun Modifier.najeComposerSurround(): Modifier = composed {
-    val solid = LocalNajeScreenBg.current
-    if (solid != null) {
+    // ANDROID-UI-1206 (#11): the area around the composer is fully transparent (no grey strip); the box carries its own shadow.
+    val solid: Color? = null
+    if (true) {
+        this
+    } else if (solid != null) {
         background(solid)
     } else {
         val dark = IsDark

@@ -2513,6 +2513,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                     val showTalk = !hasText && !dictation.active && !busy && studio == null
                     val face = composerFace(showTalk, ready, showStop)
                     val view = androidx.compose.ui.platform.LocalView.current
+                    val sendFocus = androidx.compose.ui.platform.LocalFocusManager.current
+                    val sendKbd = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
                     PopSwap(face) {
                     val sendShape = if (buildBox) RoundedCornerShape(12.dp) else CircleShape
                     val sendBg = W.ink
@@ -2524,6 +2526,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                             else -> {
                                 if (dictation.active) dictation.commitAndStop()
                                 Haptic.confirm(view); onSend()
+                                // ANDROID-UI-1206 (#11): after sending, hide the keyboard and drop focus so the box sits back down (all chats share this Composer).
+                                sendKbd?.hide(); sendFocus.clearFocus()
                             }
                         }
                     }, contentAlignment = Alignment.Center) {

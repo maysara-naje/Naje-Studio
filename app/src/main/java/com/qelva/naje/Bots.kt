@@ -1319,6 +1319,16 @@ fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose
                         )
                     }
 
+                    !isNewBot && view == "page" && openBot != null -> {
+                        BotPage(
+                            bot = openBot!!,
+                            onBack = { view = "chat" },
+                            onEdit = { view = "profile" },
+                            onComputer = { view = "live" },
+                            onChanged = { saved -> bots = bots.map { if (it.id == saved.id) saved else it }; openBot = saved },
+                        )
+                    }
+
                     isNewBot || view == "profile" -> {
                         val target = if (isNewBot) {
                             Bot("", "", 0, "#111111", "")
@@ -1329,7 +1339,7 @@ fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose
                             preview = preview,
                             start = target,
                             isNew = isNewBot || target.id.isEmpty(),
-                            onBack = { if (isNewBot || openBot == null) finishAndClose() else view = "chat" },
+                            onBack = { if (isNewBot || openBot == null) finishAndClose() else view = "page" },
                             onSaved = { saved ->
                                 bots = listOf(saved) + bots.filter { it.id != saved.id }
                                 openBot = saved
@@ -1374,7 +1384,7 @@ fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose
                             onBack = { finishAndClose() },
                             onProfile = {
                                 refreshSnapshot(alsoSyncOpen = true)
-                                view = "profile"
+                                view = "page"
                             },
                             onStartPrimaryChat = {
                                 ComposerFocus.request()

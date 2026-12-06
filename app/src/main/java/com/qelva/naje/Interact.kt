@@ -50,9 +50,9 @@ val LocalActiveBubbleBar = compositionLocalOf<MutableState<Any?>?> { null }
 val LocalBubbleFooter = compositionLocalOf<(@Composable () -> Unit)?> { null }
 
 /** Standard black rounded assistant bubble used ONLY in Build, Agent, Brand, Bot, and CV chats. */
-val BlackBubbleShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp)
+val BlackBubbleShape = RoundedCornerShape(22.dp)
 val BlackBubbleBg = Color(0xFF09090B)
-val BlackBubbleDarkBorder = Color(0x2EFFFFFF)
+val BlackBubbleDarkBorder = Color(0xE627272A)
 
 /**
  * Tap-revealed action bar (copy, like, dislike, share, ⋮) rendered OUTSIDE and BELOW a black assistant bubble.

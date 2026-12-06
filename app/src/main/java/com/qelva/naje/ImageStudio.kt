@@ -403,11 +403,8 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
 
 @Composable private fun EditPane(url: String, note: String, onNote: (String) -> Unit, pins: List<Offset>, addPin: (Offset) -> Unit, undoPin: () -> Unit, t: (String, String) -> String) {
     val ctx = LocalContext.current
-    val speech = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
-        res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { said ->
-            onNote(if (note.isBlank()) said else note.trimEnd() + " " + said)
-        }
-    }
+    // OWNER-EDITS-1206 #40: in-app dictation instead of the system Google speech screen.
+    val dictation = rememberNajeDictation(note, onNote)
     Column(Modifier.fillMaxSize().padding(top = 88.dp, bottom = 8.dp).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.padding(horizontal = 28.dp).fillMaxWidth().heightIn(max = 220.dp).clip(RoundedCornerShape(18.dp)).pointerInput(Unit) { detectTapGestures { addPin(it) } }) {
             AsyncImage(imageModel(url), null, Modifier.fillMaxWidth().heightIn(max = 220.dp), contentScale = ContentScale.Fit)
@@ -424,12 +421,7 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
         if (pins.isNotEmpty()) TextButton(undoPin) { Text(t("تراجع عن آخر نقطة", "Undo last pin"), color = Color.White) }
         Spacer(Modifier.weight(1f))
         Row(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF2C2C2E)).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({
-                val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
-                runCatching { speech.launch(i) }
-            }) { Icon(Icons.Outlined.Mic, null, tint = Color.White) }
+            IconButton({ dictation.toggle() }) { Icon(Icons.Outlined.Mic, null, tint = if (dictation.active) Color(0xFFEF4444) else Color.White) }
             androidx.compose.foundation.text.BasicTextField(note, onNote, Modifier.weight(1f).padding(vertical = 12.dp),
                 textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp, textAlign = if (Lang.en) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.End),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White)) { inner ->

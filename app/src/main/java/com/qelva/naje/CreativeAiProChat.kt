@@ -1475,14 +1475,8 @@ fun CreativeAiProChat(
         }
         showAttachmentMenu = false
     }
-    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        if (res.resultCode == Activity.RESULT_OK) {
-            val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!spoken.isNullOrBlank()) {
-                input = if (input.isBlank()) spoken else "$input $spoken"
-            }
-        }
-    }
+    // OWNER-EDITS-1206 #40: in-app dictation (server streaming speech-to-text) instead of the system Google speech screen.
+    val dictation = rememberNajeDictation(input) { input = it }
 
     val bgColor = if (dark) Color(0xFF070709) else Color.White
     val headerBg = if (dark) Color(0xF2070709) else Color(0xF2FFFFFF)
@@ -2209,15 +2203,7 @@ fun CreativeAiProChat(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Surface(
-                                        onClick = {
-                                            runCatching {
-                                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en-US" else "ar-JO")
-                                                }
-                                                micLauncher.launch(intent)
-                                            }
-                                        },
+                                        onClick = { dictation.toggle() },
                                         shape = CircleShape,
                                         color = Color.Transparent,
                                     ) {
@@ -2225,7 +2211,7 @@ fun CreativeAiProChat(
                                             Icons.Outlined.Mic,
                                             contentDescription = if (Lang.en) "Voice input" else "إدخال صوتي",
                                             modifier = Modifier.padding(8.dp).size(20.dp),
-                                            tint = Muted,
+                                            tint = if (dictation.active) Color(0xFFEF4444) else Muted,
                                         )
                                     }
 

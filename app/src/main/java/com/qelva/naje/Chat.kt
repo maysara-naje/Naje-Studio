@@ -2660,8 +2660,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         }
                     } else {
                         if (tiers.size > 1 || tierChipLabel != null) Box {
-                            Row(Modifier.height(32.dp).clip(CircleShape).clickable { onTierChipClick?.invoke() ?: run { tierMenu = true } }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(tierChipLabel ?: tier.first, color = W.icon, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Row(Modifier.height(30.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, mute.copy(alpha = 0.35f), RoundedCornerShape(12.dp)).clickable { onTierChipClick?.invoke() ?: run { tierMenu = true } }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(tierChipLabel ?: tier.first, color = W.icon, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                 Icon(LuChevronDown, null, Modifier.padding(start = 2.dp).size(14.dp), tint = mute)
                             }
                             if (onTierChipClick == null) DropdownMenu(tierMenu, { tierMenu = false }) { tiers.forEach { t -> DropdownMenuItem({ Text(t.first) }, { onTier(t); tierMenu = false }) } }

@@ -1420,7 +1420,8 @@ fun CreativeAiProChat(
     }
 
     // Pickers: images, files, camera photo, voice mic
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
+        // OWNER-EDITS-1206 #41: Photos opens the system photo picker (gallery), not the file browser.
         // Clamp to remaining room: take() throws on a negative count ([1]).
         uris.take(attachmentRoom(attachments.size)).forEach { u ->
             runCatching {
@@ -1982,7 +1983,7 @@ fun CreativeAiProChat(
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf(
-                                        Triple(Icons.Outlined.Image, WebData.t(ctx, "creative.m254", if (Lang.en) "Photos" else "الصور")) { imagePicker.launch("image/*") },
+                                        Triple(Icons.Outlined.Image, WebData.t(ctx, "creative.m254", if (Lang.en) "Photos" else "الصور")) { imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                                         Triple(Icons.Outlined.PhotoCamera, WebData.t(ctx, "creative.m253", if (Lang.en) "Camera" else "الكاميرا")) { cameraLauncher.launch(null) },
                                         Triple(Icons.Outlined.AttachFile, WebData.t(ctx, "creative.m252", if (Lang.en) "Files" else "الملفات")) { filePicker.launch(arrayOf("*/*")) },
                                     ).forEach { (ic, lbl, act) ->

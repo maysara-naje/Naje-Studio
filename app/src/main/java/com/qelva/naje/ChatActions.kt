@@ -130,6 +130,8 @@ object PendingChatDelete {
             ctx?.let { c ->
                 ChatCache.drop(c, id)
                 Local.deleteChat(c, id)
+                // OWNER-EDITS-1206 #44: the sheet deletes with type "text"; brand chats live in BrandStore files, so clean them here too (idempotent).
+                runCatching { BrandStore.delete(c, id) }
                 runCatching { c.getSharedPreferences("naje_drafts", 0).edit().remove("d_$id").apply() }
                 LastChat.clearIfMatch(c, id)
             }

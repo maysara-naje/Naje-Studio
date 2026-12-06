@@ -377,7 +377,7 @@ fun firstEmojiGrapheme(raw: String): String? {
     var bar by remember { mutableStateOf(false) }; var react by remember { mutableStateOf(false) }
     val ctx = LocalContext.current; val hap = LocalHapticFeedback.current; val scope = rememberCoroutineScope(); LaunchedEffect(Unit) { Reactions.load(ctx) }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl; val dens = LocalDensity.current
-    val off = remember { Animatable(0f) }; val th = with(dens) { 128.dp.toPx() }; val deadzone = with(dens) { 22.dp.toPx() }
+    val off = remember { Animatable(0f) }; val th = with(dens) { 140.dp.toPx() }; val deadzone = with(dens) { 34.dp.toPx() } // OWNER-EDITS-1206 #24: less sensitive reply swipe
     var armed by remember { mutableStateOf(false) }; var rawDrag by remember { mutableFloatStateOf(0f) }
     var reactionInfoEmoji by remember { mutableStateOf<String?>(null) }
     var emojiPickerOpen by remember { mutableStateOf(false) }

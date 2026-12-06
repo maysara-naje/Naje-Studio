@@ -1868,7 +1868,6 @@ fun BackgroundRuns(preview: Boolean, onOpen: (String) -> Unit) {
         }
     }
     if (runs.isEmpty()) return
-    Text(tr(R.string.bg_list), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 12.dp, top = 4.dp, bottom = 2.dp))
     runs.take(5).forEach { r ->
         val st = r.optJSONArray("steps") ?: JSONArray()
         val done = (0 until st.length()).count { st.getJSONObject(it).optString("status") == "completed" }

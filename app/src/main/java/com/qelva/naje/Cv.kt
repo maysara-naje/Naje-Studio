@@ -2249,13 +2249,13 @@ private fun CvAssistantTurn(
             CompositionLocalProvider(LocalOnDarkBubble provides true, LocalReply provides onReply) {
                 RichText(turn.text)
             }
+            if (turn.text.isNotBlank()) BlackBubbleActionBar(
+                visible = true,
+                copyText = turn.text,
+                onDismissBar = { activeBar?.value = null },
+                inside = true,
+            )
         }
-
-        BlackBubbleActionBar(
-            visible = barOpen,
-            copyText = turn.text,
-            onDismissBar = { activeBar?.value = null },
-        )
 
         // G8-007: Action check pills OR "تم تحديث: X"
         if (turn.actions.isNotEmpty()) {

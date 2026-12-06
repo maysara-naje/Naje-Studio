@@ -1837,11 +1837,8 @@ private fun BotChat(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = { openDrawer?.invoke() ?: onBack() }),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LuPanelRight, b("القائمة الجانبية", "Open menu"), tint = W.ink, modifier = Modifier.size(18.dp))
+            Box(Modifier.ghostIsland(androidx.compose.foundation.shape.CircleShape, IsDark), contentAlignment = Alignment.Center) {
+                WIconBtn(LuPanelRight, b("القائمة الجانبية", "Open menu"), size = 38.dp, glyph = 18.dp, tint = W.ink) { openDrawer?.invoke() ?: onBack() }
             }
             BotMark(bot.avatar, bot.color, 22.dp, state = if (running) "thinking" else "idle", spec = bot.avatarSpec)
             Column(Modifier.weight(1f)) {

@@ -278,15 +278,15 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun AiWelcome(modifier: Modifier, name: String, pick: (String) -> Unit, sendNow: (String) -> Unit = pick, typing: Boolean = false) {
     val still = androidx.compose.ui.platform.LocalInspectionMode.current || PreviewFlags.screen != null
-    val showGreeting = remember(still) { if (still) true else !SessionGreeting.shown }
+    val showGreeting = remember(still) { false }
     DisposableEffect(showGreeting, still) {
         onDispose { if (!still && showGreeting) SessionGreeting.shown = true }
     }
     val hour = remember { if (PreviewFlags.hour >= 0) PreviewFlags.hour else java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
-    val phrases = if (Lang.en) PHRASES_EN else PHRASES_AR
+    val phrases = listOf("")
     var pi by remember { mutableIntStateOf(if (still) 4 else 0) }
     val subDyPx = with(LocalDensity.current) { 7.dp.roundToPx() }
-    LaunchedEffect(still) { if (!still) while (true) { kotlinx.coroutines.delay(4200); pi = (pi + 1) % phrases.size } }
+    LaunchedEffect(still) { }
     // Keep the idle layout on focus and typing; the keyboard may only push or resize this scrollable column.
     BoxWithConstraints(modifier.clipToBounds().fillMaxWidth()) {
     val room = if (maxHeight == Dp.Infinity) 520.dp else maxHeight
@@ -305,7 +305,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
         // 30 s cadence backing off to 60 s after consecutive empty polls.
         val welcomeLife = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
         LaunchedEffect(Unit) {
-            if (PreviewFlags.screen != null) return@LaunchedEffect
+            if (true) return@LaunchedEffect
             var emptyStreak = 0
             while (true) {
                 val resumed = welcomeLife.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
@@ -328,7 +328,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
                 kotlinx.coroutines.delay(if (emptyStreak >= 3) 60_000 else 30_000)
             }
         }
-        if (now != null) Row(Modifier.padding(top = 10.dp).clip(CircleShape).background(Tw.zinc100).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (false && now != null) Row(Modifier.padding(top = 10.dp).clip(CircleShape).background(Tw.zinc100).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             val pulse by rememberInfiniteTransition(label = "now").animateFloat(.35f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "dot")
             Box(Modifier.size(6.dp).graphicsLayer { alpha = if (still) 1f else pulse }.clip(CircleShape).background(Tw.ink)); Spacer(Modifier.width(8.dp))
             Text(now!!, color = Tw.ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }

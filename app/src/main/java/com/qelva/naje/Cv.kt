@@ -1816,8 +1816,10 @@ private fun CvWebHeader(
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(if (dark) Color(0xFF18181B) else Color(0xFFF4F4F5))
+                    .border(1.dp, clusterBorder, CircleShape)
                     .clickable(onClick = onToggleSidebar)
                     .semantics { contentDescription = if (Lang.en) "Toggle sidebar" else "القائمة الجانبية" },
                 contentAlignment = Alignment.Center,
@@ -1826,6 +1828,11 @@ private fun CvWebHeader(
             }
             Text(
                 text = name.trim().ifBlank { if (Lang.en) "CV" else "السيرة الذاتية" },
+                modifier = if (name.isBlank()) Modifier else Modifier
+                    .clip(CircleShape)
+                    .background(if (dark) Color(0xFF18181B) else Color(0xFFF4F4F5))
+                    .border(1.dp, clusterBorder, CircleShape)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 color = titleColor,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
@@ -1842,7 +1849,7 @@ private fun CvWebHeader(
             // Standing rule + G8-010: live work shows inside header bot icon
             BgHeaderIcon(section = "cv")
 
-            val pillShape = RoundedCornerShape(12.dp)
+            val pillShape = CircleShape
             Row(
                 modifier = Modifier
                     .shadow(1.dp, pillShape, ambientColor = Color(0x14000000), spotColor = Color(0x14000000))
@@ -1855,10 +1862,10 @@ private fun CvWebHeader(
             ) {
                 // 1. Chat tab (MessageSquare)
                 val chatOn = pane == "chat"
-                val btnShape = RoundedCornerShape(8.dp)
+                val btnShape = CircleShape
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(32.dp)
                         .pressScale(.95f)
                         .then(if (chatOn) Modifier.shadow(1.dp, btnShape, ambientColor = Color(0x14000000), spotColor = Color(0x14000000)) else Modifier)
                         .clip(btnShape)
@@ -1874,7 +1881,7 @@ private fun CvWebHeader(
                 val detailsOn = pane == "details"
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(32.dp)
                         .pressScale(.95f)
                         .then(if (detailsOn) Modifier.shadow(1.dp, btnShape, ambientColor = Color(0x14000000), spotColor = Color(0x14000000)) else Modifier)
                         .clip(btnShape)
@@ -1899,7 +1906,7 @@ private fun CvWebHeader(
                 Box {
                     Box(
                         modifier = Modifier
-                            .size(30.dp)
+                            .size(32.dp)
                             .pressScale(.95f)
                             .clip(btnShape)
                             .background(

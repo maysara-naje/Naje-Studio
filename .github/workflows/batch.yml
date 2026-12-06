@@ -7,14 +7,18 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: batch
+  cancel-in-progress: true
+
 jobs:
-  check:
-    name: ${{ matrix.ref }}
+  build:
+    name: build ${{ matrix.ref }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     strategy:
       fail-fast: false
-      max-parallel: 4
+      max-parallel: 6
       matrix:
         ref:
           - 'helper/android-ui-1206'
@@ -42,8 +46,43 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true
-      - name: Build debug APK and run unit tests
-        run: |
+      - run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace assembleDebug testDebugUnitTest
-
+          ./gradlew --no-daemon --stacktrace assembleDebug
+  unit-tests:
+    name: unit-tests ${{ matrix.ref }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        ref:
+          - 'helper/android-ui-1206'
+          - 'helper/owner-edits-1206-a-media'
+          - 'helper/owner-edits-1206-b-build'
+          - 'helper/owner-edits-1206-c-bubble-bar'
+          - 'helper/owner-edits-1206-d-plus-gray'
+          - 'helper/login-bw-app'
+          - 'helper/sidebar-no-bg-label'
+          - 'helper/replica-chat-user-bubble'
+          - 'helper/replica-composer-header'
+          - 'helper/replica-black-bubble'
+          - 'anas/cv-header-capsules'
+          - 'anas/agent-tabbar-capsule'
+          - 'anas/build-card-replica'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace --max-workers=1 testDebugUnitTest

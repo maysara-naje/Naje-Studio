@@ -887,7 +887,7 @@ fun TopBar(
                 currentType == "video" -> LuFilm
                 else -> null
             },
-            iconBg = if (IsDark) Color(0xE618181B) else Color.White.copy(alpha = 0.90f),
+            iconBg = if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5),
             iconBorder = if (IsDark) Color(0xFF27272A) else Color(0xE6E4E4E7),
             theme = "canvas",
             transparent = true,

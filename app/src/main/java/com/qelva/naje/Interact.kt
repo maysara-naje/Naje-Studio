@@ -46,6 +46,8 @@ import kotlin.math.roundToInt
 
 /** Per-thread active black-bubble action bar key: tapping another bubble or the thread background clears it. */
 val LocalActiveBubbleBar = compositionLocalOf<MutableState<Any?>?> { null }
+/** Footer (action bar) a bubble renders INSIDE itself; provided by the tap wrapper, read by the black bubble. */
+val LocalBubbleFooter = compositionLocalOf<(@Composable () -> Unit)?> { null }
 
 /** Standard black rounded assistant bubble used ONLY in Build, Agent, Brand, Bot, and CV chats. */
 val BlackBubbleShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 20.dp)
@@ -68,10 +70,13 @@ fun BlackBubbleActionBar(
     tokensIn: Int? = null,
     tokensOut: Int? = null,
     onDismissBar: () -> Unit = {},
+    inside: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val clip = LocalClipboardManager.current
     val en = Lang.en
+    val ic = if (inside) Color.White.copy(alpha = .72f) else W.icon
+    val icOn = if (inside) Color.White else W.ink
     var copied by remember { mutableStateOf(false) }
     var localVote by remember { mutableStateOf(voted) }
     val effVote = voted ?: localVote
@@ -84,20 +89,21 @@ fun BlackBubbleActionBar(
         enter = fadeIn(tween(180, easing = MotionEaseOut)) + expandVertically(tween(200, easing = MotionEaseOut)),
         exit = fadeOut(tween(140, easing = MotionEaseOut)) + shrinkVertically(tween(160, easing = MotionEaseOut)),
     ) {
-        Box(Modifier.padding(top = 8.dp)) {
+        Box(Modifier.padding(top = if (inside) 6.dp else 8.dp)) {
             Row(
                 Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5))
-                    .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(14.dp))
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .then(if (inside) Modifier else Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5))
+                        .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 6.dp, vertical = 4.dp)),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 WIconBtn(
                     if (copied) LuCheck else LuCopy,
                     if (en) "Copy" else "نسخ",
-                    tint = if (copied) W.emerald else W.icon,
+                    tint = if (copied) W.emerald else ic,
                 ) {
                     clip.setText(AnnotatedString(copyText))
                     copied = true
@@ -107,7 +113,7 @@ fun BlackBubbleActionBar(
                     LuThumbsUp,
                     if (en) "Helpful" else "مفيد",
                     active = effVote == "up",
-                    tint = if (effVote == "up") W.ink else W.icon,
+                    tint = if (effVote == "up") icOn else ic,
                 ) {
                     localVote = if (effVote == "up") null else "up"
                     onVote?.invoke("up")
@@ -116,7 +122,7 @@ fun BlackBubbleActionBar(
                     LuThumbsDown,
                     if (en) "Not helpful" else "غير مفيد",
                     active = effVote == "down",
-                    tint = if (effVote == "down") W.ink else W.icon,
+                    tint = if (effVote == "down") icOn else ic,
                 ) {
                     localVote = if (effVote == "down") null else "down"
                     onVote?.invoke("down")
@@ -124,6 +130,7 @@ fun BlackBubbleActionBar(
                 WIconBtn(
                     LuShare2,
                     if (en) "Share" else "مشاركة",
+                    tint = ic,
                 ) {
                     if (onShare != null) onShare()
                     else ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, copyText), if (en) "Share" else "مشاركة"))
@@ -132,6 +139,7 @@ fun BlackBubbleActionBar(
                 WIconBtn(
                     LuEllipsisVertical,
                     if (en) "More" else "المزيد",
+                    tint = ic,
                     active = more,
                 ) { more = true }
             }

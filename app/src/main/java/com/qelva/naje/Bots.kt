@@ -913,31 +913,7 @@ fun BotsSection(preview: Boolean, onOpen: (Bot) -> Unit, onNew: () -> Unit) = Sy
         onOpen(bots.firstOrNull() ?: Bot("__nav__", "", 0, "#111111", ""))
     }
 
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp)) {
-        BotsSidebarContent(
-            bots = bots,
-            channels = channels,
-            openBotId = BotNav.openBotId,
-            activeView = BotNav.activeView,
-            activeChannelId = BotNav.activeChannelId,
-            showArchived = showArchived,
-            err = err,
-            onToggleArchived = { showArchived = !showArchived },
-            onNewBot = {
-                BotNav.pendingView = null
-                BotNav.pendingChannelId = null
-                onNew()
-            },
-            onOpenBot = { bt ->
-                BotNav.pendingView = null
-                BotNav.pendingChannelId = null
-                onOpen(bt)
-            },
-            onNewChannel = { openDesk("channel-new") },
-            onOpenChannel = { ch -> openDesk("channel", ch.id) },
-            onSelectDesk = { v -> openDesk(v) },
-        )
-    }
+    BotsDrawerButton { BotListNav.back = false; onOpen(Bot("__list__", "", 0, "#111111", "")) }
 }
 
 @Composable

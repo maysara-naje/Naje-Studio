@@ -443,8 +443,9 @@ fun AgentSubTabBar(
     onCancel: () -> Unit,
 ) {
     val dark = IsDark
-    val pillBg = if (dark) Color(0xFF131620) else Color(0xFFF4F4F7)
-    val pillBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    // NajeAgent.tsx header capsule: bg-zinc-100 dark:bg-zinc-900, border zinc-200/90 dark:zinc-800
+    val pillBg = if (dark) Color(0xFF18181B) else Color(0xFFF4F4F5)
+    val pillBorder = if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
 
     Row(
         Modifier
@@ -453,13 +454,13 @@ fun AgentSubTabBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        Spacer(Modifier.weight(1f))
         Row(
             Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(14.dp))
+                .clip(CircleShape)
                 .background(pillBg)
-                .border(1.dp, pillBorder, RoundedCornerShape(14.dp))
-                .padding(3.dp),
+                .border(1.dp, pillBorder, CircleShape)
+                .padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
@@ -470,16 +471,16 @@ fun AgentSubTabBar(
             )
             tabs.forEach { (id, label, count) ->
                 val active = tab == id
-                val bg = if (active) (if (dark) Color(0xFF27272A) else W.ink) else Color.Transparent
-                val fg = if (active) (if (dark) Color.White else W.inverse) else W.muted
+                // web: active bg-zinc-900 dark:bg-white text-white dark:text-zinc-900; idle text-zinc-600 dark:text-zinc-300
+                val bg = if (active) (if (dark) Color.White else Color(0xFF18181B)) else Color.Transparent
+                val fg = if (active) (if (dark) Color(0xFF18181B) else Color.White) else (if (dark) Color(0xFFD4D4D8) else Color(0xFF52525B))
                 Row(
                     Modifier
-                        .weight(1f)
                         .height(32.dp)
-                        .clip(RoundedCornerShape(11.dp))
+                        .clip(CircleShape)
                         .background(bg)
                         .clickable { onTab(id) }
-                        .padding(horizontal = 6.dp),
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
@@ -491,30 +492,22 @@ fun AgentSubTabBar(
                         },
                         contentDescription = label,
                         tint = fg,
-                        modifier = Modifier.size(14.dp),
+                        modifier = Modifier.size(16.dp),
                     )
-                    Spacer(Modifier.width(5.dp))
-                    Text(
-                        label,
-                        color = fg,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    // web hides the tab label below sm (phones); the icon carries the contentDescription.
                     if (count > 0) {
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(6.dp))
                         Box(
                             Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (active) fg.copy(alpha = 0.16f) else W.line.copy(alpha = 0.6f))
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                                .clip(CircleShape)
+                                .background(if (active) fg.copy(alpha = 0.20f) else (if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)))
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
                         ) {
                             Text(
                                 count.toString(),
-                                color = if (active) fg else W.ink,
+                                color = if (active) fg else (if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)),
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontFamily = FontFamily.Monospace,
                             )
                         }
                     }

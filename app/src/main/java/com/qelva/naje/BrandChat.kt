@@ -253,8 +253,8 @@ fun studioChips(ctx: Context, s: JSONObject): List<String> {
     val openDrawer = LocalOpenDrawer.current
     Box(Modifier.fillMaxWidth().height(56.dp).background(W.canvas)) {
         Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { openDrawer?.invoke() ?: onBack() }) {
-                Icon(LuPanelRight, bt("القائمة الجانبية", "Open menu"), Modifier.size(20.dp), tint = W.zinc700)
+            Box(Modifier.padding(start = 6.dp).ghostIsland(CircleShape, IsDark), contentAlignment = Alignment.Center) {
+                WIconBtn(LuPanelRight, bt("القائمة الجانبية", "Open menu"), size = 38.dp, glyph = 18.dp, tint = W.zinc700) { openDrawer?.invoke() ?: onBack() }
             }
             BgHeaderIcon(section = "brand")
             Spacer(Modifier.weight(1f))

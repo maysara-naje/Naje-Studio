@@ -447,7 +447,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 onQuick = { type -> newChat(type) },
                 onAllChats = { chatsSheet = true; RunsDot.has = false; scope.launch { drawer.close() } },
                 runs = { BackgroundRuns(preview) { id -> openSaved(id, "agent") } },
-                bots = { BotsSection(preview, onOpen = { botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
+                bots = { BotsSection(preview, onOpen = { if (it.id == "__list__") botOpen = null to "list" else botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
                 history = { HistoryScreen(preview, inline = true, reload = drawer.isOpen, onDeleted = { delId ->
                     if (openChatId == delId || liveChatId == delId || studioChatId == delId || CurrentChat.id == delId) {
                         newChat(chatType)
@@ -470,7 +470,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         OfflineStrip(preview, forced = if (preview && a.screen == "offline") true else null)
         UpdateBanner(preview)
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
-        botOpen?.let { (bt, v) -> key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = null } }; return@Column }
+        botOpen?.let { (bt, v) -> if (v == "list") { BotsListScreen(preview, onClose = { botOpen = null }, onOpen = { b2 -> BotListNav.back = true; botOpen = b2 to "chat" }, onNew = { BotListNav.back = false; botOpen = null to "new" }); return@Column }; key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = if (BotListNav.back) null to "list" else null } }; return@Column }
         if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, currentType = chatType, onNotif = { notif = true }, onNewChat = { t -> newChat(t) })
         WideLayout.WideColumn(Modifier.weight(1f), enabled = tab == Tab.Chat && studio == null) {
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = {

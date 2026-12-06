@@ -950,7 +950,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             val tp = tmpl; val finalPrompt = when { tp == null -> t; type == "video" -> "${tp.prompt} Subject: $t"
                 type == "image" -> listOfNotNull(tp.prompt, IDENTITY_LOCK.takeIf { tp.requiresPhoto || sentFiles.length() > 0 }, QUALITY_ANCHOR, t.takeIf { it.isNotBlank() }?.let { "Additional User Details: $it" }, NEGATIVE_DIRECTIVES).joinToString("\n\n")
                 else -> t }
-            val body = use.body(if (et == "document" || et == "general") "text" else et, if (et == "text" && msgs.count { it.role == "user" } <= 1) finalPrompt + "\n\n" + ReplyShape.HINT else finalPrompt, id, history, sentFiles, clientAssistantMsgId = clientAssistantMsgId, enableGrounding = effectiveGrounding)
+            // Widget, craft, and rich-reply catalogs stay on the server and load only when the model calls find_capability.
+            val body = use.body(if (et == "document" || et == "general") "text" else et, finalPrompt, id, history, sentFiles, clientAssistantMsgId = clientAssistantMsgId, enableGrounding = effectiveGrounding)
             body.put("clientMessageId", RetryOnReconnect.userDocId(id, userMessageId))
             if (najeComputer.enabled) body.put("najeComputer", true)
             if (temp) body.put("temporary", true).put("skipMemory", true).put("saveHistory", false)

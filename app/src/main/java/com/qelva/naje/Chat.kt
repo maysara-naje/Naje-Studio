@@ -2471,7 +2471,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
         Column(
             Modifier
                 .fillMaxWidth()
-                .najeComposerBox(radius = if (buildBox) 22.dp else 16.dp)
+                .najeComposerBox(radius = 16.dp) // web: rounded-2xl on phones (Build + all)
                 .animateContentSize(),
         ) {
                 if (najeComputer != null) {
@@ -2534,7 +2534,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         when {
                             showStop -> Icon(LuSquare, if (Lang.en) "Stop" else "إيقاف", tint = sendFg, modifier = Modifier.size(12.dp))
                             showTalk -> Icon(NajeCallWave, if (Lang.en) "Call" else "مكالمة", tint = sendFg, modifier = Modifier.size(18.dp))
-                            else -> Icon(if (buildBox) LuArrowUpBold else LuArrowUp, if (Lang.en) "Send" else "إرسال", tint = if (ready || buildBox) sendFg else Color.White, modifier = Modifier.size(if (buildBox) 20.dp else 18.dp))
+                            else -> Icon(if (buildBox) LuArrowUpBold else LuArrowUp, if (Lang.en) "Send" else "إرسال", tint = if (ready || buildBox) sendFg else Color.White, modifier = Modifier.size(if (buildBox) 16.dp else 18.dp))
                         }
                     }
                     }
@@ -3548,9 +3548,10 @@ internal fun realBuildServerError(e: Throwable): String {
 
 /** Website UiChatPanel post-build card: «تم بناء التطبيق وتحديثه» with buttons that switch the header pill to رؤية / ملفات. */
 @Composable fun BuildResultCard(summary: BuildTurnSummary? = null) {
-    Column(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
-        .background(if (IsDark) Color(0x6618181B) else Color(0xB3FAFAFA))
-        .border(1.dp, if (IsDark) Color(0x8027272A) else Color(0x99E4E4E7), RoundedCornerShape(16.dp))
+    // UiChatPanel.tsx: p-3 rounded-2xl bg-zinc-50 dark:bg-[#131620] border zinc-200/80 dark:zinc-800/90 max-w-md
+    Column(Modifier.padding(top = 10.dp).widthIn(max = 448.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+        .background(if (IsDark) Color(0xFF131620) else Color(0xFFFAFAFA))
+        .border(1.dp, if (IsDark) Color(0xE627272A) else Color(0xCCE4E4E7), RoundedCornerShape(16.dp))
         .padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(LuCheck, null, Modifier.size(16.dp), tint = Color(0xFF10B981))
@@ -3567,7 +3568,7 @@ internal fun realBuildServerError(e: Throwable): String {
                 }
                 else -> if (Lang.en) "App built and updated" else "تم بناء التطبيق وتحديثه"
             }
-            Text(title, color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(title, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .5f)))
@@ -3577,15 +3578,16 @@ internal fun realBuildServerError(e: Throwable): String {
                 contentAlignment = Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(LuEye, null, Modifier.size(14.dp), tint = W.inverse); Spacer(Modifier.width(6.dp))
-                    Text(if (Lang.en) "Live preview" else "معاينة حية (رؤية)", color = W.inverse, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(if (Lang.en) "Live preview" else "معاينة حية (رؤية)", color = W.inverse, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(12.dp))
-                .background(if (IsDark) Color(0xFF1E293B) else Color(0xFFE2E8F0)).clickable { BuildView.tab = "code" },
+                .background(if (IsDark) Color(0xFF27272A) else Color(0xCCE4E4E7)).clickable { BuildView.tab = "code" },
                 contentAlignment = Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(LuCode2, null, Modifier.size(14.dp), tint = W.zinc700); Spacer(Modifier.width(6.dp))
-                    Text(if (Lang.en) "Code files" else "شجرة ملفات الكود", color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    val codeFg = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+                    Icon(LuCode2, null, Modifier.size(14.dp), tint = codeFg); Spacer(Modifier.width(6.dp))
+                    Text(if (Lang.en) "Code files" else "شجرة ملفات الكود", color = codeFg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

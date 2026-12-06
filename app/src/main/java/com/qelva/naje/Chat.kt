@@ -3271,7 +3271,7 @@ fun openExternal(ctx: Context, uri: Uri) {
 }
 
 fun download(ctx: Context, url: String) {
-    val rawName = url.substringAfterLast('/').substringBefore('?').substringBefore('#').ifBlank { "naje-file" }
+    val rawName = mediaNameOf(url).substringBefore('#').ifBlank { "naje-file" }
     val name = sanitizeArtifactFileName(rawName, "naje-file")
     if (url.startsWith("data:")) { saveDataUrlToDownloads(ctx, url, name); return }
     val path = serverPathOf(normalizeMediaUrl(url))
@@ -3329,7 +3329,7 @@ fun MediaItem(url: String, voted: String? = null, fav: Boolean? = null, onVote: 
     val normUrl = remember(url) { normalizeMediaUrl(url) }
     if (normUrl.isBlank()) return
     if (isDocUrl(normUrl) && !isImage(normUrl)) {
-        val docName = normUrl.substringBefore('?').substringAfterLast('/').take(60)
+        val docName = mediaNameOf(normUrl).take(60)
         Column(Modifier.padding(top = 10.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (normUrl.startsWith("file://")) {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).border(1.dp, Line, RoundedCornerShape(14.dp)).clickable { Viewer.open(normUrl, docName) }) {
@@ -3394,7 +3394,7 @@ fun MediaItem(url: String, voted: String? = null, fav: Boolean? = null, onVote: 
         else if (normUrl.startsWith("file://") && !isImage(normUrl)) LocalFilePreview(normUrl)
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(fileIcon(normUrl), null, tint = Muted, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f).padding(vertical = 8.dp)) { Text(normUrl.substringAfterLast('/').substringBefore('?').take(40), color = Ink, fontSize = 13.sp, maxLines = 1)
+            Column(Modifier.weight(1f).padding(vertical = 8.dp)) { Text(mediaNameOf(normUrl).take(40), color = Ink, fontSize = 13.sp, maxLines = 1)
                 fileMeta(normUrl).takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 11.sp) } }
             if (normUrl.startsWith("file://")) {
                 fun shareUri(): Uri? = fileUriForShare(ctx, normUrl).also { u ->
@@ -3701,6 +3701,8 @@ private fun pubAppName(): String = BuildPub.project?.optString("name")?.takeIf {
 
 /** File path a media url points at: the decoded `p=` object path for proxied links like
  *  /api/media-gcs?p=generated_media%2F…mp4&u=…, otherwise the url without its query. */
+/** Display name for a media url: last segment of mediaPathOf (proxied /api/media-gcs links show the real file name, not "media-gcs"). */
+fun mediaNameOf(u: String): String = mediaPathOf(u).substringAfterLast('/')
 fun mediaPathOf(u: String): String {
     val q = u.substringAfter('?', "")
     val p = q.split('&').firstOrNull { it.startsWith("p=") }?.removePrefix("p=")
@@ -3771,7 +3773,7 @@ suspend fun mediaPlayablePath(ctx: Context, url: String): String? = withContext(
         if (path != null) {
             runCatching {
                 val dir = java.io.File(ctx.cacheDir, "media").apply { mkdirs() }
-                val name = sanitizeArtifactFileName(norm.substringAfterLast('/').substringBefore('?').substringBefore('#').ifBlank { "media" }, "media")
+                val name = sanitizeArtifactFileName(mediaNameOf(norm).substringBefore('#').ifBlank { "media" }, "media")
                 val f = resolveSafeFile(dir, "${abs(norm.hashCode())}-$name")
                 if (!f.exists() || f.length() == 0L) Backend.downloadGet(path, f)
                 f.path

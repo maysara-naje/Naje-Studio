@@ -30,8 +30,8 @@ object SpendGuard {
 
 @Composable fun SpendSettings(preview: Boolean) {
     Text(
-        if (Lang.en) "Naje charges the real token cost and doesn't ask before every task. If your balance runs short it tells you in the chat."
-        else "ناجي بيحسب التكلفة الفعلية حسب التوكنز اللي انصرفت، وما بيسألك قبل كل مهمة. إذا رصيدك ما كفى بيحكيلك بالدردشة.",
+        if (Lang.en) "Naje charges the real usage cost and doesn't ask before every task. If your balance runs short it tells you in the chat."
+        else "ناجي بيحسب التكلفة الفعلية حسب الاستخدام الفعلي، وما بيسألك قبل كل مهمة. إذا رصيدك ما كفى بيحكيلك بالدردشة.",
         color = Muted,
         fontSize = 13.sp,
         lineHeight = 19.sp

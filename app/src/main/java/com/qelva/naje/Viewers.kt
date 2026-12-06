@@ -169,7 +169,7 @@ private fun ViewerScreen(url: String, name0: String?) {
         Row(Modifier.fillMaxWidth().background(Tile).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ Viewer.close() }) { Icon(Icons.Outlined.Close, if (Lang.en) "Close" else "إغلاق", tint = Ink) }
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
-                Text(name0 ?: url.substringBefore('?').substringAfterLast('/').take(60), color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(name0 ?: mediaNameOf(url).take(60), color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 counter?.let { Text(it, color = Muted, fontSize = 12.sp) }
             }
             TextButton({ file?.let { saveToDownloads(ctx, "file://" + it.absolutePath) } }, enabled = file != null) { Icon(Icons.Outlined.Download, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(4.dp)); Text(if (Lang.en) "Download" else "تحميل", color = Ink, fontSize = 13.sp) }

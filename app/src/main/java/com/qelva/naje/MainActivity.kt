@@ -1104,7 +1104,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     val ctx = LocalContext.current
     val list = remember { if (preview) listOf(Triple("https://example.com/sales-report.pdf", tr(R.string.s_c8566399), 0L), Triple("https://example.com/chart.png", tr(R.string.s_c8566399), 0L), Triple("https://example.com/logo-intro.mp4", tr(R.string.s_2d7eed4f), 0L)) else Local.files(ctx) }
     if (list.isEmpty()) { StateMsg(Icons.Outlined.Folder, tr(R.string.s_17c64383), tr(R.string.s_2992bcda)); return }
-    LazyColumn { items(list) { (u, from, _) -> ListRow(u.substringAfterLast('/').substringBefore('?').take(40), from, fileIcon(u)) {
+    LazyColumn { items(list) { (u, from, _) -> ListRow(mediaNameOf(u).take(40), from, fileIcon(u)) {
         IconButton({ if (!preview) download(ctx, u) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e), tint = Accent) } }
         NajeDivider(Modifier.padding(start = 58.dp)) } }
 }

@@ -306,7 +306,7 @@ fun extractArtifactsFromMissions(missions: List<JSONObject>, msgs: List<Msg>): L
                             map[aid] = AgentArtifactItem(
                                 id = aid,
                                 type = t,
-                                title = raw.substringAfterLast('/').substringBefore('?').take(48).ifBlank { al("مخرج", "Deliverable") },
+                                title = mediaNameOf(raw).take(48).ifBlank { al("مخرج", "Deliverable") },
                                 url = raw,
                                 createdAt = updatedAt,
                                 sourceMission = mid.takeIf { it.isNotBlank() },
@@ -375,7 +375,7 @@ fun extractArtifactsFromMissions(missions: List<JSONObject>, msgs: List<Msg>): L
                 map[id] = AgentArtifactItem(
                     id = id,
                     type = type,
-                    title = url.substringAfterLast('/').substringBefore('?').take(44).ifBlank { al("مخرج", "Deliverable") },
+                    title = mediaNameOf(url).take(44).ifBlank { al("مخرج", "Deliverable") },
                     url = url,
                     createdAt = m.at,
                 )

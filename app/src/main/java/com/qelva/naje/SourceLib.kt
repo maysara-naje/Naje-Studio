@@ -2029,13 +2029,12 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
     val imgPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) uploadUri(uri, asImage = true)
     }
-    val chatImgPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+    // OWNER-EDITS-1206 #41: gallery photo picker, not the file browser.
+    val chatImgPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris ->
         if (uris.isNotEmpty()) attachChatImages(uris)
     }
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        val said = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-        if (said.isNotBlank()) input = if (input.isBlank()) said else input.trimEnd() + " " + said
-    }
+    // OWNER-EDITS-1206 #40: in-app dictation instead of the system Google speech screen.
+    val dictation = rememberNajeDictation(input) { input = it }
 
     val cardBg = if (dark) Color(0xFF131620) else Color.White
     val cardBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
@@ -2725,14 +2724,9 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                             sending = sending,
                             adding = adding,
                             onSend = { sendSourceChat() },
-                            onMic = {
-                                val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
-                                runCatching { speech.launch(i) }
-                            },
+                            onMic = { dictation.toggle() },
                             onUploadDoc = { docPicker.launch(arrayOf("*/*")) },
-                            onPickChatImage = { chatImgPicker.launch("image/*") },
+                            onPickChatImage = { chatImgPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                             onOpenSources = { tab = "sources" },
                             onOpenWorkspace = { showWorkspaceModal = true },
                         )

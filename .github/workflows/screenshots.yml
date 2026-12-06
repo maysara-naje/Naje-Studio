@@ -1,0 +1,53 @@
+name: Screenshots (Robolectric)
+
+on:
+  push:
+    branches: ['helper/shots-**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    name: Roborazzi screens
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Merge the open UI branches (local only, nothing is pushed)
+        run: |
+          git config user.email ci@example.invalid
+          git config user.name ci
+          for b in helper/remove-quick-buttons-1206 helper/app-web-chip-1206 helper/app-brand-header-1206 helper/app-studio-header-1206 helper/app-empty-chat-1206 helper/app-reply-blocks-1206 helper/app-bots-list-1206 helper/app-bot-chat-ui-1206 helper/app-bot-page-1206; do
+            if git merge --no-edit "origin/$b"; then echo "MERGED $b" >> merged.txt; else git merge --abort; echo "SKIPPED(conflict) $b" >> merged.txt; fi
+          done
+          cat merged.txt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Render screens
+        env:
+          SHOTS: '02-chat-empty|03-chat-typed|04-chat-quote|05-studios|06-history-drawer|10-studio-.*|12-chat-.*-empty|13-chat-.*-settings|14-chat-text-reply|37-chat-actions|44-reply-rich|66-text-starters|73-blocks|bb1-avatar-picker|bb2-bot-list|bc-brand-home|bc-brand-studio|60-creatively|61-ad-1-brief|64-creatively-.*|59-deck-generated|65-chats-sheet'
+          SHOTS_DIR: ${{ github.workspace }}/shots
+        run: |
+          mkdir -p shots
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace --max-workers=1 testDebugUnitTest --tests 'com.qelva.naje.Screens' -Proborazzi.test.record=true
+          ls -la shots | head -100
+      - name: Pack
+        if: always()
+        run: |
+          mkdir -p out
+          cp merged.txt out/ || true
+          zip -r out/naje-screens-robolectric.zip shots || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: naje-screens-robolectric
+          path: out/

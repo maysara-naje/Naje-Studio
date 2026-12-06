@@ -450,7 +450,7 @@ fun ReplyCostSheet(cost: ReplyCost, onDismiss: () -> Unit) {
                     Text(fmtCostPoints(cost.points), color = Ink, fontSize = 34.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(5.dp))
                     Text(if (Lang.en) "points" else "نقطة", Modifier.padding(bottom = 6.dp), color = W.muted, fontSize = 13.sp)
-                    cost.usd?.takeIf { it > 0 }?.let { u ->
+                    cost.usd?.takeIf { it > 0 && (UserFlags.admin || UserTier.isAdmin) }?.let { u ->
                         Spacer(Modifier.width(10.dp))
                         Text("≈ ${fmtCostUsd(u)}", Modifier.padding(bottom = 6.dp), color = W.muted, fontSize = 13.sp)
                     }
@@ -469,7 +469,8 @@ fun ReplyCostSheet(cost: ReplyCost, onDismiss: () -> Unit) {
                 }
                 Spacer(Modifier.height(14.dp))
                 HorizontalDivider(color = W.line)
-                if (cost.lines.isNotEmpty()) {
+                // OWNER-EDITS-1206 #21: the itemised input/output/cache split is admin only; everyone else sees the whole-reply cost.
+                if (cost.lines.isNotEmpty() && (UserFlags.admin || UserTier.isAdmin)) {
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(if (Lang.en) "Item" else "البند", Modifier.weight(1.25f), color = W.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                         Text(if (Lang.en) "Unit price" else "سعر الوحدة", Modifier.weight(1.05f), color = W.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
@@ -487,7 +488,7 @@ fun ReplyCostSheet(cost: ReplyCost, onDismiss: () -> Unit) {
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                     )
-                    cost.usd?.takeIf { it > 0 }?.let { u ->
+                    cost.usd?.takeIf { it > 0 && (UserFlags.admin || UserTier.isAdmin) }?.let { u ->
                         Spacer(Modifier.width(8.dp))
                         Text(fmtCostUsd(u), color = W.muted, fontSize = 12.sp)
                     }

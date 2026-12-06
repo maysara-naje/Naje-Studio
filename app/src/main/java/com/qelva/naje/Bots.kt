@@ -1678,6 +1678,7 @@ private fun BotChat(
     var attachedItems by remember(bot.id) { mutableStateOf<List<BotComposerAttachment>>(emptyList()) }
     var query by remember { mutableStateOf("") }
     var more by remember { mutableStateOf(false) }
+    var searchOn by remember { mutableStateOf(false) }
     var summaryTask by remember { mutableStateOf<BotTask?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
@@ -1696,11 +1697,11 @@ private fun BotChat(
         }
     }
 
-    val attachFile = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val addUri: (Uri?) -> Unit = addUri@{ uri ->
+        if (uri == null) return@addUri
         if (attachedItems.size >= 4) {
             err = b("الحد الأقصى 4 مرفقات.", "Maximum 4 attachments.")
-            return@rememberLauncherForActivityResult
+            return@addUri
         }
         scope.launch {
             runCatching {
@@ -1724,6 +1725,9 @@ private fun BotChat(
             }.onFailure { err = it.message }
         }
     }
+    val attachFile = rememberLauncherForActivityResult(ActivityResultContracts.GetContent(), addUri)
+    var camUri by remember { mutableStateOf<Uri?>(null) }
+    val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) addUri(camUri) }
 
     if (!preview && bot.id.isNotEmpty()) {
         LaunchedEffect(bot.id) {
@@ -1828,139 +1832,10 @@ private fun BotChat(
 
     val openDrawer = LocalOpenDrawer.current
     Column(Modifier.fillMaxSize().background(W.canvas)) {
-        // Header: live work shows inside the bot icon in the header (per OWNER RULE — no in-thread pulsing N row!)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Box(
-                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = { openDrawer?.invoke() ?: onBack() }),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LuPanelRight, b("القائمة الجانبية", "Open menu"), tint = W.ink, modifier = Modifier.size(18.dp))
-            }
-            BotMark(bot.avatar, bot.color, 22.dp, state = if (running) "thinking" else "idle", spec = bot.avatarSpec)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = bot.name.ifBlank { b("بوت", "Bot") },
-                    color = W.ink,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (bot.role.isNotBlank()) {
-                    Text(
-                        text = bot.role,
-                        color = W.muted,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (showNavButton) {
-                Box(
-                    Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpenNav),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(LuLayoutGrid, b("القنوات والأدوات", "Channels & tools"), tint = W.muted, modifier = Modifier.size(16.dp))
-                }
-            }
-            Box(
-                Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (more) W.zinc100 else Color.Transparent)
-                    .clickable { more = !more },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LuEllipsisVertical, b("خيارات المحادثة", "Chat options"), tint = if (more) W.ink else W.muted, modifier = Modifier.size(16.dp))
-            }
-            Box(
-                Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onProfile),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(LuUser, b("ملف البوت", "Bot profile"), tint = W.muted, modifier = Modifier.size(16.dp))
-            }
-        }
-        HorizontalDivider(thickness = 1.dp, color = W.line)
+        BotChatHeader(bot = bot, running = running, onBack = onBack, onNewChat = onStartPrimaryChat, onProfile = onProfile, onSearch = { searchOn = true }, onShare = { exportChat() })
 
-        // G10-015: Elevated glass options bar when more == true
-        if (more) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .background(W.elevated)
-                    .border(width = 0.dp, color = Color.Transparent),
-            ) {
-                Column(Modifier.fillMaxWidth()) {
-                    FlowRow(
-                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            Modifier.clickable { more = false; onStartPrimaryChat() },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(Icons.Outlined.AddComment, null, tint = W.ink, modifier = Modifier.size(14.dp))
-                            Text(b("بدء دردشة جديدة", "Start New Chat"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        Row(
-                            Modifier.clickable { more = false; onNewBot() },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(LuNewChat, null, tint = W.ink, modifier = Modifier.size(14.dp))
-                            Text(b("بدء دردشة مع البوت", "Start Bot Chat"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        Box(Modifier.width(1.dp).height(14.dp).background(W.line).align(Alignment.CenterVertically))
-                        Text(
-                            text = if (bot.pinned) b("إلغاء التثبيت", "Unpin") else b("تثبيت", "Pin"),
-                            color = W.muted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.clickable {
-                                more = false
-                                val nextPinned = !bot.pinned
-                                if (preview) {
-                                    onPinned(bot.copy(pinned = nextPinned))
-                                } else {
-                                    scope.launch {
-                                        runCatching { Bots.update(bot.id, JSONObject().put("pinned", nextPinned)) }
-                                            .onSuccess { res ->
-                                                onPinned(res.optJSONObject("bot")?.toBot() ?: bot.copy(pinned = nextPinned))
-                                            }
-                                            .onFailure { err = it.message }
-                                    }
-                                }
-                            },
-                        )
-                        Text(
-                            text = b("تصدير", "Export"),
-                            color = W.muted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.clickable { more = false; exportChat() },
-                        )
-                        Text(
-                            text = b("نسخ آخر رد", "Copy latest"),
-                            color = W.muted,
-                            fontSize = 12.sp,
-                            modifier = Modifier.clickable { more = false; copyLatestNote() },
-                        )
-                    }
-                    HorizontalDivider(thickness = 1.dp, color = W.line)
-                }
-            }
-        }
-
-        // In-chat search bar when tasks exist
-        if (tasks.isNotEmpty()) {
+        // In-chat search bar
+        if (searchOn) {
             Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 BotUnderlineInput(
                     value = query,
@@ -2063,7 +1938,7 @@ private fun BotChat(
                 BotRtlComposer(
                     value = input,
                     onValueChange = { input = it },
-                    placeholder = b("رسالة إلى ${bot.name}", "Message ${bot.name}"),
+                    placeholder = b("اسأل ${bot.name}", "Ask ${bot.name}"),
                     attachments = attachedItems.map { att ->
                         if (att.imageDataUrl != null) {
                             ComposerAttachmentItem.Image(id = att.id, src = att.imageDataUrl, title = att.name)
@@ -2090,6 +1965,15 @@ private fun BotChat(
                         runCatching { speech.launch(i) }
                     },
                     onAttach = { attachFile.launch("*/*") },
+                    onGallery = { attachFile.launch("image/*") },
+                    onCamera = {
+                        runCatching {
+                            val f = File(File(ctx.cacheDir, "cam").apply { mkdirs() }, "bot-${System.currentTimeMillis()}.jpg")
+                            val u = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+                            camUri = u
+                            takePhoto.launch(u)
+                        }.onFailure { err = it.message }
+                    },
                 )
             }
         }
@@ -2117,6 +2001,8 @@ internal fun BotRtlComposer(
     onSend: () -> Unit,
     onMic: () -> Unit,
     onAttach: (() -> Unit)? = null,
+    onCamera: (() -> Unit)? = null,
+    onGallery: (() -> Unit)? = null,
     replyLabel: String? = null,
     onClearReply: (() -> Unit)? = null,
     attachments: List<ComposerAttachmentItem> = emptyList(),
@@ -2165,11 +2051,11 @@ internal fun BotRtlComposer(
                             .size(36.dp)
                             .pressScale(.92f)
                             .clip(CircleShape)
-                            .background(if (ready) W.ink else W.zinc100)
-                            .clickable(enabled = ready, onClick = onSend),
+                            .background(W.ink)
+                            .clickable(onClick = if (ready) onSend else onMic),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(LuArrowUpBold, b("إرسال", "Send"), tint = if (ready) W.inverse else W.muted, modifier = Modifier.size(16.dp))
+                        if (ready) Icon(LuArrowUpBold, b("إرسال", "Send"), tint = W.inverse, modifier = Modifier.size(16.dp)) else Icon(Icons.Outlined.GraphicEq, b("صوت", "Voice"), tint = W.inverse, modifier = Modifier.size(20.dp))
                     }
                     Spacer(Modifier.width(4.dp))
                     Box(
@@ -2203,11 +2089,19 @@ internal fun BotRtlComposer(
 
                     // RIGHT: "+" attach file button
                     if (onAttach != null) {
-                        Box(
-                            Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onAttach),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(LuPlus, b("إرفاق ملف", "Attach file"), tint = W.icon, modifier = Modifier.size(18.dp))
+                        var plus by remember { mutableStateOf(false) }
+                        Box {
+                            Box(
+                                Modifier.size(36.dp).clip(CircleShape).clickable { plus = !plus },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (plus) Icon(Icons.Outlined.Close, b("إغلاق", "Close"), tint = W.icon, modifier = Modifier.size(20.dp)) else Icon(LuPlus, b("إرفاق", "Attach"), tint = W.icon, modifier = Modifier.size(18.dp))
+                            }
+                            DropdownMenu(expanded = plus, onDismissRequest = { plus = false }, modifier = Modifier.background(Color.White, RoundedCornerShape(24.dp)).widthIn(min = 220.dp)) {
+                                DropdownMenuItem(text = { Text(b("كاميرا", "Camera"), color = W.ink, fontSize = 16.sp) }, trailingIcon = { Icon(Icons.Outlined.CameraAlt, null, tint = W.ink) }, onClick = { plus = false; onCamera?.invoke() }, modifier = Modifier.height(52.dp))
+                                DropdownMenuItem(text = { Text(b("معرض الصور", "Photos"), color = W.ink, fontSize = 16.sp) }, trailingIcon = { Icon(Icons.Outlined.PhotoLibrary, null, tint = W.ink) }, onClick = { plus = false; onGallery?.invoke() }, modifier = Modifier.height(52.dp))
+                                DropdownMenuItem(text = { Text(b("الملفات", "Files"), color = W.ink, fontSize = 16.sp) }, trailingIcon = { Icon(Icons.Outlined.Description, null, tint = W.ink) }, onClick = { plus = false; onAttach() }, modifier = Modifier.height(52.dp))
+                            }
                         }
                     }
                 }

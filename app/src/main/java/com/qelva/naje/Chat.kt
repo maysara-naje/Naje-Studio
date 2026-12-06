@@ -2473,7 +2473,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
         Column(
             Modifier
                 .fillMaxWidth()
-                .najeComposerBox(radius = if (buildBox) 22.dp else 26.dp)
+                .najeComposerBox(radius = if (buildBox) 22.dp else 16.dp)
                 .animateContentSize(),
         ) {
                 if (najeComputer != null) {
@@ -2521,7 +2521,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                     val sendShape = if (buildBox) RoundedCornerShape(12.dp) else CircleShape
                     val sendBg = W.ink
                     val sendFg = W.inverse
-                    Box(Modifier.size(36.dp).pressScale(.92f).clip(sendShape).background(if (showStop) Color(0xFFEF4444) else if (showTalk || ready) sendBg else if (buildBox) (if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)) else W.zinc300).clickable(enabled = showStop || showTalk || ready) {
+                    Box(Modifier.size(36.dp).pressScale(.92f).clip(sendShape).background(if (showStop) sendBg else if (showTalk || ready) sendBg else if (buildBox) (if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)) else W.zinc300).clickable(enabled = showStop || showTalk || ready) {
                         when {
                             showStop -> onStop?.invoke()
                             showTalk -> LiveCall.open = true
@@ -2534,7 +2534,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         }
                     }, contentAlignment = Alignment.Center) {
                         when {
-                            showStop -> Icon(LuSquare, if (Lang.en) "Stop" else "إيقاف", tint = Color.White, modifier = Modifier.size(14.dp))
+                            showStop -> Icon(LuSquare, if (Lang.en) "Stop" else "إيقاف", tint = sendFg, modifier = Modifier.size(12.dp))
                             showTalk -> Icon(NajeCallWave, if (Lang.en) "Call" else "مكالمة", tint = sendFg, modifier = Modifier.size(18.dp))
                             else -> Icon(if (buildBox) LuArrowUpBold else LuArrowUp, if (Lang.en) "Send" else "إرسال", tint = if (ready || buildBox) sendFg else Color.White, modifier = Modifier.size(if (buildBox) 20.dp else 18.dp))
                         }

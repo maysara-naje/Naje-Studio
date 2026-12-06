@@ -113,7 +113,7 @@ val LocalNajeScreenBg = staticCompositionLocalOf<Color?> { null }
 fun Modifier.najeComposerBox(radius: Dp = 24.dp): Modifier = composed {
     val dark = IsDark
     val shape = RoundedCornerShape(radius)
-    val fill = if (dark) Color(0xFF161822) else Color(0xFFF9F9F9)
+    val fill = if (dark) Color(0xFF131620) else Color(0xFFF4F4F7)
     shadow(
         elevation = 8.dp,
         shape = shape,
@@ -123,6 +123,7 @@ fun Modifier.najeComposerBox(radius: Dp = 24.dp): Modifier = composed {
     )
         .clip(shape)
         .background(fill)
+        .border(1.dp, if (dark) Color(0xE627272A) else Color(0xE6E4E4E7), shape)
 }
 
 /**

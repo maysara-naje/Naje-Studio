@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AlternateEmail
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.*
@@ -17,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.painterResource
@@ -34,7 +36,7 @@ private val TAGLINES get() = listOf(tr(R.string.s_6e9019c8), tr(R.string.s_811fb
 @OptIn(ExperimentalMaterial3Api::class)
 fun LoginScreen(still: Boolean = false, startEmail: Boolean = false, stillT: Float = 3.4f, onDone: () -> Unit) {
     var email by remember { mutableStateOf(startEmail) }
-    val freeze = still || Prefs.reduceMotionOn
+    val freeze = still || reducedMotion()
     Landing(if (freeze) stillT else null, { email = true }, onDone)
     if (email) ModalBottomSheet({ email = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Tile) {
         Box(Modifier.fillMaxWidth().heightIn(max = 620.dp)) { EmailLogin({ email = false }, onDone) } }
@@ -62,10 +64,24 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
     if (stillT == null) LaunchedEffect(Unit) { val s = withFrameNanos { it }; while (true) withFrameNanos { t = (it - s) / 1e9f } }
     val lines = TAGLINES; val (idx, x) = phase(t, lines)
     val ink = Ink; val muted = Muted
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).systemBarsPadding().padding(horizontal = 24.dp),
+    // Consent lives on the welcome screen: one checkbox under the sign-in buttons, remembered forever.
+    var agreed by remember { mutableStateOf(ConsentStore.pre(ctx)) }
+    var warn by remember { mutableStateOf(false) }
+    var doc by remember { mutableStateOf<String?>(null) }
+    val shake = remember { androidx.compose.animation.core.Animatable(0f) }
+    fun guard(): Boolean {
+        if (agreed) { ConsentStore.setPre(ctx, true); return true }
+        warn = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        scope.launch { if (stillT == null) { shake.snapTo(0f); for (d in listOf(14f, -12f, 9f, -6f, 3f, 0f)) shake.animateTo(d, androidx.compose.animation.core.tween(55)) } }
+        return false
+    }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Aura(t, ink, Modifier.fillMaxSize())
+    Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Spacer(Modifier.weight(.8f))
-        Wordmark(t, ink, muted)
+        // parallax: the wordmark floats a touch slower than the background layers
+        Box(Modifier.graphicsLayer { translationY = sin(t * .45f) * 3.dp.toPx() }) { Wordmark(t, ink, muted) }
         Spacer(Modifier.height(8.dp))
         InkLine(t, idx, x, ink, Modifier.fillMaxWidth().height(170.dp))
         Spacer(Modifier.height(8.dp))
@@ -77,23 +93,68 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
         }
         Spacer(Modifier.weight(1f))
         Enter(t, 1.5f) {
-            Surface({ haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = true; err = null
+            Surface({ if (!guard()) return@Surface
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = true; err = null
                 scope.launch { runCatching { Backend.googleSignIn(ctx) }.onSuccess { onDone() }.onFailure {
                     android.util.Log.e("NajeAuth", "google login failed", it); err = googleAuthError(it) }; busy = false } },
-                Modifier.fillMaxWidth().height(56.dp), enabled = !busy, shape = RoundedCornerShape(28.dp), color = ink) {
+                Modifier.fillMaxWidth().height(56.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(28.dp), color = ink, shadowElevation = 6.dp) {
                 PillRow(busy, MaterialTheme.colorScheme.background, { Image(painterResource(R.drawable.ic_google), null, Modifier.size(18.dp)) }, tr(R.string.login_google)) }
         }
-        Spacer(Modifier.height(18.dp))
-        Enter(t, 1.65f) {
-            Text(if (Lang.en) "Sign in with email" else "الدخول بالبريد", fontSize = 13.sp, color = muted, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { onEmail() }.padding(horizontal = 10.dp, vertical = 6.dp)) }
+        Spacer(Modifier.height(12.dp))
+        Enter(t, 1.62f) {
+            Surface({ if (guard()) onEmail() }, Modifier.fillMaxWidth().height(56.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(28.dp),
+                color = Color.Transparent, border = BorderStroke(1.dp, ink.copy(alpha = .22f))) {
+                PillRow(false, ink, { Icon(Icons.Outlined.AlternateEmail, null, Modifier.size(18.dp), tint = ink) }, if (Lang.en) "Sign in with email" else "الدخول بالبريد") }
+        }
+        Spacer(Modifier.height(16.dp))
+        Enter(t, 1.76f) {
+            Row(Modifier.fillMaxWidth().graphicsLayer { translationX = shake.value.dp.toPx() }.clip(RoundedCornerShape(14.dp))
+                .background(if (warn && !agreed) MaterialTheme.colorScheme.error.copy(alpha = .08f) else Color.Transparent)
+                .toggleable(agreed, role = androidx.compose.ui.semantics.Role.Checkbox) { agreed = it; if (it) { warn = false; ConsentStore.setPre(ctx, true) } else ConsentStore.setPre(ctx, false) }
+                .padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(agreed, null, colors = CheckboxDefaults.colors(checkedColor = ink, checkmarkColor = MaterialTheme.colorScheme.background,
+                    uncheckedColor = if (warn) MaterialTheme.colorScheme.error else muted))
+                Spacer(Modifier.width(4.dp))
+                ConsentText(muted, { doc = it })
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(warn && !agreed) {
+            Text(if (Lang.en) "Please agree to the Terms and Privacy Policy first" else "لازم توافق على شروط الخدمة وسياسة الخصوصية أولاً",
+                color = MaterialTheme.colorScheme.error, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+        }
         err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(28.dp))
+    }
+    }
+    doc?.let { LegalSheet(it) { doc = null } }
+}
+
+/** Layered ambient background: three soft light pools drifting at different speeds (parallax depth)
+ *  and a hairline ink orbit. Pure Canvas, no bitmaps; frozen when motion is reduced (t is fixed). */
+@Composable private fun Aura(t: Float, ink: Color, modifier: Modifier) {
+    val warm = if (MaterialTheme.colorScheme.background.luminance() < .5f) TungstenDark else TungstenLight
+    val fade = ((t - .1f) / 1.2f).coerceIn(0f, 1f)
+    Canvas(modifier) {
+        val w = size.width; val h = size.height; val r = max(w, h)
+        fun pool(c: Color, a: Float, cx: Float, cy: Float, rad: Float) =
+            drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(c.copy(alpha = a * fade), Color.Transparent), Offset(cx, cy), rad), rad, Offset(cx, cy))
+        // far layer: slow, large
+        pool(warm, .16f, w * (.78f + .06f * sin(t * .11f)), h * (.18f + .04f * cos(t * .09f)), r * .62f)
+        // mid layer
+        pool(ink, .07f, w * (.18f + .08f * cos(t * .17f)), h * (.42f + .05f * sin(t * .14f)), r * .48f)
+        // near layer: quicker, smaller, low behind the buttons
+        pool(warm, .10f, w * (.55f + .12f * sin(t * .23f)), h * (.86f + .03f * cos(t * .21f)), r * .42f)
+        // hairline orbit around the wordmark
+        val o = Offset(w / 2f, h * .3f); val rad = w * .46f
+        drawArc(ink.copy(alpha = .07f * fade), startAngle = (t * 9f) % 360f, sweepAngle = 250f, useCenter = false,
+            topLeft = Offset(o.x - rad, o.y - rad), size = androidx.compose.ui.geometry.Size(rad * 2, rad * 2),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round))
     }
 }
 
 @Composable private fun Enter(t: Float, at: Float, c: @Composable () -> Unit) {
-    val p = ((t - at) / .55f).coerceIn(0f, 1f); val e = 1 - (1 - p).pow(3)
-    Box(Modifier.graphicsLayer { alpha = e; translationY = (1 - e) * 24.dp.toPx() }) { c() }
+    val p = ((t - at) / .6f).coerceIn(0f, 1f); val e = 1 - (1 - p).pow(3)
+    Box(Modifier.graphicsLayer { alpha = e; translationY = (1 - e) * 28.dp.toPx(); scaleX = .96f + .04f * e; scaleY = .96f + .04f * e }) { c() }
 }
 
 @Composable private fun PillRow(busy: Boolean, fg: Color, icon: @Composable () -> Unit, label: String) =

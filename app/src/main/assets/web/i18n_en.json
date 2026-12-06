@@ -5102,7 +5102,7 @@
   "surface.tier.core.badge": "Balanced (default)",
   "surface.tier.core.hint": "Balanced — strong intelligence and speed for everyday and hard tasks.",
   "surface.tier.max.badge": "Professional reasoning",
-  "surface.tier.max.hint": "Deepest — advanced reasoning for code and strategy.",
+  "surface.tier.max.hint": "Deep — advanced reasoning for code and strategy.",
   "surface.tier.image.liteHint": "Light and very fast for drafts and quick ideas (nano-banana-2-lite).",
   "surface.tier.image.coreHint": "A balance of detail and color (nano-banana-2).",
   "surface.tier.image.proHint": "Maximum cinematic realism and fine detail (nano-banana-pro).",

@@ -2775,7 +2775,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 Icon(Icons.Outlined.AttachFile, null, Modifier.size(14.dp), tint = Muted); Spacer(Modifier.width(6.dp)); Text(a.take(30), fontSize = 12.sp, color = Muted) } }
             Row(Modifier.fillMaxWidth().padding(start = 48.dp), horizontalArrangement = Arrangement.End) {
                 // owner: soft grey (UserBubbleBg), not white; r16, 12×20 pad, 15/24.4 — no actions under it (edit/copy live in the long-press sheet).
-                Text(m.text, Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(16.dp)).background(UserBubbleBg).padding(20.dp, 12.dp), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 24.4.sp, fontWeight = FontWeight.Normal, textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
+                Text(m.text, Modifier.widthIn(max = 320.dp).clip(RoundedCornerShape(22.dp)).background(UserBubbleBg).padding(18.dp, 12.dp), color = Ink, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 24.4.sp, fontWeight = FontWeight.Normal, textDirection = androidx.compose.ui.text.style.TextDirection.Content)) }
             if (m.kind == "pending") {
                 Row(Modifier.padding(top = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Icons.Outlined.Schedule, null, Modifier.size(12.dp), tint = Muted)

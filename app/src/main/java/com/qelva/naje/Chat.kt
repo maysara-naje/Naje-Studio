@@ -2815,7 +2815,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             if (useBlackBubble && m.kind != "note" && m.text.isNotBlank() && !isStreaming) {
             BlackBubbleActionBar(
                 visible = true,
-                copyText = shareText,
+                copyText = m.text,
                 voted = voted,
                 onVote = onVote,
                 onDismissBar = { activeBar?.value = null },

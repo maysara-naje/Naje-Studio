@@ -898,6 +898,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     .put("prompt", t)
                     .put("type", "ui")
                     .put("mode", if (isPlanMode) "plan" else "build")
+                    // OWNER-EDITS-1206 #52: project target chosen in the Build box (web or app).
+                    .put("target", if (isBuild && (mode == "تطبيق" || mode.equals("App", ignoreCase = true))) "app" else "web")
                     .put("model", tier.second ?: "core")
                     .put("history", history)
                     .put("files", filesArr)
@@ -2604,7 +2606,12 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         val planLabel = if (Lang.en) "Plan" else "تخطيط"
                         val isPlan = mode == planLabel || mode == tr(R.string.s_8fc75cd7)
                         val primaryLabel = if (studio?.id == "uidesign") (if (Lang.en) "Design" else "تصميم") else (if (Lang.en) "Build" else "بناء")
-                        val pillIcon = if (studio?.id == "uidesign") LuLayoutPanel else LuHammer
+                        // OWNER-EDITS-1206 #52: Build box offers Web / App (the project target) instead of Plan / Build. UI Design keeps Design / Plan.
+                        val isBuildStudio = studio?.id != "uidesign"
+                        val webLabel = if (Lang.en) "Web" else "ويب"
+                        val appLabel = if (Lang.en) "App" else "تطبيق"
+                        val isApp = mode == appLabel || mode.equals("App", ignoreCase = true)
+                        val pillIcon = if (studio?.id == "uidesign") LuLayoutPanel else if (isApp) LuSmartphone else LuGlobe
                         var modeOpen by remember { mutableStateOf(false) }
                         Box {
                             Row(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF18181B) else Color.White)
@@ -2612,13 +2619,18 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                 .clickable { modeOpen = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("▼", color = mute, fontSize = 9.sp)
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (isPlan) planLabel else primaryLabel, color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(if (isBuildStudio) (if (isApp) appLabel else webLabel) else if (isPlan) planLabel else primaryLabel, color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.width(4.dp))
                                 Icon(pillIcon, null, Modifier.size(14.dp), tint = W.zinc700)
                             }
                             DropdownMenu(modeOpen, { modeOpen = false }) {
-                                DropdownMenuItem({ Text(primaryLabel) }, { onMode(primaryLabel); modeOpen = false })
-                                DropdownMenuItem({ Text(planLabel) }, { onMode(planLabel); modeOpen = false })
+                                if (isBuildStudio) {
+                                    DropdownMenuItem({ Text(webLabel) }, { onMode(webLabel); modeOpen = false })
+                                    DropdownMenuItem({ Text(appLabel) }, { onMode(appLabel); modeOpen = false })
+                                } else {
+                                    DropdownMenuItem({ Text(primaryLabel) }, { onMode(primaryLabel); modeOpen = false })
+                                    DropdownMenuItem({ Text(planLabel) }, { onMode(planLabel); modeOpen = false })
+                                }
                             }
                         }
                         Spacer(Modifier.width(6.dp))

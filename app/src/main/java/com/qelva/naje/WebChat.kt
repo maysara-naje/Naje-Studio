@@ -2845,7 +2845,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                         .background(if (canSend) (if (IsDark) Color.White else Color(0xFF18181B)) else (if (IsDark) Color(0xCC1F2937) else Color(0xFFF3F4F6)))
                         .border(1.dp, if (canSend) Color.Transparent else (if (IsDark) Color(0x99374151) else Color(0xCCE5E7EB)), CircleShape)
                         .clickable(enabled = canSend) {
-                        Haptic.confirm(view); onSend()
+                        Haptic.confirm(view); onSend(); view.clearFocus()
                     }.semantics { contentDescription = if (Lang.en) "Send" else "إرسال" }, contentAlignment = Alignment.Center) {
                         Icon(LuArrowUpBold, null, Modifier.size(16.dp), tint = if (canSend) (if (IsDark) Color(0xFF18181B) else Color.White) else (if (IsDark) Color(0xFF4B5563) else Color(0xFF9CA3AF))) }
                 }

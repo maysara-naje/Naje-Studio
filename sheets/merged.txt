@@ -1,0 +1,9 @@
+MERGED helper/remove-quick-buttons-1206
+MERGED helper/app-web-chip-1206
+MERGED helper/app-brand-header-1206
+MERGED helper/app-studio-header-1206
+MERGED helper/app-empty-chat-1206
+MERGED helper/app-reply-blocks-1206
+MERGED helper/app-bots-list-1206
+MERGED helper/app-bot-chat-ui-1206
+MERGED helper/app-bot-page-1206

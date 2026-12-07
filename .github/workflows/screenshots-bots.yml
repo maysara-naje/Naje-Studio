@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p shots
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace --max-workers=1 testDebugUnitTest --tests 'com.qelva.naje.Screens' -Proborazzi.test.record=true
+          ./gradlew --no-daemon --stacktrace --max-workers=1 testDebugUnitTest --tests 'com.qelva.naje.BotShots' -Proborazzi.test.record=true
           ls -la shots | head -100
       - name: Pack
         if: always()

@@ -3406,11 +3406,6 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
             onDispose { stopLiveSession() }
         }
         LaunchedEffect(bot.id) {
-            if (!Caps.botsCompute) {
-                phase = "error"
-                err = b("الكمبيوتر مش متاح هلأ.", "Computer isn’t available yet.")
-                return@LaunchedEffect
-            }
             if (bot.id.isBlank()) {
                 phase = "error"
                 err = b("اختار بوت عشان تفتح كمبيوتره.", "Pick a bot to open its computer.")
@@ -3437,7 +3432,9 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
             }.onFailure { e ->
                 val m = e.message.orEmpty()
                 phase = "error"
-                if (m.contains("bots_offline", true) || (e as? ApiError)?.code == 503 || (e as? ApiError)?.code == 409) {
+                if (m.contains("bots_admin_only", true) || (e as? ApiError)?.code == 403) {
+                    err = b("الكمبيوتر للأدمن بس.", "The computer is admin-only.")
+                } else if (m.contains("bots_offline", true)) {
                     Caps.markBotsOffline()
                     err = b("الكمبيوتر مش متاح هلأ.", "Computer isn’t available yet.")
                 } else {

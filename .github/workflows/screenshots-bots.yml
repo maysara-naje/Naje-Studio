@@ -1,0 +1,68 @@
+name: Screenshots bots (Robolectric)
+
+on:
+  push:
+    branches: ['helper/shots-**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  shots:
+    name: Roborazzi screens
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: echo 'master already contains the UI branches' > merged.txt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Render screens
+        env:
+          SHOTS: 'bots-.*'
+          SHOTS_DIR: ${{ github.workspace }}/shots
+        run: |
+          mkdir -p shots
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace --max-workers=1 testDebugUnitTest --tests 'com.qelva.naje.Screens' -Proborazzi.test.record=true
+          ls -la shots | head -100
+      - name: Pack
+        if: always()
+        run: |
+          mkdir -p out
+          cp merged.txt out/ || true
+          zip -r out/naje-screens-robolectric.zip shots || true
+      - name: Contact sheets and publish to branch helper/shots-out-bots-1206
+        if: always()
+        run: |
+          sudo apt-get install -y -qq imagemagick >/dev/null 2>&1 || true
+          mkdir -p sheets
+          cd shots
+          ls *.png | sort > ../list.txt
+          cd ..
+          i=0; n=0; batch=""
+          while read f; do
+            batch="$batch shots/$f"; i=$((i+1))
+            if [ $i -eq 6 ]; then n=$((n+1)); montage $batch -label '%t' -pointsize 22 -geometry 360x774+6+6 -tile 3x2 -background '#e8e8ee' -quality 78 sheets/sheet-$(printf %02d $n).jpg; batch=""; i=0; fi
+          done < list.txt
+          if [ -n "$batch" ]; then n=$((n+1)); montage $batch -label '%t' -pointsize 22 -geometry 360x774+6+6 -tile 3x2 -background '#e8e8ee' -quality 78 sheets/sheet-$(printf %02d $n).jpg; fi
+          cp list.txt sheets/list.txt; cp merged.txt sheets/merged.txt || true
+          ls -la sheets
+          git config user.email ci@example.invalid; git config user.name ci
+          git checkout --orphan shots-out
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          git add -f sheets
+          git commit -m "screens contact sheets" >/dev/null
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/helper/shots-out-bots-1206
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: naje-screens-robolectric
+          path: out/

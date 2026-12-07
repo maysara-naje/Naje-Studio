@@ -1284,6 +1284,7 @@ fun studioGlyph(agent: String?): androidx.compose.ui.graphics.vector.ImageVector
     "agent", "naje_agent", "autonoma" -> androidx.compose.material.icons.Icons.Outlined.SmartToy
     "developer", "dev", "code", "naje_dev" -> androidx.compose.material.icons.Icons.Outlined.Terminal
     "brand", "naje_brand" -> androidx.compose.material.icons.Icons.Outlined.Campaign
+    "build", "naje_build", "builder" -> androidx.compose.material.icons.Icons.Outlined.Build
     else -> null
 }
 

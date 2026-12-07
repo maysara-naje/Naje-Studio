@@ -278,15 +278,17 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun AiWelcome(modifier: Modifier, name: String, pick: (String) -> Unit, sendNow: (String) -> Unit = pick, typing: Boolean = false) {
     val still = androidx.compose.ui.platform.LocalInspectionMode.current || PreviewFlags.screen != null
-    val showGreeting = remember(still) { false }
+    // Owner 12/07 (website replica): greeting «طاب يومك، name» + rotating subline like TextChatPanel.
+    // Issue #12 still holds: nothing swaps while typing (greeting never flips; rotation pauses while typing).
+    val showGreeting = remember(still) { true }
     DisposableEffect(showGreeting, still) {
         onDispose { if (!still && showGreeting) SessionGreeting.shown = true }
     }
     val hour = remember { if (PreviewFlags.hour >= 0) PreviewFlags.hour else java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
-    val phrases = listOf("")
+    val phrases = if (Lang.en) PHRASES_EN else PHRASES_AR
     var pi by remember { mutableIntStateOf(if (still) 4 else 0) }
     val subDyPx = with(LocalDensity.current) { 7.dp.roundToPx() }
-    LaunchedEffect(still) { }
+    LaunchedEffect(still, typing) { if (!still && !typing) while (true) { kotlinx.coroutines.delay(4200); pi = (pi + 1) % phrases.size } }
     // Keep the idle layout on focus and typing; the keyboard may only push or resize this scrollable column.
     BoxWithConstraints(modifier.clipToBounds().fillMaxWidth()) {
     // Issue #12: the home screen must not move while typing. Remember the tallest height seen so the

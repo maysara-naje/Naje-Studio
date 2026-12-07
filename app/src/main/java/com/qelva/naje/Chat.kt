@@ -2029,7 +2029,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
             loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
-            msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f).padding(bottom = dockH), pick = { input = it }, preview = preview)
+            msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f).padding(bottom = dockH), pick = { input = it }, preview = preview, onZip = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) })
             else -> LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
                     detectTapGestures(onTap = { activeBubbleBar.value = null })
@@ -2380,10 +2380,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
 
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit, preview: Boolean = false) {
+fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit, preview: Boolean = false, onZip: () -> Unit = {}) {
     // Only Naje Build uses BuildEmptyHome (Hammer + «ابني التطبيق» + previous Build projects).
     // Agent, Developer, and UI Design each render their own title, description, and starters.
     if (studio?.id == "build") { BuildEmptyHome(modifier, preview); return }
+    if (studio?.id == "developer") { DevEmptyChat(modifier, pick, onZip); return }
     // Copied from the website's empty chat (TextChatPanel.tsx): centered serif greeting, muted subtitle, rounded suggestion chips that wrap.
     val chipBg = if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA)
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -4709,5 +4710,53 @@ fun exportDeckPdf(ctx: Context, title: String, slides: JSONArray) {
         android.widget.Toast.makeText(ctx, userFacingError(t), android.widget.Toast.LENGTH_SHORT).show()
     } finally {
         runCatching { pdf.close() }
+    }
+}
+
+
+/** Owner 12/07: exact port of the website NajeDeveloper.tsx empty state (mobile breakpoint values). */
+private data class DevStarter(val shortAr: String, val shortEn: String, val promptAr: String, val promptEn: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+private val DEV_STARTERS get() = listOf(
+    DevStarter("فحص المشروع", "Audit project", "افحصلي المشروع الحالي فحصاً شاملاً:\n- مراجعة البنية والملفات الأساسية\n- اكتشاف الأخطاء البرمجية والمنطقية\n- تقييم الأمان والأداء\n- توصيات عملية مرتبة حسب الأولوية", "Audit the current project thoroughly:\n- Review structure and key files\n- Find code and logic bugs\n- Assess security and performance\n- Practical recommendations by priority", Icons.Outlined.Search),
+    DevStarter("برومبت إصلاح (.md)", "Fix prompt (.md)", "افحص ملفات المشروع واكتب لي برومبت إصلاح وتطوير منظم داخل ملف NAJE_FIX_PROMPT.md:\nالمشكلة أو الهدف: \nالملفات المتوقعة: \nشروط الحفاظ على التصميم: ", "Inspect the project files and write a structured fix prompt in NAJE_FIX_PROMPT.md:\nProblem or goal: \nExpected files: \nDesign constraints: ", Icons.Outlined.Description),
+    DevStarter("الأخطاء والأمان", "Bugs & security", "ابحث داخل ملفات المشروع عن الأخطاء البرمجية والثغرات الأمنية:\n- فحص نقاط الضعف (XSS / مفاتيح مكشوفة / معالجة الأخطاء)\n- تحديد أرقام الأسطر والملفات\n- اقتراح الإصلاح لكل مشكلة", "Search the project files for bugs and security holes:\n- Weak points (XSS / exposed keys / error handling)\n- File and line numbers\n- A fix for each issue", Icons.Outlined.Shield),
+    DevStarter("تعديل ميزة", "Modify feature", "عدّل أو طوّر هذا الجزء في المشروع الحالي:\nاسم الملف أو الميزة: \nالتعديل المطلوب: \nالسلوك المتوقع بعد التعديل: ", "Modify or upgrade this part of the current project:\nFile or feature: \nRequested change: \nExpected behaviour after the change: ", Icons.Outlined.Build),
+    DevStarter("شجرة الملفات", "File tree", "استعرض شجرة ملفات المشروع واشرح لي:\n- خريطة المجلدات ونقاط البداية\n- كيف ترتبط الواجهات بالمنطق الخلفي\n- الملفات الأهم التي أبدأ منها", "Walk the project file tree and explain:\n- Folder map and entry points\n- How the UI connects to the backend logic\n- The most important files to start with", Icons.Outlined.AccountTree),
+)
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun DevEmptyChat(modifier: Modifier, pick: (String) -> Unit, onZip: () -> Unit) {
+    val chipBg = if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA)
+    val boxBorder = if (IsDark) Color(0xFF3F3F46) else Color(0xCCE4E4E7)
+    val boxBg = if (IsDark) Color(0xE627272A) else Color.White
+    val label = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        // h2: text-xl font-serif font-normal tracking-tight zinc-900; p: text-xs font-medium zinc-500 mt-1.5; wrapper mb-3
+        Text(if (Lang.en) "Develop your current project" else "تطوير مشروعك الحالي", color = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B), fontSize = 20.sp, fontWeight = FontWeight.Normal, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, letterSpacing = (-0.4).sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(if (Lang.en) "Pick a starting point to fill the box, or upload a ZIP and talk it through with Naje" else "اختر نقطة بداية لتعبئة الصندوق، أو ارفع ملف ZIP وناقش ناجي مباشرة", color = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A), fontSize = 12.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp, start = 8.dp, end = 8.dp))
+        Spacer(Modifier.height(12.dp))
+        // grid grid-cols-2 gap-1.5 max-w-[380px] py-1 px-1
+        androidx.compose.foundation.layout.FlowRow(Modifier.widthIn(max = 380.dp).fillMaxWidth().padding(4.dp), maxItemsInEachRow = 2,
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            DEV_STARTERS.forEach { st ->
+                Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(chipBg).clickable { pick(if (Lang.en) st.promptEn else st.promptAr }.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(boxBg).border(1.dp, boxBorder, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+                        Icon(st.icon, null, Modifier.size(12.dp), tint = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (Lang.en) st.shortEn else st.shortAr, color = label, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        // mt-4 px-4 py-2 rounded-xl border zinc-200/90 white; Upload icon 3.5 emerald-600
+        Row(Modifier.padding(top = 16.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF131620) else Color.White)
+            .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xE6E4E4E7), RoundedCornerShape(12.dp)).clickable(onClick = onZip).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Upload, null, Modifier.size(14.dp), tint = if (IsDark) Color(0xFF34D399) else Color(0xFF059669))
+            Spacer(Modifier.width(8.dp))
+            Text(if (Lang.en) "Attach a project ZIP for smart review" else "أرفق ملف مشروع ZIP للفحص الذكي", color = label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
     }
 }

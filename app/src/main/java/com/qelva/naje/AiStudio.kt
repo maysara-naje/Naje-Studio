@@ -289,7 +289,12 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     LaunchedEffect(still) { }
     // Keep the idle layout on focus and typing; the keyboard may only push or resize this scrollable column.
     BoxWithConstraints(modifier.clipToBounds().fillMaxWidth()) {
-    val room = if (maxHeight == Dp.Infinity) 520.dp else maxHeight
+    // Issue #12: the home screen must not move while typing. Remember the tallest height seen so the
+    // keyboard shrinking the viewport doesn't re-center (and lift) the welcome block; the column just scrolls.
+    var tallest by remember { mutableStateOf(0.dp) }
+    val seen = if (maxHeight == Dp.Infinity) 520.dp else maxHeight
+    if (seen > tallest) tallest = seen
+    val room = maxOf(seen, tallest)
     val isWide = maxWidth >= 600.dp
     Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = if (isWide) 16.dp else 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(

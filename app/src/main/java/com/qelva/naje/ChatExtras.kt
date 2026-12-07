@@ -1092,7 +1092,8 @@ fun WebChatMessageBubble(
             if (m.memoryNotes.isNotEmpty()) MemoryChips(m.memoryNotes)
         }
 
-        if (m.quick.isNotEmpty()) {
+        // Owner spec (12/07): no quick-answer buttons under messages (same as Chat.kt, PR #45).
+        if (false && m.quick.isNotEmpty()) {
             Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
                 m.quick.forEach { q -> SuggestionChip({ onQuick(q) }, { Text(q) }, Modifier.padding(end = 8.dp)) }
             }

@@ -1,5 +1,8 @@
 package com.qelva.naje
 
+import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.Campaign
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent

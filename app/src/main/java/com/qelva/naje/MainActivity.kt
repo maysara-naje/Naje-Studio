@@ -336,7 +336,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     BackHandler(studio == null && (BgTasks.items.any { it.status == "running" } || ChatBusy.generating || LiveChats.anyRunning())) { (rootCtx as? android.app.Activity)?.moveTaskToBack(true) }
     // Declared before go()/openSaved()/newChat() and the OpenStudio/DeepLink
     // effects: any navigation away must leave the bot surface (finding #7).
-    var botOpen by remember { mutableStateOf<Pair<Bot?, String>?>(when (a.screen) { "bot" -> Bots.samples[0] to (a.draft.ifBlank { "chat" }); "bot-new" -> null to "new"; else -> null }) }
+    var botOpen by remember { mutableStateOf<Pair<Bot?, String>?>(when (a.screen) { "bot" -> Bots.samples[0] to (a.draft.ifBlank { "chat" }); "bot-new" -> null to "new"; "botlist" -> null to "list"; else -> null }) }
     LaunchedEffect(OpenStudio.id) { OpenStudio.id?.let { id ->
         botOpen = null
         resolveStudio(id)?.let { promoteLiveIfNeeded(); studioChatId = null; studioId = it.id }; OpenStudio.id = null

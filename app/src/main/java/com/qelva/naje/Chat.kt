@@ -2071,6 +2071,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             onRunSandbox = if (isDeveloper) ({ runSandbox() }) else null,
                             onRollbackSnapshot = if (isDeveloper && workspaceId != null) ({ snapId: String -> rollbackSnapshot(snapId) }) else null,
                             isStreaming = m.id == msgs.lastOrNull()?.id && (busy || sandboxRunning),
+                            latest = m.id == msgs.lastOrNull { it.role == "assistant" }?.id,
                             cheaperKey = chatIdIn ?: localId,
                         )
                     }
@@ -2774,7 +2775,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 onBranch: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, balance: Double? = null, buildChrome: Boolean = false,
                 blackBubble: Boolean = false,
                 onRunSandbox: (() -> Unit)? = null, onRollbackSnapshot: ((String) -> Unit)? = null,
-                isStreaming: Boolean = false) {
+                isStreaming: Boolean = false, latest: Boolean = false) {
     val ctx = LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val topReq = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val scopeTop = rememberCoroutineScope()
@@ -2843,14 +2844,17 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 }
             }
             if (m.memoryNotes.isNotEmpty()) MemoryChips(m.memoryNotes) }
-            if (useBlackBubble && m.kind != "note" && m.text.isNotBlank() && !isStreaming) {
+            }
+        }
+        // A7 (release 226): action bar lives UNDER the message, hidden until the bubble is tapped; the latest reply keeps it visible like the website.
+        if (useBlackBubble && m.kind != "note" && m.text.isNotBlank() && !isStreaming) {
             BlackBubbleActionBar(
-                visible = true,
+                visible = latest || activeBar?.value == m.id || PreviewFlags.preview,
                 copyText = m.text,
                 voted = voted,
                 onVote = onVote,
                 onDismissBar = { activeBar?.value = null },
-                inside = true,
+                inside = false,
                 moreMenu = { more, dismissMore ->
                     MsgMoreMenu(
                         more,
@@ -2871,8 +2875,6 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                     )
                 },
             )
-            }
-            }
         }
         // Owner spec (12/07): no quick-answer buttons under messages. Row kept disabled, not deleted, so Msg.quick callers still compile.
         if (false && m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {

@@ -986,6 +986,8 @@ fun WebChatMessageBubble(
     hasMaskReady: Boolean = false,
     onApplyImageEdit: (msg: Msg, instruction: String) -> Unit = { _, _ -> },
     isStreaming: Boolean = false,
+    latest: Boolean = false,
+    tapped: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val en = Lang.en
@@ -1174,6 +1176,12 @@ fun WebChatMessageBubble(
         // Action row (MessageBubble.tsx:902-1053)
         val showActions = (m.text.isNotBlank() || hasMedia || computerUse != null || computerSessionId != null) && !(busy && onRegenerate == null && m.text.isEmpty() && !hasMedia && computerSessionId == null)
         if (showActions) {
+            // A7 (release 226): hidden until the message is tapped; the latest reply keeps it visible (website behaviour).
+            AnimatedVisibility(
+                visible = latest || tapped || PreviewFlags.preview,
+                enter = fadeIn(tween(180)) + expandVertically(tween(200)),
+                exit = fadeOut(tween(140)) + shrinkVertically(tween(160)),
+            ) {
             Box(Modifier.padding(top = 12.dp)) {
                 var more by remember { mutableStateOf(PreviewFlags.screen == "msgmenu" || PreviewFlags.screen == "msgcost") }
                 FlowRow(
@@ -1330,6 +1338,7 @@ fun WebChatMessageBubble(
                     tokensCached = MsgExtrasStore.cachedTokens(m.id),
                     tokensThoughts = MsgExtrasStore.thoughtsTokens(m.id),
                 )
+            }
             }
         }
 

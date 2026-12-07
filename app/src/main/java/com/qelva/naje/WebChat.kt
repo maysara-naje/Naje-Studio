@@ -430,7 +430,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     val scope = rememberCoroutineScope(); val list = rememberLazyListState()
     var pendingEdit by remember(chatIdIn) { mutableStateOf<Msg?>(null) }
     var composerBeforeEdit by remember(chatIdIn) { mutableStateOf<String?>(null) }
-    var quote by remember(chatIdIn) { mutableStateOf<Msg?>(if (preview && PreviewFlags.screen == "reply") sample.lastOrNull { it.role == "assistant" } else null) }; val queued = remember(chatIdIn) { mutableStateListOf<String>().apply { if (preview && PreviewFlags.screen == "steer") add(tr(R.string.ix_sample_steer)) } }; var hl by remember(chatIdIn) { mutableStateOf<Long?>(null) }
+    var quote by remember(chatIdIn) { mutableStateOf<Msg?>(if (preview && PreviewFlags.screen == "reply") sample.lastOrNull { it.role == "assistant" } else null) }; val queued = remember(chatIdIn) { mutableStateListOf<String>().apply { if (preview && PreviewFlags.screen == "steer") add(tr(R.string.ix_sample_steer)) } }; var hl by remember(chatIdIn) { mutableStateOf<Long?>(null) }; var activeMsgBar by remember(chatIdIn) { mutableStateOf<Long?>(null) }
     var seenCount by remember { mutableIntStateOf(msgs.size) }; var userScrolled by remember { mutableStateOf(false) }
     LaunchedEffect(list.canScrollForward, msgs.size) { if (!list.canScrollForward) seenCount = msgs.size }
     LaunchedEffect(Unit) { snapshotFlow { list.isScrollInProgress }.collect { if (it) userScrolled = true } }
@@ -1728,7 +1728,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             sendNow = { text -> send(text, asIs = true) }),
                     ) { AppearIn(m.id, fromComposer = m.role == "user") { MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i = msgs.indexOfFirst { it.id == qid }; if (i >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i) } } },
                         onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
-                        onEdit = if (m.role == "user") ({ if (busy) { job?.cancel(); busy = false; activity = null }; composerBeforeEdit = input; pendingEdit = m; input = m.text; ComposerFocus.request() }) else null) {
+                        onEdit = if (m.role == "user") ({ if (busy) { job?.cancel(); busy = false; activity = null }; composerBeforeEdit = input; pendingEdit = m; input = m.text; ComposerFocus.request() }) else null, onAssistantTap = { activeMsgBar = if (activeMsgBar == m.id) null else m.id }) {
                         val retryThis: (() -> Unit)? = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null
                         if (m.role == "assistant" && m.text.trimStart().startsWith("__NAJE_ERROR_JSON__:")) {
                             NajeErrorCard(jsonContent = m.text, onRetry = retryThis)
@@ -1808,6 +1808,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                 send(finalInstr)
                             },
                             isStreaming = isStreamingThis,
+                            latest = m.id == msgs.lastOrNull { it.role == "assistant" }?.id,
+                            tapped = activeMsgBar == m.id,
                         )
                         if (m.role == "assistant") {
                             MsgExtrasStore.uiReceipt(m.id)?.let { receipt ->
@@ -2300,6 +2302,10 @@ fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: T
             Text(tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)
             Text(chatTypeOf(type)?.hint ?: CHAT_TYPES.firstOrNull()?.hint.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
             Spacer(Modifier.height(28.dp))
+            // A5 (release 226): website TextChatPanel PROMPT_STARTERS, a 2-column pill grid, for text chats.
+            if (type.isBlank() || type == "text" || type == "general") {
+                WebStarterGrid(pick)
+            } else {
             val starters = TYPE_STARTERS[type].orEmpty()
             if (starters.isNotEmpty()) Column(Modifier.fillMaxWidth().tile(18.dp)) {
                 starters.forEachIndexed { i, s ->
@@ -2309,6 +2315,7 @@ fun WebEmpty(type: String, modifier: Modifier, onType: (String) -> Unit, tmpl: T
                         Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
+            }
             }
         }
     }
@@ -3818,4 +3825,55 @@ internal fun ChatCache.threadWithUsage(c: android.content.Context, chatId: Strin
             if (cachedSites > 0) hydrated.copy(searches = cachedSites) else hydrated
         }
     }.getOrDefault(base)
+}
+
+
+/** Release 226 A5: exact port of web TextChatPanel PROMPT_STARTERS (grid-cols-2 gap-1.5 max-w-360px; pill rounded-xl bg #f8f8fa / dark #131620, border zinc-200/90, icon tile 20dp rounded-md, 11sp short label). A tap drops the starter prompt into the composer. */
+private data class WChatStarter(val shortAr: String, val shortEn: String, val promptAr: String, val promptEn: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+private val W_STARTERS = listOf(
+    WChatStarter("حلل شخصيتي", "Analyze personality", "حلل شخصيتي", "Analyze my personality", Icons.Outlined.Psychology),
+    WChatStarter("محاكاة 3D حية", "Live 3D Scene", "صمّم محاكاة تفاعلية ثلاثية الأبعاد (3D) توضّح ", "Build an interactive 3D simulation explaining ", LuBox),
+    WChatStarter("شرح بصور ومخطط", "Visual Guide", "اشرح لي بعمق مدعوماً بصور حقيقية ومخطط توضيحي ومصادر عن ", "Explain in depth with real photos, visual diagrams, and sources about ", LuGlobe),
+    WChatStarter("مختبر تفاعلي", "Interactive Lab", "حوّل هذا المفهوم إلى مختبر تفاعلي حي بالمعادلات والتجربة المباشرة: ", "Turn this concept into a live interactive lab with formulas and real controls: ", LuFlaskConical),
+    WChatStarter("معالجة صورة وملف", "File & Image Tool", "ابنِ لي أداة تفاعلية حية لمعالجة الصورة أو الملف المرفق وتنفيذ: ", "Build a live interactive tool to process my attached image or file and: ", LuSlidersHoriz),
+    WChatStarter("لعبة بقوانين حقيقية", "Playable Game", "ابتكر لعبة تفاعلية حقيقية كاملة القواعد وسلسة على الجوال عن ", "Create a complete, mobile-friendly playable game with real rules about ", LuGamepad2),
+    WChatStarter("فاجئني بفكرة ذكية", "Surprise Build", "اختر فكرة علمية أو هندسية أو إبداعية غير متوقعة وقدّمها بأقوى مزيج من الشرح الذكي والصور والمخطط والبيئة التفاعلية الحية.", "Pick a surprising scientific, engineering, or creative idea and showcase it with crisp prose, real visuals, diagrams, and a live interactive stage.", LuCompass),
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable fun WebStarterGrid(pick: (String) -> Unit) {
+    val en = Lang.en
+    val pillBg = if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA)
+    val pillLine = if (IsDark) Color(0xE627272A) else Color(0xE6E4E4E7)
+    val tileBg = if (IsDark) Color(0xE627272A) else Color.White
+    val tileLine = if (IsDark) Color(0xCC3F3F46) else Color(0xCCE4E4E7)
+    val label = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+    val iconTint = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        FlowRow(
+            Modifier.widthIn(max = 360.dp).fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            maxItemsInEachRow = 2,
+        ) {
+            W_STARTERS.forEach { s ->
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(pillBg)
+                        .border(1.dp, pillLine, RoundedCornerShape(12.dp))
+                        .clickable { pick(if (en) s.promptEn else s.promptAr) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(tileBg).border(1.dp, tileLine, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+                        Icon(s.icon, null, Modifier.size(12.dp), tint = iconTint)
+                    }
+                    Text(if (en) s.shortEn else s.shortAr, color = label, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
 }

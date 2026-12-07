@@ -952,6 +952,8 @@ fun NajeAgentMark(
     status: NajeAvatarStatus? = null,
     interactive: Boolean = false,
 ) {
+    // Owner 12/07: Agent / Developer / Brand use a proper black-square line icon (like Build, UI Design, Ad), not a cartoon face.
+    studioGlyph(agent)?.let { glyph -> StudioGlyphMark(glyph, size, modifier); return }
     NajeAvatar(
         NajeAgentAvatars.section(agent), size, modifier,
         status = status, motion = status?.motion() ?: NajeMotion.IDLE,
@@ -1270,5 +1272,24 @@ fun NajeAvatarStudio(
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 6.dp),
         )
+    }
+}
+
+
+/** Line icon for studios that must not show a face avatar (owner 12/07). Null keeps the regular Naje avatar. */
+fun studioGlyph(agent: String?): androidx.compose.ui.graphics.vector.ImageVector? = when (agent?.trim()?.lowercase()) {
+    "agent", "naje_agent", "autonoma" -> androidx.compose.material.icons.Icons.Outlined.SmartToy
+    "developer", "dev", "code", "naje_dev" -> androidx.compose.material.icons.Icons.Outlined.Terminal
+    "brand", "naje_brand" -> androidx.compose.material.icons.Icons.Outlined.Campaign
+    else -> null
+}
+
+@Composable
+fun StudioGlyphMark(glyph: androidx.compose.ui.graphics.vector.ImageVector, size: Dp, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(size).clip(RoundedCornerShape(size * 0.31f)).background(if (IsDark) Color.White.copy(.10f) else Color(0xFF09090B)),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Icon(glyph, null, Modifier.size(size * 0.54f), tint = if (IsDark) W.ink else Color.White)
     }
 }

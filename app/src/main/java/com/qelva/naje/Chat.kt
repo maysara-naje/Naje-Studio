@@ -4740,7 +4740,7 @@ private fun DevEmptyChat(modifier: Modifier, pick: (String) -> Unit, onZip: () -
         androidx.compose.foundation.layout.FlowRow(Modifier.widthIn(max = 380.dp).fillMaxWidth().padding(4.dp), maxItemsInEachRow = 2,
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             DEV_STARTERS.forEach { st ->
-                Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(chipBg).clickable { pick(if (Lang.en) st.promptEn else st.promptAr }.padding(horizontal = 10.dp, vertical = 6.dp),
+                Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(chipBg).clickable { pick(if (Lang.en) st.promptEn else st.promptAr) }.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(boxBg).border(1.dp, boxBorder, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
                         Icon(st.icon, null, Modifier.size(12.dp), tint = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A))

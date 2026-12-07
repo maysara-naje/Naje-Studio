@@ -447,7 +447,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 onQuick = { type -> newChat(type) },
                 onAllChats = { chatsSheet = true; RunsDot.has = false; scope.launch { drawer.close() } },
                 runs = { BackgroundRuns(preview) { id -> openSaved(id, "agent") } },
-                bots = { BotsSection(preview, onOpen = { if (it.id == "__list__") botOpen = null to "list" else botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
+                // «ناجي بوت» sidebar section: Ultra plan only (owner 12/07: removed from all plans except Ultra — supersedes the earlier admin-only gate). Rank 4 = Ultra (naje-qv src/lib/bot/plans.ts).
+                bots = { if (UserTier.known && UserTier.rank >= 4) BotsSection(preview, onOpen = { if (it.id == "__list__") botOpen = null to "list" else botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
                 history = { HistoryScreen(preview, inline = true, reload = drawer.isOpen, onDeleted = { delId ->
                     if (openChatId == delId || liveChatId == delId || studioChatId == delId || CurrentChat.id == delId) {
                         newChat(chatType)

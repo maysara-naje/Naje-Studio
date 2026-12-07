@@ -2024,7 +2024,8 @@ private fun CvEmptyState(bottomPadding: androidx.compose.ui.unit.Dp, onSelectPro
         Text(
             text = if (Lang.en) "Your CV" else "سيرتك الذاتية",
             color = titleColor,
-            fontSize = 24.sp,
+            fontSize = 20.sp, // web h2 text-xl
+            lineHeight = 28.sp,
             fontWeight = FontWeight.Normal,
             textAlign = TextAlign.Center,
         )
@@ -2043,18 +2044,18 @@ private fun CvEmptyState(bottomPadding: androidx.compose.ui.unit.Dp, onSelectPro
             Row(
                 modifier = modifier
                     .pressScale(.97f)
-                    .najeEmptyCard(12.dp)
+                    .webStarterCard()
                     .clickable { onSelectPrompt(if (Lang.en) item.promptEn else item.promptAr) }
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
-                        .clip(RoundedCornerShape(7.dp))
+                        .size(20.dp)
+                        .clip(RoundedCornerShape(6.dp))
                         .background(iconBoxBg)
-                        .border(1.dp, iconBoxBorder, RoundedCornerShape(7.dp)),
+                        .border(1.dp, iconBoxBorder, RoundedCornerShape(6.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(item.icon, null, Modifier.size(12.dp), tint = iconTint)
@@ -2062,7 +2063,7 @@ private fun CvEmptyState(bottomPadding: androidx.compose.ui.unit.Dp, onSelectPro
                 Text(
                     text = if (Lang.en) item.shortLabelEn else item.shortLabelAr,
                     color = labelColor,
-                    fontSize = 11.5.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

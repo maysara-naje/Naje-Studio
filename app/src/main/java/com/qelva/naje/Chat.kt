@@ -1,5 +1,7 @@
 package com.qelva.naje
 
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -2029,7 +2031,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
             loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
-            msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f).padding(bottom = dockH), pick = { input = it }, preview = preview, onZip = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) })
+            msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f).padding(bottom = dockH), pick = { input = it }, preview = preview, onSources = { agentTab = "sources" }, sourcesCount = agentSources.size, onZip = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) })
             else -> LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
                     detectTapGestures(onTap = { activeBubbleBar.value = null })
@@ -2380,11 +2382,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
 
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit, preview: Boolean = false, onZip: () -> Unit = {}) {
+fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit, preview: Boolean = false, onZip: () -> Unit = {}, onSources: () -> Unit = {}, sourcesCount: Int = 0) {
     // Only Naje Build uses BuildEmptyHome (Hammer + «ابني التطبيق» + previous Build projects).
     // Agent, Developer, and UI Design each render their own title, description, and starters.
     if (studio?.id == "build") { BuildEmptyHome(modifier, preview); return }
     if (studio?.id == "developer") { DevEmptyChat(modifier, pick, onZip); return }
+    if (studio?.id == "agent") { AgentEmptyChat(modifier, pick, onSources, sourcesCount); return }
+    if (studio?.id == "uidesign") { UiDesignEmptyChat(modifier); return }
     // Copied from the website's empty chat (TextChatPanel.tsx): centered serif greeting, muted subtitle, rounded suggestion chips that wrap.
     val chipBg = if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA)
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -4740,7 +4744,7 @@ private fun DevEmptyChat(modifier: Modifier, pick: (String) -> Unit, onZip: () -
         androidx.compose.foundation.layout.FlowRow(Modifier.widthIn(max = 380.dp).fillMaxWidth().padding(4.dp), maxItemsInEachRow = 2,
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             DEV_STARTERS.forEach { st ->
-                Row(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(chipBg).clickable { pick(if (Lang.en) st.promptEn else st.promptAr) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                Row(Modifier.weight(1f).webStarterCard().clickable { pick(if (Lang.en) st.promptEn else st.promptAr) }.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(boxBg).border(1.dp, boxBorder, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
                         Icon(st.icon, null, Modifier.size(12.dp), tint = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A))
@@ -4760,3 +4764,81 @@ private fun DevEmptyChat(modifier: Modifier, pick: (String) -> Unit, onZip: () -
         }
     }
 }
+
+
+/** Web starter button: rounded-xl bg-[#f8f8fa] dark:bg-[#131620] border-zinc-200/90 dark:border-zinc-800/90 shadow-2xs. */
+fun Modifier.webStarterCard(): Modifier = composed {
+    val shape = RoundedCornerShape(12.dp)
+    this.shadow(1.dp, shape, clip = false, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000)).clip(shape)
+        .background(if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA))
+        .border(1.dp, if (IsDark) Color(0xE627272A) else Color(0xE6E4E4E7), shape)
+}
+
+private data class AgentStarter(val ar: String, val en: String, val pAr: String, val pEn: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+/** naje-qv src/pages/NajeAgent.tsx AGENT_STARTER_CARDS + appTools.ts tools.agent.suggest1..4. */
+private val AGENT_STARTERS get() = listOf(
+    AgentStarter("هوية وحملة كاملة", "Full brand & ads", "ابنِ لي هوية بصرية كاملة مع إعلانات سوشيال ميديا وفيديو ترويجي لمتجري", "Build a full visual identity with social ads and a promo video for my store", LuPalette),
+    AgentStarter("تحليل مصادر وإطلاق", "Analyze & launch", "حلل مصادر مشروعي وأنشئ لوحة الألوان والشعار مع حملة إعلانات إطلاق", "Analyze my project sources and create a color palette, logo, and launch ad campaign", LuBookOpen),
+    AgentStarter("إعلان فيديو سينمائي", "Promo video ad", "اصنع إعلان فيديو سينمائي مع سيناريو وتعليق صوتي فخم لمنتجي", "Create a cinematic video ad with script and premium voiceover for my product", LuFilm),
+    AgentStarter("متجر إلكتروني متكامل", "Full e-commerce", "بناء موقع تجارة إلكترونية كامل مع هوية البراند وتصاميم الإعلانات", "Build a full e-commerce site with brand identity and ad designs", LuLayoutPanel),
+)
+
+/** Exact port of NajeAgent.tsx empty chat (tab 'chat'): serif h2 «وكيل ناجي», subtitle, 2-col starter grid (max-w 380), sources button. */
+@Composable
+private fun AgentEmptyChat(modifier: Modifier, pick: (String) -> Unit, onSources: () -> Unit, sourcesCount: Int) {
+    val label = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        // h2 text-xl font-serif font-normal tracking-tight zinc-900 / zinc-100; p text-xs font-medium zinc-500 / zinc-400 mt-1.5 max-w-md; wrapper mb-3
+        Text(if (Lang.en) "Naje Agent" else "وكيل ناجي", color = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B), fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Normal, letterSpacing = (-0.25).sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(if (Lang.en) "Autonomous multi-agent team for planning, branding, web apps, and campaigns" else "فريق وكلاء متكامل للتخطيط وبناء الهوية والمواقع والحملات خطوة بخطوة",
+            color = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A), fontSize = 12.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.widthIn(max = 448.dp).padding(top = 6.dp))
+        Spacer(Modifier.height(12.dp))
+        androidx.compose.foundation.layout.FlowRow(Modifier.widthIn(max = 380.dp).fillMaxWidth().padding(4.dp), maxItemsInEachRow = 2,
+            horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            AGENT_STARTERS.forEach { st ->
+                Row(Modifier.weight(1f).webStarterCard().clickable { pick(if (Lang.en) st.pEn else st.pAr) }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(if (IsDark) Color(0xE627272A) else Color.White).border(1.dp, if (IsDark) Color(0xFF3F3F46) else Color(0xCCE4E4E7), RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
+                        Icon(st.icon, null, Modifier.size(12.dp), tint = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (Lang.en) st.en else st.ar, color = label, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        // mt-4: px-3.5 py-2 rounded-xl border zinc-200/90 / zinc-800, bg white / #131620, text-xs font-bold, BookOpen 3.5
+        Row(Modifier.padding(top = 16.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF131620) else Color.White)
+            .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xE6E4E4E7), RoundedCornerShape(12.dp)).clickable(onClick = onSources).padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Icon(LuBookOpen, null, Modifier.size(14.dp), tint = label)
+            Spacer(Modifier.width(8.dp))
+            Text(if (sourcesCount > 0) "${if (Lang.en) "Project sources" else "مصادر المشروع"} ($sourcesCount)" else (if (Lang.en) "Add project sources" else "إضافة مصادر للمشروع"),
+                color = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** UI designer: TextChatPanel.tsx generic empty state with chatTypeConfig ui meta (#0ea5e9, Layout) + surfaceStudio ui texts. */
+@Composable
+private fun UiDesignEmptyChat(modifier: Modifier) {
+    val sky = Color(0xFF0EA5E9)
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 24.dp, horizontal = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        // mark: w-14 h-14 rounded-2xl bg color, icon w-7 white; mb-4
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(sky), contentAlignment = Alignment.Center) { Icon(LuLayoutPanel, null, Modifier.size(28.dp), tint = Color.White) }
+        Spacer(Modifier.height(16.dp))
+        // badge: px-3.5 py-1 rounded-full text-xs font-black gap-1.5 shadow-xs, bg rgba(14,165,233,.12), border 1.5px rgba(14,165,233,.32), color #0ea5e9; mb-2.5
+        Row(Modifier.clip(RoundedCornerShape(50)).background(sky.copy(alpha = .12f)).border(1.5.dp, sky.copy(alpha = .32f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(LuLayoutPanel, null, Modifier.size(14.dp), tint = sky)
+            Text(if (Lang.en) "UI and web design" else "واجهات وتصاميم", color = sky, fontSize = 12.sp, fontWeight = FontWeight.Black)
+        }
+        Spacer(Modifier.height(10.dp))
+        // h3 text-xl font-black gray-900 / white tracking-tight mb-2; p text-xs gray-700 / gray-300 max-w-lg leading-relaxed
+        Text(if (Lang.en) "Engineer and designer of interactive interfaces" else "مهندس ومصمم واجهات المستخدم التفاعلية", color = if (IsDark) Color.White else Color(0xFF111827), fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Black, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(if (Lang.en) "Design and build modern web and app screens with a live preview and clean code." else "تصميم وبناء واجهات ويب وتطبيقات عصرية مع معاينة حية فورية وتوليد كود نظيف.",
+            color = if (IsDark) Color(0xFFD1D5DB) else Color(0xFF374151), fontSize = 12.sp, lineHeight = 19.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(max = 512.dp))
+    }
+}
+
+

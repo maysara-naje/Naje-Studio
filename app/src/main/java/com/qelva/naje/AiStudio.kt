@@ -357,7 +357,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
                     if (row.size == 1) {
                         val s = row[0]
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                            Box(Modifier.fillMaxWidth(0.5f)) {
+                            Box(Modifier.fillMaxWidth(0.5f).padding(horizontal = 1.5.dp)) {
                                 StarterChip(if (Lang.en) s.shortEn else s.shortAr, s.icon, fill = true, wide = false) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) }
                             }
                         }
@@ -384,7 +384,10 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
             .pressScale(.97f)
             .then(
                 if (ghost) Modifier.clip(chipShape).background(Color.Transparent).border(1.dp, Tw.border90.copy(alpha = .5f), chipShape)
-                else Modifier.najeEmptyCard(12.dp)
+                // Web starter: rounded-xl bg-[#f8f8fa] dark:bg-[#131620] border-zinc-200/90 dark:border-zinc-800/90 shadow-2xs (0 1px rgba(0,0,0,.05)).
+                else Modifier.shadow(1.dp, chipShape, clip = false, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000)).clip(chipShape)
+                    .background(if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA))
+                    .border(1.dp, if (IsDark) Color(0xE627272A) else Color(0xE6E4E4E7), chipShape)
             )
             .clickable(onClick = onClick)
             .padding(horizontal = if (wide) 14.dp else 10.dp, vertical = if (wide) 8.dp else 6.dp),

@@ -896,14 +896,16 @@ fun TopBar(
             showTitle = showMediaBadge,
             onToggleSidebar = onMenu,
             runsDot = RunsDot.has,
-            center = if (temp && inChat) ({
+            // Web Chat.tsx: {isTemporaryChat && <span px-3 py-1 rounded-full bg-zinc-100 border shadow text-xs font-medium text-zinc-600 dark:text-zinc-300>}
+            center = if (temp) ({
                 Text(
                     if (Lang.en) "Incognito chat" else "دردشة مؤقتة",
-                    color = W.muted,
+                    color = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF52525B),
                     fontSize = 12.sp,
+                    lineHeight = 16.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
-                    modifier = Modifier.ghostIsland(CircleShape, IsDark).padding(horizontal = 12.dp, vertical = 5.dp),
+                    modifier = Modifier.ghostIsland(CircleShape, IsDark).padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }) else null,
             actionsCapsule = currentType != "image" && currentType != "video",

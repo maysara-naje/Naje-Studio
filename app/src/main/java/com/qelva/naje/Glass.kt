@@ -110,20 +110,29 @@ val LocalNajeScreenBg = staticCompositionLocalOf<Color?> { null }
  * Shadow uses the same corner radius with clip=false, then the fill is clipped to that shape.
  * Light fill is #F9F9F9. Dark fill is the previous composer tone made opaque (#161822).
  */
-fun Modifier.najeComposerBox(radius: Dp = 24.dp): Modifier = composed {
+fun Modifier.najeComposerBox(radius: Dp = 24.dp, focused: Boolean = false): Modifier = composed {
+    // Web TextChatPanel.tsx composer card: bg-[#f4f4f7] dark:bg-[#131620], border-zinc-200/90 dark:border-zinc-800/90
+    // (focus-within: zinc-400 / zinc-600), shadow 0 4px 20px -2px rgba(0,0,0,.08) + 0 1px 3px rgba(0,0,0,.04)
+    // (dark 0 4px 24px rgba(0,0,0,.45) + 0 1px 4px rgba(0,0,0,.3)).
     val dark = IsDark
     val shape = RoundedCornerShape(radius)
     val fill = if (dark) Color(0xFF131620) else Color(0xFFF4F4F7)
+    val border = when {
+        focused && dark -> Color(0xFF52525B)
+        focused -> Color(0xFFA1A1AA)
+        dark -> Color(0xE627272A)
+        else -> Color(0xE6E4E4E7)
+    }
     shadow(
-        elevation = 8.dp,
+        elevation = if (dark) 12.dp else 10.dp,
         shape = shape,
         clip = false,
-        ambientColor = if (dark) Color(0x66000000) else Color(0x240F172A),
-        spotColor = if (dark) Color(0x80000000) else Color(0x300F172A),
+        ambientColor = if (dark) Color(0x73000000) else Color(0x0A000000),
+        spotColor = if (dark) Color(0x73000000) else Color(0x14000000),
     )
         .clip(shape)
         .background(fill)
-        .border(1.dp, if (dark) Color(0xE627272A) else Color(0xE6E4E4E7), shape)
+        .border(1.dp, border, shape)
 }
 
 /**

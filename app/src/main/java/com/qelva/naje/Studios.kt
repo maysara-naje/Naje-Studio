@@ -408,11 +408,11 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
             AdStage(adPro, prompt, { prompt = it }, style, { style = it }, cast, { cast = it }, loc, { loc = it }, preview)
         }
         if (s.formats.isNotEmpty() && s.id != "ad" && !(s.id == "ident" && mode in listOf(tr(R.string.s_02a21ca6), tr(R.string.s_19b8ea4c), tr(R.string.s_86c74bcc)))) Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState())) { s.formats.forEach { f -> val need = if (s.id == "ad") needVideo(f.second.toIntOrNull() ?: 0, "720p") else 0; val lk = locked(need)
-            FilterChip(f == fmt, { if (lk) PayGate.show = true else fmt = f }, { Text(f.first) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp), trailingIcon = if (lk) ({ Icon(Icons.Outlined.Lock, TIER_NAME[need], Modifier.size(14.dp)) }) else null) } }
+            FilterChip(f == fmt, { if (lk) { PayGate.focusPlan = tierPlanId(need); PayGate.show = true } else fmt = f }, { Text(f.first) }, Modifier.padding(end = 8.dp).heightIn(min = 40.dp), trailingIcon = if (lk) ({ Icon(Icons.Outlined.Lock, TIER_NAME[need], Modifier.size(14.dp)) }) else null) } }
         val produce: () -> Unit = { if (!busy) { busy = true; err = null; result = emptyList(); notes = null; status = tr(R.string.s_3c7255bc)
             scope.launch {
                 if (preview) { delay(300); status = null; notes = tr(R.string.s_c1a11b69); busy = false; return@launch }
-                if (studioLocked(s.id)) { PayGate.show = true; status = null; busy = false; return@launch }
+                if (studioLocked(s.id)) { PayGate.focusPlan = studioRequiredPlan(s.id); PayGate.show = true; status = null; busy = false; return@launch }
                 val gm = s.genMode(mode)
                 val b = JSONObject().put("prompt", prompt).put("mode", gm).put("logoName", name).put("complexity", "high").put("idempotencyKey", newIdempotencyKey())
                 when (s.id) {
@@ -536,7 +536,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
     if (adVid && adFace == "studio") { val pts = adPoints(adPro.duration, adPro.resolution, remember { WebData.load(ctx, "lib__omniAd") })
         Surface(color = Paper.copy(alpha = .94f), modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { Column { NajeDivider()
             LaunchedEffect(Unit) { if (!preview) SpendGuard.load(ctx) }
-            Button({ if (!preview && studioLocked(s.id)) { PayGate.show = true; return@Button }; produceRef.value() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(50.dp), enabled = !busy && prompt.isNotBlank(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) {
+            Button({ if (!preview && studioLocked(s.id)) { PayGate.focusPlan = studioRequiredPlan(s.id); PayGate.show = true; return@Button }; produceRef.value() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(50.dp), enabled = !busy && prompt.isNotBlank(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else { Icon(Icons.Outlined.Movie, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text(WebData.t(ctx, "adui.produceCta").replace("{{points}}", "$pts"), fontWeight = FontWeight.SemiBold) } } } } }
     }
 }
@@ -757,12 +757,12 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
 }
 
 
-/** Mirrors server FEATURE_MIN_TIER (android-steer): Build/Agent/Ad/Bot Pro+, Developer Core+, Creatively/Pro/Source Lite+. */
-val STUDIO_MIN_TIER = mapOf("build" to 3, "agent" to 3, "ad" to 3, "bot" to 3, "developer" to 2, "creative" to 1, "pro" to 1, "source" to 1)
+/** Mirrors server FEATURE_MIN_TIER (android-steer): Build/Agent/Ad Pro+, Bot Ultra+, Developer Core+, Creatively/Pro/Source Lite+. */
+val STUDIO_MIN_TIER = mapOf("build" to 3, "agent" to 3, "ad" to 3, "bot" to 4, "developer" to 2, "creative" to 1, "pro" to 1, "source" to 1)
 
 /** Feature keys a specialist plan unlocks (mirrors server SPECIALIST_PLANS). */
 private val SPECIALIST_STUDIO_FEATURES = mapOf(
-    "dev" to setOf("najeDeveloper", "najeBuild", "najeBot", "najeSource", "najePrompt"),
+    "dev" to setOf("najeDeveloper", "najeBuild", "najeSource", "najePrompt"),
     "design" to setOf("najeBrand", "creativelyAI", "najeAd", "najePrompt"),
 )
 private fun studioFeatureKeys(id: String) = when (id) {
@@ -778,6 +778,9 @@ private fun studioFeatureKeys(id: String) = when (id) {
     "learn" -> listOf("najeLearn")
     else -> emptyList()
 }
+
+/** Plan the upgrade card highlights for a locked studio (brand is Ultra-only). */
+fun studioRequiredPlan(id: String): String = if (id == "brand") "ultra" else tierPlanId(STUDIO_MIN_TIER[id] ?: 1)
 
 /** True when this studio/chat is outside the user's plan. Admins always pass. */
 fun studioLocked(id: String): Boolean {
@@ -830,7 +833,7 @@ fun projectMemoryItemPath(pid: String, itemId: String): String = projectMemoryPa
     Icon(Icons.Outlined.Lock, null, tint = Ink, modifier = Modifier.size(36.dp))
     Text(name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
     Text(if (Lang.en) "Available from ${TIER_NAME[need]}" else "متاح من ${TIER_NAME[need]}", color = Muted, modifier = Modifier.padding(top = 6.dp))
-    Button({ PayGate.show = true }, Modifier.padding(top = 18.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) { Text(if (Lang.en) "Upgrade to ${TIER_NAME[need]}" else "ترقية إلى ${TIER_NAME[need]}") }
+    Button({ PayGate.focusPlan = tierPlanId(need); PayGate.show = true }, Modifier.padding(top = 18.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) { Text(if (Lang.en) "Upgrade to ${TIER_NAME[need]}" else "ترقية إلى ${TIER_NAME[need]}") }
 }
 
 val BUILD_NAME get() = if (Lang.en) "Naje Build" else "ناجي بيلد"

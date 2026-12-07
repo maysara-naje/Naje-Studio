@@ -1003,6 +1003,10 @@ object Backend {
                         }
                         val ins = if (r.code == 402 || r.code == 400) Insufficient.parse(parsed)?.also { PayGate.reason = it; if (t.contains("\"balance_points\"")) LiveBalance.set(it.balance) } else null
                         if (ins != null) throw ApiError(ins.message, 402, Insufficient.CODE, retryAfter, ins)
+                        if (r.code == 403 && errCode == "email_login_disabled") {
+                            runCatching { auth?.signOut() }
+                            throw ApiError(if (Lang.en) "Email sign-in is temporarily disabled." else "تسجيل الدخول بالبريد معطل حالياً", 403, "email_login_disabled", retryAfter)
+                        }
                         throw ApiError(errMsg ?: if (r.code == 402) tr(R.string.s_65c0c18e) else if (r.code in listOf(401, 403)) tr(R.string.s_b0f5ce91) else if (r.code == 429) tr(R.string.s_6fe6139f) else tr(R.string.s_a6cc0bd9, r.code), r.code, errCode, retryAfter)
                     }
                     val src = r.body!!.source()

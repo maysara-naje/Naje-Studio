@@ -224,7 +224,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
             val sysDensity = LocalDensity.current
             CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides null, androidx.compose.foundation.LocalIndication provides NajePress, LocalDensity provides Density(sysDensity.density, fontScale = AppScale.appliedFontScale(sysDensity.fontScale))) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                if (PayGate.show) PaywallSheet { PayGate.show = false; PayGate.reason = null }
+                if (PayGate.show) PaywallSheet { PayGate.show = false; PayGate.reason = null; PayGate.focusPlan = null }
                 ViewerHost()
                 NajeComputerDesktopHost()
                 when {
@@ -447,7 +447,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 onQuick = { type -> newChat(type) },
                 onAllChats = { chatsSheet = true; RunsDot.has = false; scope.launch { drawer.close() } },
                 runs = { BackgroundRuns(preview) { id -> openSaved(id, "agent") } },
-                bots = { BotsSection(preview, onOpen = { if (it.id == "__list__") botOpen = null to "list" else botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
+                // «ناجي بوت» sidebar section: Ultra plan only (owner 12/07: removed from all plans except Ultra — supersedes the earlier admin-only gate). Rank 4 = Ultra (naje-qv src/lib/bot/plans.ts).
+                bots = { if (UserTier.known && UserTier.rank >= 4) BotsSection(preview, onOpen = { if (it.id == "__list__") botOpen = null to "list" else botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
                 history = { HistoryScreen(preview, inline = true, reload = drawer.isOpen, onDeleted = { delId ->
                     if (openChatId == delId || liveChatId == delId || studioChatId == delId || CurrentChat.id == delId) {
                         newChat(chatType)
@@ -807,7 +808,7 @@ fun StudioHeader(
             // End: custom actions + notifications (balance lives ONLY in the drawer per standing rule)
             Row(
                 (if (transparent && actionsCapsule) Modifier.ghostIsland(CircleShape, dark).padding(4.dp) else Modifier),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (transparent && actionsCapsule) 2.dp else 4.dp),
             ) {
                 actions?.invoke(this)
                 if (showNotifications && onNotifications != null) {
@@ -925,26 +926,26 @@ fun TopBar(
                         onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
                     ) { sheet = false }
                 } else {
-                    // Normal chats: Temp chat button stays visible both before and after the first message.
-                    if (onTemp != null && !inChat) WIconBtn(
-                        NajeGhost,
-                        if (temp) (if (Lang.en) "Temporary chat on. Tap to end" else "الدردشة المؤقتة شغّالة، اضغط لإنهائها") else (if (Lang.en) "Temporary chat" else "دردشة مؤقتة"),
-                        size = 36.dp, glyph = 22.dp, tint = if (temp) W.ink else W.zinc700, active = temp,
-                    ) { onTemp.invoke() }
-                    if (inChat) {
-                        WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { NewSpace.open = true }
-                        if (temp) TempOverflowMenu(hasMessages = true, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
-                        else {
-                            WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
-                            if (sheet) ConversationSheet(
-                                preview = preview,
-                                onNew = onNew,
-                                currentType = currentType,
-                                hasMessages = true,
-                                onNewPrimary = { onNewChat?.invoke("text") ?: onNew() },
-                                onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
-                            ) { sheet = false }
-                        }
+                    // Website Chat.tsx (standard chats): one capsule (p-1, gap-0.5) with
+                    // ghost (no messages, not temp) | X (temp) | new chat (has messages) | ⋮ (always).
+                    // Each button w-8 h-8 rounded-full, icon 18px stroke 1.9, text-zinc-800 / dark zinc-200; ghost 19px.
+                    val webTint = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+                    if (temp && onTemp != null) WIconBtn(LuX, if (Lang.en) "Exit incognito chat" else "إنهاء وضع الدردشة المؤقتة", size = 32.dp, glyph = 18.dp, tint = webTint) {
+                        if (inChat) TempLeave.ask(ChatBusy.msgCount) { onTemp.invoke() } else onTemp.invoke()
+                    }
+                    if (!temp && onTemp != null && !inChat) WIconBtn(NajeGhost, if (Lang.en) "Temporary chat" else "دردشة مؤقتة", size = 32.dp, glyph = 19.dp, tint = webTint) { onTemp.invoke() }
+                    if (inChat) WIconBtn(LuNewChat, if (Lang.en) "New chat" else "إنشاء دردشة جديدة", size = 32.dp, glyph = 18.dp, tint = webTint) { NewSpace.open = true }
+                    if (temp) TempOverflowMenu(hasMessages = inChat, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
+                    else {
+                        WIconBtn(LuEllipsisVertical, if (Lang.en) "More options" else "المزيد من الخيارات", size = 32.dp, glyph = 18.dp, tint = webTint, active = sheet) { sheet = true }
+                        if (sheet) ConversationSheet(
+                            preview = preview,
+                            onNew = onNew,
+                            currentType = currentType,
+                            hasMessages = inChat,
+                            onNewPrimary = { onNewChat?.invoke("text") ?: onNew() },
+                            onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
+                        ) { sheet = false }
                     }
                 }
             },

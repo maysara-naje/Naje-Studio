@@ -799,7 +799,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 detached = false
                 persist()
                 val pendingHeld = pullHeld()
+                // Never lose words typed while a turn ran: answered as a fresh turn on success;
+                // on failure the text goes back to the composer (no surprise re-billing after a
+                // failed or paywalled turn).
                 if (ok && pendingHeld.isNotBlank()) send(pendingHeld, again = true)
+                else if (pendingHeld.isNotBlank() && input.isBlank()) input = pendingHeld
             }
             try {
             track = true; workerId = liveId; WorkLive.begin(liveId); BgTasks.start(liveId, section, t.take(140))
@@ -1459,7 +1463,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                                 msgs.add(Msg("assistant", if (Lang.en) "Lost contact with the running task. Check your connection and try again." else "انقطع الاتصال بالمهمة الجارية. تأكد من الشبكة وجرّب مرة ثانية.", "error"))
                             }
                             val pendingHeld = pullHeld()
-                            if (sendHeld && pendingHeld.isNotBlank()) send(pendingHeld, again = true)
+                            // Website rule: a message queued while a job ran still gets answered.
+                            // completed/failed/cancelled -> fresh turn; lost contact -> composer.
+                            if (pendingHeld.isBlank()) return
+                            if (lost) { if (input.isBlank()) input = pendingHeld }
+                            else send(pendingHeld, again = true)
                         }
                         var pollCancelled = false
                         try {
@@ -1657,9 +1665,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
         }
     }
-    fun drainHeld(sendIfReady: Boolean) {
+    // Never lose words queued while work ran: answered as a fresh turn when the run ends
+    // (matching the success path); when re-sending is unsafe (billing wall / lost contact)
+    // the text goes back to the composer so the user can send it again.
+    fun releaseHeld(sendFresh: Boolean) {
         val pendingHeld = pullHeld()
-        if (sendIfReady && pendingHeld.isNotBlank()) send(pendingHeld, again = true)
+        if (pendingHeld.isBlank()) return
+        if (sendFresh) send(pendingHeld, again = true)
+        else if (input.isBlank()) input = pendingHeld
     }
 
     suspend fun handBuild(summary: String, ok: Boolean) {
@@ -1723,7 +1736,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         turnJob = scope.launch {
             if (preview) { busy = false; return@launch }
             stopReq = false
-            var planFinished = false
+            var planFinished = false; var heldToComposer = false
             try {
             val userPrompt = msgs.take(idx + 1).filter { it.role == "user" }.joinToString(" | ") { it.text }.ifBlank { p.optString("missionTitle") }
             val bc = p.optJSONObject("brandContext")
@@ -1888,9 +1901,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 val siteLater = isAgent && (i + 1 until steps.size).any { n -> wsteps.optJSONObject(n)?.optJSONArray("toolCalls")?.let { a2 -> (0 until a2.length()).any { a2.optJSONObject(it)?.optString("name") == "fullstack_engineer" } } == true }
                 if (!ok && siteLater) continue
                 if (!ok) { write(JSONObject().put("status", "failed")); upd(steps.toList(), (if (Lang.en) "The mission stopped at: ${steps[i].title}." else "توقّفت المهمة عند: ${steps[i].title}."), "error"); tagRemoteId(msgs, cur.id, remote("assistant", cur.text))
-                    if (held.isNotEmpty()) { held.clear(); clearPendingUsers() }
                     liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; detached = false
-                    busy = false; persist(); return@launch }
+                    busy = false; persist(); releaseHeld(true); return@launch }
             }
             val finalArtifactsPayload = if (collectedArtifacts.length() > 0) collectedArtifacts else org.json.JSONArray(allMedia.distinct())
             write(JSONObject().put("status", "completed").put("consumedPoints", consumed).put("artifacts", finalArtifactsPayload).put("checkpoint", JSONObject().put("index", steps.size).put("title", "delivery").put("at", System.currentTimeMillis())))
@@ -1911,6 +1923,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 val billed = chatBillingAction(e)
                 applyChatBillingSideEffects(billed)
                 if (billed.insufficient != null) {
+                    heldToComposer = true
                     runCatching { Haptic.reject(view) }
                     msgs.add(billed.insufficient.toMsg())
                 }
@@ -1927,7 +1940,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     }
                     liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; cancellingMission = false
                     detached = false; busy = false
-                    drainHeld(false)
+                    releaseHeld(!heldToComposer)
                 }
             }
         }
@@ -2058,6 +2071,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             onRunSandbox = if (isDeveloper) ({ runSandbox() }) else null,
                             onRollbackSnapshot = if (isDeveloper && workspaceId != null) ({ snapId: String -> rollbackSnapshot(snapId) }) else null,
                             isStreaming = m.id == msgs.lastOrNull()?.id && (busy || sandboxRunning),
+                            latest = m.id == msgs.lastOrNull { it.role == "assistant" }?.id,
                             cheaperKey = chatIdIn ?: localId,
                         )
                     }
@@ -2761,7 +2775,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 onBranch: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, balance: Double? = null, buildChrome: Boolean = false,
                 blackBubble: Boolean = false,
                 onRunSandbox: (() -> Unit)? = null, onRollbackSnapshot: ((String) -> Unit)? = null,
-                isStreaming: Boolean = false) {
+                isStreaming: Boolean = false, latest: Boolean = false) {
     val ctx = LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val topReq = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val scopeTop = rememberCoroutineScope()
@@ -2830,14 +2844,17 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 }
             }
             if (m.memoryNotes.isNotEmpty()) MemoryChips(m.memoryNotes) }
-            if (useBlackBubble && m.kind != "note" && m.text.isNotBlank() && !isStreaming) {
+            }
+        }
+        // A7 (release 226): action bar lives UNDER the message, hidden until the bubble is tapped; the latest reply keeps it visible like the website.
+        if (useBlackBubble && m.kind != "note" && m.text.isNotBlank() && !isStreaming) {
             BlackBubbleActionBar(
-                visible = true,
+                visible = latest || activeBar?.value == m.id || PreviewFlags.preview,
                 copyText = m.text,
                 voted = voted,
                 onVote = onVote,
                 onDismissBar = { activeBar?.value = null },
-                inside = true,
+                inside = false,
                 moreMenu = { more, dismissMore ->
                     MsgMoreMenu(
                         more,
@@ -2858,8 +2875,6 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                     )
                 },
             )
-            }
-            }
         }
         // Owner spec (12/07): no quick-answer buttons under messages. Row kept disabled, not deleted, so Msg.quick callers still compile.
         if (false && m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
@@ -2976,7 +2991,8 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         }
         val imgs = m.media.filter { isImage(it) || it.startsWith("data:image") }
         if (imgs.size >= 2) { ImageDeck(imgs); m.media.filterNot { it in imgs }.forEach { MediaItem(it, voted, fav, onVote, onFav) } } else m.media.forEach { MediaItem(it, voted, fav, onVote, onFav) }
-        if (m.text.length > 900) {
+        // Visible-length check: raw m.text can hold extracted html/code, which showed a stray row.
+        if (parseUi(stripRepeatedWelcomeBack(m.text)).first.length > 900) {
             TextButton({ scopeTop.launch { topReq.bringIntoView() } }, Modifier.padding(top = 4.dp)) {
                 Text(if (Lang.en) "Back to top of this reply" else "ارجع لأعلى الرد", fontSize = 12.sp, color = Muted)
             }

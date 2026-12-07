@@ -3,6 +3,7 @@ package com.qelva.naje
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.Build
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -1284,6 +1285,7 @@ fun studioGlyph(agent: String?): androidx.compose.ui.graphics.vector.ImageVector
     "agent", "naje_agent", "autonoma" -> androidx.compose.material.icons.Icons.Outlined.SmartToy
     "developer", "dev", "code", "naje_dev" -> androidx.compose.material.icons.Icons.Outlined.Terminal
     "brand", "naje_brand" -> androidx.compose.material.icons.Icons.Outlined.Campaign
+    "build", "naje_build", "builder" -> androidx.compose.material.icons.Icons.Outlined.Build
     else -> null
 }
 

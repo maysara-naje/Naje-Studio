@@ -1,6 +1,6 @@
 --- a/app/src/main/java/com/qelva/naje/Chat.kt
 +++ b/app/src/main/java/com/qelva/naje/Chat.kt
-@@ -2073,6 +2073,7 @@
+@@ -2071,6 +2071,7 @@
                              onRunSandbox = if (isDeveloper) ({ runSandbox() }) else null,
                              onRollbackSnapshot = if (isDeveloper && workspaceId != null) ({ snapId: String -> rollbackSnapshot(snapId) }) else null,
                              isStreaming = m.id == msgs.lastOrNull()?.id && (busy || sandboxRunning),
@@ -8,7 +8,7 @@
                              cheaperKey = chatIdIn ?: localId,
                          )
                      }
-@@ -2777,7 +2778,7 @@
+@@ -2774,7 +2775,7 @@
                  onBranch: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, balance: Double? = null, buildChrome: Boolean = false,
                  blackBubble: Boolean = false,
                  onRunSandbox: (() -> Unit)? = null, onRollbackSnapshot: ((String) -> Unit)? = null,
@@ -17,7 +17,7 @@
      val ctx = LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
      val topReq = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
      val scopeTop = rememberCoroutineScope()
-@@ -2846,14 +2847,17 @@
+@@ -2843,14 +2844,17 @@
                  }
              }
              if (m.memoryNotes.isNotEmpty()) MemoryChips(m.memoryNotes) }
@@ -38,7 +38,7 @@
                  moreMenu = { more, dismissMore ->
                      MsgMoreMenu(
                          more,
-@@ -2874,8 +2878,6 @@
+@@ -2871,8 +2875,6 @@
                      )
                  },
              )
@@ -71,7 +71,7 @@
              Box(Modifier.padding(top = 12.dp)) {
                  var more by remember { mutableStateOf(PreviewFlags.screen == "msgmenu" || PreviewFlags.screen == "msgcost") }
                  FlowRow(
-@@ -1332,6 +1340,7 @@
+@@ -1331,6 +1339,7 @@
                      tokensThoughts = MsgExtrasStore.thoughtsTokens(m.id),
                  )
              }
@@ -90,7 +90,7 @@
      var seenCount by remember { mutableIntStateOf(msgs.size) }; var userScrolled by remember { mutableStateOf(false) }
      LaunchedEffect(list.canScrollForward, msgs.size) { if (!list.canScrollForward) seenCount = msgs.size }
      LaunchedEffect(Unit) { snapshotFlow { list.isScrollInProgress }.collect { if (it) userScrolled = true } }
-@@ -1730,7 +1730,7 @@
+@@ -1728,7 +1728,7 @@
                              sendNow = { text -> send(text, asIs = true) }),
                      ) { AppearIn(m.id, fromComposer = m.role == "user") { MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i = msgs.indexOfFirst { it.id == qid }; if (i >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i) } } },
                          onRegenerate = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null,
@@ -99,7 +99,7 @@
                          val retryThis: (() -> Unit)? = if (last && !busy) ({ val u = msgs.lastOrNull { it.role == "user" }; msgs.remove(m); u?.let { send(it.text, resend = true) } }) else null
                          if (m.role == "assistant" && m.text.trimStart().startsWith("__NAJE_ERROR_JSON__:")) {
                              NajeErrorCard(jsonContent = m.text, onRetry = retryThis)
-@@ -1810,6 +1810,8 @@
+@@ -1808,6 +1808,8 @@
                                  send(finalInstr)
                              },
                              isStreaming = isStreamingThis,
@@ -108,7 +108,7 @@
                          )
                          if (m.role == "assistant") {
                              MsgExtrasStore.uiReceipt(m.id)?.let { receipt ->
-@@ -2302,6 +2304,10 @@
+@@ -2300,6 +2302,10 @@
              Text(tr(R.string.s_a1c067e9), style = MaterialTheme.typography.headlineSmall, color = Ink)
              Text(chatTypeOf(type)?.hint ?: CHAT_TYPES.firstOrNull()?.hint.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = Muted, modifier = Modifier.padding(top = 8.dp))
              Spacer(Modifier.height(28.dp))
@@ -119,7 +119,7 @@
              val starters = TYPE_STARTERS[type].orEmpty()
              if (starters.isNotEmpty()) Column(Modifier.fillMaxWidth().tile(18.dp)) {
                  starters.forEachIndexed { i, s ->
-@@ -2311,6 +2317,7 @@
+@@ -2309,6 +2315,7 @@
                          Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
                      }
                  }
@@ -127,10 +127,10 @@
              }
          }
      }
-@@ -3824,3 +3831,54 @@
+@@ -3819,3 +3826,54 @@
+         }
      }.getOrDefault(base)
  }
- 
 +
 +
 +/** Release 226 A5: exact port of web TextChatPanel PROMPT_STARTERS (grid-cols-2 gap-1.5 max-w-360px; pill rounded-xl bg #f8f8fa / dark #131620, border zinc-200/90, icon tile 20dp rounded-md, 11sp short label). A tap drops the starter prompt into the composer. */

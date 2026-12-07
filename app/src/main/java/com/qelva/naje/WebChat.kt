@@ -353,7 +353,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     val fav = remember { ctx.getSharedPreferences("naje_fav", 0) }
     LaunchedEffect(Unit) { if (!preview) { fav.getString("imageModel", null)?.let { st.imageModel = it }; fav.getString("imageQuality", null)?.let { st.imageQuality = it }; fav.getString("imageSpeedMode", null)?.takeIf { it == "fast" || it == "high" }?.let { st.imageSpeedMode = it }; fav.getString("aspect", null)?.let { st.aspect = it }
         fav.getString("videoModel", null)?.let { st.videoModel = it }; fav.getString("videoRes", null)?.let { st.videoRes = it }; fav.getString("videoDur", null)?.let { st.videoDur = it }; fav.getString("videoAspect", null)?.let { st.videoAspect = it }
-        fav.getString("textTier", null)?.takeIf { it == "lite" || it == "core" || it == "max" }?.let { st.textTier = it }
+        fav.getString("textTier", null)?.takeIf { it == "lite" || it == "core" || it == "max" || it == "ultra" }?.let { st.textTier = it }
         fav.getString("uiTier", null)?.takeIf { it == "lite" || it == "core" || it == "max" }?.let { st.uiTier = it }
         fav.getString("voice", null)?.let { st.voice = it }
         snapshotFlow { listOf(st.imageModel, st.imageQuality, st.aspect, st.videoModel, st.videoRes, st.videoDur, st.videoAspect, st.textTier, st.uiTier, st.voice, st.imageSpeedMode) }.collect { v -> fav.edit().putString("imageModel", v[0]).putString("imageQuality", v[1]).putString("aspect", v[2]).putString("videoModel", v[3]).putString("videoRes", v[4]).putString("videoDur", v[5]).putString("videoAspect", v[6]).putString("textTier", v[7]).putString("uiTier", v[8]).putString("voice", v[9]).putString("imageSpeedMode", v[10]).apply() } } }
@@ -1951,6 +1951,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             )
         }
         // Mode pills stay on the empty chat while the keyboard is open or the user is typing.
+        // Web hides the mode bar while typing / keyboard open; app keeps it (owner rule nov27: empty home never hides chips on type).
         if (msgs.isEmpty() && !loading && !busy && !temp && !TempChat.on && editSrc == null && pendingEdit == null) ModeTabs(type, paired = false) { id -> if (id.startsWith("studio:")) OpenStudio.id = id.removePrefix("studio:") else if (id != type) onType(id) }
         ActiveSkillChip()
         EditUndoChip(pendingEdit != null) { setInput(composerBeforeEdit.orEmpty()); pendingEdit = null; composerBeforeEdit = null }
@@ -2027,7 +2028,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             sourceUris[id]?.let { (u, fn, fm) -> takeUri(u, fn, fm, retryId = id) }
         }
         WebComposer(input, ::setInput, busy && !detached, onStop = { job?.cancel(); if (held.isNotEmpty()) { queued.addAll(0, held.toList()); held.clear() }; detached = false; busy = false; activity = null; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }, type, composerFiles, onAttach = { pop = null; attachMenu = true }, onMic = { dictation.toggle() }, onMicLong = { dictation.toggleLanguage() }, dictating = dictation.active, dictationConnecting = dictation.connecting, dictationLevel = dictation.level, interimText = dictation.interimText, onCancelDictation = { dictation.cancel() }, style = if ((type == "image" || type == "video") && (tmpl != null || msgs.isNotEmpty())) (tmpl?.name ?: tr(R.string.s_e676bb79)) else null, onStyle = { when (type) { "image" -> { imageStudioTab = ImageStudioTab.Styles; showImageStudioModal = true }; "video" -> showVideoStudioModal = true; else -> showTmpl = true } }, onRemove = removeFileAt, onRetryFile = retryFileAt, onMoveFile = { i, d -> if (i in files.indices) { val j = (i + d).coerceIn(0, files.lastIndex); if (j != i) files.add(j, files.removeAt(i)) } }, onSettings = { when (type) { "document" -> showDocSettings = !showDocSettings; "image" -> showImageSettings = !showImageSettings; "video" -> showVideoSettings = !showVideoSettings; else -> showSettings = true } }, grounding = st.grounding,
-            actions = composerActions, controls = if (TempChat.on) emptyList() else st.summary(type), onModel = { showModels = true }, chips = if (TempChat.on) emptyList() else genChips(type, st), onChip = { attachMenu = false; pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.let { k -> { GenPopover(k, type, st, files.size) { pop = null } } },
+            actions = composerActions, controls = if (TempChat.on) emptyList() else st.summary(type), onModel = { showModels = true }, textTier = if (TempChat.on) null else st.textTier, textThinking = st.activeThinkingLevelFor(st.textTier), onTextTier = { t, l -> st.setTierAndPower(type, t, l) }, chips = if (TempChat.on) emptyList() else genChips(type, st), onChip = { attachMenu = false; pop = if (pop == it) null else it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, activeChip = pop, overlay = pop?.let { k -> { GenPopover(k, type, st, files.size) { pop = null } } },
             cost = when (type) { "image" -> GenPricing.image(st, files.size); "video" -> GenPricing.video(st, files.size); else -> null }?.takeIf { GenPricing.live }?.let { c -> (if (type == "video") GenPricing.fmtVideo(c, st.videoModel) else GenPricing.fmt(c)) + (if (currentBalance != null && currentBalance < c) (if (Lang.en) " · not enough" else " · ما بتكفي") else "") },
             onGrounding = { st.grounding = !st.grounding; haptic.performHapticFeedback(HapticFeedbackType.LongPress) },
             hasPaste = pasteChip != null,
@@ -2735,7 +2736,7 @@ internal fun composerShowStop(busy: Boolean, hasOnStop: Boolean, textBox: Boolea
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
-fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, dictating: Boolean = false, dictationConnecting: Boolean = false, dictationLevel: Float = 0f, interimText: String = "", onCancelDictation: () -> Unit = {}, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onRetryFile: (Int) -> Unit = {}, onMoveFile: ((Int, Int) -> Unit)? = null, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, voiceMode: String = "single", onOpenDualDialogue: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null, liveActivity: String? = null, onCursorChange: ((Int) -> Unit)? = null, onDualEnter: ((cursor: Int) -> Boolean)? = null, onDualShiftEnter: ((cursor: Int) -> Boolean)? = null, cursorRequest: Int? = null, onCursorRequestConsumed: () -> Unit = {}) =
+fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop: (() -> Unit)? = null, type: String, files: List<ComposerFile>, onAttach: () -> Unit, onMic: (() -> Unit)? = null, onMicLong: (() -> Unit)? = null, dictating: Boolean = false, dictationConnecting: Boolean = false, dictationLevel: Float = 0f, interimText: String = "", onCancelDictation: () -> Unit = {}, style: String? = null, onStyle: () -> Unit = {}, onRemove: (Int) -> Unit, onRetryFile: (Int) -> Unit = {}, onMoveFile: ((Int, Int) -> Unit)? = null, onSettings: () -> Unit, grounding: Boolean, controls: List<Pair<String, Boolean>> = emptyList(), onModel: () -> Unit = {}, chips: List<Pair<String, String>> = emptyList(), onChip: (String) -> Unit = {}, cost: String? = null, activeChip: String? = null, overlay: (@Composable () -> Unit)? = null, actions: List<Triple<String, androidx.compose.ui.graphics.vector.ImageVector, () -> Unit>> = emptyList(), onGrounding: () -> Unit, onSend: () -> Unit, hasPaste: Boolean = false, uiMode: String? = null, onUiMode: ((String) -> Unit)? = null, inbox: (@Composable () -> Unit)? = null, attachOpen: Boolean = false, onAttachDismiss: () -> Unit = {}, attachPanel: (@Composable () -> Unit)? = null, onLiveCall: (() -> Unit)? = null, voiceMode: String = "single", onOpenDualDialogue: (() -> Unit)? = null, imageSpeedMode: String = "fast", onToggleImageSpeed: (() -> Unit)? = null, liveActivity: String? = null, onCursorChange: ((Int) -> Unit)? = null, onDualEnter: ((cursor: Int) -> Boolean)? = null, onDualShiftEnter: ((cursor: Int) -> Boolean)? = null, cursorRequest: Int? = null, onCursorRequestConsumed: () -> Unit = {}, textTier: String? = null, textThinking: String = "low", onTextTier: ((String, String?) -> Unit)? = null) =
     Column(Modifier.fillMaxWidth()) {
     Spacer(Modifier.fillMaxWidth().height(4.dp))
     Box(Modifier.fillMaxWidth().najeComposerSurround().padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 8.dp)) {
@@ -2761,7 +2762,8 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 inputScroll.scrollTo(inputScroll.maxValue)
             }
         }
-        Column(Modifier.najeComposerBox(radius = 20.dp).padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp).animateContentSize()) {
+        var boxFocused by remember { mutableStateOf(false) }
+        Column(Modifier.najeComposerBox(radius = 16.dp, focused = boxFocused).onFocusChanged { boxFocused = it.hasFocus }.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 8.dp).animateContentSize()) {
             inbox?.let { panel ->
                 Column(Modifier.fillMaxWidth()) { panel() }
             }
@@ -2819,41 +2821,41 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                             .clickable { Haptic.confirm(view); onStop?.invoke() }
                             .semantics { contentDescription = if (Lang.en) "Stop" else "إيقاف" },
                         contentAlignment = Alignment.Center,
-                    ) { Icon(LuSquare, null, Modifier.size(12.dp), tint = W.inverse) }
+                    ) { Icon(LuSquare, null, Modifier.size(10.dp), tint = W.inverse) }
                     // Restored core-chat dialogue («حوار») button — visible whenever text input is empty & idle (matches TextChatPanel.tsx).
-                    showTalk -> Row(
+                    // Web: talk button w-8 h-8 rounded-full bg-zinc-950 dark:bg-white shadow-sm, NajeCallWaveIcon w-4.5 (18px), no text.
+                    showTalk -> Box(
                         Modifier
-                            .height(32.dp)
+                            .size(32.dp)
                             .pressScale(.92f)
-                            .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(W.ink)
+                            .shadow(1.dp, CircleShape, clip = false)
+                            .clip(CircleShape)
+                            .background(if (IsDark) Color.White else Color(0xFF09090B))
                             .clickable { onLiveCall?.invoke() ?: run { LiveCall.open = true } }
-                            .padding(horizontal = 10.dp)
                             .semantics { contentDescription = if (Lang.en) "Dialogue with NAJE" else "حوار مباشر مع ناجي" },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(NajeCallWave, null, Modifier.size(16.dp), tint = W.inverse)
-                        Text(
-                            if (Lang.en) "Talk" else "حوار",
-                            color = W.inverse,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                        )
+                        Icon(NajeCallWave, null, Modifier.size(18.dp), tint = if (IsDark) Color(0xFF09090B) else Color.White)
                     }
-                    else -> Box(Modifier.size(32.dp).pressScale(.92f).clip(androidx.compose.foundation.shape.CircleShape).background(if (canSend) W.ink else W.zinc300).clickable(enabled = canSend) {
+                    // Web send: ready bg-zinc-900 / white + shadow-md, icon white / zinc-900; disabled bg-gray-100 / gray-800/80,
+                    // border gray-200/80 / gray-700/60, icon gray-400 / gray-600.
+                    else -> Box(Modifier.size(32.dp).pressScale(.92f)
+                        .then(if (canSend) Modifier.shadow(3.dp, CircleShape, clip = false) else Modifier)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(if (canSend) (if (IsDark) Color.White else Color(0xFF18181B)) else (if (IsDark) Color(0xCC1F2937) else Color(0xFFF3F4F6)))
+                        .border(1.dp, if (canSend) Color.Transparent else (if (IsDark) Color(0x99374151) else Color(0xCCE5E7EB)), CircleShape)
+                        .clickable(enabled = canSend) {
                         Haptic.confirm(view); onSend()
                     }.semantics { contentDescription = if (Lang.en) "Send" else "إرسال" }, contentAlignment = Alignment.Center) {
-                        Icon(LuArrowUpBold, null, Modifier.size(16.dp), tint = androidx.compose.ui.graphics.Color.White) }
+                        Icon(LuArrowUpBold, null, Modifier.size(16.dp), tint = if (canSend) (if (IsDark) Color(0xFF18181B) else Color.White) else (if (IsDark) Color(0xFF4B5563) else Color(0xFF9CA3AF))) }
                 }
                 }
             }
             @Composable fun AttachPlus() {
                 if (type == "voice") return
                 Box {
-                    Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(if (attachOpen) W.ink else androidx.compose.ui.graphics.Color.Transparent).border(1.dp, if (attachOpen) W.ink else W.line, RoundedCornerShape(10.dp)).clickable(onClick = { if (!attachOpen) onAttach() }, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }).semantics { contentDescription = tr(R.string.s_02e23e7e) }, contentAlignment = Alignment.Center) {
-                        Icon(LuPlus, null, tint = if (attachOpen) W.inverse else W.zinc700, modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = if (attachOpen) 45f else 0f })
+                    Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(if (attachOpen) W.ink else (if (IsDark) Color(0xFF09090B) else Color.White)).border(1.dp, if (attachOpen) W.ink else (if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)), RoundedCornerShape(8.dp)).clickable(onClick = { if (!attachOpen) onAttach() }, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }).semantics { contentDescription = tr(R.string.s_02e23e7e) }, contentAlignment = Alignment.Center) {
+                        Icon(LuPlus, null, tint = if (attachOpen) W.inverse else (if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)), modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = if (attachOpen) 45f else 0f })
                     }
                     if (attachOpen && attachPanel != null) androidx.compose.ui.window.Popup(popupPositionProvider = AboveAnchor(with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }), onDismissRequest = onAttachDismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
                         Surface(Modifier.width(248.dp), shape = RoundedCornerShape(16.dp), color = if (IsDark) androidx.compose.ui.graphics.Color(0xFF1C1C20) else androidx.compose.ui.graphics.Color(0xFFEAEBF0), border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF2E2E35) else androidx.compose.ui.graphics.Color(0xFFD4D5DC)), shadowElevation = 12.dp) { attachPanel() }
@@ -2873,8 +2875,9 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                                 .size(32.dp)
                                 .graphicsLayer { scaleX = pulseScale; scaleY = pulseScale }
                                 .pressScale(.92f)
-                                .clip(CircleShape)
+                                .clip(RoundedCornerShape(12.dp))
                                 .background(if (dictating) Color(0xFFEF4444) else Color.Transparent)
+                                .border(1.dp, if (dictating) Color(0xFFEF4444) else (if (IsDark) Color(0xFF27272A) else Color(0xCCE4E4E7)), RoundedCornerShape(12.dp))
                                 .pointerInput(onMic, onMicLong, dictating) {
                                     detectTapGestures(
                                         onLongPress = { if (!dictating) onMicLong?.invoke() },
@@ -2893,7 +2896,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                             when {
                                 dictating && dictationConnecting -> CircularProgressIndicator(Modifier.size(14.dp), color = Color.White, strokeWidth = 2.dp)
                                 dictating -> Icon(LuSquare, null, tint = Color.White, modifier = Modifier.size(11.dp))
-                                else -> Icon(LuMic, null, tint = W.zinc700, modifier = Modifier.size(16.dp))
+                                else -> Icon(LuMic, null, tint = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46), modifier = Modifier.size(16.dp))
                             }
                         }
                         if (dictating) {
@@ -2913,6 +2916,20 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                 }
             }
             @Composable fun TextModelChip() {
+                if (textBox && textTier != null && onTextTier != null) {
+                    // Owner 12/07: website NajeModelTierSelector popup («اختر نموذج المعالجة» + ‹ «قوة التفكير»), not a bottom sheet.
+                    var tierOpen by remember { mutableStateOf(false) }
+                    Box {
+                        WebTierChip(textTier, textThinking, tierOpen, Modifier.pressScale()) { if (!busy) tierOpen = !tierOpen }
+                        if (tierOpen) WebTierPopup(
+                            tierId = textTier, thinking = textThinking,
+                            onPickTier = { onTextTier(it, null); tierOpen = false },
+                            onPickTierWithThinking = { t, l -> onTextTier(t, l); tierOpen = false },
+                            onDismiss = { tierOpen = false },
+                        )
+                    }
+                    return
+                }
                 controls.firstOrNull { it.second }?.let { (label, _) ->
                     // web model chip: h21, 10sp/700, #F4F4F5 on #D4D4D8, r12 — shows tier + active power level (e.g. Naje Core · Medium).
                     Text(label.removeSuffix(" ⚡").trim().let { bidiIsolate(it) }.take(28), Modifier.pressScale().clip(RoundedCornerShape(12.dp)).background(if (activeChip == "model") W.ink else W.zinc100).border(1.dp, W.zinc300, RoundedCornerShape(12.dp))

@@ -417,12 +417,12 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
 val W_MODES get() = listOf(
     "text" to (if (Lang.en) "Text Chat" else "دردشة نصوص"),
     "studio:prompt" to (if (Lang.en) "Craft Prompt" else "صياغة برومبت"),
-    "studio:build" to (if (Lang.en) "Build Apps & Sites" else "بناء تطبيقات ومواقع"),
+    "studio:build" to (if (Lang.en) "Build Sites & Apps" else "بناء المواقع والتطبيقات"),
     "studio:uidesign" to (if (Lang.en) "UI Design" else "تصميم الواجهات"),
     "image" to (if (Lang.en) "Create Images" else "توليد صور"),
     "video" to (if (Lang.en) "Generate Video" else "توليد فيديو"),
     "studio:agent" to (if (Lang.en) "Naje Agent" else "وكيل ناجي"),
-    "studio:developer" to (if (Lang.en) "Naje Developer" else "ناجي المطوّر"),
+    "studio:developer" to (if (Lang.en) "Develop current project" else "طور مشروع الحالي"),
     "studio:source" to (if (Lang.en) "From Sources" else "من مصادرك"),
     "studio:brand" to (if (Lang.en) "Naje Brand" else "ناجي براند"),
     "studio:creative" to (if (Lang.en) "Creative Studio" else "الاستوديو الإبداعي"),
@@ -517,7 +517,8 @@ val W_MODES get() = listOf(
         val bg = when {
             on && dark -> Color.White
             on -> Color(0xFF18181B)
-            else -> Glass.modeChipFill
+            dark -> Color(0xFF131620) // web idle: bg-white dark:bg-[#131620]
+            else -> Color.White
         }
         val borderCol = when {
             on -> bg

@@ -1005,7 +1005,6 @@ internal fun BotsSidebarContent(
             Modifier.fillMaxWidth().height(48.dp).clickable { onOpenBot(bt) }.padding(horizontal = 4.dp)
         }
         Row(rowMod, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(6.dp).background(if (isOpen) W.ink else Color.Transparent))
             BotMark(bt.avatar, bt.color, 22.dp, state = faceOf(bt), spec = bt.avatarSpec)
             Column(Modifier.weight(1f)) {
                 Text(
@@ -1074,7 +1073,6 @@ internal fun BotsSidebarContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(Modifier.size(6.dp).background(if (isActive) W.ink else Color.Transparent))
             Text(
                 text = ch.name,
                 color = W.ink,

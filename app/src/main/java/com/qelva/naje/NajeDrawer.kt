@@ -71,6 +71,13 @@ fun NajeDrawer(
                     Row(Modifier.weight(1f).height(36.dp).najeGlass(12.dp, 2.dp).clickable { onQuick(id) }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Icon(icon, null, Modifier.size(14.dp), tint = W.ink); Spacer(Modifier.width(4.dp)); Text(label, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } }
             }
+            Spacer(Modifier.height(10.dp))
+            Column(Modifier.fillMaxWidth().najeGlass(16.dp, 4.dp)) {
+                Compact(LuFolder, if (Lang.en) "Projects" else "مشاريعك") { onStudio("projects") }
+                Compact(LuImage, if (Lang.en) "Library" else "المكتبة") { onFiles() }
+                Compact(LuStar, if (Lang.en) "Favorites" else "المفضلة") { onStudio("favorites") }
+                Compact(LuSparkles, if (Lang.en) "Skill creator" else "صانع المهارات") { onSkill() }
+            }
             Spacer(Modifier.height(14.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (Lang.en) "Studios" else "الاستوديوهات", Modifier.weight(1f), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -103,13 +110,6 @@ fun NajeDrawer(
                 Compact(Icons.Outlined.EditNote, if (Lang.en) "Prompt" else "برومبت") { onStudio("prompt") }
                 Compact(Icons.Outlined.MenuBook, if (Lang.en) "Sources" else "المصادر") { onStudio("source") }
                 if (UserFlags.motion) Compact(LuFilm, "Naje Motion") { onStudio("ident") }
-            }
-            Spacer(Modifier.height(12.dp))
-            Column(Modifier.fillMaxWidth().najeGlass(16.dp, 4.dp)) {
-                Compact(LuFolder, if (Lang.en) "Projects" else "مشاريعك") { onStudio("projects") }
-                Compact(LuImage, if (Lang.en) "Library" else "المكتبة") { onFiles() }
-                Compact(LuStar, if (Lang.en) "Favorites" else "المفضلة") { onStudio("favorites") }
-                Compact(LuSparkles, if (Lang.en) "Skill creator" else "صانع المهارات") { onSkill() }
             }
             bots()
             runs()

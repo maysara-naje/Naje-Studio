@@ -258,7 +258,7 @@ internal fun cleanupOldCreativeVideos(cacheDir: File, nowMs: Long = System.curre
 }
 
 private data class CMode(val id: String, val key: String)
-private val MODES get() = listOf(CMode("logo", "creative.logoCardTitle"), CMode("identity", "creative.identityCardTitle"), CMode("video_ad", "creative.videoCardTitle"), CMode("brand_kit", ""), CMode("doodle", ""))
+private val MODES get() = listOf(CMode("logo", "creative.logoCardTitle"), CMode("identity", "creative.identityCardTitle"), CMode("video_ad", "creative.videoCardTitle"), CMode("brand_kit", ""), CMode("for_you", ""))
 private val LOGO_FORMATS = listOf("default" to "creative.logoDefault", "app_icon" to "creative.logoAppIcon", "billboard" to "creative.logoBillboard")
 private val ID_FORMATS = listOf("logo_and_identity" to "creative.idLogoAndIdentity", "horizontal_logo" to "creative.idHorizontal", "youtube_cover" to "creative.idYoutubeCover", "youtube_thumbnail" to "creative.idYoutubeThumbnail",
     "social_post" to "creative.idSocialPost", "story" to "creative.idStory", "business_card" to "creative.idBusinessCard", "whatsapp_channel" to "creative.idWhatsappChannel")
@@ -1108,6 +1108,10 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
     var designId by remember { mutableStateOf<String?>(null) }; var rating by remember { mutableIntStateOf(0) }; var isRated by remember { mutableStateOf(false) }
     var videoUrl by remember { mutableStateOf<String?>(null) }; var paywall by remember { mutableStateOf(false) }
     var lastPromptUsed by remember { mutableStateOf("") }
+    // «من أجلك» (For You) library state — mirrors naje-qv CreativelyAI.tsx (category, template, values)
+    var fuCategory by remember { mutableStateOf(FOR_YOU_CATEGORIES.first().id) }
+    var fuTemplateId by remember { mutableStateOf<String?>(null) }
+    val fuValues = remember { mutableStateMapOf<String, String>() }
 
     // Secret 7-click admin trigger (G9-035) + isModelsSoon flag (G9-036 / G9-050) + Pro Settings modal (G9-056)
     var adminClickCount by remember { mutableIntStateOf(0) }
@@ -1180,6 +1184,12 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
     val fields = configKey?.let { forms.optJSONArray(it) }
 
     fun buildPrompt(): String {
+        // «من أجلك»: buildForYouPrompt port (naje-qv buildModePrompt) — empty when no template or no values
+        if (mode == "for_you") {
+            val tpl = forYouTemplate(fuTemplateId) ?: return ""
+            if (tpl.fields.none { (fuValues[it.id] ?: "").isNotBlank() }) return ""
+            return buildForYouPrompt(tpl, fuValues.toMap(), Lang.en)
+        }
         val base = buildCreativeBasePrompt(fields, df.toMap(), prompt, logoName) { it.label() }
 
         if (mode == "brand_kit" && selectedKitItems.isNotEmpty()) {
@@ -1211,6 +1221,10 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
     val genGuard = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     fun generate(concept: String? = null, overridePrompt: String? = null, isEditAction: Boolean = false) {
         if (busy || !genGuard.compareAndSet(false, true)) return
+        if (mode == "for_you" && concept == null && overridePrompt == null) {
+            if (forYouTemplate(fuTemplateId) == null) { genGuard.set(false); err = if (Lang.en) "Please pick a design type from the For You library first." else "يرجى اختيار أحد أنواع التصاميم من مكتبة «من أجلك» أولاً."; return }
+            if (forYouTemplate(fuTemplateId)!!.fields.none { (fuValues[it.id] ?: "").isNotBlank() }) { genGuard.set(false); err = if (Lang.en) "Please fill in at least one field to generate." else "يرجى تعبئة حقل واحد على الأقل لتوليد التصميم."; return }
+        }
         val p = concept ?: overridePrompt ?: buildPrompt()
         if (p.isBlank()) { genGuard.set(false); err = WebData.t(ctx, "creative.errorInputCompanyDetails"); return }
         if (!preview && studioLocked("creative")) { genGuard.set(false); PayGate.show = true; return }
@@ -1240,6 +1254,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                     }
                     (df["aspectRatio"] as? String)?.let { b.put("aspectRatio", it.replace('_', ':')) }
                 }
+                if (mode == "for_you") forYouTemplate(fuTemplateId)?.let { b.put("aspectRatio", it.defaultAspectRatio) }
                 concept?.let { b.put("selectedConceptPrompt", it) }
                 baseImagePayload?.let { b.put("baseImage", it) }
                 b.put("entityType", entity).put("lang", if (Lang.en) "en" else "ar").put("selectedTraits", JSONArray(traits.toList())).put("otherTrait", otherTrait)
@@ -1483,8 +1498,8 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                 val modes = listOf(
                     ModeCardSpec("logo", Icons.Outlined.Image, "creative.logoCardTitle", if (Lang.en) "Logo" else "شعار", if (Lang.en) "A mark for your name or product." else "علامة لاسمك أو منتجك.", CreativeTw.Blue600, CreativeTw.Blue400),
                     ModeCardSpec("identity", Icons.Outlined.Tag, "creative.identityCardTitle", if (Lang.en) "Identity" else "هوية", if (Lang.en) "Posts, covers, cards — one look." else "منشورات وبطاقات بنفس الروح.", CreativeTw.Purple600, CreativeTw.Purple400),
-                    ModeCardSpec("doodle", Icons.Outlined.Draw, "creative.doodleCardTitle", if (Lang.en) "Doodle" else "رسمة", if (Lang.en) "Sketch a frame, then animate it." else "ارسم إطاراً وحرّكه.", CreativeTw.Emerald600, CreativeTw.Emerald400),
                     ModeCardSpec("video_ad", Icons.Outlined.Movie, "creative.videoCardTitle", if (Lang.en) "Video ad" else "إعلان فيديو", if (Lang.en) "A short promotional clip." else "مقطع ترويجي قصير.", CreativeTw.Rose600, CreativeTw.Rose400),
+                    ModeCardSpec("for_you", Icons.Outlined.FavoriteBorder, "creative.forYouCardTitle", if (Lang.en) "For You" else "من أجلك", if (Lang.en) "Tailored custom designs" else "تصاميم مخصّصة جاهزة", CreativeTw.Emerald600, CreativeTw.Emerald400),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     modes.chunked(2).forEach { row ->
@@ -1494,7 +1509,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                                 val accent = if (dark) mc.accentDark else mc.accentLight
                                 Surface(
                                     onClick = { mode = mc.id; df.clear() },
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(16.dp)),
                                     shape = RoundedCornerShape(16.dp),
                                     color = if (on) {
                                         accent.copy(alpha = if (dark) 0.14f else 0.08f)
@@ -1547,20 +1562,17 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         .border(1.dp, twBorder, RoundedCornerShape(20.dp))
                         .padding(16.dp)
                 ) {
-                    if (mode == "doodle") {
-                        DoodlePad { doodleText, doodleImage ->
-                            prompt = doodleText
-                            doodleImage?.let { refs.add("doodle_${System.currentTimeMillis()}.png" to it) }
-                            mode = "video_ad"
-                            df.clear()
-                            val vidFields = forms.optJSONArray("video_ad")
-                            val firstTextId = vidFields?.let { a ->
-                                (0 until a.length()).mapNotNull { a.optJSONObject(it) }
-                                    .firstOrNull { it.optString("type") in listOf("text", "textarea") }?.optString("id")
-                            }
-                            if (!firstTextId.isNullOrBlank()) df[firstTextId] = doodleText
-                        }
-                        return@Column
+                    if (mode == "for_you") {
+                        // «من أجلك» design library — port of naje-qv ForYouStudioPanel.tsx (selector strip + fields form)
+                        if (fuTemplateId == null) fuTemplateId = FOR_YOU_TEMPLATES.first().id
+                        ForYouStudioSection(
+                            dark = dark,
+                            category = fuCategory,
+                            onCategory = { fuCategory = it; fuTemplateId = null; fuValues.clear() },
+                            templateId = fuTemplateId,
+                            onTemplate = { id -> fuTemplateId = id; fuValues.clear() },
+                            values = fuValues,
+                        )
                     }
                     when (mode) {
                         "logo" -> {
@@ -1607,10 +1619,13 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         }
                     }
                     Text(if (Lang.en) "Plain backgrounds work best" else "الخلفيات البسيطة أفضل", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
-                    // Step 1 — who
+                    // Step 1 — who (skipped for «من أجلك», matches the website)
+                    if (mode != "for_you") {
                     Text(if (Lang.en) "1 · Who is this for?" else "١ · لمين التصميم؟", Modifier.padding(top = 18.dp, bottom = 8.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Seg(listOf("company", "individual", "non_profit", "government").map { it to WebData.t(ctx, "creative.entity.$it") }, entity) { entity = it }
-                    // Step 2 — what
+                    }
+                    // Step 2 — what (skipped for «من أجلك», matches the website)
+                    if (mode != "for_you") {
                     Text(if (Lang.en) "2 · What should it say?" else "٢ · شو المحتوى؟", Modifier.padding(top = 18.dp, bottom = 8.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     if (fields == null) {
                         OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth().heightIn(min = 110.dp), placeholder = { Text(WebData.t(ctx, if (mode == "identity" && idFmt == "logo_and_identity") "creative.ph.logoIdentity" else "creative.ph.logo"), fontSize = 13.sp) }, shape = RoundedCornerShape(12.dp))
@@ -1634,6 +1649,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         }
                     }
 
+                    }
                     // Brand Kit elements selector (G9-019)
                     if (mode == "brand_kit") {
                         BrandKitSelectorGrid(
@@ -1679,7 +1695,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                                 val on = genTier == id
                                 Surface(
                                     onClick = { genTier = id },
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(14.dp)),
                                     shape = RoundedCornerShape(14.dp),
                                     color = if (on) {
                                         if (dark) CreativeTw.Zinc800 else Color.White
@@ -4596,90 +4612,6 @@ internal fun downloadDesign(ctx: Context, url: String, isVideo: Boolean) {
 }
 
 
-/** §H1 stub: a sketch sheet. Full pen/shapes/eraser rail ships next; this opens the surface so Creatively can grow into it. */
-/** §H1 doodle rail: pen colours, thickness, undo, clear; paths drawn on canvas. */
-@Composable fun DoodlePad(onDone: (text: String, imageDataUrl: String?) -> Unit) {
-    val strokes = remember { mutableStateListOf<DoodleStroke>() }
-    val curPoints = remember { mutableStateListOf<Offset>() }
-    var curStyle by remember { mutableStateOf<DoodleStroke?>(null) }
-    val inkC = Ink; val fieldC = Field; val paperC = Paper; val mutedC = Muted
-    var color by remember { mutableStateOf(inkC) }
-    var thick by remember { mutableStateOf(4f) }
-    var erase by remember { mutableStateOf(false) }
-    var canvasW by remember { mutableIntStateOf(0) }
-    var canvasH by remember { mutableIntStateOf(0) }
-    val palette = listOf(inkC, Color(0xFFE11D48), Color(0xFF2563EB), Color(0xFF059669), Color(0xFFF59E0B), Color(0xFFFFFFFF))
-    fun strokeStyle(): DoodleStroke {
-        val c = if (erase) fieldC else color
-        return DoodleStroke(emptyList(), c.toArgb(), if (erase) thick * 3f else thick)
-    }
-    fun drawStroke(scope: androidx.compose.ui.graphics.drawscope.DrawScope, s: DoodleStroke) {
-        if (s.points.isEmpty()) return
-        val path = androidx.compose.ui.graphics.Path().apply {
-            moveTo(s.points[0].x, s.points[0].y)
-            for (i in 1 until s.points.size) lineTo(s.points[i].x, s.points[i].y)
-        }
-        val c = Color(s.colorArgb)
-        with(scope) {
-            drawPath(path, c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = s.widthPx, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-        }
-    }
-    Column(Modifier.fillMaxWidth().tile(20.dp).padding(16.dp)) {
-        Text(if (Lang.en) "Sketch a frame" else "ارسم إطاراً", color = Ink, fontWeight = FontWeight.SemiBold)
-        Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            palette.forEach { c ->
-                Box(Modifier.size(28.dp).clip(CircleShape).background(c).border(if (c == color && !erase) 2.dp else 0.dp, inkC, CircleShape)
-                    .clickable { color = c; erase = false }) }
-            Box(Modifier.size(28.dp).clip(CircleShape).background(if (erase) inkC else fieldC).clickable { erase = !erase }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.FormatColorReset, if (Lang.en) "Eraser" else "ممحاة", Modifier.size(16.dp), tint = if (erase) paperC else inkC) }
-            listOf(2f to "S", 4f to "M", 8f to "L").forEach { (w, l) ->
-                Text(l, Modifier.clip(RoundedCornerShape(10.dp)).background(if (thick == w) inkC else fieldC).clickable { thick = w }
-                    .padding(horizontal = 10.dp, vertical = 6.dp), color = if (thick == w) paperC else inkC, fontSize = 12.sp) }
-            Spacer(Modifier.weight(1f))
-            IconButton({ if (strokes.isNotEmpty()) strokes.removeAt(strokes.lastIndex) }, enabled = strokes.isNotEmpty()) { Icon(Icons.Outlined.Undo, null, tint = inkC) }
-            IconButton({ strokes.clear(); curPoints.clear(); curStyle = null }, enabled = strokes.isNotEmpty() || curPoints.isNotEmpty()) { Icon(Icons.Outlined.Delete, null, tint = mutedC) }
-        }
-        Box(Modifier.fillMaxWidth().padding(top = 12.dp).aspectRatio(1f).clip(RoundedCornerShape(16.dp)).background(fieldC)
-            .onSizeChanged { canvasW = it.width; canvasH = it.height }
-            .pointerInput(color, thick, erase, fieldC) {
-                detectDragGestures(
-                    onDragStart = { off ->
-                        curPoints.clear()
-                        curPoints.add(off)
-                        curStyle = strokeStyle()
-                    },
-                    onDrag = { change, _ ->
-                        change.consume()
-                        curPoints.add(change.position)
-                    },
-                    onDragEnd = {
-                        curStyle?.let { st -> if (curPoints.isNotEmpty()) strokes.add(st.copy(points = curPoints.toList())) }
-                        curPoints.clear(); curStyle = null
-                    },
-                    onDragCancel = { curPoints.clear(); curStyle = null })
-            }) {
-            if (curPoints.isNotEmpty()) {
-                // Force recomposition while drawing: snapshot read of the in-progress points.
-                @Suppress("UNUSED_EXPRESSION") curPoints.size
-            }
-            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                strokes.forEach { s -> drawStroke(this, s) }
-                curStyle?.let { st -> if (curPoints.isNotEmpty()) drawStroke(this, st.copy(points = curPoints.toList())) }
-            }
-            if (strokes.isEmpty() && curPoints.isEmpty()) Text(if (Lang.en) "Draw here" else "ارسم هنا", Modifier.align(Alignment.Center), color = Muted)
-        }
-        Button({
-            val text = if (Lang.en) "Animate my doodle" else "حرّك رسمتي"
-            val dataUrl = runCatching {
-                doodleStrokesToPngBytes(strokes.toList(), canvasW, canvasH, fieldC.toArgb())
-                    ?.let { "data:image/png;base64," + android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
-            }.getOrNull()
-            onDone(text, dataUrl)
-        }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) {
-            Text(if (Lang.en) "Animate" else "حرّك") }
-    }
-}
-
 // ---- Admin Panel & Secret 7-Click Monitoring Console (G9-035, G9-052, G9-036, G9-050) ----
 
 
@@ -6156,6 +6088,7 @@ fun creativeModeLabel(ctx: Context, mode: String): String = when (mode) {
     "identity" -> WebData.t(ctx, "creative.identityCardTitle", if (Lang.en) "Identity" else "هوية")
     "brand_kit" -> WebData.t(ctx, "creative.welcome.card.app_brand_kit.name", if (Lang.en) "Brand kit" else "طقم الهوية")
     "video_ad" -> WebData.t(ctx, "creative.videoCardTitle", if (Lang.en) "Video ad" else "إعلان فيديو")
+    "for_you" -> if (Lang.en) "For You" else "من أجلك"
     "doodle" -> if (Lang.en) "Doodle" else "رسمة"
     else -> mode
 }

@@ -43,7 +43,7 @@ val TOPUPS = listOf(TopUp("topup5", 5, 50), TopUp("topup10", 10, 100), TopUp("to
 private fun l(ar: String, en: String) = if (Lang.en) en else ar
 
 /** t436u/t437u: plans & balance as its own full screen. Every entry point (Settings row, paywall, «اشحن رصيدك») opens this. */
-@Composable fun PlansScreen(onBack: () -> Unit) = Dialog(onBack, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+@Composable fun PlansScreen(onBack: () -> Unit, focusPlan: String? = null) = Dialog(onBack, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
     val window = (LocalContext.current as? android.app.Activity)?.window
     val view = androidx.compose.ui.platform.LocalView.current
     DisposableEffect(Unit) {
@@ -57,16 +57,16 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
             IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, l("رجوع", "Back"), tint = W.ink) }
             Text(l("الباقات والرصيد", "Plans & balance"), color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }
-        PlansContent()
+        PlansContent(focusPlan)
     } }
 }
 
-@Composable fun PlansContent() {
+@Composable fun PlansContent(focusPlan: String? = null) {
     LaunchedEffect(Unit) { if (PreviewFlags.preview && Billing.wallet.value == null) Billing.wallet.value = previewWallet() else Billing.refreshWallet() }
     // Re-query Play when the screen opens so a transient failure at launch cannot leave stale/cached prices.
     LaunchedEffect(Unit) { Billing.refreshStore() }
     val blocked = PreviewFlags.screen == "billing-unavailable"
-    var tab by remember { mutableStateOf(if (PreviewFlags.preview && PreviewFlags.sub in listOf("designers", "devs")) PreviewFlags.sub else "all") }
+    var tab by remember { mutableStateOf(if (PreviewFlags.preview && PreviewFlags.sub in listOf("designers", "devs")) PreviewFlags.sub else when (focusPlan) { "design_lite", "design_pro" -> "designers"; "dev_lite", "dev_pro" -> "devs"; else -> "all" }) }
     var botUsageOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 40.dp)) {
         PayGate.reason?.let { Spacer(Modifier.height(8.dp)); InsufficientNote(it) }
@@ -85,7 +85,7 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
         val list = when (tab) { "designers" -> DESIGN_PACKAGES; "devs" -> DEV_PACKAGES; else -> PACKAGES }
         if (tab != "all") Text(PlanCatalog.specialistNote.t,
             color = W.muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 10.dp))
-        Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { list.forEach { p -> PlanRow(p, blocked) } }
+        Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { list.forEach { p -> PlanRow(p, blocked, p.id == focusPlan) } }
         PlansLabel(l("شحن رصيد", "Top up"))
         Text(l("دفعة لمرة وحدة، بدون اشتراك. النقاط بتخلص بعد 3 شهور من إضافتها.", "One payment, no subscription. Points expire 3 months after they're added."),
             color = W.muted, fontSize = 13.sp, lineHeight = 20.sp)
@@ -138,7 +138,7 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
     }
 }
 
-@Composable private fun PlanRow(p: Pkg, blocked: Boolean) {
+@Composable private fun PlanRow(p: Pkg, blocked: Boolean, highlight: Boolean = false) {
     val ctx = LocalContext.current
     val sub = activeSub(p.id) ?: activeSub(when (p.id) { "design_pro" -> "design"; "dev_lite" -> "dev"; else -> "" })
     val busy = Billing.busy.value
@@ -148,7 +148,9 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
     val price = Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usdFallback}"
     val cta = Modifier.fillMaxWidth().padding(top = 14.dp).height(46.dp)
     val ctaShape = RoundedCornerShape(14.dp)
-    Column(Modifier.fillMaxWidth().planGlass(sh, featured).padding(horizontal = 20.dp, vertical = 18.dp)) {
+    Column(Modifier.fillMaxWidth().planGlass(sh, featured).then(if (highlight) Modifier.border(2.dp, W.ink, sh) else Modifier).padding(horizontal = 20.dp, vertical = 18.dp)) {
+        if (highlight) Text(l("هذه الباقة تفتح الميزة المقفلة", "This plan unlocks the feature"), color = W.ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(8.dp)).background((if (IsDark) Color.White else Color.Black).copy(alpha = .07f)).padding(horizontal = 10.dp, vertical = 4.dp))
         p.badge?.let { Text(it, color = W.ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(8.dp)).background((if (IsDark) Color.White else Color.Black).copy(alpha = .07f)).padding(horizontal = 10.dp, vertical = 4.dp)) }
         Text(p.name, color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)

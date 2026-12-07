@@ -224,7 +224,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
             val sysDensity = LocalDensity.current
             CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides null, androidx.compose.foundation.LocalIndication provides NajePress, LocalDensity provides Density(sysDensity.density, fontScale = AppScale.appliedFontScale(sysDensity.fontScale))) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                if (PayGate.show) PaywallSheet { PayGate.show = false; PayGate.reason = null }
+                if (PayGate.show) PaywallSheet { PayGate.show = false; PayGate.reason = null; PayGate.focusPlan = null }
                 ViewerHost()
                 NajeComputerDesktopHost()
                 when {

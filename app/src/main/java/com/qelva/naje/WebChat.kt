@@ -3215,7 +3215,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
 
 
 /** All purchase entry points open the dedicated plans screen (t437u). */
-@Composable fun PaywallSheet(dismiss: () -> Unit) = PlansScreen(dismiss)
+@Composable fun PaywallSheet(dismiss: () -> Unit) = PlansScreen(dismiss, PayGate.focusPlan)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

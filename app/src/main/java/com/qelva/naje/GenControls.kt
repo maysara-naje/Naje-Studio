@@ -77,6 +77,8 @@ fun isFirstTopupError(msg: String?): Boolean = msg != null && (msg.contains("أ�
 /** Thread card for a first-recharge refusal: the message + «اشحن رصيدك» (InsufficientCard), no numbers. */
 fun firstTopupCard(text: String): Insufficient = Insufficient(0.0, 0.0, true, false, 0.0, null, "first_topup", text, text)
 val TIER_NAME = mapOf(1 to "Naje Lite", 2 to "Naje Core", 3 to "Naje Pro", 4 to "Naje Ultra")
+/** Plan id matching a gate tier, used to focus the plans screen from an upgrade card. */
+fun tierPlanId(need: Int): String = when (need) { 1 -> "lite"; 2 -> "core"; 3 -> "pro"; else -> "ultra" }
 /** image: standard→Lite(1), hd 2K→Core(2), ultra 4K→Pro(3). video: 720p→1, 1080p→2, 4k→3; seconds: ≤10→1, ≤20→2, ≤30→3, 40→4 */
 fun needImage(q: String) = when (q) { "ultra" -> 3; "hd" -> 2; else -> 0 }
 /** Robust duration parse: accepts "10", "10s", "00:10" without silently collapsing to a wrong smaller value. */

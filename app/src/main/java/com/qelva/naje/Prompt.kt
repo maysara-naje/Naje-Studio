@@ -7,7 +7,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
-import android.speech.RecognizerIntent
 import android.util.Base64
 import android.widget.Toast
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -1589,6 +1588,7 @@ fun PromptStudio(preview: Boolean) {
     var routeReason by remember { mutableStateOf<String?>(null) }
 
     var draft by remember { mutableStateOf("") }
+    val dictation = rememberNajeDictation(draft) { draft = it }
     var busy by remember { mutableStateOf(false) }
     var busyHint by remember { mutableStateOf("") }
     var sessionTitle by remember { mutableStateOf(if (Lang.en) "Naje Prompt" else "ناجي برومبت") }
@@ -1934,27 +1934,6 @@ fun PromptStudio(preview: Boolean) {
     }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         ingestUris(uris)
-    }
-    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        if (res.resultCode == Activity.RESULT_OK) {
-            val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
-            if (spoken.isNotEmpty()) {
-                draft = if (draft.isBlank()) spoken else "$draft $spoken"
-            }
-        }
-    }
-
-    fun launchMic() {
-        runCatching {
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en-US" else "ar-JO")
-                putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L)
-            }
-            micLauncher.launch(intent)
-        }.onFailure {
-            Toast.makeText(ctx, if (Lang.en) "Voice input unavailable" else "الإملاء الصوتي غير متاح", Toast.LENGTH_SHORT).show()
-        }
     }
 
     fun updateSettings(next: PromptSettings) {
@@ -2439,6 +2418,7 @@ fun PromptStudio(preview: Boolean) {
     }
 
     fun sendDraft() {
+        if (dictation.active) draft = dictation.commitAndStop()
         val text = draft.trim()
         if (text.isEmpty() && attachments.isEmpty()) {
             Toast.makeText(ctx, if (Lang.en) "Tell your idea first" else "احكي فكرتك أولاً", Toast.LENGTH_SHORT).show()
@@ -2898,7 +2878,7 @@ fun PromptStudio(preview: Boolean) {
                     )
                     PromptComposerDock(
                         draft = draft,
-                        onDraftChange = { draft = it },
+                        onDraftChange = { if (dictation.active || dictation.interimText.isNotBlank()) dictation.cancel(); draft = it },
                         busy = busy,
                         busyHint = busyHint,
                         hasReady = lastReadyId != null,
@@ -2922,7 +2902,8 @@ fun PromptStudio(preview: Boolean) {
                             thinkingDepth = nextDepth
                             updateSettings(settings.copy(thinkingLevel = nextDepth.id))
                         },
-                        onMic = { launchMic() },
+                        onMic = { dictation.toggle() },
+                        micActive = dictation.active,
                         onSend = { sendDraft() },
                     )
                 }
@@ -5191,6 +5172,7 @@ private fun PromptComposerDock(
     thinkingDepth: PromptDepth,
     onThinkingDepthChange: (PromptDepth) -> Unit,
     onMic: () -> Unit,
+    micActive: Boolean = false,
     onSend: () -> Unit,
 ) {
     val dark = IsDark
@@ -5426,7 +5408,7 @@ private fun PromptComposerDock(
                                 .alpha(if (busy) 0.45f else 1f)
                                 .pressScale(.92f)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color.Transparent)
+                                .background(if (micActive) Color(0xFFEF4444) else Color.Transparent)
                                 .border(1.dp, chipBorder, RoundedCornerShape(12.dp))
                                 .clickable(enabled = !busy, onClick = onMic)
                                 .semantics { contentDescription = if (Lang.en) "Voice input" else "تسجيل صوتي" },
@@ -5436,7 +5418,7 @@ private fun PromptComposerDock(
                                 LuMic,
                                 null,
                                 Modifier.size(15.dp),
-                                tint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                                tint = if (micActive) Color.White else if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
                             )
                         }
                     }

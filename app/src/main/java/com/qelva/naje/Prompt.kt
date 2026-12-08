@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -1573,6 +1574,7 @@ fun PromptStudio(preview: Boolean) {
     val scope = rememberCoroutineScope()
     val clip = LocalClipboardManager.current
     val focusMgr = LocalFocusManager.current
+    val kbdCtrl = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
 
@@ -2137,6 +2139,8 @@ fun PromptStudio(preview: Boolean) {
     ) {
         val trimmed = rawText.trim()
         if (busy || (trimmed.isEmpty() && incomingFiles.isEmpty())) return
+        // ANDROID-UI-1206 (#11): hide the keyboard and drop focus on send (all chats).
+        kbdCtrl?.hide()
         focusMgr.clearFocus()
 
         val pendingClarify = messages.lastOrNull { it is PItem.Clarification && it.answered == null } as? PItem.Clarification
@@ -5611,3 +5615,4 @@ private fun PromptComposerDock(
         }
     }
 }
+

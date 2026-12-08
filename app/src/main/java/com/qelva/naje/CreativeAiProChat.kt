@@ -51,7 +51,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -882,6 +884,8 @@ fun CreativeAiProChat(
     val scope = rememberCoroutineScope()
     val dark = IsDark
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val capcFocus = LocalFocusManager.current
+    val capcKbd = LocalSoftwareKeyboardController.current
 
     fun newSession(index: Int = 1): ProChatSession = ProChatSession(
         id = "session-${System.currentTimeMillis()}-${(1000..9999).random()}",
@@ -1315,6 +1319,8 @@ fun CreativeAiProChat(
         val textToSend = (customText ?: input)
         if (textToSend.isBlank() && attachments.isEmpty()) return
         if (isLoading) return
+        // ANDROID-UI-1206 (#11): hide the keyboard and drop focus on send (all chats).
+        capcKbd?.hide(); capcFocus.clearFocus()
 
         val mediaUrls = attachments.map { it.dataUrl }.filter { it.isNotBlank() }
         val previewThumb = attachments.firstOrNull { it.isImage }?.dataUrl
@@ -2631,3 +2637,4 @@ fun CreativeAiProChat(
     }
     if (proPaywall) PaywallSheet { proPaywall = false }
 }
+

@@ -952,7 +952,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             val history = JSONArray().apply { msgs.dropLast(1).filter { shouldIncludeInModelHistory(it) }.takeLast(8).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(2000))) } }
             val id = remoteId ?: (if (temp) null else runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { assignRemoteId(it) })
             val userMessageId = retryMessageId ?: msgs.lastOrNull { it.role == "user" }?.id ?: 0L
-            id?.let { runCatching { RetryOnReconnect.saveUserMessage(it, t, userMessageId, checkExisting = resend) } }
+            id?.let { RetryOnReconnect.saveUserMessageOrRetry(it, t, userMessageId, checkExisting = resend) }
             val clientAssistantMsgId = if (id != null && !temp) RetryOnReconnect.assistantDocId(id, userMessageId) else null
             var assistantDocId = clientAssistantMsgId
             val tp = tmpl; val finalPrompt = when { tp == null -> t; type == "video" -> "${tp.prompt} Subject: $t"

@@ -84,6 +84,33 @@ internal fun docOwnerId(doc: JSONObject): String =
  * barrier). Blank owner = legacy doc without the field: allowed here so old
  * chats keep working; the server rules still decide.
  */
+/**
+ * BUG27 (Issue #14): saving a message under a client-chosen docId used to read the doc first and
+ * require ownership. On the first send that doc does not exist yet, fsGet throws HTTP 404 and the
+ * user message was never created. A 404 now means "new doc": create it (create-only precondition).
+ * Docs that already exist still go through the ownership check before they are patched.
+ */
+internal object MessageSave {
+    suspend fun save(
+        docId: String?,
+        data: JSONObject,
+        get: suspend (String) -> JSONObject,
+        patch: suspend (String, JSONObject, Boolean) -> Unit,
+        create: suspend (JSONObject) -> String,
+        owned: (JSONObject) -> JSONObject,
+    ): String {
+        if (docId.isNullOrBlank()) return create(data)
+        val existing = try { get(docId) } catch (e: ApiError) { if (e.code == 404) null else throw e }
+        if (existing == null) {
+            patch(docId, data, true)
+        } else {
+            owned(existing)
+            patch(docId, data, false)
+        }
+        return docId
+    }
+}
+
 internal fun isOwnedBy(doc: JSONObject, uid: String?): Boolean {
     if (uid == null) return true
     val owner = docOwnerId(doc)
@@ -767,9 +794,11 @@ object Backend {
     suspend fun fsSet(coll: String, id: String, data: JSONObject) { raw("$FS/$coll/$id", fields(data), "PATCH") }
     suspend fun fsDelete(coll: String, id: String) { raw("$FS/$coll/$id", null, "DELETE") }
     suspend fun fsCreate(coll: String, data: JSONObject): String = parseDoc(JSONObject(raw("$FS/$coll", fields(data)))).getString("_id")
-    suspend fun fsPatch(coll: String, id: String, data: JSONObject) {
+    suspend fun fsPatch(coll: String, id: String, data: JSONObject, mustNotExist: Boolean = false) {
         val mask = data.keys().asSequence().joinToString("&") { "updateMask.fieldPaths=" + java.net.URLEncoder.encode(it, "UTF-8") }
-        raw("$FS/$coll/$id?$mask", fields(data), "PATCH") }
+        // mustNotExist: create-only write (Firestore precondition) so a brand-new client-id doc never overwrites another doc.
+        val pre = if (mustNotExist) "&currentDocument.exists=false" else ""
+        raw("$FS/$coll/$id?$mask$pre", fields(data), "PATCH") }
     suspend fun fsGet(coll: String, id: String): JSONObject = parseDoc(JSONObject(raw("$FS/$coll/$id", null)))
     suspend fun fsQuery(coll: String, eq: Map<String, String>, limit: Int = 200): List<JSONObject> {
         val filters = org.json.JSONArray(); eq.forEach { (k, v) -> filters.put(JSONObject().put("fieldFilter", JSONObject().put("field", JSONObject().put("fieldPath", k)).put("op", "EQUAL").put("value", JSONObject().put("stringValue", v)))) }
@@ -798,13 +827,14 @@ object Backend {
         val data = JSONObject().put("chatId", chatId).put("ownerId", uid).put("userId", uid)
             .put("role", role).put("content", content).put("createdAt", System.currentTimeMillis())
             .apply { extra?.keys()?.forEach { put(it, extra.get(it)) } }
-        return if (!docId.isNullOrBlank()) {
-            requireOwned(fsGet("messages", docId))
-            fsPatch("messages", docId, data)
-            docId
-        } else {
-            fsCreate("messages", data)
-        }
+        return MessageSave.save(
+            docId = docId,
+            data = data,
+            get = { id -> fsGet("messages", id) },
+            patch = { id, d, mustNotExist -> fsPatch("messages", id, d, mustNotExist) },
+            create = { d -> fsCreate("messages", d) },
+            owned = { doc -> requireOwned(doc) },
+        )
     }
     suspend fun touchChat(chatId: String, title: String?) {
         requireOwned(fsGet("chats", chatId))

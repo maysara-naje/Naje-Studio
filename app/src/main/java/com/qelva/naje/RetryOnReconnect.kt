@@ -220,6 +220,32 @@ object RetryOnReconnect {
         return Backend.saveMessage(chatId, "user", text, JSONObject().put("clientMessageId", docId), docId = docId)
     }
 
+    /**
+     * BUG27: the send path used to swallow a failed user-message save silently. Log it (no message text)
+     * and retry once; the retry re-reads the same deterministic doc, so it never duplicates the message.
+     */
+    suspend fun saveUserMessageOrRetry(
+        chatId: String,
+        text: String,
+        messageId: Long,
+        checkExisting: Boolean,
+        save: suspend (Boolean) -> String = { check -> saveUserMessage(chatId, text, messageId, check) },
+        log: (String) -> Unit = { android.util.Log.w("NajeSave", it) },
+        backoffMs: Long = 600L,
+    ): String? {
+        for (attempt in 0..1) {
+            try {
+                return save(checkExisting || attempt > 0)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log("user message save failed (attempt ${attempt + 1}/2, chat=$chatId): ${e.javaClass.simpleName} ${(e as? ApiError)?.code ?: ""}".trim())
+                if (attempt == 0) kotlinx.coroutines.delay(backoffMs)
+            }
+        }
+        return null
+    }
+
     @Composable fun PendingStrip(ctx: Context, chatId: String? = null, type: String = "text") {
         if (pendingCount(ctx, chatId, type) <= 0) return
         Row(

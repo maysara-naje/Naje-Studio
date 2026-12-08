@@ -51,6 +51,7 @@ class Screens(private val name: String, private val args: StartArgs) {
             l.add(arrayOf("73-blocks", StartArgs("blocks"))); l.add(arrayOf("73-blocks-dark", StartArgs("blocks", dark = true)))
             l.add(arrayOf("74-live-call", StartArgs("live"))); l.add(arrayOf("77-live-persona", StartArgs("live", draft = "pick"))); l.add(arrayOf("74-live-call-dark", StartArgs("live", dark = true)))
             l.add(arrayOf("75-live-door", StartArgs("live-door"))); l.add(arrayOf("75-live-door-dark", StartArgs("live-door", dark = true)))
+            l.add(arrayOf("54-bot-user-bar", StartArgs("bot", draft = "bot-user-bar"))); l.add(arrayOf("10-studio-build-bar", StartArgs("studios", "build", "bar"))); l.add(arrayOf("10-studio-developer-bar", StartArgs("studios", "developer", "bar")))
             l.add(arrayOf("72-offline", StartArgs("offline"))); l.add(arrayOf("72-offline-dark", StartArgs("offline", dark = true)))
             listOf("studio", "asking", "ready", "sent", "gallery", "gallery-b").forEach { n -> l.add(arrayOf("bc-brand-$n", StartArgs("studios", "brand", n))) }; l.add(arrayOf("bc-brand-studio-dark", StartArgs("studios", "brand", "studio", dark = true)))
                         l.add(arrayOf("71-temp-chat", StartArgs("temp"))); l.add(arrayOf("71-temp-chat-dark", StartArgs("temp", dark = true)))

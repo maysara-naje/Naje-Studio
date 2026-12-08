@@ -530,8 +530,8 @@ fun BgTasks.eyes(id: String? = null): String {
                                 }
                             }
                         }
-                        stepLabels.isNotEmpty() || bgLines.isNotEmpty() -> {
-                            val all = if (stepLabels.isNotEmpty()) stepLabels else bgLines
+                        (stepLabels + bgLines).any { buildStageLine(WorkLive.clean(it)).isNotBlank() } -> {
+                            val all = stepLabels.map { buildStageLine(WorkLive.clean(it)) }.filter { it.isNotBlank() }.ifEmpty { bgLines.map { buildStageLine(WorkLive.clean(it)) }.filter { it.isNotBlank() } }
                             all.forEachIndexed { idx, line ->
                                 Surface(shape = RoundedCornerShape(14.dp), color = W.surface, border = BorderStroke(1.dp, W.line)) {
                                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

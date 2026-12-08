@@ -959,7 +959,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                                 val m = be.cleanStr("error") ?: be.cleanStr("message") ?: be.cleanStr(if (Lang.en) "en" else "ar")
                                 if (!m.isNullOrBlank()) serverErrMsg = brand(m)
                             }
-                            val line = (if (Lang.en) be.optString("en") else be.optString("ar")).ifBlank { beType }
+                            // 230: never show a raw event type («app», «plan»…) or a bare stage word («خطة») as a step —
+                            // that is what produced the lone «1 خطة» row and the stray «تطبيق» label.
+                            val line = buildStageLine((if (Lang.en) be.optString("en") else be.optString("ar")).trim())
                             if (line.isNotBlank()) {
                                 liveToolLabel = line
                                 BgTasks.update(liveId, listOf(line))
@@ -2071,7 +2073,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     LocalQueuedActions provides rememberQueuedActions(msgs, steer, held,
                         onStop = { stopTurnNow() },
                         sendNow = { text -> send(text) })) {
-                    MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ stopTurnNow(); composerBeforeEdit = input; pendingEdit = m; input = m.text; ComposerFocus.request() }) else null, tapBar = !isBlackBubbleStudio && (isBuildOrUi || isDeveloper), onAssistantTap = if (isBlackBubbleStudio) ({ activeBubbleBar.value = if (activeBubbleBar.value == m.id) null else m.id }) else null) {
+                    MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ stopTurnNow(); composerBeforeEdit = input; pendingEdit = m; input = m.text; ComposerFocus.request() }) else null, tapBar = !isBlackBubbleStudio && isBuildOrUi && !isDeveloper, onAssistantTap = if (isBlackBubbleStudio || isDeveloper) ({ activeBubbleBar.value = if (activeBubbleBar.value == m.id) null else m.id }) else null) {
                         MessageView(
                             m,
                             busy || sandboxRunning,
@@ -2080,6 +2082,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             balance = LiveBalance.value,
                             buildChrome = isBuildOrUi,
                             blackBubble = isBlackBubbleStudio,
+                            tapActions = isDeveloper,
                             onRunSandbox = if (isDeveloper) ({ runSandbox() }) else null,
                             onRollbackSnapshot = if (isDeveloper && workspaceId != null) ({ snapId: String -> rollbackSnapshot(snapId) }) else null,
                             isStreaming = m.id == msgs.lastOrNull()?.id && (busy || sandboxRunning),
@@ -2837,6 +2840,16 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     }
 }
 
+/** 230: bare build-stage labels from the server (buildStages STAGE_LABELS) read as a full step line. */
+internal fun buildStageLine(raw: String): String {
+    val t = raw.trim()
+    return when (t.lowercase()) {
+        "", "null", "app", "تطبيق", "plan_first", "execute", "brief", "file", "ui", "web", "apk", "aab" -> ""
+        "خطة", "plan" -> if (Lang.en) "Preparing the build plan" else "تجهيز خطة البناء"
+        else -> t
+    }
+}
+
 @Composable
 private fun WebTool(onClick: () -> Unit, icon: @Composable () -> Unit) {
     Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { icon() }
@@ -2850,7 +2863,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 onBranch: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, balance: Double? = null, buildChrome: Boolean = false,
                 blackBubble: Boolean = false,
                 onRunSandbox: (() -> Unit)? = null, onRollbackSnapshot: ((String) -> Unit)? = null,
-                isStreaming: Boolean = false, latest: Boolean = false) {
+                isStreaming: Boolean = false, latest: Boolean = false, tapActions: Boolean = false) {
     val ctx = LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val topReq = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val scopeTop = rememberCoroutineScope()
@@ -2926,7 +2939,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         // A7 (release 226): action bar lives UNDER the message, hidden until the bubble is tapped; the latest reply keeps it visible like the website.
         if (useBlackBubble && m.kind != "note" && m.text.isNotBlank() && !isStreaming) {
             BlackBubbleActionBar(
-                visible = activeBar?.value == m.id || PreviewFlags.preview,
+                visible = activeBar?.value == m.id || PreviewFlags.sub == "bar" || PreviewFlags.screen == "chatactions",
                 copyText = m.text,
                 voted = voted,
                 onVote = onVote,
@@ -3085,7 +3098,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         val shareText = m.text.ifBlank { docData?.optString("title").orEmpty() }
         if (canShowActions && blackBubble) {
             // action bar renders inside the black bubble (item 17)
-        } else if (canShowActions) Box(Modifier.padding(top = 20.dp)) {
+        } else if (canShowActions && (!tapActions || activeBar?.value == m.id || PreviewFlags.sub == "bar")) Box(Modifier.padding(top = 20.dp)) {
             var more by remember { mutableStateOf(PreviewFlags.screen == "msgmenu" || PreviewFlags.screen == "msgcost") }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             var copied by remember { mutableStateOf(false) }

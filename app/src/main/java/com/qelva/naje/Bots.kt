@@ -47,7 +47,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.animation.togetherWith
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -2113,15 +2112,40 @@ private fun BotTaskTurn(
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // User bubble — light grey per OWNER RULE, matching py-3 px-5 text-[15px] leading-7
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        // 230 (owner): the user's own actions (copy / edit / stop / retry) stay hidden under the user bubble and show on tap —
+        // same tap-to-show pattern as the reply action bar; no persistent row and no live thinking line under the reply.
+        var userBar by remember(task.id) { mutableStateOf(false) }
+        val userStop = task.status == "running" && !task.id.startsWith("local_")
+        val userRetry = task.status == "failed" || task.status == "cancelled"
+        val clipU = androidx.compose.ui.platform.LocalClipboardManager.current
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             Box(
                 Modifier
                     .widthIn(max = 312.dp)
                     .clip(RoundedCornerShape(22.dp))
                     .background(if (IsDark) Color(0xFF27272A) else Color(0xFFF4F4F5))
+                    .clickable { userBar = !userBar }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 Text(task.goal, color = W.ink, fontSize = 15.sp, lineHeight = 28.sp)
+            }
+            androidx.compose.animation.AnimatedVisibility(userBar || PreviewFlags.sub == "bot-user-bar") {
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    @Composable fun act(ic: androidx.compose.ui.graphics.vector.ImageVector, l: String, go: () -> Unit) =
+                        Box(
+                            Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5))
+                                .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(10.dp))
+                                .clickable { go(); userBar = false }.semantics { contentDescription = l },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(ic, l, Modifier.size(16.dp), tint = W.ink) }
+                    if (userStop) act(LuSquare, b("إيقاف", "Stop"), onCancel)
+                    if (userRetry) act(Icons.Outlined.Refresh, b("إعادة", "Retry"), onRetry)
+                    if (isLatest && !userStop) act(LuPencil, b("تعديل", "Edit"), onEdit)
+                    act(LuCopy, b("نسخ", "Copy")) {
+                        clipU.setText(androidx.compose.ui.text.AnnotatedString(task.goal))
+                        android.widget.Toast.makeText(ctx, b("انتسخ", "Copied"), android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
 
@@ -2340,30 +2364,6 @@ private fun BotTaskTurn(
                                     modifier = Modifier.clickable { onDecide("always") },
                                 )
                             }
-                        }
-                    }
-                }
-
-                // Keep Stop inline while actively running; retry/edit/skill live in the tap-below action bar when a reply exists.
-                // A6 (229): from the moment of sending, a live thinking line (animated dots + the last 3–4 words
-                // of the bot's thinking) replaces the old «إيقاف / تعديل» text row; stop stays as a small square.
-                if (task.status == "running") {
-                    val thoughtSrc = task.steps.lastOrNull()?.let { stepTitle(it) }?.takeIf { it.isNotBlank() }
-                        ?: WorkLive.log.takeIf { it.isNotBlank() }
-                        ?: task.summary
-                    BotThinkingLine(thoughtSrc, if (showStop) onCancel else null)
-                }
-                if (!showStop && body.isBlank() && (showRetry || isLatest) && task.status != "running") {
-                    Row(
-                        Modifier.padding(top = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (body.isBlank() && showRetry) {
-                            Text(b("إعادة", "Retry"), color = W.ink, fontSize = 12.sp, textDecoration = TextDecoration.Underline, modifier = Modifier.clickable(onClick = onRetry))
-                        }
-                        if (body.isBlank() && isLatest) {
-                            Text(b("تعديل", "Edit"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onEdit))
                         }
                     }
                 }
@@ -3947,41 +3947,3 @@ private fun StepLine(t: String, done: Boolean, active: Boolean) = Row(Modifier.p
 }
 
 
-/** A6 (229): live "thinking" line under a running bot reply — three pulsing dots + the latest 3–4 words of its thinking. */
-@Composable
-internal fun BotThinkingLine(thought: String, onStop: (() -> Unit)?) {
-    val still = LocalStill.current
-    val words = remember(thought) {
-        thought.lineSequence().map { it.trim() }.lastOrNull { it.isNotBlank() }.orEmpty()
-            .split(Regex("\\s+")).filter { it.isNotBlank() }.takeLast(4).joinToString(" ")
-    }
-    val tr = rememberInfiniteTransition(label = "botThinking")
-    val phase by tr.animateFloat(0f, 3f, infiniteRepeatable(tween(1200, easing = androidx.compose.animation.core.LinearEasing)), label = "dots")
-    Row(
-        Modifier.padding(top = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
-            repeat(3) { i ->
-                val on = still || phase.toInt() == i
-                Box(Modifier.size(5.dp).clip(CircleShape).background(W.muted.copy(alpha = if (on) .9f else .3f)))
-            }
-        }
-        androidx.compose.animation.AnimatedContent(
-            targetState = words.ifBlank { b("يفكّر…", "Thinking…") },
-            transitionSpec = { androidx.compose.animation.fadeIn(tween(220)).togetherWith(androidx.compose.animation.fadeOut(tween(160))) },
-            label = "thinkingWords",
-            modifier = Modifier.weight(1f, fill = false),
-        ) { w ->
-            Text(w, color = W.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        if (onStop != null) {
-            Box(
-                Modifier.size(22.dp).clip(CircleShape).clickable(onClick = onStop)
-                    .semantics { contentDescription = b("إيقاف", "Stop") },
-                contentAlignment = Alignment.Center,
-            ) { Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(W.muted)) }
-        }
-    }
-}

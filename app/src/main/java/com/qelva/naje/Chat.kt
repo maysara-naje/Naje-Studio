@@ -49,6 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -210,6 +212,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     val autoMode = if (isAgent || isDeveloper) autoModeLabel() else null
     var mode by remember { mutableStateOf(autoMode ?: studio?.modes?.firstOrNull() ?: tr(R.string.s_b9dae952)) }
     var decidedMode by remember { mutableStateOf<String?>(null) }
+    // 226 item D: Build work line (apk / aab / web). Null until the user picks it in the «اختر خط العمل» sheet on first send.
+    var workLine by remember { mutableStateOf<String?>(null) }
+    var lineSheetText by remember { mutableStateOf<String?>(null) }
     var stopReq by remember { mutableStateOf(false) }
     val najeComputer = rememberNajeComputerState(studio?.id to (chatIdIn ?: localId))
     var tier by remember { mutableStateOf(if (isBuild || isAgent || isDeveloper || isUiDesign) ("Naje Core" to "core") else TIERS[0]) }
@@ -713,6 +718,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     }
     fun send(text: String, again: Boolean = false) {
         val raw = text.trim(); if (raw.isEmpty()) return
+        if (isBuild && !preview && !again && !busy && workLine == null) { lineSheetText = raw; return }
         SessionGreeting.shown = true
         // Deleting history is destructive: only do it after every gate below has passed.
         fun applyPendingEdit() {
@@ -799,7 +805,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 detached = false
                 persist()
                 val pendingHeld = pullHeld()
+                // Never lose words typed while a turn ran: answered as a fresh turn on success;
+                // on failure the text goes back to the composer (no surprise re-billing after a
+                // failed or paywalled turn).
                 if (ok && pendingHeld.isNotBlank()) send(pendingHeld, again = true)
+                else if (pendingHeld.isNotBlank() && input.isBlank()) input = pendingHeld
             }
             try {
             track = true; workerId = liveId; WorkLive.begin(liveId); BgTasks.start(liveId, section, t.take(140))
@@ -900,7 +910,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     .put("type", "ui")
                     .put("mode", if (isPlanMode) "plan" else "build")
                     // OWNER-EDITS-1206 #52: project target chosen in the Build box (web or app).
-                    .put("target", if (isBuild && (mode == "تطبيق" || mode.equals("App", ignoreCase = true))) "app" else "web")
+                    .put("target", if (isBuild && (workLine == "apk" || workLine == "aab")) "app" else "web")
+                    .put("workLine", if (isBuild) (workLine ?: "web") else "web")
                     .put("model", tier.second ?: "core")
                     .put("history", history)
                     .put("files", filesArr)
@@ -948,7 +959,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                                 val m = be.cleanStr("error") ?: be.cleanStr("message") ?: be.cleanStr(if (Lang.en) "en" else "ar")
                                 if (!m.isNullOrBlank()) serverErrMsg = brand(m)
                             }
-                            val line = (if (Lang.en) be.optString("en") else be.optString("ar")).ifBlank { beType }
+                            // 230: never show a raw event type («app», «plan»…) or a bare stage word («خطة») as a step —
+                            // that is what produced the lone «1 خطة» row and the stray «تطبيق» label.
+                            val line = buildStageLine((if (Lang.en) be.optString("en") else be.optString("ar")).trim())
                             if (line.isNotBlank()) {
                                 liveToolLabel = line
                                 BgTasks.update(liveId, listOf(line))
@@ -1459,7 +1472,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                                 msgs.add(Msg("assistant", if (Lang.en) "Lost contact with the running task. Check your connection and try again." else "انقطع الاتصال بالمهمة الجارية. تأكد من الشبكة وجرّب مرة ثانية.", "error"))
                             }
                             val pendingHeld = pullHeld()
-                            if (sendHeld && pendingHeld.isNotBlank()) send(pendingHeld, again = true)
+                            // Website rule: a message queued while a job ran still gets answered.
+                            // completed/failed/cancelled -> fresh turn; lost contact -> composer.
+                            if (pendingHeld.isBlank()) return
+                            if (lost) { if (input.isBlank()) input = pendingHeld }
+                            else send(pendingHeld, again = true)
                         }
                         var pollCancelled = false
                         try {
@@ -1657,9 +1674,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
         }
     }
-    fun drainHeld(sendIfReady: Boolean) {
+    // Never lose words queued while work ran: answered as a fresh turn when the run ends
+    // (matching the success path); when re-sending is unsafe (billing wall / lost contact)
+    // the text goes back to the composer so the user can send it again.
+    fun releaseHeld(sendFresh: Boolean) {
         val pendingHeld = pullHeld()
-        if (sendIfReady && pendingHeld.isNotBlank()) send(pendingHeld, again = true)
+        if (pendingHeld.isBlank()) return
+        if (sendFresh) send(pendingHeld, again = true)
+        else if (input.isBlank()) input = pendingHeld
     }
 
     suspend fun handBuild(summary: String, ok: Boolean) {
@@ -1723,7 +1745,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
         turnJob = scope.launch {
             if (preview) { busy = false; return@launch }
             stopReq = false
-            var planFinished = false
+            var planFinished = false; var heldToComposer = false
             try {
             val userPrompt = msgs.take(idx + 1).filter { it.role == "user" }.joinToString(" | ") { it.text }.ifBlank { p.optString("missionTitle") }
             val bc = p.optJSONObject("brandContext")
@@ -1888,9 +1910,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 val siteLater = isAgent && (i + 1 until steps.size).any { n -> wsteps.optJSONObject(n)?.optJSONArray("toolCalls")?.let { a2 -> (0 until a2.length()).any { a2.optJSONObject(it)?.optString("name") == "fullstack_engineer" } } == true }
                 if (!ok && siteLater) continue
                 if (!ok) { write(JSONObject().put("status", "failed")); upd(steps.toList(), (if (Lang.en) "The mission stopped at: ${steps[i].title}." else "توقّفت المهمة عند: ${steps[i].title}."), "error"); tagRemoteId(msgs, cur.id, remote("assistant", cur.text))
-                    if (held.isNotEmpty()) { held.clear(); clearPendingUsers() }
                     liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; detached = false
-                    busy = false; persist(); return@launch }
+                    busy = false; persist(); releaseHeld(true); return@launch }
             }
             val finalArtifactsPayload = if (collectedArtifacts.length() > 0) collectedArtifacts else org.json.JSONArray(allMedia.distinct())
             write(JSONObject().put("status", "completed").put("consumedPoints", consumed).put("artifacts", finalArtifactsPayload).put("checkpoint", JSONObject().put("index", steps.size).put("title", "delivery").put("at", System.currentTimeMillis())))
@@ -1911,6 +1932,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 val billed = chatBillingAction(e)
                 applyChatBillingSideEffects(billed)
                 if (billed.insufficient != null) {
+                    heldToComposer = true
                     runCatching { Haptic.reject(view) }
                     msgs.add(billed.insufficient.toMsg())
                 }
@@ -1927,7 +1949,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     }
                     liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; cancellingMission = false
                     detached = false; busy = false
-                    drainHeld(false)
+                    releaseHeld(!heldToComposer)
                 }
             }
         }
@@ -2039,6 +2061,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 itemsIndexed(msgs, key = { _, it -> it.id }) { i, m ->
+                // Build bug (229): a resend/reconnect can echo the same user line twice in a row — show it once.
+                if (isBlackBubbleStudio && m.role == "user" && m.media.isEmpty() && m.text.isNotBlank()) {
+                    val prev = msgs.subList(0, i).lastOrNull { !(it.role == "assistant" && it.text.isBlank() && it.media.isEmpty()) }
+                    if (prev != null && prev.role == "user" && prev.text.trim() == m.text.trim()) return@itemsIndexed
+                }
                 if (i == 0 || dayLabel(m.at) != dayLabel(msgs[i - 1].at)) {
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
@@ -2046,7 +2073,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     LocalQueuedActions provides rememberQueuedActions(msgs, steer, held,
                         onStop = { stopTurnNow() },
                         sendNow = { text -> send(text) })) {
-                    MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ stopTurnNow(); composerBeforeEdit = input; pendingEdit = m; input = m.text; ComposerFocus.request() }) else null, tapBar = !isBlackBubbleStudio && (isBuildOrUi || isDeveloper), onAssistantTap = if (isBlackBubbleStudio) ({ activeBubbleBar.value = if (activeBubbleBar.value == m.id) null else m.id }) else null) {
+                    MessageShell(m, hl == m.id, onReply = { quote = it; ComposerFocus.request() }, onQuoteTap = { qid -> val i2 = msgs.indexOfFirst { it.id == qid }; if (i2 >= 0) { hl = qid; scope.launch { list.animateScrollToItem(i2) } } }, onRegenerate = null, onEdit = if (m.role == "user") ({ stopTurnNow(); composerBeforeEdit = input; pendingEdit = m; input = m.text; ComposerFocus.request() }) else null, tapBar = !isBlackBubbleStudio && isBuildOrUi && !isDeveloper, onAssistantTap = if (isBlackBubbleStudio || isDeveloper) ({ activeBubbleBar.value = if (activeBubbleBar.value == m.id) null else m.id }) else null) {
                         MessageView(
                             m,
                             busy || sandboxRunning,
@@ -2055,9 +2082,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             balance = LiveBalance.value,
                             buildChrome = isBuildOrUi,
                             blackBubble = isBlackBubbleStudio,
+                            tapActions = isDeveloper,
                             onRunSandbox = if (isDeveloper) ({ runSandbox() }) else null,
                             onRollbackSnapshot = if (isDeveloper && workspaceId != null) ({ snapId: String -> rollbackSnapshot(snapId) }) else null,
                             isStreaming = m.id == msgs.lastOrNull()?.id && (busy || sandboxRunning),
+                            latest = m.id == msgs.lastOrNull { it.role == "assistant" }?.id,
                             cheaperKey = chatIdIn ?: localId,
                         )
                     }
@@ -2330,8 +2359,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 )
             }
         }
+        lineSheetText?.let { pending -> WorkLineSheet({ lineSheetText = null }) { ln -> workLine = ln; lineSheetText = null; send(pending) } }
         Composer(input, { input = it }, busy && !detached, studio, mode, { mode = it; decidedMode = null }, tier, { tier = it }, onAttach = { picker.launch(arrayOf("*/*")) },
-            onAttachUris = ::attachUris,
+            onAttachUris = ::attachUris, workLine = workLine, onWorkLine = { workLine = it },
             tiers = if (isDeveloper) DEV_TIERS else if (isBuild || isUiDesign || isAgent) listOf("Naje Core" to "core", "Naje Max" to "max") else TIERS,
             tierChipLabel = if (isDeveloper) devTierChipLabel(tier.first, thinkingLevel) else null,
             onTierChipClick = if (isDeveloper) ({ showModelSheet = true }) else null,
@@ -2424,7 +2454,7 @@ fun modeSub(m: String): String = when (m) {
 fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: Studio?, mode: String, onMode: (String) -> Unit,
              tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, tiers: List<Pair<String, String?>> = TIERS,
              menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, solid: Boolean = false, holdSend: Boolean = false, liveHint: String = "", onStop: (() -> Unit)? = null, onAttachUris: ((List<Uri>) -> Unit)? = null,
-             tierChipLabel: String? = null, onTierChipClick: (() -> Unit)? = null, najeComputer: NajeComputerState? = null, onSendComputerPrompt: ((String) -> Unit)? = null, onOpenSkills: (() -> Unit)? = null, onSend: () -> Unit) {
+             tierChipLabel: String? = null, onTierChipClick: (() -> Unit)? = null, najeComputer: NajeComputerState? = null, onSendComputerPrompt: ((String) -> Unit)? = null, onOpenSkills: (() -> Unit)? = null, workLine: String? = null, onWorkLine: (String) -> Unit = {}, onSend: () -> Unit) {
     // t413u: an uncluttered box. Text on top; one tool row: visual LEFT send + mic, visual RIGHT model chip + "+". Everything else is in the + sheet.
     LaunchedEffect(input.isNotBlank()) { if (input.isNotBlank()) Backend.warm() }   // warm the server while the user types
     val ctx = LocalContext.current
@@ -2614,9 +2644,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         val primaryLabel = if (studio?.id == "uidesign") (if (Lang.en) "Design" else "تصميم") else (if (Lang.en) "Build" else "بناء")
                         // OWNER-EDITS-1206 #52: Build box offers Web / App (the project target) instead of Plan / Build. UI Design keeps Design / Plan.
                         val isBuildStudio = studio?.id != "uidesign"
-                        val webLabel = if (Lang.en) "Web" else "ويب"
-                        val appLabel = if (Lang.en) "App" else "تطبيق"
-                        val isApp = mode == appLabel || mode.equals("App", ignoreCase = true)
+                        val lineLabel = if (Lang.en) "Work line" else "خط العمل"
+                        val isApp = workLine == "apk" || workLine == "aab"
                         val pillIcon = if (studio?.id == "uidesign") LuLayoutPanel else if (isApp) LuSmartphone else LuGlobe
                         var modeOpen by remember { mutableStateOf(false) }
                         Box {
@@ -2625,14 +2654,15 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                 .clickable { modeOpen = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("▼", color = mute, fontSize = 9.sp)
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (isBuildStudio) (if (isApp) appLabel else webLabel) else if (isPlan) planLabel else primaryLabel, color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(if (isBuildStudio) lineLabel else if (isPlan) planLabel else primaryLabel, color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.width(4.dp))
                                 Icon(pillIcon, null, Modifier.size(14.dp), tint = W.zinc700)
                             }
                             DropdownMenu(modeOpen, { modeOpen = false }) {
                                 if (isBuildStudio) {
-                                    DropdownMenuItem({ Text(webLabel) }, { onMode(webLabel); modeOpen = false })
-                                    DropdownMenuItem({ Text(appLabel) }, { onMode(appLabel); modeOpen = false })
+                                    DropdownMenuItem({ Text(if (Lang.en) "APK app" else "تطبيق APK") }, { onWorkLine("apk"); modeOpen = false })
+                                    DropdownMenuItem({ Text(if (Lang.en) "AAB app" else "تطبيق AAB") }, { onWorkLine("aab"); modeOpen = false })
+                                    DropdownMenuItem({ Text(if (Lang.en) "Website" else "موقع ويب") }, { onWorkLine("web"); modeOpen = false })
                                 } else {
                                     DropdownMenuItem({ Text(primaryLabel) }, { onMode(primaryLabel); modeOpen = false })
                                     DropdownMenuItem({ Text(planLabel) }, { onMode(planLabel); modeOpen = false })
@@ -2696,15 +2726,15 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     if (sheet) {
         val groups = buildList {
             add(MenuGroup(null, buildList {
-                add(MenuRow(Icons.Outlined.Image, if (Lang.en) "Photo album" else "الألبوم", if (Lang.en) "Choose from photo gallery" else "اختر صوراً من معرض الصور") {
+                add(MenuRow(Icons.Outlined.Image, if (Lang.en) "Upload image" else "رفع صورة", if (Lang.en) "From the album" else "من الألبوم") {
                     sheet = false
                     galLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 })
-                add(MenuRow(Icons.Outlined.PhotoCamera, if (Lang.en) "Open camera" else "فتح الكاميرا", if (Lang.en) "Take a photo" else "التقط صورة بالكاميرا") {
+                add(MenuRow(Icons.Outlined.PhotoCamera, if (Lang.en) "Open the camera" else "فتح الكاميرا", if (Lang.en) "A photo from the camera" else "صورة من الكاميرا") {
                     sheet = false
                     openCamera()
                 })
-                add(MenuRow(LuPaperclip, if (Lang.en) "Attach a file" else "إرفاق ملف", if (Lang.en) "PDFs, docs, or code" else "PDF، مستندات، أو كود") {
+                add(MenuRow(LuPaperclip, if (Lang.en) "Attach a file" else "إرفاق ملف", if (Lang.en) "A document or media" else "مستند أو وسائط") {
                     sheet = false
                     onAttach()
                 })
@@ -2718,7 +2748,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                     m + if (k == 0 && autoMode == null) (if (Lang.en) " (default)" else " (الافتراضي)") else "", modeSub(m), on = m == mode) { onMode(m); sheet = false } }))
             addAll(menu.map { g -> g.copy(rows = g.rows.map { r -> r.copy(onClick = { sheet = false; r.onClick() }) }) })
         }
-        ComposerSheet(groups, note) { sheet = false }
+        AttachPopover(groups, note) { sheet = false }
     }
 }
 
@@ -2748,6 +2778,78 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     }
 }
 
+/** A12 (229): website NajeImageAttachmentMenu — a compact 240dp card that opens just above the + button
+ *  (.naje-attach-sheet: p-6, rounded-16, white / #121214, zinc border, soft shadow; rows min-h 44, rounded-12). */
+@Composable fun AttachPopover(groups: List<MenuGroup>, note: String?, dismiss: () -> Unit) {
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    val gap = with(dens) { 8.dp.roundToPx() }
+    val provider = remember(gap) {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect,
+                windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                popupContentSize: androidx.compose.ui.unit.IntSize,
+            ): androidx.compose.ui.unit.IntOffset {
+                val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+                val x = (if (rtl) anchorBounds.right - popupContentSize.width - gap else anchorBounds.left + gap)
+                    .coerceIn(gap, (windowSize.width - popupContentSize.width - gap).coerceAtLeast(gap))
+                var y = anchorBounds.top - popupContentSize.height - gap
+                if (y < gap) y = gap
+                return androidx.compose.ui.unit.IntOffset(x, y)
+            }
+        }
+    }
+    val anim = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { anim.animateTo(1f, tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    androidx.compose.ui.window.Popup(popupPositionProvider = provider, onDismissRequest = dismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+        Column(
+            Modifier
+                .graphicsLayer { alpha = anim.value; scaleX = .6f + .4f * anim.value; scaleY = .6f + .4f * anim.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f) }
+                .width(240.dp)
+                .heightIn(max = 460.dp)
+                .shadow(20.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x33000000), spotColor = Color(0x55000000))
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (IsDark) Color(0xFF121214) else Color.White)
+                .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(16.dp))
+                .verticalScroll(rememberScrollState())
+                .padding(6.dp),
+        ) {
+            groups.forEachIndexed { gi, g ->
+                if (gi > 0) Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(if (IsDark) Color(0xFF27272A) else Color(0xFFF4F4F5)))
+                g.title?.let { Text(it, Modifier.padding(start = 10.dp, top = 6.dp, bottom = 4.dp), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                g.rows.forEach { r ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+                            .background(if (r.on) W.ink.copy(alpha = .06f) else Color.Transparent)
+                            .clickable(onClick = r.onClick).padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(r.icon, null, Modifier.size(18.dp), tint = W.ink)
+                        Column(Modifier.weight(1f)) {
+                            Text(r.title, color = W.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (r.sub.isNotBlank()) Text(r.sub, color = W.muted, fontSize = 11.sp, maxLines = 2, lineHeight = 15.sp)
+                        }
+                        if (r.on) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = W.ink)
+                    }
+                }
+            }
+            note?.let { Text(it, Modifier.padding(start = 10.dp, top = 6.dp, bottom = 4.dp), color = W.icon, fontSize = 11.sp) }
+        }
+    }
+}
+
+/** 230: bare build-stage labels from the server (buildStages STAGE_LABELS) read as a full step line. */
+internal fun buildStageLine(raw: String): String {
+    val t = raw.trim()
+    return when (t.lowercase()) {
+        "", "null", "app", "تطبيق", "plan_first", "execute", "brief", "file", "ui", "web", "apk", "aab" -> ""
+        "خطة", "plan" -> if (Lang.en) "Preparing the build plan" else "تجهيز خطة البناء"
+        else -> t
+    }
+}
+
 @Composable
 private fun WebTool(onClick: () -> Unit, icon: @Composable () -> Unit) {
     Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { icon() }
@@ -2761,7 +2863,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 onBranch: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, balance: Double? = null, buildChrome: Boolean = false,
                 blackBubble: Boolean = false,
                 onRunSandbox: (() -> Unit)? = null, onRollbackSnapshot: ((String) -> Unit)? = null,
-                isStreaming: Boolean = false) {
+                isStreaming: Boolean = false, latest: Boolean = false, tapActions: Boolean = false) {
     val ctx = LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val topReq = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val scopeTop = rememberCoroutineScope()
@@ -2800,6 +2902,8 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         buildChrome -> Modifier.padding(end = 28.dp).clip(RoundedCornerShape(16.dp)).background(Raised).padding(horizontal = 14.dp, vertical = 10.dp)
         else -> Modifier.fillMaxWidth()
     }
+    // Build bug (229): no empty black blob — a reply with no text yet (or only a result card) draws no bubble.
+    val bubbleEmpty = useBlackBubble && m.kind != "note" && m.memoryNotes.isEmpty() && parseUi(stripRepeatedWelcomeBack(m.text)).first.isBlank()
     Column(Modifier.fillMaxWidth().semantics { contentDescription = tr(R.string.s_766df3f4) }.bringIntoViewRequester(topReq), horizontalAlignment = Alignment.Start) {
         if (useBlackBubble && (m.thought.isNotBlank() || m.steps.isNotEmpty() || (busy && m.text.isBlank()))) {
             AgentThinkingIcon(
@@ -2810,10 +2914,10 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 modifier = Modifier.padding(bottom = 4.dp),
             )
         }
-        Column(bubbleMod) {
+        Column(if (bubbleEmpty) Modifier else bubbleMod) {
             CompositionLocalProvider(
-                LocalOnDarkBubble provides useBlackBubble,
-                LocalContentColor provides if (useBlackBubble) Color.White else Ink,
+                LocalOnDarkBubble provides (useBlackBubble && !bubbleEmpty),
+                LocalContentColor provides if (useBlackBubble && !bubbleEmpty) Color.White else Ink,
             ) {
         if (m.kind == "error") Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
@@ -2830,14 +2934,17 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 }
             }
             if (m.memoryNotes.isNotEmpty()) MemoryChips(m.memoryNotes) }
-            if (useBlackBubble && m.kind != "note" && m.text.isNotBlank() && !isStreaming) {
+            }
+        }
+        // A7 (release 226): action bar lives UNDER the message, hidden until the bubble is tapped; the latest reply keeps it visible like the website.
+        if (useBlackBubble && m.kind != "note" && m.text.isNotBlank() && !isStreaming) {
             BlackBubbleActionBar(
-                visible = true,
+                visible = activeBar?.value == m.id || PreviewFlags.sub == "bar" || PreviewFlags.screen == "chatactions",
                 copyText = m.text,
                 voted = voted,
                 onVote = onVote,
                 onDismissBar = { activeBar?.value = null },
-                inside = true,
+                inside = false,
                 moreMenu = { more, dismissMore ->
                     MsgMoreMenu(
                         more,
@@ -2858,14 +2965,12 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                     )
                 },
             )
-            }
-            }
         }
         // Owner spec (12/07): no quick-answer buttons under messages. Row kept disabled, not deleted, so Msg.quick callers still compile.
         if (false && m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
             m.quick.forEach { q -> SuggestionChip({ onQuick(q) }, { Text(q) }, Modifier.padding(end = 8.dp)) } }
         m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove, m.id) }
-        m.proposal?.optJSONArray("questions")?.takeIf { m.kind == "clarify" }?.let { ClarifyCard(it, busy, onQuick, m.id) }
+        m.proposal?.optJSONArray("questions")?.takeIf { m.kind == "clarify" }?.let { ClarifyCard(it, busy, onQuick, m.id, replyText = m.text) }
         if (m.steps.isNotEmpty() && !hasTimeline(m) && !useBlackBubble) StepList(m.steps)
         if (wantsReceipt(m, parseUi(m.text).second != null)) CostReceipt(m, PreviewFlags.screen == "receipt-open")
         ReplyCostAffordance(m, isStreaming)
@@ -2976,7 +3081,8 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         }
         val imgs = m.media.filter { isImage(it) || it.startsWith("data:image") }
         if (imgs.size >= 2) { ImageDeck(imgs); m.media.filterNot { it in imgs }.forEach { MediaItem(it, voted, fav, onVote, onFav) } } else m.media.forEach { MediaItem(it, voted, fav, onVote, onFav) }
-        if (m.text.length > 900) {
+        // Visible-length check: raw m.text can hold extracted html/code, which showed a stray row.
+        if (parseUi(stripRepeatedWelcomeBack(m.text)).first.length > 900) {
             TextButton({ scopeTop.launch { topReq.bringIntoView() } }, Modifier.padding(top = 4.dp)) {
                 Text(if (Lang.en) "Back to top of this reply" else "ارجع لأعلى الرد", fontSize = 12.sp, color = Muted)
             }
@@ -2992,7 +3098,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         val shareText = m.text.ifBlank { docData?.optString("title").orEmpty() }
         if (canShowActions && blackBubble) {
             // action bar renders inside the black bubble (item 17)
-        } else if (canShowActions) Box(Modifier.padding(top = 20.dp)) {
+        } else if (canShowActions && (!tapActions || activeBar?.value == m.id || PreviewFlags.sub == "bar")) Box(Modifier.padding(top = 20.dp)) {
             var more by remember { mutableStateOf(PreviewFlags.screen == "msgmenu" || PreviewFlags.screen == "msgcost") }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             var copied by remember { mutableStateOf(false) }
@@ -3089,7 +3195,11 @@ private val clarifyDone = mutableStateMapOf<Long, Boolean>()
 private val clarifyStoredAnswers = mutableStateMapOf<Long, Map<Int, List<String>>>()
 
 @Composable
-fun ClarifyCard(qs: JSONArray, busy: Boolean, onSend: (String) -> Unit, msgId: Long? = null) {
+fun ClarifyCard(qs: JSONArray, busy: Boolean, onSend: (String) -> Unit, msgId: Long? = null, replyText: String = "") {
+    // A9 (229): the reply bubble already says the question — don't repeat it as the card's question title.
+    fun norm(t: String) = t.replace(Regex("[\\s\\p{Punct}؟،]+"), " ").trim().lowercase()
+    val replyNorm = remember(replyText) { norm(replyText) }
+    fun dupOfReply(q: String) = replyNorm.isNotBlank() && norm(q).let { it.isNotBlank() && replyNorm.contains(it) }
     val qsKey = remember(qs) { qs.toString() }
     val items = remember(qsKey) { clarifyItems(qs) }
     if (items.isEmpty()) return
@@ -3125,7 +3235,7 @@ fun ClarifyCard(qs: JSONArray, busy: Boolean, onSend: (String) -> Unit, msgId: L
             val q = items.getOrNull(i) ?: return@AnimatedContent
             val multi = q.optBoolean("multi"); val picked = answers[i].orEmpty()
             Column {
-                Text(q.optString("question"), color = Ink, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 10.dp))
+                if (!dupOfReply(q.optString("question"))) Text(q.optString("question"), color = Ink, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 10.dp))
                 @OptIn(ExperimentalLayoutApi::class) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     opts(q).forEach { o -> val on = o in picked
                         Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Ink else Field).border(1.dp, if (on) Ink else Line, RoundedCornerShape(12.dp))
@@ -4757,6 +4867,31 @@ private fun DevEmptyChat(modifier: Modifier, pick: (String) -> Unit, onZip: () -
             Icon(Icons.Outlined.Upload, null, Modifier.size(14.dp), tint = if (IsDark) Color(0xFF34D399) else Color(0xFF059669))
             Spacer(Modifier.width(8.dp))
             Text(if (Lang.en) "Attach a project ZIP for smart review" else "أرفق ملف مشروع ZIP للفحص الذكي", color = label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+
+/** Release 226 item D: sheet shown on the first Build send to pick the work line (APK app, AAB app, website). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WorkLineSheet(dismiss: () -> Unit, pick: (String) -> Unit) {
+    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Bar, dragHandle = { NajeGrabber() }) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (Lang.en) "Choose the work line" else "اختر خط العمل", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            @Composable fun opt(ic: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, key: String) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised).clickable { pick(key) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(ic, null, Modifier.size(22.dp), tint = Ink)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(sub, color = Muted, fontSize = 12.sp)
+                    }
+                }
+            }
+            opt(LuSmartphone, if (Lang.en) "APK app" else "تطبيق APK", if (Lang.en) "Install file to test on a phone" else "ملف تثبيت للتجربة على الجوال", "apk")
+            opt(Icons.Outlined.Inventory2, if (Lang.en) "AAB app" else "تطبيق AAB", if (Lang.en) "Bundle for Google Play" else "حزمة للنشر على Google Play", "aab")
+            opt(LuGlobe, if (Lang.en) "Website" else "موقع ويب", if (Lang.en) "A live site on the web" else "موقع حي على الويب", "web")
         }
     }
 }

@@ -417,12 +417,12 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
 val W_MODES get() = listOf(
     "text" to (if (Lang.en) "Text Chat" else "دردشة نصوص"),
     "studio:prompt" to (if (Lang.en) "Craft Prompt" else "صياغة برومبت"),
-    "studio:build" to (if (Lang.en) "Build Apps & Sites" else "بناء تطبيقات ومواقع"),
+    "studio:build" to (if (Lang.en) "Build Sites & Apps" else "بناء المواقع والتطبيقات"),
     "studio:uidesign" to (if (Lang.en) "UI Design" else "تصميم الواجهات"),
     "image" to (if (Lang.en) "Create Images" else "توليد صور"),
     "video" to (if (Lang.en) "Generate Video" else "توليد فيديو"),
     "studio:agent" to (if (Lang.en) "Naje Agent" else "وكيل ناجي"),
-    "studio:developer" to (if (Lang.en) "Naje Developer" else "ناجي المطوّر"),
+    "studio:developer" to (if (Lang.en) "Develop current project" else "طور مشروع الحالي"),
     "studio:source" to (if (Lang.en) "From Sources" else "من مصادرك"),
     "studio:brand" to (if (Lang.en) "Naje Brand" else "ناجي براند"),
     "studio:creative" to (if (Lang.en) "Creative Studio" else "الاستوديو الإبداعي"),
@@ -517,7 +517,8 @@ val W_MODES get() = listOf(
         val bg = when {
             on && dark -> Color.White
             on -> Color(0xFF18181B)
-            else -> Glass.modeChipFill
+            dark -> Color(0xFF131620) // web idle: bg-white dark:bg-[#131620]
+            else -> Color.White
         }
         val borderCol = when {
             on -> bg
@@ -1498,7 +1499,9 @@ private val LuStarFilled: ImageVector by lazy {
             val costTxt = if (waived && (cost == null || cost == 0.0)) (if (en) "Waived" else "مُعفى") else (cost?.let { fmtPointsWithCount(it) } ?: "—")
             val pillAccent = if (waived && (cost == null || cost == 0.0)) W.emerald else W.amber
             val pillTextCol = if (waived && (cost == null || cost == 0.0)) W.emerald else W.amber700
-            MenuRow(
+            // A8 (229): only a real charged amount (or an admin waiver) is shown — never a «—» placeholder.
+            val hasCost = (cost != null && !cost.isNaN()) || waived
+            if (hasCost) MenuRow(
                 icon = { Image(painterResource(R.drawable.naje_coins), null, Modifier.size(20.dp)) },
                 label = if (en) "Message cost" else "تكلفة الرسالة",
                 trailing = {
@@ -1516,8 +1519,9 @@ private val LuStarFilled: ImageVector by lazy {
                     )
                 },
             ) { showCost = !showCost }
-            AnimatedVisibility(showCost) {
-                val hasUsage = tokensIn != null || tokensOut != null || (cachedTok ?: 0) > 0 || (thoughtsTok ?: 0) > 0 || (toolUseTok ?: 0) > 0
+            val hasUsage = tokensIn != null || tokensOut != null || (cachedTok ?: 0) > 0 || (thoughtsTok ?: 0) > 0 || (toolUseTok ?: 0) > 0
+            val isAdminDetails = UserFlags.admin || UserTier.isAdmin
+            AnimatedVisibility(hasCost && showCost && (waived || (isAdminDetails && (hasUsage || usageLines.isNotEmpty())))) {
                 Column(
                     Modifier
                         .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -1528,10 +1532,6 @@ private val LuStarFilled: ImageVector by lazy {
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (en) "Message cost" else "تكلفة الرسالة", color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text(costTxt, color = if (waived) W.emerald else if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
                     if (waived) {
                         Text(
                             if (en) "Waived (Admin account)" else "مُعفى من الخصم (حساب إداري)",
@@ -1540,9 +1540,9 @@ private val LuStarFilled: ImageVector by lazy {
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
-                    val isAdmin = UserFlags.admin || UserTier.isAdmin
+                    val isAdmin = isAdminDetails
                     if (isAdmin && hasUsage) {
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0xFF27272A) else Color(0xB3E4E4E7)))
+                        if (waived) Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0xFF27272A) else Color(0xB3E4E4E7)))
                         val tokCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(if (en) "Input: ${tokensIn ?: 0}" else "مدخلات: ${tokensIn ?: 0}", color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -2402,7 +2402,7 @@ private fun toastPinResult(ctx: android.content.Context, res: PinShortcutResult)
 
 // ───────────────────────── Drawer ─────────────────────────
 @Composable fun WDrawerRow(icon: @Composable () -> Unit, label: String, selected: Boolean = false, bold: Boolean = false, onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (selected) W.zinc100 else Color.Transparent).clickable(onClick = onClick).heightIn(min = 38.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (selected) W.zinc100 else Color.Transparent).clickable(onClick = onClick).height(36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         icon(); Spacer(Modifier.width(10.dp)); Text(label, color = if (bold) W.ink else W.row, fontSize = 12.sp, fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Medium, maxLines = 1) }
 
 @Composable fun WDrawerIcon(i: ImageVector, tint: Color = W.icon) = Icon(i, null, Modifier.size(16.dp), tint = tint)

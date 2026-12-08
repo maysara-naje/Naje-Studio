@@ -40,6 +40,7 @@ fun fastestTier(): PlannedTier = PlannedTier("lite", "low")
 object FollowUpSuggestions {
     private const val MAX = 3
     private const val MAX_CACHE = 120
+    @Volatile private var disabled = false // set after a 404: stop calling a missing endpoint
     private val attempted = LinkedHashSet<Long>()
     private val cached = LinkedHashMap<Long, List<String>>()
 
@@ -58,13 +59,13 @@ object FollowUpSuggestions {
     fun wasAttempted(messageId: Long): Boolean = messageId in attempted
 
     suspend fun fetch(chatId: String?, lastUserText: String, lastAnswerText: String): List<String>? {
-        if (lastAnswerText.isBlank()) return null
+        if (lastAnswerText.isBlank() || disabled) return null
         val body = JSONObject()
             .put("lastUserText", lastUserText.take(2000))
             .put("lastAnswerText", lastAnswerText.take(4000))
             .put("lang", if (Lang.en) "en" else "ar")
         if (!chatId.isNullOrBlank()) body.put("chatId", chatId)
-        val res = runCatching { Backend.call("/api/chat/followups", body) }.getOrNull() ?: return null
+        val res = runCatching { Backend.call("/api/chat/followups", body) }.onFailure { if (it.message?.contains("404") == true) disabled = true }.getOrNull() ?: return null
         val arr = res.optJSONArray("items") ?: return null
         return (0 until arr.length())
             .mapNotNull { arr.optString(it).trim().takeIf { s -> s.isNotBlank() } }

@@ -1,9 +1,5 @@
 package com.qelva.naje
 
-import android.content.Intent
-import android.speech.RecognizerIntent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -257,6 +253,7 @@ internal fun ChannelChatScreen(
     val listState = rememberLazyListState()
 
     var input by remember { mutableStateOf("") }
+    val dictation = rememberNajeDictation(input) { input = it }
     var reply by remember { mutableStateOf<Triple<String, String, String>?>(null) } // id, from, text
     var editing by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -264,11 +261,6 @@ internal fun ChannelChatScreen(
     var picked by remember(channel.id) { mutableStateOf(channel.botIds) }
     var err by remember { mutableStateOf<String?>(null) }
 
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { said ->
-            input = if (input.isBlank()) said else input.trimEnd() + " " + said
-        }
-    }
 
     // Poll every 2.5s for new channel messages
     if (!preview) {
@@ -574,7 +566,7 @@ internal fun ChannelChatScreen(
                 err?.let { Text(it, color = W.rose, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
                 BotRtlComposer(
                     value = input,
-                    onValueChange = { input = it },
+                    onValueChange = { if (dictation.active || dictation.interimText.isNotBlank()) dictation.cancel(); input = it },
                     placeholder = if (members.size > 1) {
                         b("اذكر بوت، متل ${members.first().name}", "Name a bot, such as ${members.first().name}")
                     } else {
@@ -582,14 +574,11 @@ internal fun ChannelChatScreen(
                     },
                     onSend = {
                         Haptic.confirm(view)
+                        if (dictation.active) input = dictation.commitAndStop()
                         send()
                     },
-                    onMic = {
-                        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
-                        runCatching { speech.launch(i) }
-                    },
+                    onMic = { dictation.toggle() },
+                    micActive = dictation.active,
                     replyLabel = reply?.let { "${b("رداً على", "Replying to")} ${it.second}" },
                     onClearReply = { reply = null },
                 )

@@ -394,4 +394,6 @@ object Billing : PurchasesUpdatedListener {
 }
 object PayGate { var show by androidx.compose.runtime.mutableStateOf(false)
     /** Why the sheet opened: the server's insufficient_balance payload (real estimate + balance), shown on top. */
-    var reason by androidx.compose.runtime.mutableStateOf<Insufficient?>(null) }
+    var reason by androidx.compose.runtime.mutableStateOf<Insufficient?>(null)
+    /** Plan the gate highlights when a feature lock opened it (null = plain balance top-up). */
+    var focusPlan by androidx.compose.runtime.mutableStateOf<String?>(null) }

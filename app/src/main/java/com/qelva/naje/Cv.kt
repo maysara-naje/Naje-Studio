@@ -429,8 +429,6 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
     var createdAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var cvModelTier by remember { mutableStateOf("core") } // "core" | "max" (Naje names only)
     var cvThinkingLevel by remember { mutableStateOf("medium") } // "low" | "medium" | "high" | "xhigh"
-    var showAtsModal by remember { mutableStateOf(false) }
-    var atsJobText by remember { mutableStateOf("") }
     val turns = remember { mutableStateListOf<CvTurn>() }
     var allPreviousCvs by remember { mutableStateOf<List<PreviousCvItem>>(emptyList()) }
     var draft by remember { mutableStateOf("") }
@@ -813,7 +811,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
         }
     }
 
-    fun sendCvText(rawInput: String, atsOverride: String? = null) {
+    fun sendCvText(rawInput: String) {
         // Owner standing rule: never auto-rewrite/enhance the user's prompt; send as typed.
         val text = rawInput.trim()
         if (text.isBlank() || thinking) return
@@ -825,7 +823,6 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
         draft = ""
         isDirty = true
         thinking = true
-        val activeAts = (atsOverride ?: atsJobText).trim()
         val nowTs = System.currentTimeMillis()
         val historyArr = JSONArray().apply {
             turns.takeLast(10).forEach { m ->
@@ -872,9 +869,6 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                         .put("cv", JSONObject(workingCv.toString()))
                         .put("model", if (cvModelTier == "max") "max" else "core")
                         .put("thinkingLevel", cvThinkingLevel)
-                        .apply {
-                            if (activeAts.isNotEmpty()) put("atsJobDescription", activeAts)
-                        }
                     agentRes = Backend.call("/api/cv/agent", body)
                 } catch (e: ApiError) {
                     if (e.code == 402 || e.insufficient != null) {
@@ -947,7 +941,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                 } else {
                     // G8-025 step 3: Structured patch fallback when /api/cv/agent is unavailable, then exact AI Studio error fallback
                     val fallbackAllowed = agentErr !is ApiError || agentErr.code != 401
-                    val promptWithAts = if (activeAts.isNotEmpty()) "$text\n\nالوصف الوظيفي المستهدف (ATS):\n$activeAts" else text
+                    val promptWithAts = text
                     val raw = if (fallbackAllowed) {
                         runCatching { Backend.askNaje(cvControlPrompt(ctx, workingCv, promptWithAts), cvModelTier) }.getOrNull().orEmpty()
                     } else ""
@@ -1297,23 +1291,6 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
         )
     }
     }
-    if (showAtsModal) {
-        CvAtsModal(
-            jobText = atsJobText,
-            onJobTextChange = { atsJobText = it },
-            thinking = thinking,
-            onDismiss = { showAtsModal = false },
-            onAnalyzeNow = { jobDesc ->
-                showAtsModal = false
-                pane = "chat"
-                coach = false
-                sendCvText(
-                    "حلّل الوصف الوظيفي المرفق وطابق سيرتي الذاتية معه لرفع درجة التوافق مع أنظمة ATS، ثم حدّث السيرة وأخبرني بالفجوات والكلمات المفتاحية المضافة.",
-                    atsOverride = jobDesc,
-                )
-            },
-        )
-    }
     if (importing) CvImport(cv, { importing = false }) { set(it); importing = false }
 }
 
@@ -1385,13 +1362,11 @@ private val CV_PHRASES_AR = listOf(
     "اطلب تصميم قالب مخصص وبناء سيرتك الذاتية ورح أنفّذ كل شي فوراً…",
     "احكي: ابتكرلي تصميم عصري بألوان داكنة لمهندس برمجيات…",
     "اطلب تعديل أي خبرة أو إعادة ترتيب الأقسام أو إضافة قسم مخصص…",
-    "احكي: جهّز السيرة بصيغة ATS وحمّل ملف الـ PDF…",
 )
 private val CV_PHRASES_EN = listOf(
     "Ask to design a custom template and build your CV right away…",
     "Say: Create a modern dark-accent CV for a software engineer…",
     "Ask to edit any experience, reorder sections, or add a custom section…",
-    "Say: Format as ATS-friendly and export the PDF…",
 )
 
 private data class CvPromptStarter(
@@ -1415,16 +1390,6 @@ private val CV_SUGGESTED_PROMPTS = listOf(
         promptAr = "اعمل لي سيرة ذاتية احترافية بهذه البيانات:\nالاسم: \nالمسمى الوظيفي: \nرقم الجوال: \nالبريد الإلكتروني: \nالمدينة: \nالمؤهل والخبرات: \nأبرز المهارات: ",
         promptEn = "Build me a professional CV with these details:\nName: \nJob Title: \nPhone: \nEmail: \nCity: \nEducation & Experience: \nKey Skills: ",
         icon = LuFileText,
-    ),
-    CvPromptStarter(
-        id = "ats-cv",
-        labelAr = "سيرة متوافقة مع ATS...",
-        shortLabelAr = "سيرة ATS ذكية",
-        labelEn = "ATS-friendly CV...",
-        shortLabelEn = "Smart ATS CV",
-        promptAr = "صمّم لي سيرة ذاتية متوافقة مع أنظمة ATS بالبيانات التالية:\nالاسم: \nالوظيفة المستهدفة: \nرقم الجوال والبريد: \nسنوات الخبرة: \nالمهارات الأساسية: ",
-        promptEn = "Design an ATS-friendly CV with these details:\nName: \nTarget Role: \nPhone & Email: \nYears of Experience: \nCore Skills: ",
-        icon = LuSparkles,
     ),
     CvPromptStarter(
         id = "custom-template",
@@ -2084,8 +2049,11 @@ private fun CvEmptyState(bottomPadding: androidx.compose.ui.unit.Dp, onSelectPro
                 StarterCard(CV_SUGGESTED_PROMPTS[3], Modifier.weight(1f))
             }
             // max-sm:last:col-span-2 max-sm:last:w-[calc(50%-3px)] max-sm:last:mx-auto
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                StarterCard(CV_SUGGESTED_PROMPTS[4], Modifier.fillMaxWidth(0.5f))
+            // 229: the ATS starter was removed (Issue #2) — only draw a 5th card when one exists.
+            CV_SUGGESTED_PROMPTS.getOrNull(4)?.let { p ->
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    StarterCard(p, Modifier.fillMaxWidth(0.5f))
+                }
             }
         }
     }
@@ -2863,188 +2831,6 @@ private fun CvComposerDock(
     }
 }
 
-/** G8-017: Exact ATS Job Description Matching Modal (matching NajeCvChat.tsx:1704-1775). */
-@Composable
-private fun CvAtsModal(
-    jobText: String,
-    onJobTextChange: (String) -> Unit,
-    thinking: Boolean,
-    onDismiss: () -> Unit,
-    onAnalyzeNow: (String) -> Unit,
-) {
-    val dark = IsDark
-    val emerald = if (dark) Color(0xFF34D399) else Color(0xFF059669)
-    val cardBg = if (dark) Color(0xFF131620) else Color.White
-    val cardBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
-    val fieldBg = if (dark) Color(0xB318181B) else Color(0xFFFAFAFA)
-    var focused by remember { mutableStateOf(false) }
-    val fieldBorder by animateColorAsState(
-        if (focused) Color(0xFF10B981) else cardBorder,
-        tween(150),
-        label = "atsFieldBorder",
-    )
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0x80000000))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onDismiss)
-                .padding(16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(
-                modifier = Modifier
-                    .widthIn(max = 512.dp)
-                    .fillMaxWidth()
-                    .shadow(24.dp, RoundedCornerShape(16.dp))
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(cardBg)
-                    .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(LuTargetCv, null, Modifier.size(16.dp), tint = emerald)
-                        Text(
-                            text = if (Lang.en) "Match CV with Job Description (ATS)" else "مطابقة السيرة مع الوصف الوظيفي (ATS)",
-                            color = if (dark) Color.White else Color(0xFF18181B),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onDismiss),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(LuX, if (Lang.en) "Close" else "إغلاق", Modifier.size(16.dp), tint = Color(0xFF71717A))
-                    }
-                }
-
-                Text(
-                    text = if (Lang.en) {
-                        "Paste the target job posting here and NAJE will match keywords and experience in your CV to boost ATS fit without inventing any facts."
-                    } else {
-                        "ألصق نص الوظيفة المستهدفة هون، وناجي بيطابق الكلمات المفتاحية والخبرات بسيرتك ليرفع التوافق بدون ما يخترع أي معلومة."
-                    },
-                    color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 136.dp, max = 220.dp)
-                        .onFocusChanged { focused = it.hasFocus }
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(fieldBg)
-                        .border(1.dp, fieldBorder, RoundedCornerShape(12.dp))
-                        .verticalScroll(rememberScrollState())
-                        .padding(12.dp),
-                ) {
-                    if (jobText.isEmpty()) {
-                        Text(
-                            text = if (Lang.en) "Paste the full job requirements or description..." else "ألصق متطلبات الوظيفة أو الوصف الوظيفي كاملاً...",
-                            color = Color(0xFFA1A1AA),
-                            fontSize = 13.sp,
-                            lineHeight = 20.sp,
-                        )
-                    }
-                    BasicTextField(
-                        value = jobText,
-                        onValueChange = onJobTextChange,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 112.dp),
-                        textStyle = TextStyle(
-                            color = if (dark) Color.White else Color(0xFF18181B),
-                            fontSize = 13.sp,
-                            lineHeight = 20.sp,
-                            textDirection = TextDirection.Content,
-                        ),
-                        cursorBrush = SolidColor(Color(0xFF059669)),
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (jobText.isNotBlank()) {
-                        Box(
-                            modifier = Modifier
-                                .height(36.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { onJobTextChange("") }
-                                .padding(horizontal = 12.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = if (Lang.en) "Clear" else "مسح",
-                                color = Color(0xFF71717A),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .height(36.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5))
-                            .clickable(onClick = onDismiss)
-                            .padding(horizontal = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (Lang.en) "Save & Close" else "حفظ وإغلاق",
-                            color = if (dark) Color(0xFFE4E4E7) else Color(0xFF3F3F46),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-
-                    val canAnalyze = jobText.isNotBlank() && !thinking
-                    Box(
-                        modifier = Modifier
-                            .height(36.dp)
-                            .alpha(if (canAnalyze) 1f else 0.4f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF059669))
-                            .clickable(enabled = canAnalyze) { onAnalyzeNow(jobText.trim()) }
-                            .padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = if (Lang.en) "Analyze & Match Now" else "تحليل ومطابقة الآن",
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
 
 /* ---------------- Hero + onboarding (CvHero.tsx / CvOnboard) ---------------- */
 @OptIn(ExperimentalLayoutApi::class)

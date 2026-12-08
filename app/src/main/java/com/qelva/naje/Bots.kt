@@ -10,7 +10,6 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
-import android.speech.RecognizerIntent
 import android.util.Base64
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -48,6 +47,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -1005,7 +1006,6 @@ internal fun BotsSidebarContent(
             Modifier.fillMaxWidth().height(48.dp).clickable { onOpenBot(bt) }.padding(horizontal = 4.dp)
         }
         Row(rowMod, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(6.dp).background(if (isOpen) W.ink else Color.Transparent))
             BotMark(bt.avatar, bt.color, 22.dp, state = faceOf(bt), spec = bt.avatarSpec)
             Column(Modifier.weight(1f)) {
                 Text(
@@ -1074,7 +1074,6 @@ internal fun BotsSidebarContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(Modifier.size(6.dp).background(if (isActive) W.ink else Color.Transparent))
             Text(
                 text = ch.name,
                 color = W.ink,
@@ -1661,6 +1660,7 @@ private fun BotChat(
     val chatLifecycle = LocalLifecycleOwner.current.lifecycle
 
     var input by remember { mutableStateOf("") }
+    val dictation = rememberNajeDictation(input) { input = it }
     var attachedItems by remember(bot.id) { mutableStateOf<List<BotComposerAttachment>>(emptyList()) }
     var query by remember { mutableStateOf("") }
     var more by remember { mutableStateOf(false) }
@@ -1677,11 +1677,6 @@ private fun BotChat(
         )
     }
 
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { said ->
-            input = if (input.isBlank()) said else input.trimEnd() + " " + said
-        }
-    }
 
     val addUri: (Uri?) -> Unit = addUri@{ uri ->
         if (uri == null) return@addUri
@@ -1923,7 +1918,7 @@ private fun BotChat(
                 }
                 BotRtlComposer(
                     value = input,
-                    onValueChange = { input = it },
+                    onValueChange = { if (dictation.active || dictation.interimText.isNotBlank()) dictation.cancel(); input = it },
                     placeholder = b("اسأل ${bot.name}", "Ask ${bot.name}"),
                     attachments = attachedItems.map { att ->
                         if (att.imageDataUrl != null) {
@@ -1937,6 +1932,7 @@ private fun BotChat(
                     },
                     onSend = {
                         Haptic.confirm(view)
+                        if (dictation.active) input = dictation.commitAndStop()
                         val attLines = attachedItems.map { a ->
                             b("الملف على الكمبيوتر: ${a.serverPath}", "File on the computer: ${a.serverPath}")
                         }
@@ -1944,12 +1940,8 @@ private fun BotChat(
                         attachedItems = emptyList()
                         send(combined)
                     },
-                    onMic = {
-                        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
-                        runCatching { speech.launch(i) }
-                    },
+                    onMic = { dictation.toggle() },
+                    micActive = dictation.active,
                     onAttach = { attachFile.launch("*/*") },
                     onGallery = { attachFile.launch("image/*") },
                     onCamera = {
@@ -1986,6 +1978,7 @@ internal fun BotRtlComposer(
     placeholder: String,
     onSend: () -> Unit,
     onMic: () -> Unit,
+    micActive: Boolean = false,
     onAttach: (() -> Unit)? = null,
     onCamera: (() -> Unit)? = null,
     onGallery: (() -> Unit)? = null,
@@ -2045,10 +2038,10 @@ internal fun BotRtlComposer(
                     }
                     Spacer(Modifier.width(4.dp))
                     Box(
-                        Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onMic),
+                        Modifier.size(36.dp).clip(CircleShape).background(if (micActive) Color(0xFFEF4444) else Color.Transparent).clickable(onClick = onMic),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(LuMic, b("صوت", "Voice"), tint = W.icon, modifier = Modifier.size(18.dp))
+                        Icon(LuMic, b("صوت", "Voice"), tint = if (micActive) Color.White else W.icon, modifier = Modifier.size(18.dp))
                     }
 
                     // CENTER: Text input in natural locale direction
@@ -2119,15 +2112,40 @@ private fun BotTaskTurn(
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // User bubble — light grey per OWNER RULE, matching py-3 px-5 text-[15px] leading-7
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        // 230 (owner): the user's own actions (copy / edit / stop / retry) stay hidden under the user bubble and show on tap —
+        // same tap-to-show pattern as the reply action bar; no persistent row and no live thinking line under the reply.
+        var userBar by remember(task.id) { mutableStateOf(false) }
+        val userStop = task.status == "running" && !task.id.startsWith("local_")
+        val userRetry = task.status == "failed" || task.status == "cancelled"
+        val clipU = androidx.compose.ui.platform.LocalClipboardManager.current
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             Box(
                 Modifier
                     .widthIn(max = 312.dp)
                     .clip(RoundedCornerShape(22.dp))
                     .background(if (IsDark) Color(0xFF27272A) else Color(0xFFF4F4F5))
+                    .clickable { userBar = !userBar }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 Text(task.goal, color = W.ink, fontSize = 15.sp, lineHeight = 28.sp)
+            }
+            androidx.compose.animation.AnimatedVisibility(userBar || PreviewFlags.sub == "bot-user-bar") {
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    @Composable fun act(ic: androidx.compose.ui.graphics.vector.ImageVector, l: String, go: () -> Unit) =
+                        Box(
+                            Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5))
+                                .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(10.dp))
+                                .clickable { go(); userBar = false }.semantics { contentDescription = l },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(ic, l, Modifier.size(16.dp), tint = W.ink) }
+                    if (userStop) act(LuSquare, b("إيقاف", "Stop"), onCancel)
+                    if (userRetry) act(Icons.Outlined.Refresh, b("إعادة", "Retry"), onRetry)
+                    if (isLatest && !userStop) act(LuPencil, b("تعديل", "Edit"), onEdit)
+                    act(LuCopy, b("نسخ", "Copy")) {
+                        clipU.setText(androidx.compose.ui.text.AnnotatedString(task.goal))
+                        android.widget.Toast.makeText(ctx, b("انتسخ", "Copied"), android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
             }
         }
 
@@ -2214,21 +2232,22 @@ private fun BotTaskTurn(
                         if (task.status == "running") {
                             InkCaret(blinking = !LocalStill.current)
                         }
-                        if (task.status != "running") {
-                            val extraActions = buildList {
-                                if (showRetry) add(Triple(Icons.Outlined.Refresh, b("إعادة", "Retry"), onRetry))
-                                if (isLatest) add(Triple(LuPencil, b("تعديل", "Edit"), onEdit))
-                                if (showSkill) add(Triple(LuSparkles, b("حفظ كمهارة", "Save as skill"), onSaveSkill))
-                            }
-                            BlackBubbleActionBar(
-                                visible = true,
-                                copyText = body,
-                                extraItems = extraActions,
-                                cost = task.usageCharged,
-                                onDismissBar = { activeBar?.value = null },
-                                inside = true,
-                            )
+                    }
+                    // Action bar (229): under the bubble, outside it, shown only after a tap.
+                    if (task.status != "running") {
+                        val extraActions = buildList {
+                            if (showRetry) add(Triple(Icons.Outlined.Refresh, b("إعادة", "Retry"), onRetry))
+                            if (isLatest) add(Triple(LuPencil, b("تعديل", "Edit"), onEdit))
+                            if (showSkill) add(Triple(LuSparkles, b("حفظ كمهارة", "Save as skill"), onSaveSkill))
                         }
+                        BlackBubbleActionBar(
+                            visible = barOpen,
+                            copyText = body,
+                            extraItems = extraActions,
+                            cost = task.usageCharged,
+                            onDismissBar = { activeBar?.value = null },
+                            inside = false,
+                        )
                     }
                 }
 
@@ -2345,25 +2364,6 @@ private fun BotTaskTurn(
                                     modifier = Modifier.clickable { onDecide("always") },
                                 )
                             }
-                        }
-                    }
-                }
-
-                // Keep Stop inline while actively running; retry/edit/skill live in the tap-below action bar when a reply exists.
-                if (showStop || (body.isBlank() && (showRetry || isLatest))) {
-                    Row(
-                        Modifier.padding(top = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (showStop) {
-                            Text(b("إيقاف", "Stop"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onCancel))
-                        }
-                        if (body.isBlank() && showRetry) {
-                            Text(b("إعادة", "Retry"), color = W.ink, fontSize = 12.sp, textDecoration = TextDecoration.Underline, modifier = Modifier.clickable(onClick = onRetry))
-                        }
-                        if (body.isBlank() && isLatest) {
-                            Text(b("تعديل", "Edit"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onEdit))
                         }
                     }
                 }
@@ -3406,11 +3406,6 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
             onDispose { stopLiveSession() }
         }
         LaunchedEffect(bot.id) {
-            if (!Caps.botsCompute) {
-                phase = "error"
-                err = b("الكمبيوتر مش متاح هلأ.", "Computer isn’t available yet.")
-                return@LaunchedEffect
-            }
             if (bot.id.isBlank()) {
                 phase = "error"
                 err = b("اختار بوت عشان تفتح كمبيوتره.", "Pick a bot to open its computer.")
@@ -3437,7 +3432,9 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
             }.onFailure { e ->
                 val m = e.message.orEmpty()
                 phase = "error"
-                if (m.contains("bots_offline", true) || (e as? ApiError)?.code == 503 || (e as? ApiError)?.code == 409) {
+                if (m.contains("bots_admin_only", true) || (e as? ApiError)?.code == 403) {
+                    err = b("الكمبيوتر للأدمن بس.", "The computer is admin-only.")
+                } else if (m.contains("bots_offline", true)) {
                     Caps.markBotsOffline()
                     err = b("الكمبيوتر مش متاح هلأ.", "Computer isn’t available yet.")
                 } else {
@@ -3948,3 +3945,5 @@ private fun StepLine(t: String, done: Boolean, active: Boolean) = Row(Modifier.p
     )
     Text(t, color = if (active || done) Color.White else Color.White.copy(alpha = .4f), fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp))
 }
+
+

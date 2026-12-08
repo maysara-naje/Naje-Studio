@@ -114,32 +114,14 @@ import kotlin.math.roundToInt
  * - POST /api/computer/session/:id/confirm
  * - POST /api/computer/stop
  */
-private val NAJE_COMPUTER_ACTIVE_SUB_STATES = setOf(
-    "SUBSCRIPTION_STATE_ACTIVE",
-    "SUBSCRIPTION_STATE_IN_GRACE_PERIOD",
-    "SUBSCRIPTION_STATE_CANCELED",
-)
-
 private fun nc(ar: String, en: String): String = if (Lang.en) en else ar
 
 fun hasNajeComputerAccess(now: Long = System.currentTimeMillis()): Boolean {
     if (UserFlags.admin || UserTier.isAdmin) return true
-    val subs = Billing.wallet.value?.optJSONArray("subscriptions") ?: return false
-    for (i in 0 until subs.length()) {
-        val s = subs.optJSONObject(i) ?: continue
-        val state = s.optString("state")
-        val expiry = maxOf(
-            s.optLong("expiryTime", 0L),
-            s.optLong("renewsAt", 0L),
-            s.optLong("endsAt", 0L),
-        )
-        if (state.isNotBlank()) {
-            if (state in NAJE_COMPUTER_ACTIVE_SUB_STATES && expiry > now) return true
-        } else if (s.optBoolean("active", false) && (expiry == 0L || expiry > now)) {
-            return true
-        }
-    }
-    return false
+    // Pro+ (Pro/Ultra monthly), or a specialist Pro plan: stored specialistPlans values
+    // "design", "design_pro" or "dev_pro" only ("dev" and "design_lite" do not count).
+    if (UserTier.rank >= 3) return true
+    return BrandAccess.specialist.any { it == "design" || it == "design_pro" || it == "dev_pro" }
 }
 
 object NajeComputerCopy {
@@ -149,7 +131,7 @@ object NajeComputerCopy {
     fun hint(active: Boolean, eligible: Boolean): String = when {
         active -> nc("مفعّل · افتح سطح المكتب والتحكّم", "Active · open desktop & controls")
         eligible -> nc("افتح سطح المكتب: شاشة، ملفات، طرفية، متصفح", "Open desktop: screen, files, terminal, browser")
-        else -> nc("متاح لمشتركي أي باقة شهرية", "Available on any monthly plan")
+        else -> nc("متاح لمشتركي برو وما فوق", "Available on Pro and above")
     }
 
     val enabledToast: String
@@ -160,8 +142,8 @@ object NajeComputerCopy {
 
     val notEligibleToast: String
         get() = nc(
-            "الكمبيوتر القوي متاح لمشتركي أي باقة شهرية (وبينحسب بالدقيقة من الرصيد).",
-            "Naje Computer is available to monthly subscribers on any plan (billed per minute from balance).",
+            "الكمبيوتر القوي متاح لمشتركي برو وما فوق (وبينحسب بالدقيقة من الرصيد).",
+            "Naje Computer is available on Pro and above (billed per minute from balance).",
         )
 
     val openDesktopLabel: String

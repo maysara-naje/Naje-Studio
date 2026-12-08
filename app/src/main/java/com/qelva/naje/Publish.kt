@@ -631,7 +631,7 @@ suspend fun downloadZip(ctx: Context, name: String) {
     LaunchedEffect(slug) {
         if (preview || !valid) { if (!valid) avail = null; return@LaunchedEffect }
         avail = null; delay(350)
-        runCatching { JSONObject(Backend.get("/v1/build/slugs/$slug")) }.getOrNull().let { j -> avail = j?.optBoolean("available"); why = j?.optString("reason").orEmpty(); suggestion = j?.optString("suggestion")?.takeIf { it.isNotBlank() && avail == false } }
+        runCatching { JSONObject(Backend.get("/v1/build/slugs/$slug")) }.getOrNull().let { j -> avail = j?.optBoolean("available")?.let { ok -> ok || j.optString("reason") == "impersonation" }; /* name-check relaxed: impersonation no longer blocks */ why = j?.optString("reason").orEmpty(); suggestion = j?.optString("suggestion")?.takeIf { it.isNotBlank() && avail == false } }
     }
     fun publish(republish: Boolean) {
         if (preview) { BuildPub.toast = L("تم النشر", "Published"); return }

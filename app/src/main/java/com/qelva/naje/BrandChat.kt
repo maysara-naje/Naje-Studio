@@ -381,22 +381,7 @@ private val NajeShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bot
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
         Box {
-            CompositionLocalProvider(LocalBubbleFooter provides (if (!user && text.isNotBlank()) ({
-                BlackBubbleActionBar(
-                    visible = true,
-                    copyText = text,
-                    voted = when (current) { "👍" -> "up"; "👎" -> "down"; else -> null },
-                    onVote = { v ->
-                        onReact?.invoke(when (v) {
-                            "up" -> if (current == "👍") null else "👍"
-                            "down" -> if (current == "👎") null else "👎"
-                            else -> null
-                        })
-                    },
-                    onDismissBar = { if (activeBar != null) activeBar.value = null else localBar = false },
-                    inside = true,
-                )
-            }) else null)) {
+            run {
                 content(Modifier.combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null,
                     onClick = { toggleBar() }, onLongClick = { if (onReact != null) { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); react = true } }))
             }
@@ -411,6 +396,21 @@ private val NajeShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bot
                 }
             }
         }
+        // Action bar (229): UNDER the bubble, outside it, shown only after a tap — same as Build/Agent/Developer chats.
+        if (!user && text.isNotBlank()) BlackBubbleActionBar(
+            visible = barOpen,
+            copyText = text,
+            voted = when (current) { "👍" -> "up"; "👎" -> "down"; else -> null },
+            onVote = { v ->
+                onReact?.invoke(when (v) {
+                    "up" -> if (current == "👍") null else "👍"
+                    "down" -> if (current == "👎") null else "👎"
+                    else -> null
+                })
+            },
+            onDismissBar = { if (activeBar != null) activeBar.value = null else localBar = false },
+            inside = false,
+        )
         if (fullPicker && onReact != null) {
             FullEmojiPickerSheet(current = current, onPick = { e -> onReact(e) }, onDismiss = { fullPicker = false })
         }

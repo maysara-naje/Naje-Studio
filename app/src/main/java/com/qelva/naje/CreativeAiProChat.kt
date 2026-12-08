@@ -95,7 +95,7 @@ val CREATIVE_PRO_MODES: List<CreativeProModeSpec> = listOf(
         nameEn = "Virtual Assistant",
         descAr = "سريع وذكي جداً، بيجاوبك على أي تفصيلة جوّا وبرّا الاستوديو.",
         descEn = "Fast & smart virtual assistant for quick, comprehensive answers.",
-        icon = Icons.Outlined.SmartToy,
+        icon = Icons.Outlined.AutoAwesome,
         accentColor = Color(0xFFFBBF24),      // amber-400
         accentColorLight = Color(0xFFD97706), // amber-600
         activeBorder = Color(0xFFF59E0B),     // amber-500
@@ -1754,7 +1754,7 @@ fun CreativeAiProChat(
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                             ) {
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                    Icon(Icons.Outlined.SmartToy, null, Modifier.size(15.dp), tint = if (dark) Color(0xFFFBBF24) else Color(0xFFB45309))
+                                                    Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(15.dp), tint = if (dark) Color(0xFFFBBF24) else Color(0xFFB45309))
                                                     Text(
                                                         WebData.t(ctx, "creative.m266", if (Lang.en) "INTELLIGENT PRO" else "مساعد PRO الذكي"),
                                                         color = if (dark) Color(0xFFFCD34D) else Color(0xFF18181B),

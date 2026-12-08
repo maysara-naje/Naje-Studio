@@ -846,6 +846,10 @@ private fun InteractiveMediaImage(
     var measuredAspect by remember(normUrl) {
         mutableStateOf(expectedAspect?.takeIf { it.isFinite() && it > 0.05f } ?: MsgExtrasStore.mediaAspect(normUrl))
     }
+    // ANDROID-UI-1206 (#11): never spin forever — a hung image load flips to the tap-to-retry state after 45s.
+    var loaded by remember(normUrl, tick) { mutableStateOf(false) }
+    val loadedNow = androidx.compose.runtime.rememberUpdatedState(loaded)
+    LaunchedEffect(normUrl, tick) { kotlinx.coroutines.delay(45_000); if (!loadedNow.value) failed = true }
     val ratio = (measuredAspect ?: 1f).coerceIn(0.45f, 2.2f)
     val shape = RoundedCornerShape(16.dp)
     val borderCol = if (isEditing) W.ink else if (IsDark) Color(0x1AFFFFFF) else Color(0xFFE2E8F0)
@@ -906,6 +910,7 @@ private fun InteractiveMediaImage(
                         }
                     },
                     onSuccess = { s ->
+                        loaded = true
                         val d = s.painter.intrinsicSize
                         if (d.width.isFinite() && d.height.isFinite() && d.width > 0f && d.height > 0f) {
                             val r = (d.width / d.height).coerceIn(0.45f, 2.2f)
@@ -1473,3 +1478,4 @@ fun WebChatMessageBubble(
         }
     }
 }
+

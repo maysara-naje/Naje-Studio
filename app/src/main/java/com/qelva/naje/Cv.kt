@@ -64,6 +64,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -444,6 +445,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
     val listState = rememberLazyListState()
     val dock = rememberComposerDock()
     val focusMgr = LocalFocusManager.current
+    val kbdCtrl = LocalSoftwareKeyboardController.current
     val clipboard = LocalClipboardManager.current
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val liveWorkId = remember { "cv_${System.nanoTime()}" }
@@ -819,6 +821,8 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
             isListening = false
             runCatching { speechRec?.stopListening() }
         }
+        // ANDROID-UI-1206 (#11): hide the keyboard and drop focus on send (all chats).
+        kbdCtrl?.hide()
         focusMgr.clearFocus()
         draft = ""
         isDirty = true
@@ -6547,3 +6551,4 @@ private data class CvReviewStep(val title: String, val done: Boolean)
 @Composable fun CvReview(onExport: () -> Unit, dismiss: () -> Unit) {
     CvReview(JSONObject(), onJumpToStep = {}, onExport = onExport, dismiss = dismiss)
 }
+

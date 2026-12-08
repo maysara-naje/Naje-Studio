@@ -1201,7 +1201,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         if (BotFeatureFlags.anyBotFlagEnabled && !focusCredits && !focusStore) {
             SetLabel(if (Lang.en) "Experimental" else "تجريبي")
             SetCard {
-                SetRow(if (Lang.en) "Naje Bot (Beta)" else "ناجي بوت (تجريبي)", Icons.Outlined.SmartToy, if (Lang.en) "Live tasks and event stream" else "المهام المباشرة وبث الأحداث") { botBetaOpen = true }
+                SetRow(if (Lang.en) "Naje Bot (Beta)" else "ناجي بوت (تجريبي)", Icons.Outlined.AutoAwesome, if (Lang.en) "Live tasks and event stream" else "المهام المباشرة وبث الأحداث") { botBetaOpen = true }
                 if (BotFeatureFlags.memoryEnabled) {
                     SetDivider()
                     SetRow(if (Lang.en) "What you know about me" else "شو بتعرف عني", Icons.Outlined.Psychology, if (Lang.en) "Typed memory, edit, delete & export" else "الذاكرة المصنّفة، التعديل، الحذف والتصدير") { botMemoryOpen = true }

@@ -465,7 +465,7 @@ fun BotComingSoonCard(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Outlined.SmartToy,
+                imageVector = Icons.Outlined.AutoAwesome,
                 contentDescription = null,
                 tint = Ink,
                 modifier = Modifier.size(22.dp),

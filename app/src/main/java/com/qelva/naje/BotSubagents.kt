@@ -106,7 +106,7 @@ enum class BotSubagentKind(val wire: String) {
         BUILD -> Icons.Outlined.Construction
         STUDIO -> Icons.Outlined.AutoAwesome
         CRITIC -> Icons.Outlined.RateReview
-        GENERAL -> Icons.Outlined.SmartToy
+        GENERAL -> Icons.Outlined.AutoAwesome
     }
 
     companion object {
@@ -291,7 +291,7 @@ enum class BotTranscriptEntryKind(val wire: String) {
 
     fun icon(): ImageVector = when (this) {
         MANAGER -> Icons.Outlined.Flag
-        SUBAGENT -> Icons.Outlined.SmartToy
+        SUBAGENT -> Icons.Outlined.AutoAwesome
         STEP -> Icons.Outlined.CheckCircle
         TOOL_CALL -> Icons.Outlined.Build
         TOOL_RESULT -> Icons.Outlined.TaskAlt

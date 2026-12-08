@@ -1101,7 +1101,7 @@ fun WebChatMessageBubble(
             }
         }
         m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove, m.id) }
-        m.proposal?.optJSONArray("questions")?.takeIf { m.kind == "clarify" }?.let { ClarifyCard(it, busy, onQuick, m.id) }
+        m.proposal?.optJSONArray("questions")?.takeIf { m.kind == "clarify" }?.let { ClarifyCard(it, busy, onQuick, m.id, replyText = m.text) }
         if (m.steps.isNotEmpty() && !hasTimeline(m)) StepList(m.steps)
         if (wantsReceipt(m, parseUi(m.text).second != null)) CostReceipt(m, PreviewFlags.screen == "receipt-open")
         ReplyCostAffordance(m, isStreaming)

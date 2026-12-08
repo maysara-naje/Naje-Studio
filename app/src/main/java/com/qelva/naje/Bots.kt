@@ -47,6 +47,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -2205,21 +2208,22 @@ private fun BotTaskTurn(
                         if (task.status == "running") {
                             InkCaret(blinking = !LocalStill.current)
                         }
-                        if (task.status != "running") {
-                            val extraActions = buildList {
-                                if (showRetry) add(Triple(Icons.Outlined.Refresh, b("إعادة", "Retry"), onRetry))
-                                if (isLatest) add(Triple(LuPencil, b("تعديل", "Edit"), onEdit))
-                                if (showSkill) add(Triple(LuSparkles, b("حفظ كمهارة", "Save as skill"), onSaveSkill))
-                            }
-                            BlackBubbleActionBar(
-                                visible = true,
-                                copyText = body,
-                                extraItems = extraActions,
-                                cost = task.usageCharged,
-                                onDismissBar = { activeBar?.value = null },
-                                inside = true,
-                            )
+                    }
+                    // Action bar (229): under the bubble, outside it, shown only after a tap.
+                    if (task.status != "running") {
+                        val extraActions = buildList {
+                            if (showRetry) add(Triple(Icons.Outlined.Refresh, b("إعادة", "Retry"), onRetry))
+                            if (isLatest) add(Triple(LuPencil, b("تعديل", "Edit"), onEdit))
+                            if (showSkill) add(Triple(LuSparkles, b("حفظ كمهارة", "Save as skill"), onSaveSkill))
                         }
+                        BlackBubbleActionBar(
+                            visible = barOpen,
+                            copyText = body,
+                            extraItems = extraActions,
+                            cost = task.usageCharged,
+                            onDismissBar = { activeBar?.value = null },
+                            inside = false,
+                        )
                     }
                 }
 
@@ -2341,15 +2345,20 @@ private fun BotTaskTurn(
                 }
 
                 // Keep Stop inline while actively running; retry/edit/skill live in the tap-below action bar when a reply exists.
-                if (showStop || (body.isBlank() && (showRetry || isLatest))) {
+                // A6 (229): from the moment of sending, a live thinking line (animated dots + the last 3–4 words
+                // of the bot's thinking) replaces the old «إيقاف / تعديل» text row; stop stays as a small square.
+                if (task.status == "running") {
+                    val thoughtSrc = task.steps.lastOrNull()?.let { stepTitle(it) }?.takeIf { it.isNotBlank() }
+                        ?: WorkLive.log.takeIf { it.isNotBlank() }
+                        ?: task.summary
+                    BotThinkingLine(thoughtSrc, if (showStop) onCancel else null)
+                }
+                if (!showStop && body.isBlank() && (showRetry || isLatest) && task.status != "running") {
                     Row(
                         Modifier.padding(top = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (showStop) {
-                            Text(b("إيقاف", "Stop"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onCancel))
-                        }
                         if (body.isBlank() && showRetry) {
                             Text(b("إعادة", "Retry"), color = W.ink, fontSize = 12.sp, textDecoration = TextDecoration.Underline, modifier = Modifier.clickable(onClick = onRetry))
                         }
@@ -3935,4 +3944,44 @@ private fun StepLine(t: String, done: Boolean, active: Boolean) = Row(Modifier.p
         modifier = Modifier.size(16.dp),
     )
     Text(t, color = if (active || done) Color.White else Color.White.copy(alpha = .4f), fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp))
+}
+
+
+/** A6 (229): live "thinking" line under a running bot reply — three pulsing dots + the latest 3–4 words of its thinking. */
+@Composable
+internal fun BotThinkingLine(thought: String, onStop: (() -> Unit)?) {
+    val still = LocalStill.current
+    val words = remember(thought) {
+        thought.lineSequence().map { it.trim() }.lastOrNull { it.isNotBlank() }.orEmpty()
+            .split(Regex("\\s+")).filter { it.isNotBlank() }.takeLast(4).joinToString(" ")
+    }
+    val tr = rememberInfiniteTransition(label = "botThinking")
+    val phase by tr.animateFloat(0f, 3f, infiniteRepeatable(tween(1200, easing = androidx.compose.animation.core.LinearEasing)), label = "dots")
+    Row(
+        Modifier.padding(top = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+            repeat(3) { i ->
+                val on = still || phase.toInt() == i
+                Box(Modifier.size(5.dp).clip(CircleShape).background(W.muted.copy(alpha = if (on) .9f else .3f)))
+            }
+        }
+        androidx.compose.animation.AnimatedContent(
+            targetState = words.ifBlank { b("يفكّر…", "Thinking…") },
+            transitionSpec = { androidx.compose.animation.fadeIn(tween(220)).togetherWith(androidx.compose.animation.fadeOut(tween(160))) },
+            label = "thinkingWords",
+            modifier = Modifier.weight(1f, fill = false),
+        ) { w ->
+            Text(w, color = W.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (onStop != null) {
+            Box(
+                Modifier.size(22.dp).clip(CircleShape).clickable(onClick = onStop)
+                    .semantics { contentDescription = b("إيقاف", "Stop") },
+                contentAlignment = Alignment.Center,
+            ) { Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(W.muted)) }
+        }
+    }
 }

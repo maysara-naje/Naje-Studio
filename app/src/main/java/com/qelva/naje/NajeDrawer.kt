@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -52,15 +53,16 @@ fun NajeDrawer(
             WIconBtn(Icons.Outlined.NotificationsNone, if (Lang.en) "Notifications" else "الإشعارات", size = 32.dp, glyph = 16.dp, tint = W.zinc700) { onNotif() }
             WIconBtn(LuPanelRight, if (Lang.en) "Close" else "إغلاق", size = 32.dp, glyph = 16.dp, tint = W.zinc700) { onClose() }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        // B (229): «محادثة جديدة» keeps its own lane — spacing below and the menu scroll is clipped so cards never ride over it.
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { WPrimaryButton(if (Lang.en) "New chat" else "محادثة جديدة") { onNewSpace() } }
             Box(Modifier.size(40.dp).then(if (tempOn) Modifier.clip(RoundedCornerShape(12.dp)).background(W.ink) else Modifier.najeGlass(12.dp, 4.dp)).clickable(onClick = onTemp), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.VisibilityOff, if (Lang.en) "Temporary chat" else "دردشة مؤقتة", Modifier.size(16.dp), tint = if (tempOn) W.inverse else W.ink) }
         }
         val dScroll = rememberScrollState()
         if (scrollBottom) LaunchedEffect(dScroll.maxValue) { if (dScroll.maxValue > 0) dScroll.scrollTo(dScroll.maxValue) }
-        Column(Modifier.weight(1f).verticalScroll(dScroll).padding(horizontal = 12.dp)) {
-            Spacer(Modifier.height(12.dp))
+        Column(Modifier.weight(1f).clipToBounds().verticalScroll(dScroll).padding(horizontal = 12.dp)) {
+            Spacer(Modifier.height(4.dp))
             val modes = buildList {
                 add(Triple("image", if (Lang.en) "Image" else "صورة", LuImage))
                 add(Triple("video", if (Lang.en) "Video" else "فيديو", LuFilm))

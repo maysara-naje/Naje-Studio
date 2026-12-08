@@ -49,6 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -2057,6 +2059,11 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 itemsIndexed(msgs, key = { _, it -> it.id }) { i, m ->
+                // Build bug (229): a resend/reconnect can echo the same user line twice in a row — show it once.
+                if (isBlackBubbleStudio && m.role == "user" && m.media.isEmpty() && m.text.isNotBlank()) {
+                    val prev = msgs.subList(0, i).lastOrNull { !(it.role == "assistant" && it.text.isBlank() && it.media.isEmpty()) }
+                    if (prev != null && prev.role == "user" && prev.text.trim() == m.text.trim()) return@itemsIndexed
+                }
                 if (i == 0 || dayLabel(m.at) != dayLabel(msgs[i - 1].at)) {
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
@@ -2716,15 +2723,15 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     if (sheet) {
         val groups = buildList {
             add(MenuGroup(null, buildList {
-                add(MenuRow(Icons.Outlined.Image, if (Lang.en) "Photo album" else "الألبوم", if (Lang.en) "Choose from photo gallery" else "اختر صوراً من معرض الصور") {
+                add(MenuRow(Icons.Outlined.Image, if (Lang.en) "Upload image" else "رفع صورة", if (Lang.en) "From the album" else "من الألبوم") {
                     sheet = false
                     galLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 })
-                add(MenuRow(Icons.Outlined.PhotoCamera, if (Lang.en) "Open camera" else "فتح الكاميرا", if (Lang.en) "Take a photo" else "التقط صورة بالكاميرا") {
+                add(MenuRow(Icons.Outlined.PhotoCamera, if (Lang.en) "Open the camera" else "فتح الكاميرا", if (Lang.en) "A photo from the camera" else "صورة من الكاميرا") {
                     sheet = false
                     openCamera()
                 })
-                add(MenuRow(LuPaperclip, if (Lang.en) "Attach a file" else "إرفاق ملف", if (Lang.en) "PDFs, docs, or code" else "PDF، مستندات، أو كود") {
+                add(MenuRow(LuPaperclip, if (Lang.en) "Attach a file" else "إرفاق ملف", if (Lang.en) "A document or media" else "مستند أو وسائط") {
                     sheet = false
                     onAttach()
                 })
@@ -2738,7 +2745,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                     m + if (k == 0 && autoMode == null) (if (Lang.en) " (default)" else " (الافتراضي)") else "", modeSub(m), on = m == mode) { onMode(m); sheet = false } }))
             addAll(menu.map { g -> g.copy(rows = g.rows.map { r -> r.copy(onClick = { sheet = false; r.onClick() }) }) })
         }
-        ComposerSheet(groups, note) { sheet = false }
+        AttachPopover(groups, note) { sheet = false }
     }
 }
 
@@ -2764,6 +2771,68 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 }
             }
             note?.let { Text(it, Modifier.padding(start = 4.dp, top = 10.dp), color = W.icon, fontSize = 12.sp) }
+        }
+    }
+}
+
+/** A12 (229): website NajeImageAttachmentMenu — a compact 240dp card that opens just above the + button
+ *  (.naje-attach-sheet: p-6, rounded-16, white / #121214, zinc border, soft shadow; rows min-h 44, rounded-12). */
+@Composable fun AttachPopover(groups: List<MenuGroup>, note: String?, dismiss: () -> Unit) {
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    val gap = with(dens) { 8.dp.roundToPx() }
+    val provider = remember(gap) {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect,
+                windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                popupContentSize: androidx.compose.ui.unit.IntSize,
+            ): androidx.compose.ui.unit.IntOffset {
+                val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+                val x = (if (rtl) anchorBounds.right - popupContentSize.width - gap else anchorBounds.left + gap)
+                    .coerceIn(gap, (windowSize.width - popupContentSize.width - gap).coerceAtLeast(gap))
+                var y = anchorBounds.top - popupContentSize.height - gap
+                if (y < gap) y = gap
+                return androidx.compose.ui.unit.IntOffset(x, y)
+            }
+        }
+    }
+    val anim = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { anim.animateTo(1f, tween(160, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    androidx.compose.ui.window.Popup(popupPositionProvider = provider, onDismissRequest = dismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
+        Column(
+            Modifier
+                .graphicsLayer { alpha = anim.value; scaleX = .6f + .4f * anim.value; scaleY = .6f + .4f * anim.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f) }
+                .width(240.dp)
+                .heightIn(max = 460.dp)
+                .shadow(20.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x33000000), spotColor = Color(0x55000000))
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (IsDark) Color(0xFF121214) else Color.White)
+                .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(16.dp))
+                .verticalScroll(rememberScrollState())
+                .padding(6.dp),
+        ) {
+            groups.forEachIndexed { gi, g ->
+                if (gi > 0) Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(if (IsDark) Color(0xFF27272A) else Color(0xFFF4F4F5)))
+                g.title?.let { Text(it, Modifier.padding(start = 10.dp, top = 6.dp, bottom = 4.dp), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                g.rows.forEach { r ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+                            .background(if (r.on) W.ink.copy(alpha = .06f) else Color.Transparent)
+                            .clickable(onClick = r.onClick).padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(r.icon, null, Modifier.size(18.dp), tint = W.ink)
+                        Column(Modifier.weight(1f)) {
+                            Text(r.title, color = W.ink, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (r.sub.isNotBlank()) Text(r.sub, color = W.muted, fontSize = 11.sp, maxLines = 2, lineHeight = 15.sp)
+                        }
+                        if (r.on) Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = W.ink)
+                    }
+                }
+            }
+            note?.let { Text(it, Modifier.padding(start = 10.dp, top = 6.dp, bottom = 4.dp), color = W.icon, fontSize = 11.sp) }
         }
     }
 }
@@ -2820,6 +2889,8 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         buildChrome -> Modifier.padding(end = 28.dp).clip(RoundedCornerShape(16.dp)).background(Raised).padding(horizontal = 14.dp, vertical = 10.dp)
         else -> Modifier.fillMaxWidth()
     }
+    // Build bug (229): no empty black blob — a reply with no text yet (or only a result card) draws no bubble.
+    val bubbleEmpty = useBlackBubble && m.kind != "note" && m.memoryNotes.isEmpty() && parseUi(stripRepeatedWelcomeBack(m.text)).first.isBlank()
     Column(Modifier.fillMaxWidth().semantics { contentDescription = tr(R.string.s_766df3f4) }.bringIntoViewRequester(topReq), horizontalAlignment = Alignment.Start) {
         if (useBlackBubble && (m.thought.isNotBlank() || m.steps.isNotEmpty() || (busy && m.text.isBlank()))) {
             AgentThinkingIcon(
@@ -2830,10 +2901,10 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 modifier = Modifier.padding(bottom = 4.dp),
             )
         }
-        Column(bubbleMod) {
+        Column(if (bubbleEmpty) Modifier else bubbleMod) {
             CompositionLocalProvider(
-                LocalOnDarkBubble provides useBlackBubble,
-                LocalContentColor provides if (useBlackBubble) Color.White else Ink,
+                LocalOnDarkBubble provides (useBlackBubble && !bubbleEmpty),
+                LocalContentColor provides if (useBlackBubble && !bubbleEmpty) Color.White else Ink,
             ) {
         if (m.kind == "error") Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
@@ -2855,7 +2926,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         // A7 (release 226): action bar lives UNDER the message, hidden until the bubble is tapped; the latest reply keeps it visible like the website.
         if (useBlackBubble && m.kind != "note" && m.text.isNotBlank() && !isStreaming) {
             BlackBubbleActionBar(
-                visible = latest || activeBar?.value == m.id || PreviewFlags.preview,
+                visible = activeBar?.value == m.id || PreviewFlags.preview,
                 copyText = m.text,
                 voted = voted,
                 onVote = onVote,
@@ -2886,7 +2957,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         if (false && m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {
             m.quick.forEach { q -> SuggestionChip({ onQuick(q) }, { Text(q) }, Modifier.padding(end = 8.dp)) } }
         m.proposal?.takeIf { m.kind == "proposal" }?.let { ProposalCard(it, busy, onApprove, m.id) }
-        m.proposal?.optJSONArray("questions")?.takeIf { m.kind == "clarify" }?.let { ClarifyCard(it, busy, onQuick, m.id) }
+        m.proposal?.optJSONArray("questions")?.takeIf { m.kind == "clarify" }?.let { ClarifyCard(it, busy, onQuick, m.id, replyText = m.text) }
         if (m.steps.isNotEmpty() && !hasTimeline(m) && !useBlackBubble) StepList(m.steps)
         if (wantsReceipt(m, parseUi(m.text).second != null)) CostReceipt(m, PreviewFlags.screen == "receipt-open")
         ReplyCostAffordance(m, isStreaming)
@@ -3111,7 +3182,11 @@ private val clarifyDone = mutableStateMapOf<Long, Boolean>()
 private val clarifyStoredAnswers = mutableStateMapOf<Long, Map<Int, List<String>>>()
 
 @Composable
-fun ClarifyCard(qs: JSONArray, busy: Boolean, onSend: (String) -> Unit, msgId: Long? = null) {
+fun ClarifyCard(qs: JSONArray, busy: Boolean, onSend: (String) -> Unit, msgId: Long? = null, replyText: String = "") {
+    // A9 (229): the reply bubble already says the question — don't repeat it as the card's question title.
+    fun norm(t: String) = t.replace(Regex("[\\s\\p{Punct}؟،]+"), " ").trim().lowercase()
+    val replyNorm = remember(replyText) { norm(replyText) }
+    fun dupOfReply(q: String) = replyNorm.isNotBlank() && norm(q).let { it.isNotBlank() && replyNorm.contains(it) }
     val qsKey = remember(qs) { qs.toString() }
     val items = remember(qsKey) { clarifyItems(qs) }
     if (items.isEmpty()) return
@@ -3147,7 +3222,7 @@ fun ClarifyCard(qs: JSONArray, busy: Boolean, onSend: (String) -> Unit, msgId: L
             val q = items.getOrNull(i) ?: return@AnimatedContent
             val multi = q.optBoolean("multi"); val picked = answers[i].orEmpty()
             Column {
-                Text(q.optString("question"), color = Ink, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 10.dp))
+                if (!dupOfReply(q.optString("question"))) Text(q.optString("question"), color = Ink, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 10.dp))
                 @OptIn(ExperimentalLayoutApi::class) FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     opts(q).forEach { o -> val on = o in picked
                         Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(12.dp)).background(if (on) Ink else Field).border(1.dp, if (on) Ink else Line, RoundedCornerShape(12.dp))

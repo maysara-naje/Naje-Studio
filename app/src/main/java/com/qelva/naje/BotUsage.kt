@@ -26,7 +26,7 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.*
@@ -1541,7 +1541,7 @@ fun BotPlanLimitsCard(
                     .najeGlass(radius = 10.dp, lift = 0.dp, variant = NajeGlassVariant.WELL),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.SmartToy, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -1711,7 +1711,7 @@ fun BotPlanLimitsCard(
                             usedText = currUsage?.computerMinutesUsed?.let { formatMinutesValue(it, en) },
                         )
                         BotPlanLimitMetricRow(
-                            icon = Icons.Outlined.SmartToy,
+                            icon = Icons.Outlined.AutoAwesome,
                             label = bu("عدد البوتات", "Bots"),
                             valueText = when {
                                 "maxBots" in lim.unlimitedKeys -> unlimited
@@ -2531,7 +2531,7 @@ private fun BotUsageByBotSection(rows: List<BotUsageBotRow>) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Outlined.SmartToy, contentDescription = null, tint = Ink, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = Ink, modifier = Modifier.size(16.dp))
                     Text(
                         text = row.botName,
                         color = Ink,

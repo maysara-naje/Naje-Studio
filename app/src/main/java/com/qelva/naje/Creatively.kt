@@ -1517,17 +1517,18 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                                         if (dark) Color(0xCC18181B) else Color.White
                                     },
                                     border = BorderStroke(if (on) 1.5.dp else 1.dp, if (on) accent else twBorder),
-                                    shadowElevation = if (on && !dark) 2.dp else 0.dp,
+                                    shadowElevation = 0.dp,
                                 ) {
                                     Column(Modifier.padding(14.dp)) {
                                         Box(
                                             Modifier
                                                 .size(34.dp)
                                                 .clip(RoundedCornerShape(10.dp))
-                                                .background(if (on) accent else accent.copy(alpha = if (dark) 0.16f else 0.10f)),
+                                                // 229: no filled inner square on the selected card — the card border/tint marks the choice.
+                                                .background(if (on) Color.Transparent else accent.copy(alpha = if (dark) 0.16f else 0.10f)),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            Icon(mc.icon, null, Modifier.size(18.dp), tint = if (on) Color.White else accent)
+                                            Icon(mc.icon, null, Modifier.size(if (on) 22.dp else 18.dp), tint = accent)
                                         }
                                         Text(
                                             WebData.t(ctx, mc.titleKey, mc.titleFb),

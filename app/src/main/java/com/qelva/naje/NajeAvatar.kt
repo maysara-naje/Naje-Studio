@@ -1,8 +1,10 @@
 package com.qelva.naje
 
-import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material.icons.outlined.Campaign
 import androidx.compose.material.icons.outlined.Build
 import android.content.ClipData
 import android.content.Context
@@ -1282,11 +1284,14 @@ fun NajeAvatarStudio(
 
 /** Line icon for studios that must not show a face avatar (owner 12/07). Null keeps the regular Naje avatar. */
 fun studioGlyph(agent: String?): androidx.compose.ui.graphics.vector.ImageVector? = when (agent?.trim()?.lowercase()) {
-    "agent", "naje_agent", "autonoma" -> androidx.compose.material.icons.Icons.Outlined.SmartToy
+    "agent", "naje_agent", "autonoma" -> androidx.compose.material.icons.Icons.Outlined.AutoAwesome
     "developer", "dev", "code", "naje_dev" -> androidx.compose.material.icons.Icons.Outlined.Terminal
-    "brand", "naje_brand" -> androidx.compose.material.icons.Icons.Outlined.Campaign
+    "brand", "naje_brand" -> androidx.compose.material.icons.Icons.Outlined.Palette
     "build", "naje_build", "builder" -> androidx.compose.material.icons.Icons.Outlined.Build
-    else -> null
+    "cv", "naje_cv", "resume" -> androidx.compose.material.icons.Icons.Outlined.Description
+    "prompt", "naje_prompt" -> androidx.compose.material.icons.Icons.Outlined.EditNote
+    // 229: no face icons anywhere — every other built-in agent gets the Naje line mark.
+    else -> androidx.compose.material.icons.Icons.Outlined.AutoAwesome
 }
 
 @Composable

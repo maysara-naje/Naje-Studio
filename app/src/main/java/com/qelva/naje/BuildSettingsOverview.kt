@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -131,23 +130,6 @@ private fun formatBytes(bytes: Long): String = when {
         if (UserFlags.motion || BrandMotionFlags.fromBuildVisible(preview)) {
             BsMotionAdCard(pid = pid, siteName = name.ifBlank { data.optString("name") }, currentVersion = data.optInt("current_version", 1), preview = preview)
         }
-        BsProjectKeyCard(pid = pid, preview = preview)
-    }
-}
-
-/** The project's own Naje API key: auto-created server-side, fingerprint only, managed from the Naje API tab. */
-@Composable private fun BsProjectKeyCard(pid: String, preview: Boolean) {
-    val sample = JSONObject().put("prefix", "nk_live_ab12").put("last4", "9z8y").put("created_at", 1767225600L).put("revoked", false)
-    val load = bsLoad(if (preview) null else "/build/projects/$pid/key", preview, sample)
-    val k = load.data ?: return
-    BsCard(title = L("مفتاح Naje API للمشروع", "Project Naje API key")) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("${k.optString("prefix")}…${k.optString("last4")}", Modifier.weight(1f), color = W.ink, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
-            if (k.optBoolean("revoked")) BsBadge(L("ملغي", "Revoked"), tone = W.rose) else BsBadge(L("فعال", "Active"), tone = W.emerald)
-        }
-        Text(
-            L("بيُنشأ تلقائياً لهاد المشروع وبيُدار من تبويب Naje API.", "Auto-created for this project and managed from the Naje API tab."),
-            color = W.muted, fontSize = 11.sp)
     }
 }
 

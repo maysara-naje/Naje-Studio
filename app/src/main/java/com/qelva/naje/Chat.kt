@@ -210,6 +210,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     val autoMode = if (isAgent || isDeveloper) autoModeLabel() else null
     var mode by remember { mutableStateOf(autoMode ?: studio?.modes?.firstOrNull() ?: tr(R.string.s_b9dae952)) }
     var decidedMode by remember { mutableStateOf<String?>(null) }
+    // 226 item D: Build work line (apk / aab / web). Null until the user picks it in the «اختر خط العمل» sheet on first send.
+    var workLine by remember { mutableStateOf<String?>(null) }
+    var lineSheetText by remember { mutableStateOf<String?>(null) }
     var stopReq by remember { mutableStateOf(false) }
     val najeComputer = rememberNajeComputerState(studio?.id to (chatIdIn ?: localId))
     var tier by remember { mutableStateOf(if (isBuild || isAgent || isDeveloper || isUiDesign) ("Naje Core" to "core") else TIERS[0]) }
@@ -713,6 +716,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     }
     fun send(text: String, again: Boolean = false) {
         val raw = text.trim(); if (raw.isEmpty()) return
+        if (isBuild && !preview && !again && !busy && workLine == null) { lineSheetText = raw; return }
         SessionGreeting.shown = true
         // Deleting history is destructive: only do it after every gate below has passed.
         fun applyPendingEdit() {
@@ -904,7 +908,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     .put("type", "ui")
                     .put("mode", if (isPlanMode) "plan" else "build")
                     // OWNER-EDITS-1206 #52: project target chosen in the Build box (web or app).
-                    .put("target", if (isBuild && (mode == "تطبيق" || mode.equals("App", ignoreCase = true))) "app" else "web")
+                    .put("target", if (isBuild && (workLine == "apk" || workLine == "aab")) "app" else "web")
+                    .put("workLine", if (isBuild) (workLine ?: "web") else "web")
                     .put("model", tier.second ?: "core")
                     .put("history", history)
                     .put("files", filesArr)
@@ -2344,8 +2349,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 )
             }
         }
+        lineSheetText?.let { pending -> WorkLineSheet({ lineSheetText = null }) { ln -> workLine = ln; lineSheetText = null; send(pending) } }
         Composer(input, { input = it }, busy && !detached, studio, mode, { mode = it; decidedMode = null }, tier, { tier = it }, onAttach = { picker.launch(arrayOf("*/*")) },
-            onAttachUris = ::attachUris,
+            onAttachUris = ::attachUris, workLine = workLine, onWorkLine = { workLine = it },
             tiers = if (isDeveloper) DEV_TIERS else if (isBuild || isUiDesign || isAgent) listOf("Naje Core" to "core", "Naje Max" to "max") else TIERS,
             tierChipLabel = if (isDeveloper) devTierChipLabel(tier.first, thinkingLevel) else null,
             onTierChipClick = if (isDeveloper) ({ showModelSheet = true }) else null,
@@ -2438,7 +2444,7 @@ fun modeSub(m: String): String = when (m) {
 fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: Studio?, mode: String, onMode: (String) -> Unit,
              tier: Pair<String, String?>, onTier: (Pair<String, String?>) -> Unit, onAttach: () -> Unit = {}, tiers: List<Pair<String, String?>> = TIERS,
              menu: List<MenuGroup> = emptyList(), note: String? = null, modeRows: Boolean = true, autoMode: String? = null, glass: Boolean = false, solid: Boolean = false, holdSend: Boolean = false, liveHint: String = "", onStop: (() -> Unit)? = null, onAttachUris: ((List<Uri>) -> Unit)? = null,
-             tierChipLabel: String? = null, onTierChipClick: (() -> Unit)? = null, najeComputer: NajeComputerState? = null, onSendComputerPrompt: ((String) -> Unit)? = null, onOpenSkills: (() -> Unit)? = null, onSend: () -> Unit) {
+             tierChipLabel: String? = null, onTierChipClick: (() -> Unit)? = null, najeComputer: NajeComputerState? = null, onSendComputerPrompt: ((String) -> Unit)? = null, onOpenSkills: (() -> Unit)? = null, workLine: String? = null, onWorkLine: (String) -> Unit = {}, onSend: () -> Unit) {
     // t413u: an uncluttered box. Text on top; one tool row: visual LEFT send + mic, visual RIGHT model chip + "+". Everything else is in the + sheet.
     LaunchedEffect(input.isNotBlank()) { if (input.isNotBlank()) Backend.warm() }   // warm the server while the user types
     val ctx = LocalContext.current
@@ -2628,9 +2634,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         val primaryLabel = if (studio?.id == "uidesign") (if (Lang.en) "Design" else "تصميم") else (if (Lang.en) "Build" else "بناء")
                         // OWNER-EDITS-1206 #52: Build box offers Web / App (the project target) instead of Plan / Build. UI Design keeps Design / Plan.
                         val isBuildStudio = studio?.id != "uidesign"
-                        val webLabel = if (Lang.en) "Web" else "ويب"
-                        val appLabel = if (Lang.en) "App" else "تطبيق"
-                        val isApp = mode == appLabel || mode.equals("App", ignoreCase = true)
+                        val lineLabel = if (Lang.en) "Work line" else "خط العمل"
+                        val isApp = workLine == "apk" || workLine == "aab"
                         val pillIcon = if (studio?.id == "uidesign") LuLayoutPanel else if (isApp) LuSmartphone else LuGlobe
                         var modeOpen by remember { mutableStateOf(false) }
                         Box {
@@ -2639,14 +2644,15 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                 .clickable { modeOpen = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("▼", color = mute, fontSize = 9.sp)
                                 Spacer(Modifier.width(4.dp))
-                                Text(if (isBuildStudio) (if (isApp) appLabel else webLabel) else if (isPlan) planLabel else primaryLabel, color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text(if (isBuildStudio) lineLabel else if (isPlan) planLabel else primaryLabel, color = W.zinc700, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.width(4.dp))
                                 Icon(pillIcon, null, Modifier.size(14.dp), tint = W.zinc700)
                             }
                             DropdownMenu(modeOpen, { modeOpen = false }) {
                                 if (isBuildStudio) {
-                                    DropdownMenuItem({ Text(webLabel) }, { onMode(webLabel); modeOpen = false })
-                                    DropdownMenuItem({ Text(appLabel) }, { onMode(appLabel); modeOpen = false })
+                                    DropdownMenuItem({ Text(if (Lang.en) "APK app" else "تطبيق APK") }, { onWorkLine("apk"); modeOpen = false })
+                                    DropdownMenuItem({ Text(if (Lang.en) "AAB app" else "تطبيق AAB") }, { onWorkLine("aab"); modeOpen = false })
+                                    DropdownMenuItem({ Text(if (Lang.en) "Website" else "موقع ويب") }, { onWorkLine("web"); modeOpen = false })
                                 } else {
                                     DropdownMenuItem({ Text(primaryLabel) }, { onMode(primaryLabel); modeOpen = false })
                                     DropdownMenuItem({ Text(planLabel) }, { onMode(planLabel); modeOpen = false })
@@ -4773,6 +4779,31 @@ private fun DevEmptyChat(modifier: Modifier, pick: (String) -> Unit, onZip: () -
             Icon(Icons.Outlined.Upload, null, Modifier.size(14.dp), tint = if (IsDark) Color(0xFF34D399) else Color(0xFF059669))
             Spacer(Modifier.width(8.dp))
             Text(if (Lang.en) "Attach a project ZIP for smart review" else "أرفق ملف مشروع ZIP للفحص الذكي", color = label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+
+/** Release 226 item D: sheet shown on the first Build send to pick the work line (APK app, AAB app, website). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WorkLineSheet(dismiss: () -> Unit, pick: (String) -> Unit) {
+    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Bar, dragHandle = { NajeGrabber() }) {
+        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (Lang.en) "Choose the work line" else "اختر خط العمل", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            @Composable fun opt(ic: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, key: String) {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised).clickable { pick(key) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(ic, null, Modifier.size(22.dp), tint = Ink)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(sub, color = Muted, fontSize = 12.sp)
+                    }
+                }
+            }
+            opt(LuSmartphone, if (Lang.en) "APK app" else "تطبيق APK", if (Lang.en) "Install file to test on a phone" else "ملف تثبيت للتجربة على الجوال", "apk")
+            opt(Icons.Outlined.Inventory2, if (Lang.en) "AAB app" else "تطبيق AAB", if (Lang.en) "Bundle for Google Play" else "حزمة للنشر على Google Play", "aab")
+            opt(LuGlobe, if (Lang.en) "Website" else "موقع ويب", if (Lang.en) "A live site on the web" else "موقع حي على الويب", "web")
         }
     }
 }

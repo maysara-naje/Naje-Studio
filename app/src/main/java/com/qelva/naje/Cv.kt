@@ -2049,8 +2049,11 @@ private fun CvEmptyState(bottomPadding: androidx.compose.ui.unit.Dp, onSelectPro
                 StarterCard(CV_SUGGESTED_PROMPTS[3], Modifier.weight(1f))
             }
             // max-sm:last:col-span-2 max-sm:last:w-[calc(50%-3px)] max-sm:last:mx-auto
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                StarterCard(CV_SUGGESTED_PROMPTS[4], Modifier.fillMaxWidth(0.5f))
+            // 229: the ATS starter was removed (Issue #2) — only draw a 5th card when one exists.
+            CV_SUGGESTED_PROMPTS.getOrNull(4)?.let { p ->
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    StarterCard(p, Modifier.fillMaxWidth(0.5f))
+                }
             }
         }
     }

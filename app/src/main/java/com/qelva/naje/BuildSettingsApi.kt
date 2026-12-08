@@ -162,7 +162,7 @@ internal fun BsApi(preview: Boolean) {
 
     BsCard(
         title = L("مفتاح جديد", "New key"),
-        desc = L("المفتاح بيشتغل مع مكتبات OpenAI: بدّل الرابط الأساسي بـ /v1 تبعنا وحط المفتاح.", "The key works with OpenAI SDKs: change the base URL to our /v1 and set the key.")
+        desc = L("المفتاح متوافق مع المكتبات القياسية: بدّل الرابط الأساسي بـ /v1 تبعنا وحط المفتاح.", "The key works with standard SDKs: change the base URL to our /v1 and set the key.")
     ) {
         BsField(label = L("اسم المفتاح", "Key name"), value = newName, onChange = { newName = it.take(60) })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

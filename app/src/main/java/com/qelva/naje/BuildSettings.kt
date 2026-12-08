@@ -104,7 +104,7 @@ internal class BsLoad(val data: JSONObject?, val loading: Boolean, val error: St
 @Composable internal fun BsLoading() { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), color = W.ink, strokeWidth = 2.dp) } }
 
 private val SECTIONS = listOf("overview" to ("نظرة عامة" to "Overview"), "design" to ("التصميم" to "Design"), "publish" to ("النشر والنطاق" to "Publish"), "seo" to ("SEO ومشاركة" to "SEO"),
-    "versions" to ("النسخ والرجوع" to "Versions"), "analytics" to ("الإحصاءات" to "Analytics"), "ai" to ("الذكاء وقواعد المشروع" to "AI & rules"))
+    "versions" to ("النسخ والرجوع" to "Versions"), "analytics" to ("الإحصاءات" to "Analytics"), "ai" to ("الذكاء وقواعد المشروع" to "AI & rules"), "api" to ("Naje API" to "Naje API"))
 
 @Composable fun NajeBuildSettingsUi(modifier: Modifier = Modifier, preview: Boolean = false, onPreview: () -> Unit = {}, onCode: () -> Unit = {}, onBack: () -> Unit = onPreview, startSection: String = "overview") {
     val ctx = LocalContext.current
@@ -130,18 +130,19 @@ private val SECTIONS = listOf("overview" to ("نظرة عامة" to "Overview"),
             }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (pid == null) {
+            if (pid == null && section != "api") {
                 BsCard { Text(L("ابنِ موقعك أول وبعدها بتظهر كل الإعدادات هون", "Build your site first and every setting shows up here"), color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text(L("التصميم والنشر والنطاق وSEO والنسخ والإحصاءات مرتبطة بمشروعك الحقيقي.", "Design, publishing, SEO, versions and analytics are tied to your real project."), color = W.muted, fontSize = 12.sp)
                     BsBtn(L("ارجع للمحادثة", "Back to chat"), onBack, primary = true) }
             } else when (section) {
-                "overview" -> BsOverview(pid, preview)
-                "design" -> BsDesign(pid, preview)
-                "publish" -> BsPublish(pid, preview)
-                "seo" -> BsSeo(pid, preview)
-                "versions" -> BsVersions(pid, preview)
-                "analytics" -> BsStats(pid, preview)
-                "ai" -> BsAi(pid, preview)
+                "overview" -> BsOverview(pid!!, preview)
+                "design" -> BsDesign(pid!!, preview)
+                "publish" -> BsPublish(pid!!, preview)
+                "seo" -> BsSeo(pid!!, preview)
+                "versions" -> BsVersions(pid!!, preview)
+                "analytics" -> BsStats(pid!!, preview)
+                "ai" -> BsAi(pid!!, preview)
+                "api" -> BsApi(preview)
             }
             Spacer(Modifier.height(24.dp))
         }

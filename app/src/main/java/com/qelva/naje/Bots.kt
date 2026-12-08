@@ -10,7 +10,6 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
-import android.speech.RecognizerIntent
 import android.util.Base64
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -1659,6 +1658,7 @@ private fun BotChat(
     val chatLifecycle = LocalLifecycleOwner.current.lifecycle
 
     var input by remember { mutableStateOf("") }
+    val dictation = rememberNajeDictation(input) { input = it }
     var attachedItems by remember(bot.id) { mutableStateOf<List<BotComposerAttachment>>(emptyList()) }
     var query by remember { mutableStateOf("") }
     var more by remember { mutableStateOf(false) }
@@ -1675,11 +1675,6 @@ private fun BotChat(
         )
     }
 
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { said ->
-            input = if (input.isBlank()) said else input.trimEnd() + " " + said
-        }
-    }
 
     val addUri: (Uri?) -> Unit = addUri@{ uri ->
         if (uri == null) return@addUri
@@ -1921,7 +1916,7 @@ private fun BotChat(
                 }
                 BotRtlComposer(
                     value = input,
-                    onValueChange = { input = it },
+                    onValueChange = { if (dictation.active || dictation.interimText.isNotBlank()) dictation.cancel(); input = it },
                     placeholder = b("اسأل ${bot.name}", "Ask ${bot.name}"),
                     attachments = attachedItems.map { att ->
                         if (att.imageDataUrl != null) {
@@ -1935,6 +1930,7 @@ private fun BotChat(
                     },
                     onSend = {
                         Haptic.confirm(view)
+                        if (dictation.active) input = dictation.commitAndStop()
                         val attLines = attachedItems.map { a ->
                             b("الملف على الكمبيوتر: ${a.serverPath}", "File on the computer: ${a.serverPath}")
                         }
@@ -1942,12 +1938,8 @@ private fun BotChat(
                         attachedItems = emptyList()
                         send(combined)
                     },
-                    onMic = {
-                        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en" else "ar")
-                        runCatching { speech.launch(i) }
-                    },
+                    onMic = { dictation.toggle() },
+                    micActive = dictation.active,
                     onAttach = { attachFile.launch("*/*") },
                     onGallery = { attachFile.launch("image/*") },
                     onCamera = {
@@ -1984,6 +1976,7 @@ internal fun BotRtlComposer(
     placeholder: String,
     onSend: () -> Unit,
     onMic: () -> Unit,
+    micActive: Boolean = false,
     onAttach: (() -> Unit)? = null,
     onCamera: (() -> Unit)? = null,
     onGallery: (() -> Unit)? = null,
@@ -2043,10 +2036,10 @@ internal fun BotRtlComposer(
                     }
                     Spacer(Modifier.width(4.dp))
                     Box(
-                        Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onMic),
+                        Modifier.size(36.dp).clip(CircleShape).background(if (micActive) Color(0xFFEF4444) else Color.Transparent).clickable(onClick = onMic),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(LuMic, b("صوت", "Voice"), tint = W.icon, modifier = Modifier.size(18.dp))
+                        Icon(LuMic, b("صوت", "Voice"), tint = if (micActive) Color.White else W.icon, modifier = Modifier.size(18.dp))
                     }
 
                     // CENTER: Text input in natural locale direction

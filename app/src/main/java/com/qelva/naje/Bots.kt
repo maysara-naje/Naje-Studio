@@ -1707,6 +1707,8 @@ private fun BotChat(
         }
     }
     val attachFile = rememberLauncherForActivityResult(ActivityResultContracts.GetContent(), addUri)
+    // OWNER-EDITS-1206 #41: the album button opens the gallery (Photo Picker), not the file manager.
+    val pickGallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia(), addUri)
     var camUri by remember { mutableStateOf<Uri?>(null) }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) addUri(camUri) }
 
@@ -1943,7 +1945,7 @@ private fun BotChat(
                     onMic = { dictation.toggle() },
                     micActive = dictation.active,
                     onAttach = { attachFile.launch("*/*") },
-                    onGallery = { attachFile.launch("image/*") },
+                    onGallery = { pickGallery.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     onCamera = {
                         runCatching {
                             val f = File(File(ctx.cacheDir, "cam").apply { mkdirs() }, "bot-${System.currentTimeMillis()}.jpg")

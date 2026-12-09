@@ -1931,7 +1931,8 @@ fun PromptStudio(preview: Boolean) {
         }
     }
 
-    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+    // OWNER-EDITS-1206 #41: images come from the gallery (Photo Picker), not the file manager.
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { uris ->
         ingestUris(uris)
     }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -2890,7 +2891,7 @@ fun PromptStudio(preview: Boolean) {
                         imageIntent = imageIntent,
                         onImageIntentChange = { imageIntent = it },
                         onRemoveAttachment = { idx -> if (idx in attachments.indices) attachments.removeAt(idx) },
-                        onPickImage = { imagePicker.launch("image/*") },
+                        onPickImage = { imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         onPickFile = {
                             filePicker.launch(
                                 arrayOf(

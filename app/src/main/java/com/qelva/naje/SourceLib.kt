@@ -2026,7 +2026,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
     val docPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) uploadUri(uri, asImage = false)
     }
-    val imgPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val imgPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) uploadUri(uri, asImage = true)
     }
     // OWNER-EDITS-1206 #41: gallery photo picker, not the file browser.
@@ -2929,7 +2929,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(cardBg)
                                 .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
-                                .clickable(enabled = !adding) { imgPicker.launch("image/*") }
+                                .clickable(enabled = !adding) { imgPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
                                 .padding(horizontal = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),

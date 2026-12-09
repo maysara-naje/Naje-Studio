@@ -740,7 +740,7 @@ fun AgentSourcesTabView(
     }
 
     val docPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { it?.let { u -> readUri(u, false) } }
-    val imgPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { it?.let { u -> readUri(u, true) } }
+    val imgPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let { u -> readUri(u, true) } }
 
     Column(modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
         // Header banner + 4 add action pills
@@ -776,7 +776,7 @@ fun AgentSourcesTabView(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 AssistChip({ docPicker.launch("text/*") }, { Text(al("ارفع ملف", "Upload doc"), fontSize = 12.sp) }, leadingIcon = { Icon(Icons.Outlined.Description, null, Modifier.size(16.dp)) })
-                AssistChip({ imgPicker.launch("image/*") }, { Text(al("صورة أو شعار", "Logo / image"), fontSize = 12.sp) }, leadingIcon = { Icon(Icons.Outlined.Image, null, Modifier.size(16.dp)) })
+                AssistChip({ imgPicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { Text(al("صورة أو شعار", "Logo / image"), fontSize = 12.sp) }, leadingIcon = { Icon(Icons.Outlined.Image, null, Modifier.size(16.dp)) })
                 AssistChip({ adding = "link" }, { Text(al("ضِف رابط", "Add link"), fontSize = 12.sp) }, leadingIcon = { Icon(Icons.Outlined.Link, null, Modifier.size(16.dp)) })
                 AssistChip({ adding = "text" }, { Text(al("اكتب موجز", "Write brief"), fontSize = 12.sp) }, leadingIcon = { Icon(Icons.Outlined.EditNote, null, Modifier.size(16.dp)) })
             }
@@ -1693,13 +1693,13 @@ fun AgentSourcesSheet(
         }
     }
     val doc = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { it?.let { u -> read(u, false) } }
-    val img = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { it?.let { u -> read(u, true) } }
+    val img = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let { u -> read(u, true) } }
     ModalBottomSheet(dismiss, containerColor = Bar) {
         Column(Modifier.padding(horizontal = 22.dp).padding(bottom = 28.dp).verticalScroll(rememberScrollState())) {
             Text(a(ctx, "sourcesTitle", tr(R.string.ag_sources)), color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Black)
             Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip({ doc.launch("text/*") }, { Text(a(ctx, "uploadDoc")) }, leadingIcon = { Icon(Icons.Outlined.Description, null, Modifier.size(18.dp)) })
-                AssistChip({ img.launch("image/*") }, { Text(a(ctx, "uploadLogo")) }, leadingIcon = { Icon(Icons.Outlined.Image, null, Modifier.size(18.dp)) })
+                AssistChip({ img.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, { Text(a(ctx, "uploadLogo")) }, leadingIcon = { Icon(Icons.Outlined.Image, null, Modifier.size(18.dp)) })
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AssistChip({ adding = "link" }, { Text(a(ctx, "addLink")) }, leadingIcon = { Icon(Icons.Outlined.Link, null, Modifier.size(18.dp)) })

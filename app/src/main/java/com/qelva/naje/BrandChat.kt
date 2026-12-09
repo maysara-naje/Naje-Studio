@@ -725,6 +725,8 @@ private fun itemFileName(it: BrandItem, i: Int): String {
 fun brandDownload(ctx: Context, url: String, fileName: String) {
     val norm = normalizeMediaUrl(url)
     if (!norm.startsWith("http://") && !norm.startsWith("https://")) return
+    // Naje server files go through the signed-in session (old signed links expire after 24h).
+    serverPathOf(norm)?.let { downloadNajeServerFile(ctx, it, sanitizeArtifactFileName(fileName, "naje-brand")); return }
     runCatching {
         val r = android.app.DownloadManager.Request(android.net.Uri.parse(norm)).setTitle(fileName).setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "Naje/$fileName")

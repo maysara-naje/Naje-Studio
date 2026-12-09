@@ -3408,8 +3408,23 @@ fun download(ctx: Context, url: String) {
     val name = sanitizeArtifactFileName(rawName, "naje-file")
     if (url.startsWith("data:")) { saveDataUrlToDownloads(ctx, url, name); return }
     val path = serverPathOf(normalizeMediaUrl(url))
-    if (path != null) {
-        // Token-gated platform file: fetch in-app with the session, then hand it to Downloads.
+    if (path != null) { downloadNajeServerFile(ctx, path, name); return }
+    runCatching {
+        val r = DownloadManager.Request(Uri.parse(url)).setTitle(name).setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Naje/$name")
+        (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(r)
+    }.onSuccess {
+        android.widget.Toast.makeText(ctx, tr(R.string.s_e34f9a42, name), android.widget.Toast.LENGTH_SHORT).show()
+    }.onFailure {
+        android.widget.Toast.makeText(ctx, userFacingError(it), android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+/** Token-gated Naje server file (/v1/files, /api/media...): fetch in-app with the signed-in session, then hand it
+ *  to Downloads. Works after a stored signed link expired (the server lets the owner's session through), which a
+ *  plain DownloadManager request cannot do. BUG31: old motion/brand video downloads failed with 404. */
+fun downloadNajeServerFile(ctx: Context, path: String, name: String) {
+    run {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
             val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching {
@@ -3424,17 +3439,8 @@ fun download(ctx: Context, url: String) {
                 android.widget.Toast.makeText(ctx, userFacingError(e), android.widget.Toast.LENGTH_SHORT).show()
             }
         }
-        return
     }
-    runCatching {
-        val r = DownloadManager.Request(Uri.parse(url)).setTitle(name).setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Naje/$name")
-        (ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(r)
-    }.onSuccess {
-        android.widget.Toast.makeText(ctx, tr(R.string.s_e34f9a42, name), android.widget.Toast.LENGTH_SHORT).show()
-    }.onFailure {
-        android.widget.Toast.makeText(ctx, userFacingError(it), android.widget.Toast.LENGTH_SHORT).show()
-    }
+
 }
 fun isImage(u: String): Boolean {
     if (u.isBlank()) return false

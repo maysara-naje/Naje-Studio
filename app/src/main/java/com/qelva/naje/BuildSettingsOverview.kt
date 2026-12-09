@@ -422,6 +422,8 @@ internal fun isMotionOngoingStatus(st: String?): Boolean = !isMotionTerminalStat
                 }
                 if (videoUrl != null) {
                     BsBtn(L("فتح وتنزيل الإعلان (MP4)", "Open & download ad (MP4)"), {
+                        // BUG31: save the MP4 with the signed-in session (works after the link expires), then open it.
+                        runCatching { download(ctx, videoUrl) }
                         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(videoUrl))) }
                     }, primary = true, modifier = Modifier.fillMaxWidth())
                 }

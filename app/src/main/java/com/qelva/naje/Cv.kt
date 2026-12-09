@@ -9,9 +9,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -610,137 +607,11 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
         coach = false
     }
 
-    // G8-015: Speech recognition (ar-SA) with live isListening red state + MicOff + exact error toasts.
-    val speechRec = remember {
-        if (!preview && SpeechRecognizer.isRecognitionAvailable(ctx)) {
-            runCatching { SpeechRecognizer.createSpeechRecognizer(ctx) }.getOrNull()
-        } else null
-    }
-    DisposableEffect(speechRec) {
-        if (speechRec != null) {
-            speechRec.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) { isListening = true }
-                override fun onBeginningOfSpeech() { isListening = true }
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() { isListening = false }
-                override fun onError(error: Int) {
-                    isListening = false
-                    when (error) {
-                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
-                            Toast.makeText(
-                                ctx,
-                                if (Lang.en) "Please allow microphone access to start voice dictation"
-                                else "اسمح بالوصول للميكروفون عشان تبدأ الإملاء الصوتي",
-                                Toast.LENGTH_LONG,
-                            ).show()
-                        }
-                        SpeechRecognizer.ERROR_NO_MATCH,
-                        SpeechRecognizer.ERROR_SPEECH_TIMEOUT,
-                        SpeechRecognizer.ERROR_CLIENT -> Unit
-                        else -> {
-                            Toast.makeText(
-                                ctx,
-                                if (Lang.en) "Voice recognition interrupted, please try again"
-                                else "توقّف الإملاء الصوتي، جرّب مرة تانية",
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    }
-                }
-                override fun onResults(results: Bundle?) {
-                    isListening = false
-                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
-                    if (spoken.isNotEmpty()) {
-                        draft = if (draft.isBlank()) spoken else "${draft.trim()} $spoken"
-                    }
-                }
-                override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-        }
-        onDispose {
-            runCatching {
-                speechRec?.cancel()
-                speechRec?.destroy()
-            }
-        }
-    }
-
-    val micFallbackLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
-        isListening = false
-        if (res.resultCode == Activity.RESULT_OK) {
-            val spoken = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim().orEmpty()
-            if (spoken.isNotEmpty()) {
-                draft = if (draft.isBlank()) spoken else "${draft.trim()} $spoken"
-            }
-        }
-    }
-
-    fun startSpeechRecognition() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.en) "en-US" else "ar-SA")
-            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L)
-        }
-        if (speechRec != null) {
-            runCatching {
-                isListening = true
-                speechRec.startListening(intent)
-            }.onFailure {
-                isListening = false
-                Toast.makeText(
-                    ctx,
-                    if (Lang.en) "Voice dictation is not supported on this device"
-                    else "الإملاء الصوتي مش مدعوم على هاد الجهاز",
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
-        } else {
-            runCatching {
-                isListening = true
-                micFallbackLauncher.launch(intent)
-            }.onFailure {
-                isListening = false
-                Toast.makeText(
-                    ctx,
-                    if (Lang.en) "Voice dictation is not supported on this device"
-                    else "الإملاء الصوتي مش مدعوم على هاد الجهاز",
-                    Toast.LENGTH_SHORT,
-                ).show()
-            }
-        }
-    }
-
-    val micPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            startSpeechRecognition()
-        } else {
-            isListening = false
-            Toast.makeText(
-                ctx,
-                if (Lang.en) "Please allow microphone access to start voice dictation"
-                else "اسمح بالوصول للميكروفون عشان تبدأ الإملاء الصوتي",
-                Toast.LENGTH_LONG,
-            ).show()
-        }
-    }
-
-    fun toggleListening() {
-        if (isListening) {
-            isListening = false
-            runCatching { speechRec?.stopListening() }.onFailure { runCatching { speechRec?.cancel() } }
-            return
-        }
-        if (speechRec != null) {
-            val hasPerm = ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            if (!hasPerm) {
-                micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                return
-            }
-        }
-        startSpeechRecognition()
-    }
+    // OWNER-EDITS-1206 #40: the mic never opens Google's speech screen. Same in-app streaming
+    // dictation as the other chats (server STT, writes live into the composer, keeps typed text on error).
+    val dictation = rememberNajeDictation(draft) { draft = it }
+    LaunchedEffect(dictation.active, dictation.connecting) { isListening = dictation.active || dictation.connecting }
+    fun toggleListening() { dictation.toggle() }
 
     // G8-019, G8-024, G8-051: Async PDF & Word export using off-screen #naje-cv-sheet with 180ms flush, spinner state, and exact Arabic toasts.
     fun triggerDownloadPdf(targetCv: JSONObject = cv) {
@@ -817,9 +688,9 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
         // Owner standing rule: never auto-rewrite/enhance the user's prompt; send as typed.
         val text = rawInput.trim()
         if (text.isBlank() || thinking) return
-        if (isListening) {
+        if (dictation.active || dictation.connecting) {
             isListening = false
-            runCatching { speechRec?.stopListening() }
+            dictation.stop()
         }
         // ANDROID-UI-1206 (#11): hide the keyboard and drop focus on send (all chats).
         kbdCtrl?.hide()

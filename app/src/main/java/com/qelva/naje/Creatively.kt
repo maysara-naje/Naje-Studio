@@ -4534,6 +4534,7 @@ internal fun downloadDesign(ctx: Context, url: String, isVideo: Boolean) {
     if (url.isBlank()) return
     val ext = if (isVideo) "mp4" else "png"
     val fileName = "design-${System.currentTimeMillis()}.$ext"
+    serverPathOf(normalizeMediaUrl(url))?.let { downloadNajeServerFile(ctx, it, fileName); return }
     runCatching {
         if (url.startsWith("http://") || url.startsWith("https://")) {
             val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager

@@ -376,7 +376,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             go(Tab.Chat)
         }
     }
-    var carry by remember { mutableStateOf(if (preview && a.draft.startsWith("bg")) "" else a.draft) }
+    var carry by remember { mutableStateOf(if (preview && (a.draft.startsWith("bg") || a.draft == "telegram")) "" else a.draft) }
     val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { (cid, ty) -> botOpen = null; if (cid.isBlank()) OpenStudio.id = ty else openSaved(cid, ty); DeepLinkTarget.value = null } }
     if (preview && a.draft == "bots") Caps.bots = true
     var notif by remember { mutableStateOf(preview && a.screen == "notifications") }
@@ -1169,7 +1169,10 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     var usageOpen by remember { mutableStateOf(false) }
     var confirmOut by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
-        if (!focusCredits && !focusStore) SettingsIdentity(preview)
+        if (!focusCredits && !focusStore) {
+            SettingsIdentity(preview)
+            if (!preview || PreviewFlags.sub == "telegram") NajeTelegramLinkCard(preview)
+        }
         SetLabel(tr(R.string.s_3a5dee6a))
         SetCard(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {

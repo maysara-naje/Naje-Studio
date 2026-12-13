@@ -4867,8 +4867,8 @@ private fun DevEmptyChat(modifier: Modifier, pick: (String) -> Unit, onZip: () -
             }
         }
         // mt-4 px-4 py-2 rounded-xl border zinc-200/90 white; Upload icon 3.5 emerald-600
-        Row(Modifier.padding(top = 16.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF131620) else Color.White)
-            .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xE6E4E4E7), RoundedCornerShape(12.dp)).clickable(onClick = onZip).padding(horizontal = 16.dp, vertical = 8.dp),
+        Row(Modifier.padding(top = 16.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF2F2F2F) else Color.White)
+            .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), RoundedCornerShape(12.dp)).clickable(onClick = onZip).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Upload, null, Modifier.size(14.dp), tint = if (IsDark) Color(0xFF34D399) else Color(0xFF059669))
             Spacer(Modifier.width(8.dp))

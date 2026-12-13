@@ -250,7 +250,7 @@ fun Modifier.najeGlass(
             val edge by animateColorAsState(Glass.edge, tween(200), label = "najeGlassEdge")
             val topGloss = Glass.insetHighlight
             val fallback = if (dark)
-                Brush.verticalGradient(listOf(Color(0xE813151C), Color(0xE00C0D12)))
+                SolidColor(Color(0xFF2F2F2F))
             else
                 Brush.verticalGradient(listOf(Color(0xF0FFFFFF), Color(0xE6F4F5F8)))
 

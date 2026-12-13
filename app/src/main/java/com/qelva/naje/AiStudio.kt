@@ -229,8 +229,13 @@ fun extractReasoningHeadline(thought: String, liveActivity: String? = null): Str
 
 /** 30dp web action button (radius 8, pad 6, 18dp lucide glyph #52525B). */
 @Composable fun WIconBtn(icon: ImageVector, desc: String, size: Dp = 30.dp, glyph: Dp = 18.dp, tint: Color = W.icon, active: Boolean = false, onClick: () -> Unit) =
-    Box(Modifier.size(size).clip(RoundedCornerShape(8.dp)).background(if (active) W.icon.copy(alpha = .15f) else Color.Transparent).clickable(onClick = onClick)
-        .semantics { role = Role.Button; contentDescription = desc }, contentAlignment = Alignment.Center) { Icon(icon, desc, Modifier.size(glyph), tint = tint) }
+    Box(Modifier.size(size).clip(RoundedCornerShape(8.dp))
+        .background(if (IsDark) Color(0xFF2F2F2F) else if (active) W.icon.copy(alpha = .15f) else Color.Transparent)
+        .border(1.dp, if (IsDark && active) Color(0xFFFBBF24) else if (IsDark) Color(0xFF3A3A3A) else Color.Transparent, RoundedCornerShape(8.dp))
+        .clickable(onClick = onClick)
+        .semantics { role = Role.Button; contentDescription = desc }, contentAlignment = Alignment.Center) {
+        Icon(icon, desc, Modifier.size(glyph), tint = if (IsDark) Color.White else tint)
+    }
 
 
 // ───────────────────────── Home ─────────────────────────
@@ -516,27 +521,28 @@ val W_MODES get() = listOf(
         }
         val pillShape = RoundedCornerShape(12.dp)
         val bg = when {
-            on && dark -> Color.White
+            on && dark -> Color(0xFFFBBF24)
             on -> Color(0xFF18181B)
-            dark -> Color(0xFF131620) // web idle: bg-white dark:bg-[#131620]
+            dark -> Color(0xFF2F2F2F)
             else -> Color.White
         }
         val borderCol = when {
+            on && dark -> Color(0xFFFBBF24)
             on -> bg
-            dark -> Color(0xFF27272A)
+            dark -> Color(0xFF3A3A3A)
             else -> Color(0xE6E4E4E7)
         }
         val fg = when {
-            on && dark -> Color(0xFF09090B)
+            on && dark -> Color.Black
             on -> Color.White
-            dark -> Color(0xFFE4E4E7)
+            dark -> Color.White
             else -> Color(0xFF3F3F46)
         }
         Row(
             mod
                 .pressScale(.95f)
                 .shadow(
-                    elevation = if (on) 2.dp else 1.dp,
+                    elevation = if (dark) 0.dp else if (on) 2.dp else 1.dp,
                     shape = pillShape,
                     ambientColor = if (on) Color(0x2E000000) else if (dark) Color(0x59000000) else Color(0x14000000),
                     spotColor = if (on) Color(0x2E000000) else if (dark) Color(0x59000000) else Color(0x14000000),

@@ -1540,13 +1540,14 @@ fun FluidWaveChatFrame(
     applyReplyGlass: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val dark = IsDark
     val clipMod = if (variant == FluidFrameVariant.CARD) {
         if (applyReplyGlass) Modifier.najeReplyGlass(radius = 24.dp) else Modifier.clip(RoundedCornerShape(24.dp))
     } else {
         Modifier.clip(androidx.compose.ui.graphics.RectangleShape)
     }
     Box(modifier = modifier.then(clipMod)) {
-        if (isActive) {
+        if (isActive && !dark) {
             Box(
                 modifier = Modifier
                     .matchParentSize()

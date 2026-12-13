@@ -659,10 +659,10 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
  */
 /** AI Studio 1127 "ghost header" island: zinc-100 / zinc-900 fill, hairline border, soft 2/8 shadow, no blur. */
 fun Modifier.ghostIsland(shape: androidx.compose.ui.graphics.Shape, dark: Boolean): Modifier =
-    this.shadow(if (dark) 4.dp else 3.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = if (dark) .45f else .06f), spotColor = Color.Black.copy(alpha = if (dark) .45f else .08f))
+    this.shadow(if (dark) 0.dp else 3.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = if (dark) 0f else .06f), spotColor = Color.Black.copy(alpha = if (dark) 0f else .08f))
         .clip(shape)
-        .background(if (dark) Color(0xFF18181B) else Color(0xFFF4F4F5))
-        .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7), shape)
+        .background(if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
+        .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), shape)
 
 @Composable
 fun StudioHeader(
@@ -690,20 +690,20 @@ fun StudioHeader(
     val dark = IsDark
     val bg = when {
         transparent -> Color.Transparent
-        theme == "canvas" -> if (dark) Color(0xE609090B) else Color.White.copy(alpha = 0.90f)
-        else -> if (dark) Color(0xF209090B) else Color.White.copy(alpha = 0.90f)
+        theme == "canvas" -> if (dark) Color.Black else Color.White.copy(alpha = 0.90f)
+        else -> if (dark) Color.Black else Color.White.copy(alpha = 0.90f)
     }
     val borderCol = when {
         transparent -> Color.Transparent
-        theme == "canvas" -> if (dark) Color(0xCC27272A) else Color(0xE6E4E4E7)
-        else -> if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
+        theme == "canvas" -> if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7)
+        else -> if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7)
     }
     val titleCol = if (dark) Color.White else Color(0xFF18181B)
-    val subCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
-    val toggleTint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
-    val resolvedIconBg = iconBg ?: if (dark) Color(0xCC27272A) else Color(0xFFF4F4F5)
-    val resolvedIconBorder = iconBorder ?: if (dark) Color(0xCC3F3F46) else Color(0xFFE4E4E7)
-    val resolvedIconTint = iconTint ?: if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val subCol = if (dark) Color(0xFFAFAFAF) else Color(0xFF71717A)
+    val toggleTint = if (dark) Color.White else Color(0xFF3F3F46)
+    val resolvedIconBg = iconBg ?: if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5)
+    val resolvedIconBorder = iconBorder ?: if (dark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
+    val resolvedIconTint = iconTint ?: if (dark) Color.White else Color(0xFF18181B)
 
     Column(Modifier.fillMaxWidth().background(bg)) {
         Row(
@@ -733,7 +733,9 @@ fun StudioHeader(
                         }
                     }
                 } else if (onBack != null) {
-                    IconButton(onBack, Modifier.size(36.dp)) {
+                    IconButton(onBack, Modifier.size(36.dp).clip(CircleShape)
+                        .background(if (dark) Color(0xFF2F2F2F) else Color.Transparent)
+                        .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color.Transparent, CircleShape)) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (Lang.en) "Back" else "رجوع", Modifier.size(20.dp), tint = toggleTint)
                     }
                 }

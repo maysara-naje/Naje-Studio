@@ -290,7 +290,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
                 androidx.compose.animation.AnimatedVisibility(BuildView.tab == "code", Modifier.matchParentSize(),
                     enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {
                     val html = BuildPub.html
-                    Box(Modifier.fillMaxSize().background(Color(0xFF0D1117))) {
+                    Box(Modifier.fillMaxSize().background(if (IsDark) Color.Black else Color(0xFF0D1117))) {
                         if (isDeveloper) {
                             DevFilesPane(BuildView.workspace, preview, BuildView.files(preview), Modifier.fillMaxSize())
                         } else {

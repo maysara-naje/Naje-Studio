@@ -51,6 +51,8 @@ import org.json.JSONObject
             "menu" -> {
                 if (!local) ListRow(WebData.t(ctx, if (pinned) "shell.unpinChat" else "shell.pinChat", if (pinned) "Unpin" else "Pin"), "", Icons.Outlined.PushPin, onClick = { run { Backend.fsPatch("chats", id, JSONObject().put("isPinned", !pinned)) } })
                 ListRow(WebData.t(ctx, "shell.renameChat", "Rename"), "", Icons.Outlined.Edit, onClick = { mode = "rename" })
+                ListRow(if (ChatArchive.isLocalArchived(ctx, id)) (if (Lang.en) "Unarchive" else "إلغاء الأرشفة") else (if (Lang.en) "Archive" else "أرشفة"), "", Icons.Outlined.Archive,
+                    onClick = { val target = !ChatArchive.isLocalArchived(ctx, id); run { ChatArchive.setArchived(ctx, id, target).getOrThrow() } })
                 if (!local) ListRow(WebData.t(ctx, "shell.moveChatProject", "Move to project"), "", Icons.Outlined.DriveFileMove, onClick = { mode = "move"
                     scope.launch { projects = runCatching { Backend.fsQuery("projects", mapOf("ownerId" to (Backend.uid ?: ""))) }.getOrDefault(emptyList()) } })
                 ListRow(WebData.t(ctx, "shell.deleteChat", "Delete"), "", Icons.Outlined.DeleteOutline, onClick = { mode = "delete" })

@@ -1014,7 +1014,8 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     var inLevel by mutableFloatStateOf(0f); var outLevel by mutableFloatStateOf(0f)
     /** G5-035: Real 5-bar equalizer levels driven by 256-pt FFT bins [1, 3, 5, 8, 12] + RMS. */
     var audioLevels by mutableStateOf(listOf(0.25f, 0.55f, 0.85f, 0.45f, 0.25f))
-    var seconds by mutableIntStateOf(0); var points by mutableDoubleStateOf(0.0); var low by mutableStateOf(false)
+    var seconds by mutableIntStateOf(0); var points by mutableDoubleStateOf(0.0); var remaining by mutableStateOf<Double?>(null); var low by mutableStateOf(false)
+    var lowSecondsLeft by mutableStateOf<Int?>(null); var endedInsufficient by mutableStateOf(false); @Volatile private var endedForInsufficient = false
     /** Server estimate (t424u): approximate points per minute from the live meter, and the stop payload. */
     var perMinute by mutableDoubleStateOf(0.0); var insufficient by mutableStateOf<Insufficient?>(null)
     var error by mutableStateOf<String?>(null); private var metered = false
@@ -1297,13 +1298,14 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                     override fun onMessage(w: WebSocket, t: String) {
                         if (!isCurrent(w)) return
                         val j = runCatching { JSONObject(t) }.getOrNull() ?: return
+                        if (liveIsInsufficientEndingFrame(j)) endedForInsufficient = true
                         sessionScope.launch(Dispatchers.Main.immediate) { onEvent(j) }
                     }
                     override fun onFailure(w: WebSocket, e: Throwable, r: Response?) {
                         if (!isCurrent(w)) return
                         // A dropped network mid-call: one quiet reconnect (new metered session) before giving up.
                         val curStatus = status
-                        if (liveShouldQuietReconnect(curStatus, retries, r == null)) {
+                        if (liveShouldQuietReconnect(curStatus, retries, r == null, endedForInsufficient)) {
                             retries++
                             socketGen.incrementAndGet()
                             connectTimeoutJob?.cancel()
@@ -1323,7 +1325,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                             }
                             return
                         }
-                        if (status != "ended") {
+                        if (status != "ended" && !endedForInsufficient) {
                             onMain {
                                 error = if (r?.code == 404) L("المكالمات المباشرة مش متاحة لسا.", "Live calls aren't available yet.") else L("انقطع الاتصال بالمكالمة.", "The call dropped.")
                             }
@@ -1380,6 +1382,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         "ready" -> {
             connectTimeoutJob?.cancel()
             perMinute = j.optDouble("points_per_minute", 0.0).takeIf { !it.isNaN() } ?: 0.0
+            j.optLiveDouble("balance_points")?.coerceAtLeast(0.0)?.let { remaining = it; LiveBalance.set(it) }
             resumeListeningState()
             if (muted || (activationMode == "ptt" && !isPttPressed)) {
                 ws?.send(JSONObject().put("type", "mute").put("on", true).toString())
@@ -1460,15 +1463,31 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         "interrupted" -> { thinkingTimeoutJob?.cancel(); stopAssistantWordStream(); while (play.tryReceive().isSuccess) {}; synchronized(trackLock) { runCatching { track?.run { pause(); flush(); play() } } }; outLevel = 0f; resumeListeningState() }
         "turn_complete" -> { thinkingTimeoutJob?.cancel(); outLevel = 0f; isUserSpeakingNow = false; resetSpeechCapture(); resumeListeningState(); correctLastUser() }
         "meter" -> {
-            val incomingSec = j.optInt("seconds", seconds)
-            val incomingPts = j.optDouble("points", points).takeIf { !it.isNaN() } ?: points
-            val reading = liveMeterAfterReconnect(reconnectCarrySeconds, reconnectCarryPoints, incomingSec, incomingPts)
-            seconds = reading.seconds
-            points = reading.points
-            metered = true
+            val m = parseLiveMeterFrame(j, seconds, points)
+            val reading = liveMeterAfterReconnect(reconnectCarrySeconds, reconnectCarryPoints, m.seconds, m.points)
+            seconds = reading.seconds; points = reading.points; metered = true
+            m.balancePoints?.let { remaining = it; LiveBalance.set(it) }
+            m.pointsPerMinute?.let { perMinute = it }
         }
-        "low_balance" -> { low = true; Insufficient.parse(j)?.let { insufficient = it; PayGate.reason = it } }
-        "ending", "error" -> { if (j.optStr("type") == "error") error = brand(j.optStr("message", L("صار خطأ.", "Something went wrong."))); stop() }
+        "low_balance" -> {
+            low = true
+            val lb = parseLiveLowBalanceFrame(j)
+            lb.balancePoints?.let { remaining = it; LiveBalance.set(it) }
+            lb.secondsLeft?.let { lowSecondsLeft = it }
+            Insufficient.parse(j)?.let { insufficient = it; PayGate.reason = it }
+        }
+        "ending", "error" -> {
+            if (liveIsInsufficientEndingFrame(j)) {
+                endedForInsufficient = true; endedInsufficient = true; low = true
+                j.optLiveDouble("balance_points")?.coerceAtLeast(0.0)?.let { remaining = it; LiveBalance.set(it) }
+                Insufficient.parse(j)?.let { insufficient = it; PayGate.reason = it }
+                PayGate.show = true
+                stop(keepTranscript = true)
+            } else {
+                if (j.optStr("type") == "error") error = brand(j.optStr("message", L("صار خطأ.", "Something went wrong.")))
+                stop()
+            }
+        }
     } }
 
     private fun startSpeechCapture(now: Long) {
@@ -2197,12 +2216,12 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         ws?.send(JSONObject().put("type", "interrupt").toString())
     }
 
-    fun stop() {
+    fun stop(keepTranscript: Boolean = false) {
         if (!stopped.compareAndSet(false, true)) return
         socketGen.incrementAndGet()
         connectTimeoutJob?.cancel()
         thinkingTimeoutJob?.cancel()
-        stopAssistantWordStream(clearText = true)
+        stopAssistantWordStream(clearText = !keepTranscript)
         resetSpeechCapture()
         synchronized(recLock) { runCatching { rec?.stop() } }
         synchronized(trackLock) { runCatching { track?.pause() } }
@@ -4085,16 +4104,20 @@ private fun LiveVoiceSettingsSheet(
                     WIconBtn(Icons.Outlined.KeyboardArrowDown, L("تصغير وإنهاء", "Close"), size = 36.dp, glyph = 22.dp, tint = Ink) { finish() }
                     Column(Modifier.weight(1f).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(L("ناجي", "NAJE"), color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        // G5-046: Top summary info line (tabular-nums xs zinc-500, tier · mode (with names) · chars · ≈sec · cost.toFixed(2) نقطة)
-                        Text(
-                            text = headerSummaryText,
-                            color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(fontFeatureSettings = "tnum"),
-                        )
+                        if (started) {
+                            LiveCreditBadge(used = s.points, remaining = s.remaining, low = s.low)
+                        } else {
+                            // G5-046: Top summary info line (tabular-nums xs zinc-500, tier · mode (with names) · chars · ≈sec · cost.toFixed(2) نقطة)
+                            Text(
+                                text = headerSummaryText,
+                                color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (started) {
@@ -4113,8 +4136,9 @@ private fun LiveVoiceSettingsSheet(
                     }
                 }
                 s.insufficient?.let { ins -> InsufficientCard(ins, Modifier.padding(vertical = 6.dp)) }
-                if (s.low && s.insufficient == null) Text(L("الرصيد قرب يخلص", "Balance is almost out"), color = EndRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(CircleShape).background(EndRed.copy(alpha = .08f)).padding(12.dp, 5.dp))
+                if ((s.low || s.endedInsufficient) && s.insufficient == null) {
+                    LiveLowBalanceNotice(secondsLeft = s.lowSecondsLeft, modifier = Modifier.padding(top = 4.dp))
+                }
                 Spacer(Modifier.weight(if (!started) .16f else .45f))
                 NajeOrb(
                     if (started) (if (s.muted) "muted" else s.status) else "idle",

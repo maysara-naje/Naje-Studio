@@ -101,7 +101,6 @@ private fun DrawScope.comet(path: FloatArray, frontCount: Int, head: Float, fron
     val side = size.minDimension
     val dx = (size.width - side) / 2f
     val dy = (size.height - side) / 2f
-    val smallBoost = 1f + ((160f - side) / 160f).coerceIn(0f, 1f) * 0.45f
     val gold = if (dark) Color(0xFFFFB30F) else Color(0xFFF2A500)
     val hot = if (dark) Color(0xFFFFF7CF) else Color(0xFFFFE566)
     for (i in 0 until count) {
@@ -112,7 +111,7 @@ private fun DrawScope.comet(path: FloatArray, frontCount: Int, head: Float, fron
         val life = 1f - behind / TAIL
         // سميك من قدّام ورفيع من ورا الحرف
         val depth = if (front) 0.45f + 0.55f * sin(PI.toFloat() * i / frontCount) else 0.16f
-        val width = side * 0.026f * smallBoost * depth * (0.2f + 0.8f * life)
+        val width = side * 0.026f * depth * (0.2f + 0.8f * life)
         val start = Offset(dx + path[i * 2] * side, dy + path[i * 2 + 1] * side)
         val end = Offset(dx + path[j * 2] * side, dy + path[j * 2 + 1] * side)
         val color = lerp(gold, hot, (1f - behind / 0.09f).coerceIn(0f, 1f))

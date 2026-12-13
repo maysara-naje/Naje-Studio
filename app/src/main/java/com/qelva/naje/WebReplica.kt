@@ -1,5 +1,11 @@
 package com.qelva.naje
 
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,7 +56,7 @@ val WEB_TEXT_TIERS = listOf(
     WebTier("ultra", "Naje Ultra", "أقصى استدلال", "Deepest reasoning", "Ultra"),
 )
 
-private object Zn {
+internal object Zn {
     val z50 = Color(0xFFFAFAFA); val z100 = Color(0xFFF4F4F5); val z200 = Color(0xFFE4E4E7); val z300 = Color(0xFFD4D4D8)
     val z400 = Color(0xFFA1A1AA); val z500 = Color(0xFF71717A); val z600 = Color(0xFF52525B); val z700 = Color(0xFF3F3F46)
     val z800 = Color(0xFF27272A); val z900 = Color(0xFF18181B); val z950 = Color(0xFF09090B)
@@ -265,5 +271,26 @@ fun WebStarterGrid(items: List<WebStarterItem>, maxWidth: androidx.compose.ui.un
             if (row.size == 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { card(row[0], Modifier.fillMaxWidth(.5f).padding(horizontal = 1.5.dp)) }
             else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { card(it, Modifier.weight(1f)) } }
         }
+    }
+}
+
+
+/** Website-style thinking preview: last 3–4 words of the live reasoning, shimmering, cross-fading as the stream moves. */
+@Composable
+fun ThinkingSnippet(raw: String, modifier: Modifier = Modifier) {
+    val words = sanitizeReasoningText(raw).replace(Regex("[*#`_>]+"), " ").trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    val snippet = (if (words.isEmpty()) (if (Lang.en) "Thinking" else "عم يفكّر") else words.takeLast(4).joinToString(" ")) + "…"
+    val dark = IsDark
+    val base = if (dark) Zn.z500 else Zn.z400
+    val hi = if (dark) Zn.z100 else Zn.z800
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "snip").animateFloat(
+        0f, 1f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1600, easing = androidx.compose.animation.core.LinearEasing)), label = "snipT").value
+    androidx.compose.animation.AnimatedContent(snippet, modifier.padding(top = 2.dp), transitionSpec = {
+        androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) togetherWith androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160))
+    }, label = "snipText") { s ->
+        val w = 600f
+        val x = -w + t * (w * 3)
+        Text(s, style = androidx.compose.ui.text.TextStyle(brush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(base, hi, base), start = androidx.compose.ui.geometry.Offset(x, 0f), end = androidx.compose.ui.geometry.Offset(x + w, 0f))),
+            fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

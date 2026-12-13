@@ -1532,10 +1532,7 @@ private val LuStarFilled: ImageVector by lazy {
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (en) "Message cost" else "تكلفة الرسالة", color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text(costTxt, color = if (waived) W.emerald else if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    }
+                    // Owner 12/07: the «تكلفة الرسالة» label + value live once, on the row above (duplicate row removed).
                     if (waived) {
                         Text(
                             if (en) "Waived (Admin account)" else "مُعفى من الخصم (حساب إداري)",

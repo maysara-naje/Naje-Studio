@@ -112,10 +112,11 @@ fun BotsListScreen(preview: Boolean, onClose: () -> Unit, onOpen: (Bot) -> Unit,
 /** Drawer entry: one «بوتاتك» button replacing every bot item. */
 @Composable
 fun BotsDrawerButton(onClick: () -> Unit) = SystemFontTheme {
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.SmartToy, null, tint = W.ink, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(12.dp))
-        Text(if (Lang.en) "Your bots" else "بوتاتك", color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+    // Web sidebar "Naje Bot" link: h36 r8 px12, BotMark 22 + label 12/500 zinc-600 — no dots, no badges.
+    Row(Modifier.fillMaxWidth().height(36.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.SmartToy, null, tint = Color(0xFF111111).takeUnless { IsDark } ?: Color.White, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Text(if (Lang.en) "Your bots" else "بوتاتك", color = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF52525B), fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
     }
 }
 

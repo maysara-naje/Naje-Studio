@@ -656,7 +656,13 @@ private object BrandSamples {
         session.brief = br
         br.reaction?.let { e -> session.feed.filterIsInstance<BrandFeed.UserMsg>().lastOrNull()?.reaction = e }   // Naje's emoji tapback on the user's latest message
         session.feed.filterIsInstance<BrandFeed.Ready>().forEach { it.stale = true }
-        if (br.message.isNotBlank() || br.computerSessionId != null) session.feed.add(BrandFeed.Lite(br.message, computerSessionId = br.computerSessionId))
+        // Owner 12/07: when the reply text is just the first question (server falls back to next[0].text), show it once — as the question card.
+        val norm = { t: String -> t.trim().trimEnd('؟', '?', '.', '!', '،').replace(Regex("\\s+"), " ") }
+        val replyIsQuestion = br.status != "ready" && br.message.isNotBlank() && br.questions.any { norm(it.text) == norm(br.message) }
+        // A reply that ends with the question text drops that repeated sentence (the card already shows it).
+        val shownReply = if (replyIsQuestion || br.status == "ready") (if (replyIsQuestion) "" else br.message) else
+            br.questions.fold(br.message) { acc, q -> if (q.text.length > 12 && acc.contains(q.text.trim())) acc.replace(q.text.trim(), "").trim() else acc }
+        if (shownReply.isNotBlank() || br.computerSessionId != null) session.feed.add(BrandFeed.Lite(shownReply, computerSessionId = br.computerSessionId, cost = br.costPoints))
         if (br.status == "ready") { quote = br.quote ?: quote; session.feed.add(BrandFeed.Ready(br.summary.ifBlank { session.briefText }, br.quote)) }
         else if (br.questions.isNotEmpty()) session.feed.add(BrandFeed.Ask(br.questions))
         else if (br.message.isBlank() && br.computerSessionId == null) session.feed.add(BrandFeed.Lite(b("وصلني. احكيلي أكثر عن التصميم اللي بدك ياه.", "Got it. Tell me more about the design you want.")))
@@ -1143,6 +1149,10 @@ private object BrandSamples {
                                 onMotionJob = { motionJob = it })
                         }
                     }
+                    // Owner 12/07: website pending UI — the thinking row (NajeReasoningIndicator) appears the moment the user sends, until the reply lands.
+                    if ((busy || briefBusy) && session.feed.lastOrNull() !is BrandFeed.Lite && talk.lastOrNull()?.who != "designer" && job?.optString("status") !in setOf("running", "queued")) {
+                        item(key = "pending-thinking") { NajeReasoningIndicator(chatType = "text", isStreaming = true, liveActivity = "") }
+                    }
                     motionJob?.let { mj ->
                         item(key = "motion-${mj.optString("id")}") { BrandMotionJobCard(mj, preview) { motionJob = null } }
                     }
@@ -1218,7 +1228,9 @@ private object BrandSamples {
                 val note: String? = null // owner note: no price lines; real token cost is metered
                 val smart = if (legacyKinds && (autoKind || editing)) listOfNotNull(if (!editing) shownKind?.first else null, decided?.optString("image_strategy")?.let { brandStrategyLabel(it) }) else emptyList()
                 val core = "Naje Core" to "core"
-                if ((busy || briefBusy) && session.feed.lastOrNull() !is BrandFeed.Lite && talk.lastOrNull()?.who != "designer") {
+                // Owner 12/07: the agent's own mark above the composer ONLY while background work runs (a brand job), never for a plain reply wait.
+                val bgRunning = job?.optString("status") in setOf("running", "queued") || BgTasks.items.any { it.section == "brand" && it.status == "running" }
+                if (bgRunning) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         AgentThinkingIcon(
                             section = "brand",

@@ -1921,7 +1921,12 @@ private fun BotChat(
                 err?.let {
                     Text(it, color = W.rose, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                 }
+                val runningTask = tasks.lastOrNull { it.status == "running" && !it.id.startsWith("local_") }
                 BotRtlComposer(
+                    onStop = runningTask?.let { rt -> {
+                        if (preview) tasks = tasks.map { if (it.id == rt.id) it.copy(status = "cancelled") else it }
+                        else scope.launch { runCatching { Bots.cancel(bot.id, rt.id) }.onFailure { err = it.message } }
+                    } },
                     value = input,
                     onValueChange = { input = it },
                     placeholder = b("اسأل ${bot.name}", "Ask ${bot.name}"),
@@ -1993,8 +1998,10 @@ internal fun BotRtlComposer(
     onClearReply: (() -> Unit)? = null,
     attachments: List<ComposerAttachmentItem> = emptyList(),
     onRemoveAttachment: (Int) -> Unit = {},
+    onStop: (() -> Unit)? = null,
 ) {
     val ready = value.isNotBlank() || attachments.isNotEmpty()
+    val stopping = onStop != null && !ready
     val inputScroll = rememberScrollState()
     LaunchedEffect(value.length, value.count { it == '\n' }) {
         if (value.contains('\n')) {
@@ -2038,10 +2045,12 @@ internal fun BotRtlComposer(
                             .pressScale(.92f)
                             .clip(CircleShape)
                             .background(W.ink)
-                            .clickable(onClick = if (ready) onSend else onMic),
+                            .clickable(onClick = if (stopping) onStop!! else if (ready) onSend else onMic),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (ready) Icon(LuArrowUpBold, b("إرسال", "Send"), tint = W.inverse, modifier = Modifier.size(16.dp)) else Icon(Icons.Outlined.GraphicEq, b("صوت", "Voice"), tint = W.inverse, modifier = Modifier.size(20.dp))
+                        // Owner 12/07: while the bot works, the send button is Stop (website); the inline «إيقاف» link is gone.
+                        if (stopping) Icon(LuSquare, b("إيقاف", "Stop"), tint = W.inverse, modifier = Modifier.size(12.dp))
+                        else if (ready) Icon(LuArrowUpBold, b("إرسال", "Send"), tint = W.inverse, modifier = Modifier.size(16.dp)) else Icon(Icons.Outlined.GraphicEq, b("صوت", "Voice"), tint = W.inverse, modifier = Modifier.size(20.dp))
                     }
                     Spacer(Modifier.width(4.dp))
                     Box(
@@ -2214,6 +2223,8 @@ private fun BotTaskTurn(
                         if (task.status == "running") {
                             InkCaret(blinking = !LocalStill.current)
                         }
+                    }
+                    // Owner 12/07: action bar under the reply, outside the black bubble, shown on tap (website).
                         if (task.status != "running") {
                             val extraActions = buildList {
                                 if (showRetry) add(Triple(Icons.Outlined.Refresh, b("إعادة", "Retry"), onRetry))
@@ -2221,15 +2232,14 @@ private fun BotTaskTurn(
                                 if (showSkill) add(Triple(LuSparkles, b("حفظ كمهارة", "Save as skill"), onSaveSkill))
                             }
                             BlackBubbleActionBar(
-                                visible = true,
+                                visible = barOpen,
                                 copyText = body,
                                 extraItems = extraActions,
                                 cost = task.usageCharged,
                                 onDismissBar = { activeBar?.value = null },
-                                inside = true,
+                                inside = false,
                             )
                         }
-                    }
                 }
 
                 Insufficient.parse(task.insufficientJson)?.let { InsufficientCard(it) }
@@ -2350,15 +2360,17 @@ private fun BotTaskTurn(
                 }
 
                 // Keep Stop inline while actively running; retry/edit/skill live in the tap-below action bar when a reply exists.
-                if (showStop || (body.isBlank() && (showRetry || isLatest))) {
+                // Owner 12/07: while waiting, a rolling 3–4 word snippet of the live thinking stream (website thinking preview);
+                // Stop lives on the composer's send button.
+                if (task.status == "running" && body.isBlank()) {
+                    ThinkingSnippet(task.steps.lastOrNull()?.let { stepTitle(it) }.orEmpty().ifBlank { WorkLive.log.lineSequence().lastOrNull { it.isNotBlank() }.orEmpty() })
+                }
+                if (body.isBlank() && !showStop && (showRetry || isLatest)) {
                     Row(
                         Modifier.padding(top = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (showStop) {
-                            Text(b("إيقاف", "Stop"), color = W.muted, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onCancel))
-                        }
                         if (body.isBlank() && showRetry) {
                             Text(b("إعادة", "Retry"), color = W.ink, fontSize = 12.sp, textDecoration = TextDecoration.Underline, modifier = Modifier.clickable(onClick = onRetry))
                         }
@@ -3150,7 +3162,7 @@ private fun ComputerTab(preview: Boolean, bot: Bot, screen: BotScreenSnap, onLiv
             fontSize = 12.sp,
             modifier = Modifier.padding(top = 8.dp),
         )
-        if (Caps.botsCompute || preview) {
+        if (true) { // server decides (see acquire); caps flag no longer hides «تولَّ السيطرة»
             Box(
                 Modifier
                     .padding(top = 12.dp)
@@ -3406,11 +3418,9 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
             onDispose { stopLiveSession() }
         }
         LaunchedEffect(bot.id) {
-            if (!Caps.botsCompute) {
-                phase = "error"
-                err = b("الكمبيوتر مش متاح هلأ.", "Computer isn’t available yet.")
-                return@LaunchedEffect
-            }
+            // Owner 12/07 root cause: /api/capabilities only lists botsCompute when NAJE_CAPS includes it (unset on Cloud Run),
+            // but /api/bots/:id/machine/acquire is gated server-side (auth + admin) and serves the shared account computer
+            // when NAJE_COMPUTER_ENABLED is off. So never block on the caps flag; let the server answer.
             if (bot.id.isBlank()) {
                 phase = "error"
                 err = b("اختار بوت عشان تفتح كمبيوتره.", "Pick a bot to open its computer.")
@@ -3437,8 +3447,9 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
             }.onFailure { e ->
                 val m = e.message.orEmpty()
                 phase = "error"
-                if (m.contains("bots_offline", true) || (e as? ApiError)?.code == 503 || (e as? ApiError)?.code == 409) {
-                    Caps.markBotsOffline()
+                if (m.contains("bots_admin_only", true) || (e as? ApiError)?.code == 403) {
+                    err = b("كمبيوتر البوت للأدمن بس حالياً.", "The bot computer is admin-only for now.")
+                } else if (m.contains("bots_offline", true) || (e as? ApiError)?.code == 503 || (e as? ApiError)?.code == 409) {
                     err = b("الكمبيوتر مش متاح هلأ.", "Computer isn’t available yet.")
                 } else {
                     err = m.ifBlank { b("تعذّر الاتصال بكمبيوتر البوت.", "Couldn't connect to the bot's computer.") }

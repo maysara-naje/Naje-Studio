@@ -1,5 +1,7 @@
 package com.qelva.naje
 
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.foundation.BorderStroke
 
 import android.content.Context
@@ -258,7 +260,7 @@ internal fun cleanupOldCreativeVideos(cacheDir: File, nowMs: Long = System.curre
 }
 
 private data class CMode(val id: String, val key: String)
-private val MODES get() = listOf(CMode("logo", "creative.logoCardTitle"), CMode("identity", "creative.identityCardTitle"), CMode("video_ad", "creative.videoCardTitle"), CMode("brand_kit", ""), CMode("doodle", ""))
+private val MODES get() = listOf(CMode("logo", "creative.logoCardTitle"), CMode("identity", "creative.identityCardTitle"), CMode("video_ad", "creative.videoCardTitle"), CMode("brand_kit", ""), CMode("for_you", ""))
 private val LOGO_FORMATS = listOf("default" to "creative.logoDefault", "app_icon" to "creative.logoAppIcon", "billboard" to "creative.logoBillboard")
 private val ID_FORMATS = listOf("logo_and_identity" to "creative.idLogoAndIdentity", "horizontal_logo" to "creative.idHorizontal", "youtube_cover" to "creative.idYoutubeCover", "youtube_thumbnail" to "creative.idYoutubeThumbnail",
     "social_post" to "creative.idSocialPost", "story" to "creative.idStory", "business_card" to "creative.idBusinessCard", "whatsapp_channel" to "creative.idWhatsappChannel")
@@ -1100,6 +1102,11 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
     val refs = st.refs; var entity by st::entity; val traits = st.traits; var otherTrait by st::otherTrait
     var genTier by st::genTier
     var mode by st::mode; var logoFmt by st::logoFmt; var idFmt by st::idFmt
+    // «من أجلك» state (CreativelyAI.tsx forYouCategory / forYouTemplateId / forYouValues / aspectRatio)
+    var forYouCat by remember { mutableStateOf("certificates") }
+    var forYouTpl by remember { mutableStateOf<String?>(null) }
+    val forYouVals = remember { mutableStateMapOf<String, String>() }
+    var forYouAspect by remember { mutableStateOf("1:1") }
     val df = st.df
     var prompt by st::prompt; var logoName by st::logoName
     var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }; var progress by remember { mutableIntStateOf(0) }
@@ -1180,6 +1187,11 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
     val fields = configKey?.let { forms.optJSONArray(it) }
 
     fun buildPrompt(): String {
+        if (mode == "for_you") {
+            val t = ForYouData.load(ctx).second.firstOrNull { it.id == forYouTpl } ?: return ""
+            if (t.fields.none { forYouVals[it.id].orEmpty().isNotBlank() }) return ""
+            return buildForYouPrompt(t, forYouVals.toMap(), Lang.en)
+        }
         val base = buildCreativeBasePrompt(fields, df.toMap(), prompt, logoName) { it.label() }
 
         if (mode == "brand_kit" && selectedKitItems.isNotEmpty()) {
@@ -1230,6 +1242,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                     val b = JSONObject().put("prompt", p).put("mode", mode).put("logoName", logoName).put("chatId", "creatively_${mode}_${System.currentTimeMillis()}").put("idempotencyKey", idempotencyKey)
                 if (mode == "identity") b.put("identityFormat", idFmt)
                 if (mode == "logo") b.put("logoFormat", logoFmt)
+                if (mode == "for_you") b.put("aspectRatio", forYouAspect)
                 if (mode == "video_ad") {
                     b.put("resultType", rt)
                     b.put("videoDuration", (df["videoDuration"] as? String)?.takeIf { it.isNotBlank() } ?: "5s")
@@ -1483,7 +1496,8 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                 val modes = listOf(
                     ModeCardSpec("logo", Icons.Outlined.Image, "creative.logoCardTitle", if (Lang.en) "Logo" else "شعار", if (Lang.en) "A mark for your name or product." else "علامة لاسمك أو منتجك.", CreativeTw.Blue600, CreativeTw.Blue400),
                     ModeCardSpec("identity", Icons.Outlined.Tag, "creative.identityCardTitle", if (Lang.en) "Identity" else "هوية", if (Lang.en) "Posts, covers, cards — one look." else "منشورات وبطاقات بنفس الروح.", CreativeTw.Purple600, CreativeTw.Purple400),
-                    ModeCardSpec("doodle", Icons.Outlined.Draw, "creative.doodleCardTitle", if (Lang.en) "Doodle" else "رسمة", if (Lang.en) "Sketch a frame, then animate it." else "ارسم إطاراً وحرّكه.", CreativeTw.Emerald600, CreativeTw.Emerald400),
+                    // Owner 12/07: «من أجلك» (web CreativelyAI.tsx card id for_you, Heart) replaces «رسمة» + its drawing pad.
+                    ModeCardSpec("for_you", Icons.Outlined.FavoriteBorder, "creative.forYouCardTitle", if (Lang.en) "For You" else "من أجلك", if (Lang.en) "Tailored custom designs" else "تصاميم مخصّصة جاهزة", CreativeTw.Emerald600, CreativeTw.Emerald400),
                     ModeCardSpec("video_ad", Icons.Outlined.Movie, "creative.videoCardTitle", if (Lang.en) "Video ad" else "إعلان فيديو", if (Lang.en) "A short promotional clip." else "مقطع ترويجي قصير.", CreativeTw.Rose600, CreativeTw.Rose400),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1493,11 +1507,15 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                                 val on = mode == mc.id || (mc.id == "identity" && mode == "brand_kit")
                                 val accent = if (dark) mc.accentDark else mc.accentLight
                                 Surface(
-                                    onClick = { mode = mc.id; df.clear() },
+                                    onClick = {
+                                        mode = mc.id; df.clear(); err = null
+                                        if (mc.id == "for_you" && forYouTpl == null) ForYouData.load(ctx).second.firstOrNull()?.let { forYouTpl = it.id; forYouAspect = it.defaultAspectRatio }
+                                    },
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(16.dp),
+                                    // Owner 12/07: tint composited onto an opaque base, so the elevation shadow never shows through as a grey inner square.
                                     color = if (on) {
-                                        accent.copy(alpha = if (dark) 0.14f else 0.08f)
+                                        accent.copy(alpha = if (dark) 0.14f else 0.08f).compositeOver(if (dark) Color(0xFF18181B) else Color.White)
                                     } else {
                                         if (dark) Color(0xCC18181B) else Color.White
                                     },
@@ -1547,7 +1565,12 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         .border(1.dp, twBorder, RoundedCornerShape(20.dp))
                         .padding(16.dp)
                 ) {
-                    if (mode == "doodle") {
+                    if (mode == "for_you") {
+                        // ForYouStudioPanel.tsx: selector strip + fields form; the prompt is buildForYouPrompt().
+                        ForYouSelectorStrip(forYouCat, { forYouCat = it }, forYouTpl, { t -> forYouTpl = t.id; forYouVals.clear(); forYouAspect = t.defaultAspectRatio }, disabled = busy)
+                        ForYouFieldsForm(forYouTpl, forYouVals, { id, v -> forYouVals[id] = v }, disabled = busy)
+                    }
+                    if (false && mode == "doodle") {
                         DoodlePad { doodleText, doodleImage ->
                             prompt = doodleText
                             doodleImage?.let { refs.add("doodle_${System.currentTimeMillis()}.png" to it) }
@@ -1607,6 +1630,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         }
                     }
                     Text(if (Lang.en) "Plain backgrounds work best" else "الخلفيات البسيطة أفضل", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                    if (mode != "for_you") { // For You (web) has its own fields form instead of the who/what steps
                     // Step 1 — who
                     Text(if (Lang.en) "1 · Who is this for?" else "١ · لمين التصميم؟", Modifier.padding(top = 18.dp, bottom = 8.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Seg(listOf("company", "individual", "non_profit", "government").map { it to WebData.t(ctx, "creative.entity.$it") }, entity) { entity = it }
@@ -1662,6 +1686,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         )
                     }
 
+                    } // end: not for_you
                     if (mode != "video_ad") {
                         Text(
                             if (embed != null) (if (Lang.en) "Quality" else "الجودة") else WebData.t(ctx, "creative.chooseModel"),
@@ -6157,6 +6182,7 @@ fun creativeModeLabel(ctx: Context, mode: String): String = when (mode) {
     "brand_kit" -> WebData.t(ctx, "creative.welcome.card.app_brand_kit.name", if (Lang.en) "Brand kit" else "طقم الهوية")
     "video_ad" -> WebData.t(ctx, "creative.videoCardTitle", if (Lang.en) "Video ad" else "إعلان فيديو")
     "doodle" -> if (Lang.en) "Doodle" else "رسمة"
+    "for_you" -> if (Lang.en) "For You" else "من أجلك"
     else -> mode
 }
 fun creativeFormatLabel(ctx: Context, mode: String, fmt: String): String? = when (mode) {

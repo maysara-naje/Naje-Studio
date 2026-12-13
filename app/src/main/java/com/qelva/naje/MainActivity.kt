@@ -407,27 +407,20 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     )
     val drawerOpen = drawer.targetValue == DrawerValue.Open
     // G1-049 / G1-071: Keep Android's own drawer sheet design with spring(damping=30, stiffness=300) feel.
-    val dock by animateFloatAsState(if (drawerOpen) 1f else 0f, DrawerSheetSpring, label = "dock")
-    val dockShape = RoundedCornerShape(22.dp)
-    val dockBlur = if (android.os.Build.VERSION.SDK_INT >= 31) remember { android.graphics.RenderEffect.createBlurEffect(14f, 14f, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect() } else null
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = true,
-        scrimColor = if (IsDark) androidx.compose.ui.graphics.Color(0xB3000000) else androidx.compose.ui.graphics.Color(0x6609090B),
+        // Owner 12/07 (t1386u): web mobile drawer — fixed inset scrim bg-black/40 @ .5, opaque bg-naje-card panel
+        // (w-80 max 88vw, square edges, border-e, shadow-2xl). No glass, so nothing dims or bleeds through it.
+        scrimColor = androidx.compose.ui.graphics.Color(0x33000000),
         drawerContent = {
         ModalDrawerSheet(
-            drawerContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+            drawerContainerColor = if (IsDark) androidx.compose.ui.graphics.Color(0xFF16181D) else androidx.compose.ui.graphics.Color.White,
             drawerTonalElevation = 0.dp,
-            drawerShape = RoundedCornerShape(26.dp),
+            drawerShape = androidx.compose.ui.graphics.RectangleShape,
             modifier = Modifier
-                .padding(8.dp)
-                .widthIn(max = 340.dp)
-                .fillMaxWidth()
+                .fillMaxWidth(.88f)
+                .widthIn(max = 320.dp)
                 .fillMaxHeight()
-                .graphicsLayer {
-                    val s = 0.96f + 0.04f * dock
-                    scaleX = s
-                    scaleY = s
-                }
-                .najeGlass(26.dp, 18.dp),
+                .border(androidx.compose.foundation.BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0x1AFFFFFF) else androidx.compose.ui.graphics.Color(0xFFE4E4E7))),
         ) {
             NajeDrawer(
                 preview = preview,
@@ -456,14 +449,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             )
         } }) {
     CompositionLocalProvider(LocalOpenDrawer provides { scope.launch { drawer.open() } }) {
-    Column(Modifier.fillMaxSize().najeCanvas().graphicsLayer {
-        val s = 1f - 0.03f * dock
-        scaleX = s; scaleY = s
-        clip = dock > 0.04f
-        shape = dockShape
-        val blur = drawer.currentValue == DrawerValue.Open && drawer.targetValue == DrawerValue.Open
-        renderEffect = if (blur) dockBlur else null
-    }.systemBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().najeCanvas().systemBarsPadding().imePadding()) {
         if (preview) Text(tr(R.string.s_33e4b00f), Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 24.dp, vertical = 6.dp),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
         VerifyBanner(preview && a.screen == "verify")

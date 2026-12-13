@@ -2814,7 +2814,11 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 modifier = Modifier.padding(bottom = 4.dp),
             )
         }
-        Column(bubbleMod) {
+        var localBarOpen by remember(m.id) { mutableStateOf(false) }
+        val barOpen = if (activeBar != null) activeBar.value == m.id else localBarOpen
+        Column(bubbleMod.then(if (useBlackBubble) Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {
+            if (activeBar != null) activeBar.value = if (activeBar.value == m.id) null else m.id else localBarOpen = !localBarOpen
+        } else Modifier)) {
             CompositionLocalProvider(
                 LocalOnDarkBubble provides useBlackBubble,
                 LocalContentColor provides if (useBlackBubble) Color.White else Ink,
@@ -2834,36 +2838,37 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 }
             }
             if (m.memoryNotes.isNotEmpty()) MemoryChips(m.memoryNotes) }
+            }
+        }
+        // Owner 12/07: like the website, the action bar sits under the reply (outside the black bubble), shown on tap.
             if (useBlackBubble && m.kind != "note" && m.text.isNotBlank() && !isStreaming) {
-            BlackBubbleActionBar(
-                visible = true,
-                copyText = m.text,
-                voted = voted,
-                onVote = onVote,
-                onDismissBar = { activeBar?.value = null },
-                inside = true,
-                moreMenu = { more, dismissMore ->
-                    MsgMoreMenu(
-                        more,
-                        dismissMore,
-                        onBranch = onBranch,
-                        onRetry = onRegenerate,
-                        onSearch = onSearch,
-                        cost = m.cost,
-                        balance = balance,
-                        tokensIn = m.tokIn,
-                        tokensOut = m.tokOut,
-                        fav = fav,
-                        onFav = onFav,
-                        extra = listOfNotNull(
-                            onVersions?.let { v -> Triple(LuRefreshCw, tr(R.string.s_70c71ac7), v) },
-                            onRunSandbox?.takeIf { !busy }?.let { run -> Triple(Icons.Outlined.PlayArrow, if (Lang.en) "Run in sandbox" else "شغّل بالصندوق الرملي", run) },
-                        ),
-                    )
-                },
-            )
-            }
-            }
+        BlackBubbleActionBar(
+            visible = barOpen,
+            copyText = m.text,
+            voted = voted,
+            onVote = onVote,
+            onDismissBar = { activeBar?.value = null },
+            inside = false,
+            moreMenu = { more, dismissMore ->
+                MsgMoreMenu(
+                    more,
+                    dismissMore,
+                    onBranch = onBranch,
+                    onRetry = onRegenerate,
+                    onSearch = onSearch,
+                    cost = m.cost,
+                    balance = balance,
+                    tokensIn = m.tokIn,
+                    tokensOut = m.tokOut,
+                    fav = fav,
+                    onFav = onFav,
+                    extra = listOfNotNull(
+                        onVersions?.let { v -> Triple(LuRefreshCw, tr(R.string.s_70c71ac7), v) },
+                        onRunSandbox?.takeIf { !busy }?.let { run -> Triple(Icons.Outlined.PlayArrow, if (Lang.en) "Run in sandbox" else "شغّل بالصندوق الرملي", run) },
+                    ),
+                )
+            },
+        )
         }
         // Owner spec (12/07): no quick-answer buttons under messages. Row kept disabled, not deleted, so Msg.quick callers still compile.
         if (false && m.quick.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState())) {

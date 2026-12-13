@@ -1876,7 +1876,7 @@ fun BackgroundRuns(preview: Boolean, onOpen: (String) -> Unit) {
             }.padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (r.optString("status") == "executing") NajeThinking(14.dp)
+            if (r.optString("status") == "executing") androidx.compose.material3.CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.5.dp, color = Color(0xFFA1A1AA))
             else if (completed) Icon(Icons.Outlined.CheckCircle, null, Modifier.size(14.dp), tint = Ink)
             else Icon(Icons.Outlined.PauseCircle, null, Modifier.size(14.dp), tint = Muted)
             Spacer(Modifier.width(10.dp))

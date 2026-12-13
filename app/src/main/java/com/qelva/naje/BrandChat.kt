@@ -47,7 +47,7 @@ private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList
 // ───────────────────────── Brief loop (Core ↔ Lite) ─────────────────────────
 
 data class BriefQuestion(val id: String, val text: String, val options: List<String>, val multi: Boolean, val allowCustom: Boolean, val kind: String = "question")
-data class BriefState(val id: String, val status: String, val message: String, val questions: List<BriefQuestion>, val summary: String, val quote: JSONObject?, val reaction: String? = null, val computerSessionId: String? = null)
+data class BriefState(val id: String, val status: String, val message: String, val questions: List<BriefQuestion>, val summary: String, val quote: JSONObject?, val reaction: String? = null, val computerSessionId: String? = null, val costPoints: Double? = null)
 
 /** /v1/brand/brief and /v1/brand/brief/answer. A server without them answers 404: callers fall back to the old quote → jobs flow. */
 object BrandBriefApi {
@@ -62,7 +62,8 @@ object BrandBriefApi {
         }.filter { it.text.isNotBlank() }
         val sum = j.opt("summary").let { s -> if (s is JSONObject) s.optString("text").ifBlank { s.optString("summary") }.ifBlank { s.toString() } else if (s == null || s == JSONObject.NULL) "" else s.toString() }
         return BriefState(j.optString("brief_id"), j.optString("status", if (qs.isNotEmpty()) "asking" else "ready"), (j.optString("reply").takeIf { it.isNotBlank() && it != "null" } ?: j.optString("message").takeIf { it != "null" }).orEmpty(), qs, sum, j.optJSONObject("quote"),
-            j.optString("reaction").takeIf { it.isNotBlank() && it != "null" }, extractComputerSessionId(j))
+            j.optString("reaction").takeIf { it.isNotBlank() && it != "null" }, extractComputerSessionId(j),
+            j.optDouble("cost_points", Double.NaN).takeIf { j.has("cost_points") && !it.isNaN() })
     }
 
     suspend fun start(chatId: String, text: String, attachments: JSONArray, studio: JSONObject?, textModel: String, imageModel: String, najeComputer: Boolean = false): BriefState {
@@ -97,7 +98,7 @@ sealed class BrandFeed {
     class UserText(val text: String, val thumbs: List<ByteArray> = emptyList(), val files: List<String> = emptyList()) : UserMsg()
     class UserStudio(val chips: List<String>, val thumbs: List<ByteArray>, val text: String) : UserMsg()
     class UserAnswer(val chips: List<String>, val text: String) : UserMsg()
-    class Lite(val text: String, val computerSessionId: String? = null) : BrandFeed()
+    class Lite(val text: String, val computerSessionId: String? = null, val cost: Double? = null) : BrandFeed()
     class Ask(val questions: List<BriefQuestion>) : BrandFeed() {
         var answered by mutableStateOf(false)
         val picks = mutableStateMapOf<String, Set<String>>()
@@ -168,7 +169,7 @@ object BrandStore {
                 is BrandFeed.UserText -> o.put("t", "ut").put("text", f.text).put("thumbs", JSONArray(f.thumbs.map { b64(it) })).put("files", JSONArray(f.files)).put("r", f.reaction ?: JSONObject.NULL)
                 is BrandFeed.UserStudio -> o.put("t", "us").put("text", f.text).put("chips", JSONArray(f.chips)).put("thumbs", JSONArray(f.thumbs.map { b64(it) })).put("r", f.reaction ?: JSONObject.NULL)
                 is BrandFeed.UserAnswer -> o.put("t", "ua").put("text", f.text).put("chips", JSONArray(f.chips)).put("r", f.reaction ?: JSONObject.NULL)
-                is BrandFeed.Lite -> o.put("t", "l").put("text", f.text).apply { f.computerSessionId?.let { put("csid", it) } }
+                is BrandFeed.Lite -> o.put("t", "l").put("text", f.text).apply { f.computerSessionId?.let { put("csid", it) }; f.cost?.let { put("cost", it) } }
                 is BrandFeed.Note -> o.put("t", "n").put("text", f.text)
                 is BrandFeed.Ask -> o.put("t", "a").put("answered", f.answered).put("q", JSONArray(f.questions.map { q ->
                     JSONObject().put("id", q.id).put("text", q.text).put("options", JSONArray(q.options)).put("multi", q.multi).put("allow_custom", q.allowCustom).put("kind", q.kind) }))
@@ -196,7 +197,7 @@ object BrandStore {
                 "ut" -> BrandFeed.UserText(o.optString("text"), thumbs(o.optJSONArray("thumbs")), strs(o.optJSONArray("files"))).also { it.reaction = r }
                 "us" -> BrandFeed.UserStudio(strs(o.optJSONArray("chips")), thumbs(o.optJSONArray("thumbs")), o.optString("text")).also { it.reaction = r }
                 "ua" -> BrandFeed.UserAnswer(strs(o.optJSONArray("chips")), o.optString("text")).also { it.reaction = r }
-                "l" -> BrandFeed.Lite(o.optString("text"), o.optString("csid").takeIf { it.isNotBlank() && it != "null" })
+                "l" -> BrandFeed.Lite(o.optString("text"), o.optString("csid").takeIf { it.isNotBlank() && it != "null" }, o.optDouble("cost", Double.NaN).takeIf { o.has("cost") && !it.isNaN() })
                 "n" -> BrandFeed.Note(o.optString("text"))
                 "a" -> BrandFeed.Ask(o.optJSONArray("q").objects().map { q -> BriefQuestion(q.optString("id"), q.optString("text"), strs(q.optJSONArray("options")), q.optBoolean("multi"), q.optBoolean("allow_custom", true), q.optString("kind").ifBlank { "question" }) }).also { a ->
                     a.answered = o.optBoolean("answered")
@@ -363,6 +364,7 @@ private val NajeShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bot
     current: String?,
     onReact: ((String?) -> Unit)?,
     barKey: Any? = null,
+    cost: Double? = null,
     content: @Composable (Modifier) -> Unit,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current; val clip = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -381,22 +383,7 @@ private val NajeShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bot
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (user) Alignment.End else Alignment.Start) {
         Box {
-            CompositionLocalProvider(LocalBubbleFooter provides (if (!user && text.isNotBlank()) ({
-                BlackBubbleActionBar(
-                    visible = true,
-                    copyText = text,
-                    voted = when (current) { "👍" -> "up"; "👎" -> "down"; else -> null },
-                    onVote = { v ->
-                        onReact?.invoke(when (v) {
-                            "up" -> if (current == "👍") null else "👍"
-                            "down" -> if (current == "👎") null else "👎"
-                            else -> null
-                        })
-                    },
-                    onDismissBar = { if (activeBar != null) activeBar.value = null else localBar = false },
-                    inside = true,
-                )
-            }) else null)) {
+            run {
                 content(Modifier.combinedClickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null,
                     onClick = { toggleBar() }, onLongClick = { if (onReact != null) { hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); react = true } }))
             }
@@ -410,6 +397,25 @@ private val NajeShape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bot
                     }
                 }
             }
+        }
+        // Owner 12/07: like the website, the reply's action bar (copy, share, like, dislike, ⋮) sits UNDER the message,
+        // outside the black bubble, hidden until the message is tapped.
+        if (!user && text.isNotBlank()) {
+            BlackBubbleActionBar(
+                visible = barOpen,
+                copyText = text,
+                voted = when (current) { "👍" -> "up"; "👎" -> "down"; else -> null },
+                onVote = { v ->
+                    onReact?.invoke(when (v) {
+                        "up" -> if (current == "👍") null else "👍"
+                        "down" -> if (current == "👎") null else "👎"
+                        else -> null
+                    })
+                },
+                cost = cost,
+                onDismissBar = { if (activeBar != null) activeBar.value = null else localBar = false },
+                inside = false,
+            )
         }
         if (fullPicker && onReact != null) {
             FullEmojiPickerSheet(current = current, onPick = { e -> onReact(e) }, onDismiss = { fullPicker = false })
@@ -488,7 +494,7 @@ fun brandGroups(feed: List<BrandFeed>): List<List<BrandFeed>> {
                     if (item.text.isNotBlank()) Text(item.text, color = W.ink, fontSize = 15.5.sp, lineHeight = 24.sp)
                 }
                 is BrandFeed.Lite -> { var r by remember(item) { mutableStateOf<String?>(null) }
-                    BrandTap(item.text, false, r, { r = it }, barKey = item) { tap -> BrandNajeBubble(tap) {
+                    BrandTap(item.text, false, r, { r = it }, barKey = item, cost = item.cost) { tap -> BrandNajeBubble(tap) {
                         if (item.text.isNotBlank()) RichText(item.text)
                         item.computerSessionId?.let { sid -> NajeComputerSessionCard(sid) }
                     } }

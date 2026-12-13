@@ -3,6 +3,7 @@ package com.qelva.naje
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.Palette
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -1283,7 +1284,7 @@ fun NajeAvatarStudio(
 fun studioGlyph(agent: String?): androidx.compose.ui.graphics.vector.ImageVector? = when (agent?.trim()?.lowercase()) {
     "agent", "naje_agent", "autonoma" -> androidx.compose.material.icons.Icons.Outlined.SmartToy
     "developer", "dev", "code", "naje_dev" -> androidx.compose.material.icons.Icons.Outlined.Terminal
-    "brand", "naje_brand" -> androidx.compose.material.icons.Icons.Outlined.Campaign
+    "brand", "naje_brand" -> androidx.compose.material.icons.Icons.Outlined.Palette // web ناجي براند icon (Palette), never the megaphone
     else -> null
 }
 

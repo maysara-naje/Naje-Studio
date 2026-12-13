@@ -16,6 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalInspectionMode
+import com.qelva.naje.LocalStill
+import com.qelva.naje.reducedMotion
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
@@ -94,28 +97,34 @@ private val shapes: List<FloatArray> by lazy {
 /** خط واحد بيتحوّل من شكل للثاني، مع رعشة خفيفة وقت التحوّل */
 @Composable
 fun LineMorph(index: Int, color: Color, modifier: Modifier = Modifier, still: Boolean = false) {
-    if (still) {
+    val safeIndex = ((index % shapes.size) + shapes.size) % shapes.size
+    val frozen = still || LocalStill.current || reducedMotion() || LocalInspectionMode.current
+    if (frozen) {
         Canvas(modifier) {
             val scale = min(size.width / W, size.height / H)
             val dx = (size.width - W * scale) / 2f
             val dy = (size.height - H * scale) / 2f
-            val points = shapes[index]
+            val points = shapes[safeIndex]
+            var prev = Offset(dx + points[0] * scale, dy + points[1] * scale)
             for (i in 1 until N) {
-                drawLine(color, Offset(dx + points[i * 2 - 2] * scale, dy + points[i * 2 - 1] * scale),
-                    Offset(dx + points[i * 2] * scale, dy + points[i * 2 + 1] * scale),
-                    strokeWidth = 2.5f * scale, cap = StrokeCap.Round)
+                val next = Offset(dx + points[i * 2] * scale, dy + points[i * 2 + 1] * scale)
+                val u = i / (N - 1f)
+                val width = 0.7f + 2.9f * min(1f, min(u, 1f - u) * 6f)
+                drawLine(color, prev, next, strokeWidth = width * scale, cap = StrokeCap.Round)
+                prev = next
             }
+            drawCircle(color, radius = 3.6f * scale, center = prev)
         }
         return
     }
-    var from by remember { mutableStateOf(shapes[index]) }
-    var to by remember { mutableStateOf(shapes[index]) }
+    var from by remember { mutableStateOf(shapes[safeIndex]) }
+    var to by remember { mutableStateOf(shapes[safeIndex]) }
     val t = remember { Animatable(0f) }
 
-    LaunchedEffect(index) {
+    LaunchedEffect(safeIndex) {
         val k = t.value
         from = if (from === to) to else FloatArray(N * 2) { from[it] + (to[it] - from[it]) * k }
-        to = shapes[index]
+        to = shapes[safeIndex]
         t.snapTo(0f)
         if (from === shapes[0] && to === shapes[0]) {
             t.animateTo(1f, tween(1600, delayMillis = 500, easing = FastOutSlowInEasing)) // أول ظهور: ينرسم

@@ -16,11 +16,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -29,12 +34,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.qelva.naje.LocalStill
 import com.qelva.naje.MotionClock
 import com.qelva.naje.R
 import com.qelva.naje.reducedMotion
 import kotlin.math.PI
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 // مدار الشريط كامل (متتبَّع من الشعار) كنِسَب من عرض الصورة. أول FRONT نقطة قدّام الحرف، والباقي وراه
@@ -44,6 +52,14 @@ private val LIGHT_PATH = floatArrayOf(0.8556f, 0.2976f, 0.8686f, 0.3011f, 0.8808
 private const val LIGHT_FRONT = 95
 
 private const val TAIL = 0.66f   // طول الذيل كنسبة من الدورة
+private const val COMET_LOOP_MS = 1100f
+private const val STILL_COMET_HEAD = 0.25f
+private const val MAX_REVEAL_BITMAP_SIDE = 560
+private const val MAX_STATIC_BITMAP_SIDE = 768
+private const val MAX_CACHED_BITMAPS = 16
+
+private val bitmapCacheLock = Any()
+private val bitmapCache = LinkedHashMap<Long, Bitmap>(MAX_CACHED_BITMAPS, 0.75f, true)
 
 private fun load(res: android.content.res.Resources, id: Int, side: Int): Bitmap {
     val bounds = BitmapFactory.Options().apply {
@@ -61,10 +77,31 @@ private fun load(res: android.content.res.Resources, id: Int, side: Int): Bitmap
     return Bitmap.createScaledBitmap(decoded, side, side, true).also { if (it !== decoded) decoded.recycle() }
 }
 
+private fun loadCached(res: android.content.res.Resources, id: Int, side: Int): Bitmap {
+    val key = (id.toLong() shl 32) or (side.toLong() and 0xFFFFFFFFL)
+    synchronized(bitmapCacheLock) {
+        bitmapCache[key]?.takeIf { !it.isRecycled }?.let { return it }
+    }
+    val bmp = load(res, id, side)
+    synchronized(bitmapCacheLock) {
+        bitmapCache[key]?.takeIf { !it.isRecycled }?.let { return it }
+        bitmapCache[key] = bmp
+        if (bitmapCache.size > MAX_CACHED_BITMAPS) {
+            val eldest = bitmapCache.entries.iterator().next().key
+            bitmapCache.remove(eldest)
+        }
+    }
+    return bmp
+}
+
 /** الشريط نفسه مذنّب: رأس مضوي وذيل بيرفّع ويتلاشى، وباقي المدار فاضي */
 private fun DrawScope.comet(path: FloatArray, frontCount: Int, head: Float, front: Boolean, dark: Boolean, appear: Float) {
+    if (appear <= 0f) return
     val count = path.size / 2
-    val side = size.width
+    val side = size.minDimension
+    val dx = (size.width - side) / 2f
+    val dy = (size.height - side) / 2f
+    val smallBoost = 1f + ((160f - side) / 160f).coerceIn(0f, 1f) * 0.45f
     val gold = if (dark) Color(0xFFFFB30F) else Color(0xFFF2A500)
     val hot = if (dark) Color(0xFFFFF7CF) else Color(0xFFFFE566)
     for (i in 0 until count) {
@@ -75,9 +112,9 @@ private fun DrawScope.comet(path: FloatArray, frontCount: Int, head: Float, fron
         val life = 1f - behind / TAIL
         // سميك من قدّام ورفيع من ورا الحرف
         val depth = if (front) 0.45f + 0.55f * sin(PI.toFloat() * i / frontCount) else 0.16f
-        val width = side * 0.026f * depth * (0.2f + 0.8f * life)
-        val start = Offset(path[i * 2] * side, path[i * 2 + 1] * side)
-        val end = Offset(path[j * 2] * side, path[j * 2 + 1] * side)
+        val width = side * 0.026f * smallBoost * depth * (0.2f + 0.8f * life)
+        val start = Offset(dx + path[i * 2] * side, dy + path[i * 2 + 1] * side)
+        val end = Offset(dx + path[j * 2] * side, dy + path[j * 2 + 1] * side)
         val color = lerp(gold, hot, (1f - behind / 0.09f).coerceIn(0f, 1f))
         val alpha = (life * 2.2f).coerceAtMost(1f) * appear
         drawLine(color, start, end, strokeWidth = width * 2.8f, cap = StrokeCap.Butt, alpha = alpha * 0.12f) // التوهج
@@ -101,34 +138,38 @@ fun NajeLogo(
     modifier: Modifier = Modifier,
 ) {
     val res = LocalContext.current.resources
-    val bitmapSide = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
+    val requestedPx = with(LocalDensity.current) { size.roundToPx().coerceAtLeast(1) }
+    val bitmapSide = requestedPx.coerceAtMost(if (reveal) MAX_REVEAL_BITMAP_SIDE else MAX_STATIC_BITMAP_SIDE)
     val n = remember(res, dark, bitmapSide) {
-        load(res, if (dark) R.drawable.naje_n_white else R.drawable.naje_n_black, bitmapSide)
+        loadCached(res, if (dark) R.drawable.naje_n_white else R.drawable.naje_n_black, bitmapSide)
     }
     val image = remember(n) { n.asImageBitmap() }
     val order = if (reveal) remember(res, dark, bitmapSide) {
-        load(res, if (dark) R.drawable.naje_n_order_dark else R.drawable.naje_n_order_light, bitmapSide)
+        loadCached(res, if (dark) R.drawable.naje_n_order_dark else R.drawable.naje_n_order_light, bitmapSide)
     } else null
     val path = if (dark) DARK_PATH else LIGHT_PATH
     val frontCount = if (dark) DARK_FRONT else LIGHT_FRONT
     val frozen = still || LocalStill.current || reducedMotion() || LocalInspectionMode.current
     val active = !frozen && animate && MotionClock.foreground
-    val phase = remember { Animatable(0f) }
+    var phase by remember { mutableFloatStateOf(if (frozen) STILL_COMET_HEAD else 0f) }
     LaunchedEffect(active) {
-        if (active) while (true) {
-            val remainingMillis = ((1f - phase.value) * 1100f).toInt().coerceAtLeast(1)
-            phase.animateTo(1f, tween(remainingMillis, easing = LinearEasing))
-            phase.snapTo(0f)
+        if (!active) return@LaunchedEffect
+        var lastNanos = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val dtMs = ((now - lastNanos) / 1_000_000f).coerceIn(0f, 100f)
+            lastNanos = now
+            phase = (phase + dtMs / COMET_LOOP_MS) % 1f
         }
     }
-    val head = if (frozen) 0.25f else phase.value
 
-    Box(modifier.size(size)) {
-        // النص الخلفي من المدار: بيمر ورا الحرف
-        Canvas(Modifier.fillMaxSize()) {
-            comet(path, frontCount, head, false, dark, (progress() * 3f).coerceIn(0f, 1f))
-        }
-        if (reveal) {
+    if (reveal) {
+        Box(modifier.size(size)) {
+            // النص الخلفي من المدار: بيمر ورا الحرف
+            Canvas(Modifier.fillMaxSize()) {
+                val head = if (frozen) STILL_COMET_HEAD else phase
+                comet(path, frontCount, head, false, dark, (progress() * 3f).coerceIn(0f, 1f))
+            }
             val orderBitmap = requireNotNull(order)
             AshReveal(
                 source = n,
@@ -137,11 +178,27 @@ fun NajeLogo(
                 ashColor = if (dark) 0xFFB9B2A8.toInt() else 0xFF4A4642.toInt(),
                 modifier = Modifier.fillMaxSize(),
             )
-        } else {
-            Canvas(Modifier.fillMaxSize()) { drawImage(image, topLeft = Offset.Zero) }
+            Canvas(Modifier.fillMaxSize()) {
+                val head = if (frozen) STILL_COMET_HEAD else phase
+                comet(path, frontCount, head, true, dark, (progress() * 3f).coerceIn(0f, 1f))
+            }
         }
-        Canvas(Modifier.fillMaxSize()) {
-            comet(path, frontCount, head, true, dark, (progress() * 3f).coerceIn(0f, 1f))
+    } else {
+        Canvas(modifier.size(size)) {
+            val head = if (frozen) STILL_COMET_HEAD else phase
+            val appear = (progress() * 3f).coerceIn(0f, 1f)
+            // النص الخلفي من المدار: بيمر ورا الحرف
+            comet(path, frontCount, head, false, dark, appear)
+            val sidePx = this.size.minDimension.roundToInt().coerceAtLeast(1)
+            val left = ((this.size.width - sidePx) / 2f).roundToInt()
+            val top = ((this.size.height - sidePx) / 2f).roundToInt()
+            drawImage(
+                image = image,
+                dstOffset = IntOffset(left, top),
+                dstSize = IntSize(sidePx, sidePx),
+                filterQuality = FilterQuality.Medium,
+            )
+            comet(path, frontCount, head, true, dark, appear)
         }
     }
 }
@@ -180,19 +237,20 @@ fun NajeWordmark(dark: Boolean, progress: () -> Float, modifier: Modifier = Modi
 @Composable
 fun NajeBrand(dark: Boolean, logoSize: Dp = 250.dp, still: Boolean = false, modifier: Modifier = Modifier) {
     // still = previews / screenshots / reduced motion: show the finished logo and name at once.
-    val logo = remember { Animatable(if (still) 1f else 0f) }
-    val name = remember { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(still) {
-        if (still) { logo.snapTo(1f); return@LaunchedEffect }
-        logo.animateTo(1f, tween(2600, easing = LinearEasing))
+    val frozen = still || LocalStill.current || reducedMotion() || LocalInspectionMode.current
+    val logo = remember { Animatable(if (frozen) 1f else 0f) }
+    val name = remember { Animatable(if (frozen) 1f else 0f) }
+    LaunchedEffect(frozen) {
+        if (frozen) { logo.snapTo(1f); return@LaunchedEffect }
+        if (logo.value < 1f) logo.animateTo(1f, tween(2600, easing = LinearEasing))
     }
-    LaunchedEffect(still) {
-        if (still) { name.snapTo(1f); return@LaunchedEffect }
+    LaunchedEffect(frozen) {
+        if (frozen) { name.snapTo(1f); return@LaunchedEffect }
         // الاسم يبدأ قبل ما تخلص الـ N بشوي
-        name.animateTo(1f, tween(2200, delayMillis = 1900, easing = LinearEasing))
+        if (name.value < 1f) name.animateTo(1f, tween(2200, delayMillis = 1900, easing = LinearEasing))
     }
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        NajeLogo(dark, { logo.value }, logoSize, still = still)
+        NajeLogo(dark, { logo.value }, logoSize, still = frozen, reveal = !frozen)
         NajeWordmark(dark, { name.value })
     }
 }

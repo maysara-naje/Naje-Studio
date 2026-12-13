@@ -167,13 +167,14 @@ internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.
     label: String? = null,
     interactive: Boolean = true,
     preview: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
     var onScreen by remember { mutableStateOf(true) }
     val still = preview || LocalStill.current || reducedMotion() || LocalInspectionMode.current
     val description = if (Lang.en) "Loading" else "عم يتحمّل"
     Row(
-        modifier = Modifier.onGloballyPositioned { coordinates ->
+        modifier = modifier.onGloballyPositioned { coordinates ->
             val bounds = coordinates.boundsInWindow()
             val root = view.rootView
             val width = root.width.toFloat()
@@ -203,12 +204,24 @@ internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.
 
 @Preview(name = "Thinking — Dark", showBackground = true, backgroundColor = 0xFF100E0C)
 @Composable private fun NajeThinkingDarkPreview() {
-    MaterialTheme(colorScheme = DarkC) { NajeThinking(label = "Loading", preview = true) }
+    MaterialTheme(colorScheme = DarkC) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            NajeThinking(size = 24.dp, label = "Thinking…", preview = true)
+            NajeThinking(size = 30.dp, label = "Loading", preview = true)
+            NajeThinking(size = 56.dp, preview = true)
+        }
+    }
 }
 
 @Preview(name = "Thinking — Light", showBackground = true, backgroundColor = 0xFFFFFFFF)
 @Composable private fun NajeThinkingLightPreview() {
-    MaterialTheme(colorScheme = LightC) { NajeThinking(label = "Loading", preview = true) }
+    MaterialTheme(colorScheme = LightC) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            NajeThinking(size = 24.dp, label = "Thinking…", preview = true)
+            NajeThinking(size = 30.dp, label = "Loading", preview = true)
+            NajeThinking(size = 56.dp, preview = true)
+        }
+    }
 }
 
 /** Chained-video progress: one pill per segment — done = ink, current = breathing ink, pending = hairline. */

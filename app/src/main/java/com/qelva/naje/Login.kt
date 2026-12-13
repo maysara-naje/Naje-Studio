@@ -36,8 +36,8 @@ private val TAGLINES get() = listOf(tr(R.string.s_6e9019c8), tr(R.string.s_811fb
 @OptIn(ExperimentalMaterial3Api::class)
 fun LoginScreen(still: Boolean = false, startEmail: Boolean = false, stillT: Float = 3.4f, previewDark: Boolean? = null, onDone: () -> Unit) {
     var email by remember { mutableStateOf(startEmail) }
-    val freeze = still || LocalStill.current || reducedMotion() || !MotionClock.foreground
-    val dark = if (still) previewDark ?: isSystemInDarkTheme() else isSystemInDarkTheme()
+    val frozen = still || LocalStill.current || reducedMotion() || LocalInspectionMode.current
+    val dark = previewDark ?: isSystemInDarkTheme()
     val context = LocalContext.current
     val host = LocalView.current
     DisposableEffect(context, host, dark) {
@@ -51,8 +51,8 @@ fun LoginScreen(still: Boolean = false, startEmail: Boolean = false, stillT: Flo
             if (previousNavigation != null) controller?.isAppearanceLightNavigationBars = previousNavigation
         }
     }
-    MaterialTheme(colorScheme = if (dark) DarkC else LightC) {
-        Landing(if (freeze) stillT else null, { email = true }, onDone)
+    MaterialTheme(colorScheme = if (dark) DarkC else LightC, typography = NajeType) {
+        Landing(if (frozen) stillT else null, { email = true }, onDone)
         if (email) ModalBottomSheet({ email = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Tile) {
             Box(Modifier.fillMaxWidth().heightIn(max = 620.dp)) { EmailLogin({ email = false }, onDone) }
         }
@@ -78,7 +78,16 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val haptic = LocalHapticFeedback.current
     var busy by remember { mutableStateOf(false) }; var err by remember { mutableStateOf<String?>(null) }
     var t by remember { mutableFloatStateOf(stillT ?: 0f) }
-    if (stillT == null) LaunchedEffect(Unit) { val s = withFrameNanos { it }; while (true) withFrameNanos { t = (it - s) / 1e9f } }
+    val running = stillT == null && MotionClock.foreground
+    LaunchedEffect(running) {
+        if (!running) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            t += ((now - last) / 1e9f).coerceIn(0f, 0.1f)
+            last = now
+        }
+    }
     val lines = TAGLINES; val (idx, x) = phase(stillT ?: t, lines)
     val ink = Ink; val muted = Muted
     // Consent lives on the welcome screen: one checkbox under the sign-in buttons, remembered forever.
@@ -96,59 +105,80 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
     val gradient = if (dark) listOf(Color(0xFF2E2C2A), Color(0xFF1B1A19))
         else listOf(Color(0xFFFBF9F4), Color(0xFFEFEAE0))
     BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(gradient)).safeDrawingPadding()) {
-    val screen = maxHeight
-    val compact = screen < 700.dp
-    val scene = if (idx < 0) 0 else idx % lines.size
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = screen)
-        .padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Spacer(Modifier.weight(.5f))
-        NajeBrand(dark = dark, logoSize = if (compact) 168.dp else 236.dp, still = stillT != null)
-        Spacer(Modifier.height(8.dp))
-        LineMorph(scene, ink, Modifier.fillMaxWidth().height(if (compact) 84.dp else 120.dp), still = stillT != null)
-        Spacer(Modifier.height(8.dp))
-        val shown = if (stillT != null) lines[scene] else if (idx < 0) "" else typed(lines[scene], x)
-        Text(shown, fontSize = 15.sp, color = muted, textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp))
-        Spacer(Modifier.weight(1f))
-        Enter(if (stillT != null) 5f else t, 1.5f) {
-            Surface({ if (!guard()) return@Surface
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = true; err = null
-                scope.launch { runCatching { Backend.googleSignIn(ctx) }.onSuccess { onDone() }.onFailure {
-                    android.util.Log.e("NajeAuth", "google login failed", it); err = googleAuthError(it) }; busy = false } },
-                Modifier.fillMaxWidth().height(56.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(28.dp), color = ink, shadowElevation = 6.dp) {
-                PillRow(busy, MaterialTheme.colorScheme.background, { Image(painterResource(R.drawable.ic_google), null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(MaterialTheme.colorScheme.background)) }, tr(R.string.login_google)) }
-        }
-        Spacer(Modifier.height(12.dp))
-        Enter(if (stillT != null) 5f else t, 1.62f) {
-            // Email/password sign-in is disabled (NAJE-226): Google is the main path; a small admin entry keeps EmailLogin reachable.
-            Row(Modifier.fillMaxWidth().height(40.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.AlternateEmail, null, Modifier.size(14.dp), tint = muted)
-                Spacer(Modifier.width(6.dp))
-                Text(if (Lang.en) "Email sign-in is temporarily disabled" else "تسجيل الدخول بالبريد معطل حالياً", fontSize = 13.sp, color = muted)
-                Spacer(Modifier.width(10.dp))
-                Text(if (Lang.en) "Admin sign-in" else "دخول المشرف", fontSize = 13.sp, color = ink,
-                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(enabled = !busy) { if (guard()) onEmail() }.padding(horizontal = 6.dp, vertical = 2.dp))
+        val screen = maxHeight
+        val compact = screen < 700.dp
+        val scene = if (idx < 0) 0 else idx % lines.size
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min = screen)
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(top = if (compact) 16.dp else 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                NajeBrand(dark = dark, logoSize = if (compact) 180.dp else 248.dp, still = stillT != null)
+                Spacer(Modifier.height(8.dp))
+                LineMorph(scene, ink, Modifier.fillMaxWidth().height(if (compact) 96.dp else 132.dp), still = stillT != null)
+                Spacer(Modifier.height(8.dp))
+                val shown = when {
+                    stillT != null -> lines[scene]
+                    idx < 0 -> ""
+                    else -> "${typed(lines[scene], x)}|"
+                }
+                Text(
+                    shown,
+                    fontSize = 15.sp,
+                    color = muted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                )
+            }
+
+            Column(
+                Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Enter(if (stillT != null) 5f else t, 1.5f) {
+                    Surface({ if (!guard()) return@Surface
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = true; err = null
+                        scope.launch { runCatching { Backend.googleSignIn(ctx) }.onSuccess { onDone() }.onFailure {
+                            android.util.Log.e("NajeAuth", "google login failed", it); err = googleAuthError(it) }; busy = false } },
+                        Modifier.fillMaxWidth().height(56.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(28.dp), color = ink, shadowElevation = 6.dp) {
+                        PillRow(busy, MaterialTheme.colorScheme.background, { Image(painterResource(R.drawable.ic_google), null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(MaterialTheme.colorScheme.background)) }, tr(R.string.login_google)) }
+                }
+                Spacer(Modifier.height(12.dp))
+                Enter(if (stillT != null) 5f else t, 1.62f) {
+                    // Email/password sign-in is disabled (NAJE-226): Google is the main path; a small admin entry keeps EmailLogin reachable.
+                    Row(Modifier.fillMaxWidth().height(40.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.AlternateEmail, null, Modifier.size(14.dp), tint = muted)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (Lang.en) "Email sign-in is temporarily disabled" else "تسجيل الدخول بالبريد معطل حالياً", fontSize = 13.sp, color = muted)
+                        Spacer(Modifier.width(10.dp))
+                        Text(if (Lang.en) "Admin sign-in" else "دخول المشرف", fontSize = 13.sp, color = ink,
+                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(enabled = !busy) { if (guard()) onEmail() }.padding(horizontal = 6.dp, vertical = 2.dp))
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Enter(if (stillT != null) 5f else t, 1.76f) {
+                    Row(Modifier.fillMaxWidth().graphicsLayer { translationX = shake.value.dp.toPx() }.clip(RoundedCornerShape(14.dp))
+                        .background(if (warn && !agreed) MaterialTheme.colorScheme.error.copy(alpha = .08f) else Color.Transparent)
+                        .toggleable(agreed, role = androidx.compose.ui.semantics.Role.Checkbox) { agreed = it; if (it) { warn = false; ConsentStore.setPre(ctx, true) } else ConsentStore.setPre(ctx, false) }
+                        .padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(agreed, null, colors = CheckboxDefaults.colors(checkedColor = ink, checkmarkColor = MaterialTheme.colorScheme.background,
+                            uncheckedColor = if (warn) MaterialTheme.colorScheme.error else muted))
+                        Spacer(Modifier.width(4.dp))
+                        ConsentText(muted, { doc = it })
+                    }
+                }
+                androidx.compose.animation.AnimatedVisibility(warn && !agreed) {
+                    Text(if (Lang.en) "Please agree to the Terms and Privacy Policy first" else "لازم توافق على شروط الخدمة وسياسة الخصوصية أولاً",
+                        color = MaterialTheme.colorScheme.error, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                }
+                err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Enter(if (stillT != null) 5f else t, 1.76f) {
-            Row(Modifier.fillMaxWidth().graphicsLayer { translationX = shake.value.dp.toPx() }.clip(RoundedCornerShape(14.dp))
-                .background(if (warn && !agreed) MaterialTheme.colorScheme.error.copy(alpha = .08f) else Color.Transparent)
-                .toggleable(agreed, role = androidx.compose.ui.semantics.Role.Checkbox) { agreed = it; if (it) { warn = false; ConsentStore.setPre(ctx, true) } else ConsentStore.setPre(ctx, false) }
-                .padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(agreed, null, colors = CheckboxDefaults.colors(checkedColor = ink, checkmarkColor = MaterialTheme.colorScheme.background,
-                    uncheckedColor = if (warn) MaterialTheme.colorScheme.error else muted))
-                Spacer(Modifier.width(4.dp))
-                ConsentText(muted, { doc = it })
-            }
-        }
-        androidx.compose.animation.AnimatedVisibility(warn && !agreed) {
-            Text(if (Lang.en) "Please agree to the Terms and Privacy Policy first" else "لازم توافق على شروط الخدمة وسياسة الخصوصية أولاً",
-                color = MaterialTheme.colorScheme.error, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
-        }
-        err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
-        Spacer(Modifier.height(28.dp))
-    }
     }
     doc?.let { LegalSheet(it) { doc = null } }
 }

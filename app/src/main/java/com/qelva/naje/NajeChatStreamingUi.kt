@@ -642,6 +642,7 @@ fun NajeReasoningIndicator(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (!isDone) NajeThinking(size = 26.dp, interactive = false)
             NajeThinkingShimmerText(
                 text = currentTickerHeadline,
                 active = !isDone,
@@ -660,7 +661,6 @@ fun NajeReasoningIndicator(
                 modifier = Modifier.size(16.dp),
             )
         }
-        if (!isDone) NajeThinking(size = 30.dp, interactive = false, modifier = Modifier.padding(horizontal = 4.dp))
 
         // Live reasoning snippet preview while streaming (turns "Thinking" into live snippets of the reasoning stream)
         if (!isDone && timelineNodes.isNotEmpty()) {

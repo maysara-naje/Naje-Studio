@@ -110,6 +110,7 @@ fun AshReveal(
     val model = remember(source) { AshModel(source, order, particles) }
     val bitmapPaint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
     val dot = remember { Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND } }
+    val dstRect = remember { RectF() }
     val points = remember { Array(GROUPS) { FloatArray(particles * 2) } }
     val colors = remember { IntArray(GROUPS) }
     val sizes = remember { IntArray(GROUPS) }
@@ -123,7 +124,8 @@ fun AshReveal(
 
         drawIntoCanvas { canvas ->
             val c = canvas.nativeCanvas
-            c.drawBitmap(model.bitmap, null, RectF(left, top, left + model.w * scale, top + model.h * scale), bitmapPaint)
+            dstRect.set(left, top, left + model.w * scale, top + model.h * scale)
+            c.drawBitmap(model.bitmap, null, dstRect, bitmapPaint)
             if (p <= 0f || p >= 1f) return@drawIntoCanvas
 
             // نجمع الحبيبات بمجموعات لونية لرسمها دفعة واحدة

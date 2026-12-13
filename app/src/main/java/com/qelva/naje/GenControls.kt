@@ -42,28 +42,36 @@ fun locked(need: Int) = need > 0 && need > UserTier.rank
 
 object GenPricing {
     var cfg by mutableStateOf<JSONObject?>(null); private var loading = false
-    suspend fun load() { if (!UserTier.known) UserTier.load(); if (cfg != null || loading) return; loading = true; runCatching { cfg = JSONObject(Backend.get("/api/pricing/current")) }; loading = false }
+    /** Metering v3: estimates from the server's own meter formulas (GET /api/pricing/estimate). Chips show these, marked "≈". */
+    var est by mutableStateOf<JSONObject?>(null)
+    suspend fun load() { if (!UserTier.known) UserTier.load(); if (cfg != null && est != null || loading) return; loading = true
+        runCatching { est = JSONObject(Backend.get("/api/pricing/estimate")) }
+        runCatching { if (cfg == null) cfg = JSONObject(Backend.get("/api/pricing/current")) }; loading = false }
+    private val sizeOf = mapOf("std" to "1k", "hd" to "2k", "ultra" to "4k")
+    private fun estImage(m: String, size: String): Double? = est?.optJSONObject("image")?.optJSONObject(m)?.optDouble(size)?.takeIf { !it.isNaN() }
+    private fun estVideo(fam: String, res: String): Double? = est?.optJSONObject("video")?.optJSONObject(fam)?.optDouble(res)?.takeIf { !it.isNaN() }
     private fun d(sec: String, k: String, def: Double) = cfg?.optJSONObject(sec)?.optDouble(k, def)?.takeIf { !it.isNaN() } ?: def
     private fun dd(sec: String, o: String, k: String, def: Double) = cfg?.optJSONObject(sec)?.optJSONObject(o)?.optDouble(k, def)?.takeIf { !it.isNaN() } ?: def
     // PRICING.md §3 (Oct 2026). Server values in /api/pricing/current override these defaults.
-    fun imageBase(m: String) = when (m) { "lite" -> d("image", "liteBase", 1.5); "nova" -> d("image", "proBase", 6.0); else -> d("image", "base", 1.0) }
+    fun imageBase(m: String) = estImage(m, "1k") ?: when (m) { "lite" -> d("image", "liteBase", 1.5); "nova" -> d("image", "proBase", 6.0); else -> d("image", "base", 1.0) }
     /** Points for one image: Lite 1K 1.5 · Imagine 1K/2K/4K 1/1.5/3.5 · Pro 1K–2K 6, 4K 10. */
-    fun imagePoints(m: String, q: String) = when (m) {
+    fun imagePoints(m: String, q: String) = if (est != null && estImage(m, "1k") != null) estImage(m, if (m == "lite") "1k" else sizeOf[if (q == "hd" || q == "ultra") q else "std"] ?: "1k") ?: imageBase(m) else when (m) {
         "lite" -> imageBase("lite")
         "nova" -> if (q == "ultra") d("image", "pro4k", 10.0) else imageBase("nova")
         else -> when (q) { "hd" -> imageBase("spectra") * dd("image", "qualityMultiplier", "hd", 1.5); "ultra" -> imageBase("spectra") * dd("image", "qualityMultiplier", "ultra", 3.5); else -> imageBase("spectra") } }
-    fun image(st: GenSettings, imgs: Int) = imagePoints(st.imageModel, st.imageQuality) + minOf(imgs, 3) * d("image", "imageAddon", .1)
+    fun image(st: GenSettings, imgs: Int) = imagePoints(st.imageModel, st.imageQuality) + minOf(imgs, 3) * (est?.optJSONObject("imageRefAddon")?.optDouble(st.imageModel)?.takeIf { !it.isNaN() } ?: d("image", "imageAddon", .1))
     /** Points per second. Video Lite: 720p 2, 1080p 3.5. Core/Pro/Ultra engines: 360p 1.5, 720p 4, 1080p 6, 4K 12. */
-    fun videoPerSecond(model: String, res: String) = if (model == "veo") (if (res == "1080p") dd("video", "lite", "1080p", 3.5) else dd("video", "lite", "720p", 2.0))
+    fun videoPerSecond(model: String, res: String): Double = estVideo(if (model == "veo") "veo" else "omni", if (model == "veo" && res != "1080p") "720p" else res) ?: legacyVideoPerSecond(model, res)
+    private fun legacyVideoPerSecond(model: String, res: String) = if (model == "veo") (if (res == "1080p") dd("video", "lite", "1080p", 3.5) else dd("video", "lite", "720p", 2.0))
         else when (res) { "360p" -> dd("video", "omni", "360p", 1.5); "1080p" -> dd("video", "omni", "1080p", 6.0); "4k" -> dd("video", "omni", "4k", 12.0); else -> dd("video", "omni", "720p", 4.0) }
     fun video(st: GenSettings, imgs: Int): Double { val long = st.videoModel == "veo-pro" || st.videoModel == "veo-ultra"
         val sec = st.videoDur.toDoubleOrNull() ?: if (st.videoModel == "veo") 4.0 else if (long) 10.0 else 5.0
         return sec * videoPerSecond(st.videoModel, st.videoRes) + minOf(imgs, 3) * d("video", "imageAddon", .1) }
     /** Prices show only once the server config is in (preview shows sample config); the defaults below are for estimates, never for display. */
-    val live get() = cfg != null || PreviewFlags.preview
+    val live get() = cfg != null || est != null || PreviewFlags.preview
     fun fmtPer(v: Double) = fmt(v).ifBlank { null }?.let { it + if (Lang.en) "/s" else "/ث" }.orEmpty()
-    fun fmt(v: Double): String { if (!live) return ""; val r = Math.round(v * 100) / 100.0; val n = if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
-        return if (Lang.en) "$n ${if (r == 1.0) "point" else "points"}" else "$n " + when { r == 1.0 -> "نقطة"; r % 1.0 == 0.0 && r in 2.0..10.0 -> "نقاط"; else -> "نقطة" } }
+    fun fmt(v: Double): String { if (!live) return ""; val r = Math.round(v * 100) / 100.0; val ap = if (est != null) "≈ " else ""; val n = if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
+        return ap + if (Lang.en) "$n ${if (r == 1.0) "point" else "points"}" else "$n " + when { r == 1.0 -> "نقطة"; r % 1.0 == 0.0 && r in 2.0..10.0 -> "نقاط"; else -> "نقطة" } }
 }
 
 /** "from N pts/s" at 720p for a video engine. */
@@ -87,7 +95,7 @@ val VIDEO_GEN_MODELS get() = listOf(
 /** NajeVideoCardsToolbar rules */
 fun videoResFor(m: String) = if (m == "veo") listOf("720p" to "720p HD") else listOf("720p" to "720p HD", "1080p" to "1080p Full HD", "4k" to "4K Ultra HD", "360p" to "360p SD")
 /** Native clip lengths, matching the website selectors. Locks follow needVideo. */
-fun videoDursFor(m: String) = when (m) { "veo" -> listOf("4", "6", "8"); "core" -> (3..15).map { "$it" }; "veo-pro" -> listOf("10", "20", "30"); "veo-ultra" -> listOf("40"); else -> listOf("5", "10") }
+fun videoDursFor(m: String) = when (m) { "veo" -> listOf("4", "6", "8", "11", "13", "15"); "core" -> (3..15).map { "$it" }; "veo-pro" -> listOf("10", "20", "30"); "veo-ultra" -> listOf("40"); else -> listOf("5", "10") }
 fun normalizeVideo(st: GenSettings) {
     if (st.videoModel == "veo") st.videoRes = "720p"
     if (st.videoDur !in videoDursFor(st.videoModel)) st.videoDur = when (st.videoModel) { "veo" -> "4"; "core" -> "5"; "veo-pro" -> "10"; "veo-ultra" -> "40"; else -> "5" }

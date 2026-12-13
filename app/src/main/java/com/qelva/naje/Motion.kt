@@ -286,11 +286,11 @@ private object MarkOnce { var shown = false }
     val p = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { MarkOnce.shown = true; if (p.value < 1f) p.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_logo), null,
+    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(if (IsDark) R.drawable.naje_n_ring_dark else R.drawable.naje_n_ring_light), null,
         modifier.graphicsLayer { alpha = .25f + .75f * p.value }.drawWithContent {
             val w = size.width * p.value
             clipRect(left = if (rtl) size.width - w else 0f, right = if (rtl) size.width else w) { this@drawWithContent.drawContent() } },
-        tint = MaterialTheme.colorScheme.onSurface)
+        contentScale = androidx.compose.ui.layout.ContentScale.Fit)
 }
 
 /* ============================================================================

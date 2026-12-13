@@ -46,7 +46,7 @@ class NajeWorkService : Service() {
         )
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_naje)
             .setContentTitle("ناجي عم يشتغل بالخلفية")
             .setContentText(text)
             .setOngoing(true)

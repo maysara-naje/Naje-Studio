@@ -1001,7 +1001,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             }
             if (detached && !(isTextChat(type) && et != "text")) {
                 val i0 = msgs.indexOfFirst { it.id == cur.id }
-                cur = cur.copy(steps = listOf(Step(tr(R.string.s_aef8ad6f), emptyList(), "running")))
+                cur = cur.copy(steps = listOf(Step(if (et == "image") (if (Lang.en) "Naje is drawing…" else "ناجي عم يصوّر…") else tr(R.string.s_aef8ad6f), emptyList(), "running")))
                 if (i0 >= 0) msgs[i0] = cur
             }
             if (isTextChat(type) && et != "text") { val lbl = (chatTypeOf(et)?.label ?: chatTypeLabel(et)) + when (et) { "image" -> " · ${use.modelLabel("image")} · ${use.imageQuality.uppercase()} · ${use.aspect}"; "document" -> " · " + (DOC_FORMATS.firstOrNull { it.id == use.docFormat }?.label ?: use.docFormat); "voice" -> " · " + (VOICES.firstOrNull { it.id == use.voice }?.ar ?: ""); else -> "" }

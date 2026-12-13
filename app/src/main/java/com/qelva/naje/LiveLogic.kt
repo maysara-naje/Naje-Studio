@@ -1,6 +1,7 @@
 package com.qelva.naje
 
 import org.json.JSONObject
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -80,8 +81,16 @@ internal fun liveShouldAbortOnReadErrors(action: LiveMicReadAction, consecutiveE
 internal fun liveIsCurrentSocket(eventSocket: Any?, currentSocket: Any?): Boolean =
     eventSocket != null && eventSocket === currentSocket
 
-internal fun liveShouldQuietReconnect(status: String, retries: Int, responseNull: Boolean): Boolean =
-    status in listOf("listening", "thinking", "speaking", "ptt_idle", "muted") && retries < 1 && responseNull
+internal fun liveShouldQuietReconnect(
+    status: String,
+    retries: Int,
+    responseNull: Boolean,
+    endedInsufficientBalance: Boolean = false,
+): Boolean =
+    !endedInsufficientBalance &&
+        status in listOf("listening", "thinking", "speaking", "ptt_idle", "muted") &&
+        retries < 1 &&
+        responseNull
 
 internal fun liveConnectTimeoutApplies(status: String): Boolean =
     status == "connecting" || status == "reconnecting"
@@ -104,6 +113,26 @@ internal fun liveMeterAfterReconnect(
     seconds = priorSeconds + incomingSeconds.coerceAtLeast(0),
     points = priorPoints + incomingPoints.coerceAtLeast(0.0),
 )
+
+/**
+ * Pure credit summary line for both voice-call screens (2 decimals, Locale.US digits).
+ * When [remaining] is null (offline / older server), omits the "Left" / "المتبقي" segment.
+ */
+internal fun liveCallCreditLine(
+    points: Double,
+    remaining: Double?,
+    low: Boolean,
+    en: Boolean,
+): String {
+    val safeUsed = if (points.isFinite() && points > 0.0) points else 0.0
+    val usedStr = String.format(Locale.US, "%.2f", safeUsed)
+    val safeRem = remaining?.takeIf { it.isFinite() }?.coerceAtLeast(0.0)
+    if (safeRem != null) {
+        val remStr = String.format(Locale.US, "%.2f", safeRem)
+        return if (en) "Used $usedStr · Left $remStr pts" else "المستهلك $usedStr · المتبقي $remStr نقطة"
+    }
+    return if (en) "Used $usedStr pts" else "المستهلك $usedStr نقطة"
+}
 
 /**
  * Live `/api/live` already streams STT captions over the socket. Extra HTTP POSTs of the

@@ -50,8 +50,16 @@ class IconShot {
 
     @Test fun launcherResourcesResolve() {
         val resources = RuntimeEnvironment.getApplication().resources
+        assertNotNull(resources.getDrawable(R.mipmap.ic_launcher, null))
         assertNotNull(resources.getDrawable(R.mipmap.ic_launcher_round, null))
+        assertNotNull(resources.getDrawable(R.drawable.ic_launcher_background, null))
+        assertNotNull(resources.getDrawable(R.drawable.ic_launcher_foreground, null))
         assertNotNull(resources.getDrawable(R.drawable.ic_launcher_monochrome, null))
+        assertNotNull(resources.getDrawable(R.drawable.ic_tile_naje, null))
+        assertNotNull(resources.getDrawable(R.drawable.ic_splash_ring_light, null))
+        assertNotNull(resources.getDrawable(R.drawable.ic_splash_ring_dark, null))
+        assertNotNull(resources.getDrawable(R.drawable.naje_n_ring_dark, null))
+        assertNotNull(resources.getDrawable(R.drawable.naje_n_ring_light, null))
         assertNotNull(resources.getDrawable(R.drawable.naje_n_white, null))
         assertNotNull(resources.getDrawable(R.drawable.naje_n_black, null))
         assertNotNull(BitmapFactory.decodeResource(resources, R.drawable.ic_stat_naje))

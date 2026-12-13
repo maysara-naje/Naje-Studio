@@ -11,7 +11,7 @@ data class NajeRoute(
     val source: String,
     val handoff: Boolean,
     val needsSearch: Boolean,
-    val thinking: JSONObject?,
+    val thinking: Any?,
     val asksCapabilities: Boolean,
     val image: RouteImage?,
     val video: RouteVideo?,
@@ -30,8 +30,8 @@ data class NajeRoute(
             val o = ev.optJSONObject("najeRoute") ?: return null
             if (o.opt("v") !is Number || o.optInt("v") != 1) return null
             val confidence = o.optDouble("confidence", Double.NaN)
-            if (!confidence.isFinite()) return null
-            val intent = o.optString("intent").takeIf { it in setOf("text", "image", "video", "voice", "file", "build", "brand", "telegram") } ?: return null
+            if (!confidence.isFinite() || confidence !in 0.0..1.0) return null
+            val intent = o.optString("intent").takeIf { it.isNotBlank() && it.length <= 64 } ?: return null
             NajeRoute(
                 v = 1,
                 turnId = o.optString("turnId").take(128),
@@ -40,7 +40,11 @@ data class NajeRoute(
                 source = o.optString("source").take(64),
                 handoff = o.optBoolean("handoff"),
                 needsSearch = o.optBoolean("needsSearch"),
-                thinking = o.optJSONObject("thinking")?.let { JSONObject(it.toString()) },
+                thinking = when (val value = o.opt("thinking")) {
+                    is String -> value.takeIf { it in setOf("low", "medium", "high", "xhigh", "LOW", "MEDIUM", "HIGH") }
+                    is JSONObject -> JSONObject(value.toString())
+                    else -> null
+                },
                 asksCapabilities = o.optBoolean("asksCapabilities"),
                 image = parseImage(o.optJSONObject("image")),
                 video = parseVideo(o.optJSONObject("video")),
@@ -56,10 +60,10 @@ data class NajeRoute(
             val quality = o.optString("quality").takeIf { it in qualities } ?: return null
             val aspect = o.optString("aspectRatio").takeIf { it.matches(Regex("\\d{1,2}:\\d{1,2}")) } ?: return null
             val action = o.optString("action").takeIf { it.isNotBlank() }?.let {
-                it.takeIf { value -> value in setOf("generate", "edit", "transparent", "upscale", "8k") } ?: return null
+                it.takeIf { value -> value in setOf("generate", "transparent", "cutout", "layers", "mask_edit", "upscale", "svg") } ?: return null
             }
             val size = o.optString("size").takeIf { it.isNotBlank() }?.let {
-                it.takeIf { value -> value in setOf("1k", "2k", "4k", "8k") } ?: return null
+                it.uppercase().takeIf { value -> value in setOf("1K", "2K", "4K", "8K") } ?: return null
             }
             return RouteImage(tier, quality, size, aspect, action, o.optBoolean("transparent"), o.optJSONArray("images")?.let { JSONArray(it.toString()) })
         }
@@ -67,7 +71,7 @@ data class NajeRoute(
         private fun parseVideo(o: JSONObject?): RouteVideo? {
             o ?: return null
             val tier = o.optString("tier").takeIf { it in videoTiers } ?: return null
-            val duration = o.opt("duration").toString().toIntOrNull()?.takeIf { it in 1..120 } ?: return null
+            val duration = o.opt("duration")?.toString()?.toIntOrNull()?.takeIf { it in 1..120 } ?: return null
             val resolution = o.optString("resolution").takeIf { it in setOf("360p", "720p", "1080p", "4k") } ?: return null
             val aspect = o.optString("aspectRatio").takeIf { it in setOf("16:9", "9:16", "1:1") } ?: return null
             return RouteVideo(tier, duration, resolution, aspect)
@@ -104,18 +108,18 @@ data class NajeRoute(
             "Rasalgethi", "Laomedeia", "Achernar", "Alnilam", "Schedar", "Gacrux", "Pulcherrima",
             "Achird", "Zubenelgenubi", "Vindemiatrix", "Sadachbia", "Sadaltager", "Sulafat",
         )
-        private val deliveryStyles = setOf("default", "natural", "warm", "energetic", "calm", "formal")
+        private val deliveryStyles = setOf("default", "professional", "warm", "energetic", "news")
     }
 
     fun toGenerateRequest(current: GenSettings): RouteGenerateRequest? = when {
-        image != null -> imageRequest(image, current)
-        video != null -> RouteGenerateRequest("video", "/api/generate", JSONObject()
+        intent == "image" && image != null -> imageRequest(image, current)
+        intent == "video" && video != null -> RouteGenerateRequest("video", "/api/generate", JSONObject()
             .put("type", "video").put("model", video.tier).put("duration", video.duration)
             .put("config", JSONObject().put("resolution", video.resolution).put("aspectRatio", video.aspectRatio)))
-        voice != null -> RouteGenerateRequest("voice", "/api/generate", JSONObject()
+        intent == "voice" && voice != null -> RouteGenerateRequest("voice", "/api/generate", JSONObject()
             .put("type", "voice").put("voiceTier", voice.tier).put("selectedVoice", voice.selectedVoice)
             .put("voiceMode", voice.mode).put("voiceDialect", voice.dialect).put("deliveryStyle", voice.deliveryStyle))
-        file != null -> RouteGenerateRequest("document", "/api/generate", JSONObject().put("type", "document").put("docType", file.docType))
+        intent == "file" && file != null -> RouteGenerateRequest("document", "/api/generate", JSONObject().put("type", "document").put("docType", file.docType))
         else -> null
     }
 
@@ -125,13 +129,14 @@ data class NajeRoute(
             "4k" -> "ultra"
             else -> image.quality
         }
-        val size = if (tier == "lite") "1k" else image.size ?: when (quality) { "ultra" -> "4k"; "hd" -> "2k"; else -> "1k" }
-        val ultra = image.transparent || size == "8k" || image.action in setOf("transparent", "upscale", "8k")
+        val requestedSize = image.size ?: when (quality) { "ultra" -> "4K"; "hd" -> "2K"; else -> "1K" }
+        val size = if (tier == "lite") "1K" else requestedSize
+        val ultra = image.transparent || requestedSize == "8K" || image.action in setOf("transparent", "cutout", "layers", "mask_edit", "upscale", "svg")
         if (ultra) {
-            val action = image.action ?: if (image.transparent) "transparent" else if (size == "8k") "8k" else "generate"
+            val action = image.action ?: if (image.transparent) "transparent" else "generate"
             return RouteGenerateRequest("image", "/api/image/ultra", JSONObject()
                 .put("action", action).put("size", size).put("aspectRatio", image.aspectRatio)
-                .put("prompt", "").put("images", image.images ?: JSONArray()).put("thinking", thinking ?: JSONObject()))
+                .put("prompt", "").put("images", image.images ?: JSONArray()).put("thinking", thinking ?: "MEDIUM"))
         }
         val model = if (tier == "default") "default" else tier
         return RouteGenerateRequest("image", "/api/generate", JSONObject()

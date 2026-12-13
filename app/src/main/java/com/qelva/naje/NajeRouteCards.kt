@@ -68,12 +68,12 @@ fun NajeRouteCards(
     onOpen: (NajeRouteCard) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val visible = cards.take(2).filterNot { it.type == "naje_build" && !Caps.build }
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        cards.take(2).forEach { card ->
+        visible.forEach { card ->
             when (card.type) {
                 "naje_telegram" -> NajeTelegramLinkCard()
                 "naje_build" -> RouteStudioCard(
-                    card = card,
                     title = if (Lang.en) "Naje Build" else "ناجي بيلد",
                     subtitle = if (Lang.en) "Build your site or app with live preview and publishing" else "ابنِ موقعك أو تطبيقك مع معاينة حيّة ونشر",
                     action = if (Lang.en) "Open Naje Build" else "افتح ناجي بيلد",
@@ -81,7 +81,6 @@ fun NajeRouteCards(
                     onOpen = { onOpen(card) },
                 )
                 "naje_brand" -> RouteStudioCard(
-                    card = card,
                     title = if (Lang.en) "Naje Brand" else "ناجي براند",
                     subtitle = if (Lang.en) "Logos, brand identity and ads" else "شعار وهوية بصرية وإعلانات",
                     action = if (Lang.en) "Open Naje Brand" else "افتح ناجي براند",
@@ -89,7 +88,6 @@ fun NajeRouteCards(
                     onOpen = { onOpen(card) },
                 )
                 "naje_imagine", "naje_video", "naje_voice" -> RouteStudioCard(
-                    card = card,
                     title = when (card.type) {
                         "naje_imagine" -> if (Lang.en) "Naje Imagine" else "ناجي تخيّل"
                         "naje_video" -> if (Lang.en) "Naje Video" else "ناجي فيديو"
@@ -107,7 +105,6 @@ fun NajeRouteCards(
 
 @Composable
 private fun RouteStudioCard(
-    card: NajeRouteCard,
     title: String,
     subtitle: String,
     action: String,

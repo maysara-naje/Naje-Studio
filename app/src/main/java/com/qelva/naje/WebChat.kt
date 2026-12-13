@@ -761,7 +761,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             }
         }
     }
-    fun send(t0: String, resend: Boolean = false, ack: Boolean = false, forceModel: String? = null, asIs: Boolean = false, retryMessageId: Long? = null) {
+    fun send(t0: String, resend: Boolean = false, ack: Boolean = false, forceModel: String? = null, asIs: Boolean = false, retryMessageId: Long? = null, routeOverride: NajeRoute? = null, carriedFiles: JSONArray? = null) {
         val raw = t0.trim(); if (raw.isEmpty() && files.isEmpty() && editSrc == null) return
         SessionGreeting.shown = true
         if (!preview && studioLocked(type)) { paywall = true; return }
@@ -793,7 +793,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             AppScope.scope.launch {
                 UserTier.load()
                 val still = firstTopupBlock(type, st, forceModel)
-                if (still == null) send(t0, resend, ack, forceModel, asIs, retryMessageId)
+                if (still == null) send(t0, resend, ack, forceModel, asIs, retryMessageId, routeOverride, carriedFiles)
                 else { runCatching { Haptic.reject(view) }; msgs.add(firstTopupCard(still).toMsg()) }
             }
             return
@@ -875,7 +875,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
         editSrc = null; mask = null; editingMessageId = null; inpaintMsgId = null; selectedCoord = null
         // Web parity: the model only sees inline `data`. The uploaded url/fileId
         // stay on the entry as storage references, never as the model input.
-        val sentFiles = buildGenerateFilesParam(
+        val sentFiles = carriedFiles ?: buildGenerateFilesParam(
             files.filter { !it.optBoolean("loading") }.map { o ->
                 val fid = o.optLong("id")
                 val up = uploadedFiles[fid]
@@ -890,7 +890,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             },
             sourceImageDataUrl = src,
         )
-        val fileNames = files.map { it.optString("name") }; val files0 = files.toList(); files.clear(); thumbs.clear(); prog.clear(); progBytes.clear(); uploadErrs.clear(); uploadedFiles.clear(); sourceUris.clear(); payloads.clear()
+        val fileNames = if (carriedFiles != null) (0 until carriedFiles.length()).mapNotNull { carriedFiles.optJSONObject(it)?.optString("name")?.takeIf(String::isNotBlank) } else files.map { it.optString("name") }
+        val files0 = files.toList(); files.clear(); thumbs.clear(); prog.clear(); progBytes.clear(); uploadErrs.clear(); uploadedFiles.clear(); sourceUris.clear(); payloads.clear()
         val fileBody = files0.mapNotNull { it.optString("excerpt").takeIf { s -> s.isNotBlank() } }.joinToString("\n\n").take(16000)
         if (!resend) { val upImgs = (0 until sentFiles.length()).map { sentFiles.getJSONObject(it) }.filter { it.optString("mimeType").startsWith("image/") && it.optString("name") != "source_image.png" }.map { f ->
                 val remoteUrl = f.optString("url").takeIf { it.startsWith("http") }
@@ -918,7 +919,18 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             BgTasks.update(liveId, listOf(if (Lang.en) "Thinking" else "جارٍ التفكير"))
             syncBgWork()
             // General chat: the server's text model decides the tool/model/quality/size (free text turn). Heuristic only if that call fails.
-            val d: Decision = if (src != null) Decision("image", size = editRatio ?: st.aspect, prompt = t).also { editRatio = null }
+            val routedDecision = routeOverride?.let { route ->
+                when {
+                    route.image != null -> Decision("image", model = when (route.image.tier) { "default" -> "spectra"; else -> route.image.tier },
+                        quality = when (route.image.quality) { "4k" -> "ultra"; else -> route.image.quality },
+                        size = route.image.aspectRatio, prompt = t, byModel = true)
+                    route.video != null -> Decision("video", model = route.video.tier, size = route.video.aspectRatio, prompt = t, byModel = true)
+                    route.voice != null -> Decision("voice", voice = route.voice.selectedVoice, prompt = t, byModel = true)
+                    route.file != null -> Decision("document", docFormat = route.file.docType, prompt = t, byModel = true)
+                    else -> null
+                }
+            }
+            val d: Decision = routedDecision ?: if (src != null) Decision("image", size = editRatio ?: st.aspect, prompt = t).also { editRatio = null }
                 else if (isTextChat(type) && st.textDocType != "none") Decision("document", docFormat = st.textDocType, slides = st.slides.toIntOrNull(), pages = st.pages.toIntOrNull(), prompt = t)
                 else if (isTextChat(type)) {
                 activity = if (Lang.en) "Thinking" else "جارٍ التفكير"
@@ -949,7 +961,14 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             val use = if (isTextChat(type) && et != "text") GenSettings().apply { textTier = st.textTier; uiTier = st.textTier; grounding = st.grounding
                 d.model?.takeIf { m -> IMAGE_MODELS.any { it.id == m } }?.let { imageModel = it }; imageQuality = if (GenPricing.isLiteImageModel(imageModel)) "standard" else (d.quality?.takeIf { q -> IMAGE_QUALITY.any { it.id == q } } ?: "standard")
                 aspect = d.size?.takeIf { z -> (src != null && Regex("^\\d+:\\d+$").matches(z)) || ASPECTS.any { it.id == z } } ?: "1:1"; docFormat = d.docFormat ?: "deck"; d.slides?.let { slides = it.toString() }; d.pages?.let { pages = it.toString() }
-                d.voice?.takeIf { v -> VOICES.any { it.id == v } }?.let { voice = it } } else st
+                d.voice?.takeIf { v -> VOICES.any { it.id == v } }?.let { voice = it }
+                routeOverride?.video?.let { videoModel = it.tier; videoDur = it.duration.toString(); videoRes = it.resolution; videoAspect = it.aspectRatio }
+                routeOverride?.voice?.let { voiceTier = it.tier; voiceMode = it.mode; voice = it.selectedVoice; delivery = it.deliveryStyle }
+                routeOverride?.image?.let { image ->
+                    imageModel = when (image.tier) { "default" -> "spectra"; else -> image.tier }
+                    imageQuality = if (image.tier == "lite") "standard" else when (image.quality) { "4k" -> "ultra"; else -> image.quality }
+                    aspect = image.aspectRatio
+                } } else st
             val effectiveGrounding = st.grounding || (isTextChat(type) && d.search)
             val history = JSONArray().apply { msgs.dropLast(1).filter { shouldIncludeInModelHistory(it) }.takeLast(8).forEach { put(JSONObject().put("role", if (it.role == "user") "user" else "assistant").put("content", it.memoryText().take(2000))) } }
             val id = remoteId ?: (if (temp) null else runCatching { Backend.newChat(type, t.take(40)) }.getOrNull()?.also { assignRemoteId(it) })
@@ -961,15 +980,30 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 type == "image" -> listOfNotNull(tp.prompt, IDENTITY_LOCK.takeIf { tp.requiresPhoto || sentFiles.length() > 0 }, QUALITY_ANCHOR, t.takeIf { it.isNotBlank() }?.let { "Additional User Details: $it" }, NEGATIVE_DIRECTIVES).joinToString("\n\n")
                 else -> t }
             // Widget, craft, and rich-reply catalogs stay on the server and load only when the model calls find_capability.
-            val body = use.body(if (et == "document" || et == "general") "text" else et, finalPrompt, id, history, sentFiles, clientAssistantMsgId = clientAssistantMsgId, enableGrounding = effectiveGrounding)
-            body.put("clientMessageId", RetryOnReconnect.userDocId(id, userMessageId))
-            if (najeComputer.enabled) body.put("najeComputer", true)
-            if (temp) body.put("temporary", true).put("skipMemory", true).put("saveHistory", false)
-            if (ack) body.put("textRiskAcknowledged", true); forceModel?.let { body.put("model", it) }
-            if (src != null) {
-                body.put("isEdit", true)
-                sentMask?.let { body.put("maskData", it) }
-                sentCoord?.let { c -> body.put("selectedCoord", JSONObject().put("x", c.x.toDouble()).put("y", c.y.toDouble())) }
+            val routeRequest = routeOverride?.takeIf { it.handoff }?.toGenerateRequest(use)
+            val ultraRoute = routeRequest?.endpoint == "/api/image/ultra"
+            val body = routeRequest?.body ?: use.body(if (et == "document" || et == "general") "text" else et, finalPrompt, id, history, sentFiles, clientAssistantMsgId = clientAssistantMsgId, enableGrounding = effectiveGrounding)
+            if (ultraRoute) {
+                body.put("prompt", finalPrompt)
+                routeOverride?.image?.images?.takeIf { it.length() > 0 }?.let { body.put("images", it) } ?: body.put("images", JSONArray().apply {
+                    for (i in 0 until sentFiles.length()) {
+                        val file = sentFiles.optJSONObject(i) ?: continue
+                        val data = file.optString("data").takeIf { it.isNotBlank() }
+                            ?: file.optString("url").takeIf { it.isNotBlank() }
+                        data?.let { put(it) }
+                    }
+                })
+            } else {
+                body.put("chatId", id).put("prompt", finalPrompt).put("history", history).put("files", sentFiles)
+                body.put("clientMessageId", RetryOnReconnect.userDocId(id, userMessageId))
+                if (najeComputer.enabled) body.put("najeComputer", true)
+                if (temp) body.put("temporary", true).put("skipMemory", true).put("saveHistory", false)
+                if (ack) body.put("textRiskAcknowledged", true); forceModel?.let { body.put("model", it) }
+                if (src != null) {
+                    body.put("isEdit", true)
+                    sentMask?.let { body.put("maskData", it) }
+                    sentCoord?.let { c -> body.put("selectedCoord", JSONObject().put("x", c.x.toDouble()).put("y", c.y.toDouble())) }
+                }
             }
             val uiEditPid = if (et == "ui" && st.uiMode != "plan") BuildPub.projectId(appCtx) else null
             val uiBaseVersion = if (et == "ui" && st.uiMode != "plan") BuildPub.currentVersion() else 0
@@ -993,7 +1027,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 if (uiPrevHtml.isNotBlank()) body.put("previousHtml", uiPrevHtml)
                 if (isUiEditRequest) body.put("isEdit", true)
             }
-            val live = Msg("assistant", ""); msgs.add(live); var cur = live
+            val live = Msg("assistant", "", routeCards = routeOverride?.cards.orEmpty()); msgs.add(live); var cur = live
+            MsgExtrasStore.setRouteCards(live.id, live.routeCards)
             if (isTextChat(type) && et != "text" && src == null) {
                 // The moment a background job starts, Naje Lite says so in one short Arabic line and the user keeps chatting.
                 val what = when (et) { "image" -> "الصورة"; "video" -> "الفيديو"; else -> "الملف" }
@@ -1007,7 +1042,18 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 cur = cur.copy(steps = listOf(Step(if (et == "image") (if (Lang.en) "Naje is drawing…" else "ناجي عم يصوّر…") else tr(R.string.s_aef8ad6f), emptyList(), "running")))
                 if (i0 >= 0) msgs[i0] = cur
             }
-            if (isTextChat(type) && et != "text") { val lbl = (chatTypeOf(et)?.label ?: chatTypeLabel(et)) + when (et) { "image" -> " · ${use.modelLabel("image")} · ${use.imageQuality.uppercase()} · ${use.aspect}"; "document" -> " · " + (DOC_FORMATS.firstOrNull { it.id == use.docFormat }?.label ?: use.docFormat); "voice" -> " · " + (VOICES.firstOrNull { it.id == use.voice }?.ar ?: ""); else -> "" }
+            if (isTextChat(type) && et != "text") { val lbl = (chatTypeOf(et)?.label ?: chatTypeLabel(et)) + if (routeOverride == null) when (et) {
+                    "image" -> " · ${use.modelLabel("image")} · ${use.imageQuality.uppercase()} · ${use.aspect}"
+                    "document" -> " · " + (DOC_FORMATS.firstOrNull { it.id == use.docFormat }?.label ?: use.docFormat)
+                    "voice" -> " · " + (VOICES.firstOrNull { it.id == use.voice }?.ar ?: "")
+                    else -> ""
+                } else when (et) {
+                    "image" -> " · ${use.modelLabel("image").removePrefix("Naje ")} · ${when (use.imageQuality) { "ultra" -> "4K"; "hd" -> "2K"; else -> "1K" }} · ${use.aspect}"
+                    "video" -> " · ${use.videoRes} · ${durLabel(use.videoDur)} · ${use.videoAspect}"
+                    "document" -> " · " + (DOC_FORMATS.firstOrNull { it.id == use.docFormat }?.label ?: use.docFormat)
+                    "voice" -> " · ${if (use.voiceMode == "dual") tr(R.string.s_e7777cdd, use.spk1Name, use.spk2Name) else (VOICES.firstOrNull { it.id == use.voice }?.ar ?: "Naje Voice")} · ${(DELIVERY.firstOrNull { it.id == use.delivery }?.label ?: use.delivery)}"
+                    else -> ""
+                }
                 live.let { _ -> val i0 = msgs.indexOfFirst { it.id == cur.id }; cur = cur.copy(steps = listOf(Step((if (d.byModel) tr(R.string.s_5cf83fde) else tr(R.string.s_9ea40c64)) + lbl, emptyList(), "done"))); if (i0 >= 0) msgs[i0] = cur } }
             fun upd(f: (Msg) -> Msg) { val i = msgs.indexOfFirst { it.id == cur.id }; cur = f(cur); if (i >= 0) msgs[i] = cur }
             var stopIns: Insufficient? = null // server stopped mid-stream: balance reached; the text so far is kept
@@ -1050,12 +1096,14 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 }
                 return false
             }
+            var routedHandoff: NajeRoute? = null
             fun applyNajeRoute(ev: JSONObject): NajeRoute? {
                 val route = NajeRoute.parse(ev) ?: return null
                 if (route.cards.isNotEmpty()) {
                     MsgExtrasStore.setRouteCards(cur.id, route.cards)
                     upd { it.copy(routeCards = route.cards) }
                 }
+                if (route.handoff && routeOverride == null && route.toGenerateRequest(use) != null) routedHandoff = route
                 return route
             }
             runCatching {
@@ -1219,6 +1267,13 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     }
                     stream.flush { piece -> acc.append(piece); upd { it.copy(text = acc.toString(), thought = thought.toString()) } }
                     stripInsufficientFromAcc()
+                    routedHandoff?.let { route ->
+                        msgs.remove(cur)
+                        busy = false; detached = false; activity = null
+                        send(t, resend = true, ack = ack, forceModel = forceModel, asIs = true,
+                            retryMessageId = userMessageId, routeOverride = route, carriedFiles = sentFiles)
+                        return@launch
+                    }
                     // Never empty-handed: one silent retry before giving up honestly.
                     // The retry reuses the original body (attachments preserved) and the same
                     // event handling as the first attempt; balance errors are never swallowed.
@@ -1335,7 +1390,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             .onSuccess { r -> val out = r.optString("outputText"); val pass = !Regex("(?i)^\\s*FAIL|\\bSyntaxError\\b|Uncaught").containsMatchIn(out)
                                 upd { m -> m.copy(steps = m.steps.dropLast(1) + Step(if (pass) tr(R.string.ct_sandbox_ok) else tr(R.string.ct_sandbox_fail), emptyList(), "done", brand(out.take(220)))) }
                                 if (!pass) { activity = tr(R.string.ct_repair); val fix = StringBuilder(); usageAcc.beginSubCall()
-                                    runCatching { streamNajeSse("/api/generate", cloneSubRequestBody(body).put("history", JSONArray().put(JSONObject().put("role", "user").put("content", t.take(1500))).put(JSONObject().put("role", "assistant").put("content", acc.takeLast(1500).toString()))).put("prompt", tr(R.string.ct_repair_prompt) + "\n" + out.take(1500) + "\n```html\n" + html.take(12000) + "\n```")) { ev -> applyUsageAndBalance(ev); val updated = applyNajeChunk(fix.toString(), ev); if (updated != fix.toString()) { fix.clear(); fix.append(updated) } } }
+                                    runCatching { streamNajeSse("/api/generate", cloneSubRequestBody(body).put("history", JSONArray().put(JSONObject().put("role", "user").put("content", t.take(1500))).put(JSONObject().put("role", "assistant").put("content", acc.takeLast(1500).toString()))).put("prompt", tr(R.string.ct_repair_prompt) + "\n" + out.take(1500) + "\n```html\n" + html.take(12000) + "\n```")) { ev -> applyNajeRoute(ev); applyUsageAndBalance(ev); val updated = applyNajeChunk(fix.toString(), ev); if (updated != fix.toString()) { fix.clear(); fix.append(updated) } } }
                                     if (Regex("```html").containsMatchIn(fix)) { acc.clear(); acc.append(fix); upd { m -> m.copy(text = fix.toString(), steps = m.steps + Step(tr(R.string.ct_repaired), emptyList(), "done")) } } } }
                             .onFailure { e -> upd { m -> m.copy(steps = m.steps.dropLast(1) + Step(tr(R.string.ct_sandbox_skip), emptyList(), "done", humanError(e).take(120))) } } }
                     if (acc.isEmpty() && stopIns == null && MsgExtrasStore.computerSessionId(cur.id) == null) {
@@ -1351,13 +1406,26 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     }
                     val myJob = newFsId(); body.put("jobId", myJob); GenSegments.reset(if (et == "video") GenSegments.expected(st.videoDur.toIntOrNull() ?: 0) else 0)
                     if (et == "document") { body.put("type", "document").put("docType", use.docFormat).put("pagesCount", safePagesCount(use.pages)).put("slidesCount", safeSlidesCount(use.slides)).put("paperSize", use.paper) }
-                    val j = Backend.call("/api/generate", body)
+                    val j = Backend.call(routeRequest?.endpoint ?: "/api/generate", body)
+                    applyNajeRoute(j)
                     val jSites = SearchSourcesStore.ingestEvent(j, msgId = cur.id, liveKey = liveId)
                     if (jSites > 0) upd { m -> m.copy(searches = jSites) }
                     j.optJSONObject("computerUse")?.let { cuJson -> MsgExtrasStore.setComputerUse(cur.id, ComputerUseData.fromJson(cuJson), cuJson) }
                     extractComputerSessionId(j)?.let { MsgExtrasStore.setComputerSessionId(cur.id, it) }
                     // GC-038..041: read consumedBalance / newBalance / balance from /api/generate HTTP response.
                     val jHasBal = applyUsageAndBalance(j)
+                    if (ultraRoute) {
+                        Insufficient.parse(j.optJSONObject("insufficientBalance"))?.let { insufficient ->
+                            throw ApiError(insufficient.message, 402, insufficient = insufficient)
+                        }
+                        if (!j.optBoolean("success")) throw ApiError(j.optString("error").ifBlank { tr(R.string.s_ab6d4a0b) })
+                        val media = findMedia(j)
+                        if (media.isEmpty()) throw ApiError(tr(R.string.s_ab6d4a0b))
+                        MsgExtrasStore.clearPendingMedia(cur.id)
+                        upd { it.copy(media = (it.media + media).distinctMedia()) }
+                        if (!jHasBal) LiveBalance.refresh(appCtx)
+                        throw Done()
+                    }
                     if (j.optString("action") == "model_upgrade_suggestion") { MsgExtrasStore.clearPendingMedia(cur.id); risk = t to j.optJSONObject("textRisk"); msgs.remove(cur); throw Done() }
                     if (j.optBoolean("needsClarification") || j.optString("action") == "chat") { MsgExtrasStore.clearPendingMedia(cur.id); chatReplyFromServer = true; upd { it.copy(text = j.optString("message").ifBlank { j.optString("chatReply") }) }; throw Done() }
                     val jid = j.optString("jobId").ifBlank { if (j.optString("status") == "queued" || j.optBoolean("success")) myJob else "" }

@@ -80,19 +80,24 @@ class NajeRouteTest {
         assertEquals("transparent", transparent.body.getString("action"))
         assertTrue(transparent.body.has("images"))
         assertTrue(transparent.body.has("thinking"))
+        val eightK = NajeRoute.parse(route("image" to JSONObject().put("tier", "default").put("quality", "standard")
+            .put("size", "8K").put("aspectRatio", "1:1")))!!.toGenerateRequest(current)!!
+        assertEquals("/api/image/ultra", eightK.endpoint)
+        assertEquals("generate", eightK.body.getString("action"))
+        assertEquals("8K", eightK.body.getString("size"))
     }
 
     @Test fun mapsVideoVoiceAndDocumentParameters() {
         val current = GenSettings()
-        val video = NajeRoute.parse(route("video" to JSONObject().put("tier", "veo-pro").put("duration", 20)
+        val video = NajeRoute.parse(route("intent" to "video", "video" to JSONObject().put("tier", "veo-pro").put("duration", 20)
             .put("resolution", "1080p").put("aspectRatio", "16:9")))!!.toGenerateRequest(current)!!
         assertEquals("veo-pro", video.body.getString("model"))
         assertEquals(20, video.body.getInt("duration"))
-        val voice = NajeRoute.parse(route("voice" to JSONObject().put("voiceTier", "core").put("selectedVoice", "Kore")
+        val voice = NajeRoute.parse(route("intent" to "voice", "voice" to JSONObject().put("voiceTier", "core").put("selectedVoice", "Kore")
             .put("voiceMode", "single").put("voiceDialect", "ar").put("deliveryStyle", "natural")))!!.toGenerateRequest(current)!!
         assertEquals("Kore", voice.body.getString("selectedVoice"))
         assertEquals("natural", voice.body.getString("deliveryStyle"))
-        val file = NajeRoute.parse(route("file" to JSONObject().put("docType", "pdf_slides")))!!.toGenerateRequest(current)!!
+        val file = NajeRoute.parse(route("intent" to "file", "file" to JSONObject().put("docType", "pdf_slides")))!!.toGenerateRequest(current)!!
         assertEquals("pdf_slides", file.body.getString("docType"))
     }
 

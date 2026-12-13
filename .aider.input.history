@@ -1,0 +1,13 @@
+
+# 2026-11-13 01:06:38.814662
++Edit ONLY BgTaskDock in this file. Do not change BgTaskSheet, WorkLive, or any other function.
++
++Owner request (t720u): the agent/bot indicator ABOVE the Naje chat composer must render as ONLY the bot icon. Remove the Surface chip/pill, border, shadow, text label (shown title/request), Spacer, and the count badge. No background, no container around the icon.
++
++Keep existing show/hide logic: AnimatedVisibility when BgTasks.items is not empty; hidden otherwise. Keep preview sample LaunchedEffect, and keep opening ThinkingSheet / BgTaskSheet.
++
++While a task is running (first.status == "running"), the icon itself must visibly animate as proof of background activity: keep BotAvatar(..., state = "thinking") so the mascot breathe animation runs, AND add a gentle Compose animation on the icon (subtle pulse scale and/or slight bob/rotation via graphicsLayer / infiniteTransition). When not running, use state = "idle" and no extra motion (static), per existing logic.
++
++Clicks: tapping the icon still opens the live thinking sheet (WorkLive.focus(first.id); WorkLive.open = true). Because the label is gone, also allow a long-press on the icon to open the task list (open = true) that the label used to open. Use combinedClickable or similar. Keep padding(bottom = 6.dp) so it still sits just above the composer.
++
++Do not change composer layout anywhere. Do not edit other files. Clean unused imports in this file if the Surface/Row/Text/BorderStroke/etc. are still used by BgTaskSheet — do not remove imports that BgTaskSheet still needs.

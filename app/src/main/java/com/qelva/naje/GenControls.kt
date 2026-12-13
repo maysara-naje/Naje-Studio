@@ -259,7 +259,7 @@ object GenPricing {
         "lite" -> d("image", "liteBase", 0.84)
         "pro" -> d("image", "proBase", 3.35)
         // Naje Imagine Ultra: official per-image cost x25 (same 60% image margin) = 0.84 / 1.26 / 2.83.
-        "ultra" -> d("image", "ultraBase", 0.84)
+        "ultra" -> d("image", "ultraBase", 0.97)
         else -> d("image", "base", 1.675)
     }
 
@@ -276,8 +276,8 @@ object GenPricing {
                 else -> dd("image", "proQualityMultiplier", "standard", 1.0)
             }
             "ultra" -> when (qk) {
-                "ultra" -> dd("image", "ultraQualityMultiplier", "ultra", 3.3631)
-                "hd" -> dd("image", "ultraQualityMultiplier", "hd", 1.5)
+                "ultra" -> dd("image", "ultraQualityMultiplier", "ultra", 3.041)
+                "hd" -> dd("image", "ultraQualityMultiplier", "hd", 1.433)
                 else -> dd("image", "ultraQualityMultiplier", "standard", 1.0)
             }
             else -> when (qk) {
@@ -456,7 +456,7 @@ val IMAGE_GEN_MODELS get() = listOf(
     GenModel("lite", "Naje Image Lite", L("فائق السرعة (1K)", "Ultra Fast (1K)"), listOf(pts(GenPricing.imageBase("lite"))), Icons.Outlined.Bolt),
     GenModel("spectra", "Naje Image Spectra", L("المتوازن الافتراضي", "Balanced (Default)"), listOf(pts(GenPricing.imageBase("spectra"))), Icons.Outlined.AutoAwesome),
     GenModel("nova", "Naje Image Pro", L("أقصى دقة سينمائية", "Pro Cinematic Fidelity"), listOf(pts(GenPricing.imageBase("nova"))), Icons.Outlined.Diamond),
-    GenModel("ultra", "Naje Imagine Ultra", L("الأقوى: حتى 4K وخلفية شفافة", "Strongest: up to 4K, transparent PNG"), listOf(pts(GenPricing.imageBase("ultra"))), Icons.Outlined.Stars))
+    GenModel("ultra", "Naje Imagine Ultra", L("الأقوى: حتى 8K، شفاف، طبقات، فرشاة، SVG", "Strongest: up to 8K, transparent, layers, brush, SVG"), listOf(pts(GenPricing.imageBase("ultra"))), Icons.Outlined.Stars))
 val VIDEO_GEN_MODELS get() = listOf(
     GenModel("veo", "Naje Video Lite", L("فائق السرعة · دقة 720p (4، 6، 8 ثوانٍ)", "Ultra Fast · 720p (4, 6, 8s)"), emptyList(), Icons.Outlined.PlayCircleOutline),
     GenModel("core", "Naje Video Core", L("المتوازن الافتراضي · حتى 15 ثانية", "Balanced · Up to 15s"), emptyList(), Icons.Outlined.HighQuality),
@@ -537,6 +537,7 @@ internal class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPosit
                     WEB_PRESET_RATIO[id]?.let { st.aspect = it }
                 }
                 if (st.imagePreset.isEmpty()) DockBox(L("نسبة العرض", "Aspect ratio"), st.aspect, IMAGE_ASPECT_IDS.map { it to it }) { st.aspect = it }
+                if (st.imageModel == "ultra") UltraToolsEntry(st.aspect)
             }
             "video" -> {
                 val models = listOf("veo" to "Naje Video Lite", "core" to "Naje Video Core", "veo-pro" to "Naje Video Pro (10-30s)", "veo-ultra" to "Naje Video Ultra (40s)")

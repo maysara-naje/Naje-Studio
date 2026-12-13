@@ -248,7 +248,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     PreviewFlags.screen = a.screen; PreviewFlags.sub = a.draft; PreviewFlags.preview = preview; if (preview) PreviewFlags.hour = 23
     if (preview && (a.screen == "plans" || a.screen == "billing-unavailable")) LaunchedEffect(Unit) { PayGate.show = true }
     var signedIn by remember { mutableStateOf(preview || Backend.auth?.currentUser != null) }
-    if (!signedIn || a.screen == "login" || a.screen == "login-email") { LoginScreen(still = preview, startEmail = a.screen == "login-email", stillT = a.draft.toFloatOrNull() ?: 3.4f) { signedIn = true }; return }
+    if (!signedIn || a.screen == "login" || a.screen == "login-email") { LoginScreen(still = preview, startEmail = a.screen == "login-email", stillT = a.draft.toFloatOrNull() ?: 3.4f, previewDark = a.dark) { signedIn = true }; return }
     val link by DeepLink.pending
     LaunchedEffect(link) { val l = link ?: return@LaunchedEffect; DeepLink.pending.value = null; DeepLink.resolveChat(l)?.let { DeepLinkTarget.value = it } }
     // DETAILS #224/#167 — ask notifications only when a long task starts (see NotifAsk), not on launch

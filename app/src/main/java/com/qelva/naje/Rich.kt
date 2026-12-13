@@ -155,28 +155,31 @@ val LocalProseSelectable = androidx.compose.runtime.compositionLocalOf { true }
     val headingColor = if (onDark) Color.White else Ink
     val bulletColor = if (onDark) Color(0xFFA1A1AA) else Muted
     val body = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content, fontSize = 15.5.sp, lineHeight = 27.sp, letterSpacing = 0.sp)
-    b.lines().forEach { raw -> val l = raw.trimEnd()
-        val lm = Regex("^(\\s*)([-*•]|\\d+[.)])\\s+").find(l)
-        val trimmed = l.trimStart()
-        val reply = LocalReply.current
-        when {
-            l.isBlank() -> Spacer(Modifier.height(4.dp))
-            trimmed.startsWith("↳") || trimmed.startsWith("↪") -> {
-                NajeFollowUpPromptButton(text = trimmed, onSelect = reply)
-            }
-            Regex("^!\\[([^\\]]*)\\]\\((https://[^)\\s]+)\\)\\s*$").matchEntire(l.trim())?.let { im ->
-                val url = im.groupValues[2]
-                if (safePhoto(url)) ReplyImage(url, im.groupValues[1]) else if (im.groupValues[1].isNotBlank()) Text(im.groupValues[1], color = color, style = body)
-                true
-            } == true -> Unit
-            l.startsWith("#") -> { val lvl = l.takeWhile { it == '#' }.length
-                Text(inline(l.trimStart('#', ' ')), Modifier.padding(top = if (lvl <= 2) 10.dp else 2.dp), style = (if (lvl <= 2) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium).copy(textDirection = TextDirection.Content), color = headingColor) }
-            lm != null -> Row(Modifier.padding(start = (lm.groupValues[1].length / 2 * 14).dp)) { val mk = lm.groupValues[2]
-                Text(if (mk.first().isDigit()) mk.trimEnd(')').let { if (it.endsWith('.')) it else "$it." } else if (lm.groupValues[1].isEmpty()) "•" else "◦", color = bulletColor, modifier = Modifier.width(24.dp), style = body)
-                val after = l.substring(lm.range.last + 1); val lets = after.filter { it.isLetter() }; val latin = lets.isNotEmpty() && lets.count { it in 'A'..'Z' || it in 'a'..'z' }.toDouble() / lets.length > 0.6
-                Text(inline(after), color = color, style = body.copy(textDirection = if (latin) TextDirection.Ltr else TextDirection.Content), textAlign = if (latin) TextAlign.Start else TextAlign.Unspecified) }
-            else -> Text(inline(l), color = color, style = body)
-        } } } }
+    val segments = remember(b) { segmentPoetryText(b) }
+    segments.forEach { seg -> when (seg) {
+        is TextSegment.Poem -> PoetryBlock(verses = seg.verses, color = color, fontSize = 15.5.sp, lineHeight = 28.sp)
+        is TextSegment.Prose -> seg.text.lines().forEach { raw -> val l = raw.trimEnd()
+            val lm = Regex("^(\\s*)([-*•]|\\d+[.)])\\s+").find(l)
+            val trimmed = l.trimStart()
+            val reply = LocalReply.current
+            when {
+                l.isBlank() -> Spacer(Modifier.height(4.dp))
+                trimmed.startsWith("↳") || trimmed.startsWith("↪") -> {
+                    NajeFollowUpPromptButton(text = trimmed, onSelect = reply)
+                }
+                Regex("^!\\[([^\\]]*)\\]\\((https://[^)\\s]+)\\)\\s*$").matchEntire(l.trim())?.let { im ->
+                    val url = im.groupValues[2]
+                    if (safePhoto(url)) ReplyImage(url, im.groupValues[1]) else if (im.groupValues[1].isNotBlank()) Text(im.groupValues[1], color = color, style = body)
+                    true
+                } == true -> Unit
+                l.startsWith("#") -> { val lvl = l.takeWhile { it == '#' }.length
+                    Text(inline(l.trimStart('#', ' ')), Modifier.padding(top = if (lvl <= 2) 10.dp else 2.dp), style = (if (lvl <= 2) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium).copy(textDirection = TextDirection.Content), color = headingColor) }
+                lm != null -> Row(Modifier.padding(start = (lm.groupValues[1].length / 2 * 14).dp)) { val mk = lm.groupValues[2]
+                    Text(if (mk.first().isDigit()) mk.trimEnd(')').let { if (it.endsWith('.')) it else "$it." } else if (lm.groupValues[1].isEmpty()) "•" else "◦", color = bulletColor, modifier = Modifier.width(24.dp), style = body)
+                    val after = l.substring(lm.range.last + 1); val lets = after.filter { it.isLetter() }; val latin = lets.isNotEmpty() && lets.count { it in 'A'..'Z' || it in 'a'..'z' }.toDouble() / lets.length > 0.6
+                    Text(inline(after), color = color, style = body.copy(textDirection = if (latin) TextDirection.Ltr else TextDirection.Content), textAlign = if (latin) TextAlign.Start else TextAlign.Unspecified) }
+                else -> Text(inline(l), color = color, style = body)
+            } } } } } }
 
 @Composable
 private fun NajeFollowUpPromptButton(text: String, onSelect: (String) -> Unit) {

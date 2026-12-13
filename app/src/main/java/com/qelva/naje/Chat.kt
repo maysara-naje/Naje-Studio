@@ -2070,6 +2070,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 CompositionLocalProvider(LocalMsgId provides m.id,
+                    LocalPreviousAssistantText provides rememberPreviousAssistantDeliverable(msgs, i),
                     LocalQueuedActions provides rememberQueuedActions(msgs, steer, held,
                         onStop = { stopTurnNow() },
                         sendNow = { text -> send(text) })) {

@@ -68,7 +68,7 @@ fun NajeDrawer(
                 add(Triple("video", if (Lang.en) "Video" else "فيديو", LuFilm))
                 add(Triple("voice", if (Lang.en) "Voice" else "صوت", LuMic))
             }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (IsDark) Color(0x66000000) else Color(0x0C09090B)).border(1.dp, if (IsDark) Color.White.copy(.08f) else Color(0x1409090B), RoundedCornerShape(16.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (IsDark) Color(0xFF212121) else Color(0x0C09090B)).border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0x1409090B), RoundedCornerShape(16.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 modes.forEach { (id, label, icon) ->
                     Row(Modifier.weight(1f).height(36.dp).najeGlass(12.dp, 2.dp).clickable { onQuick(id) }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Icon(icon, null, Modifier.size(14.dp), tint = W.ink); Spacer(Modifier.width(4.dp)); Text(label, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } }
@@ -145,7 +145,7 @@ fun NajeDrawer(
     }
 
 @Composable private fun Pod(icon: ImageVector) =
-    Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color.White.copy(.10f) else Color(0xFF09090B)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFF09090B)), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(14.dp), tint = if (IsDark) W.ink else Color.White)
     }
 

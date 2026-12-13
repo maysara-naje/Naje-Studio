@@ -95,25 +95,25 @@ import org.json.JSONObject
 /** AI-Studio web look (naje-ui-ref/SPEC.md). Every value here is measured from the web build at 390×844; dark values follow the web's dark: classes. */
 object W {
     // Default site theme (`:root` / `.dark` / violet) from aistudio-naje-ai-6 src/index.css — not the noir pair.
-    val canvas @Composable get() = if (IsDark) Color(0xFF100E0C) else Color.White
-    val elevated @Composable get() = if (IsDark) Color(0xFF1C1916) else Color(0xFFF8F8FA)
-    val card @Composable get() = if (IsDark) Color(0xFF28241F) else Color(0xFFF4F4F7)
-    val zinc50 @Composable get() = if (IsDark) Color(0xFF1C1916) else Color(0xFFFAFAFA)
-    val zinc100 @Composable get() = if (IsDark) Color(0xFF28241F) else Color(0xFFF4F4F5)
-    val line @Composable get() = if (IsDark) Color(0xFF3D362E) else Color(0xFFE4E4E7)
+    val canvas @Composable get() = if (IsDark) Color.Black else Color.White
+    val elevated @Composable get() = if (IsDark) Color(0xFF212121) else Color(0xFFF8F8FA)
+    val card @Composable get() = if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F7)
+    val zinc50 @Composable get() = if (IsDark) Color(0xFF212121) else Color(0xFFFAFAFA)
+    val zinc100 @Composable get() = if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5)
+    val line @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
     val line90 @Composable get() = line.copy(alpha = .9f)
     val line80 @Composable get() = line.copy(alpha = .8f)
-    val zinc300 @Composable get() = if (IsDark) Color(0xFFE6DCCB) else Color(0xFFD4D4D8)
-    val muted @Composable get() = if (IsDark) Color(0xFFCBBFAE) else Color(0xFF71717A)
-    val icon @Composable get() = if (IsDark) Color(0xFFD5C8B6) else Color(0xFF52525B)
-    val zinc700 @Composable get() = if (IsDark) Color(0xFFE6DCCB) else Color(0xFF3F3F46)
-    val row @Composable get() = if (IsDark) Color(0xFFE6DCCB) else Color(0xFF4B4B55)
-    val zinc800 @Composable get() = if (IsDark) Color(0xFFF6F1E8) else Color(0xFF27272A)
-    val ink @Composable get() = if (IsDark) Color(0xFFF6F1E8) else Color(0xFF18181B)
-    val reply @Composable get() = if (IsDark) Color(0xFFF6F1E8) else Color(0xFF141413)
+    val zinc300 @Composable get() = if (IsDark) Color(0xFFAFAFAF) else Color(0xFFD4D4D8)
+    val muted @Composable get() = if (IsDark) Color(0xFFAFAFAF) else Color(0xFF71717A)
+    val icon @Composable get() = if (IsDark) Color(0xFFAFAFAF) else Color(0xFF52525B)
+    val zinc700 @Composable get() = if (IsDark) Color(0xFFAFAFAF) else Color(0xFF3F3F46)
+    val row @Composable get() = if (IsDark) Color(0xFFAFAFAF) else Color(0xFF4B4B55)
+    val zinc800 @Composable get() = if (IsDark) Color.White else Color(0xFF27272A)
+    val ink @Composable get() = if (IsDark) Color.White else Color(0xFF18181B)
+    val reply @Composable get() = if (IsDark) Color.White else Color(0xFF141413)
     /** Raised surface (bubbles, + button): white / elevated charcoal. */
-    val surface @Composable get() = if (IsDark) Color(0xFF1C1916) else Color.White
-    val inverse @Composable get() = if (IsDark) Color(0xFF100E0C) else Color.White
+    val surface @Composable get() = if (IsDark) Color(0xFF2F2F2F) else Color.White
+    val inverse @Composable get() = if (IsDark) Color.Black else Color.White
     val live = Color(0xFF2563EB)
     val amber = Color(0xFFF59E0B)
     val amber700 @Composable get() = if (IsDark) Color(0xFFFCD34D) else Color(0xFFB45309)
@@ -128,36 +128,36 @@ object W {
  * Used across chat surfaces, composer, chips, banners, and sheets.
  */
 object Tw {
-    val canvas @Composable get() = if (IsDark) Color(0xFF0C0D10) else Color.White                  // bg-white dark:bg-[#0c0d10]
-    val well @Composable get() = if (IsDark) Color(0xFF131620) else Color(0xFFF4F4F7)            // bg-[#f4f4f7] dark:bg-[#131620]
-    val elevated @Composable get() = if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA)        // bg-[#f8f8fa] dark:bg-[#131620]
-    val elevatedHover @Composable get() = if (IsDark) Color(0xFF1A1E2C) else Color(0xFFEFEFF4)   // hover:bg-[#efeff4] dark:hover:bg-[#1a1e2c]
-    val surface @Composable get() = if (IsDark) Color(0xFF09090B) else Color.White               // bg-white dark:bg-zinc-950
-    val surface900 @Composable get() = if (IsDark) Color(0xFF18181B) else Color.White            // bg-white dark:bg-zinc-900
-    val zinc50 @Composable get() = if (IsDark) Color(0xFF18181B) else Color(0xFFFAFAFA)          // bg-zinc-50 dark:bg-zinc-900
-    val zinc100 @Composable get() = if (IsDark) Color(0xFF27272A) else Color(0xFFF4F4F5)         // bg-zinc-100 dark:bg-zinc-800
-    val zinc200 @Composable get() = if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)         // border-zinc-200 dark:border-zinc-800
-    val border90 @Composable get() = if (IsDark) Color(0xE627272A) else Color(0xE6E4E4E7)        // border-zinc-200/90 dark:border-zinc-800/90
-    val border80 @Composable get() = if (IsDark) Color(0xCC27272A) else Color(0xCCE4E4E7)        // border-zinc-200/80 dark:border-zinc-800/80
-    val border70 @Composable get() = if (IsDark) Color(0xCC27272A) else Color(0xB3E4E4E7)        // border-zinc-200/70 dark:border-zinc-800/80
-    val border50 @Composable get() = if (IsDark) Color(0x8027272A) else Color(0x80E4E4E7)        // border-zinc-200/50 dark:border-zinc-800/50
-    val borderFocus @Composable get() = if (IsDark) Color(0xFF52525B) else Color(0xFFA1A1AA)     // focus-within:border-zinc-400 dark:focus-within:border-zinc-600
-    val zinc300 @Composable get() = if (IsDark) Color(0xFF3F3F46) else Color(0xFFD4D4D8)         // border-zinc-300 dark:border-zinc-700
-    val iconTileBg @Composable get() = if (IsDark) Color(0xE627272A) else Color.White            // bg-white dark:bg-zinc-800/90
-    val iconTileBorder @Composable get() = if (IsDark) Color(0xFF3F3F46) else Color(0xCCE4E4E7)  // border-zinc-200/80 dark:border-zinc-700
-    val ink @Composable get() = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B)             // text-zinc-900 dark:text-zinc-100
+    val canvas @Composable get() = if (IsDark) Color.Black else Color.White
+    val well @Composable get() = if (IsDark) Color(0xFF212121) else Color(0xFFF4F4F7)
+    val elevated @Composable get() = if (IsDark) Color(0xFF212121) else Color(0xFFF8F8FA)
+    val elevatedHover @Composable get() = if (IsDark) Color(0xFF2F2F2F) else Color(0xFFEFEFF4)
+    val surface @Composable get() = if (IsDark) Color.Black else Color.White
+    val surface900 @Composable get() = if (IsDark) Color(0xFF212121) else Color.White
+    val zinc50 @Composable get() = if (IsDark) Color(0xFF212121) else Color(0xFFFAFAFA)
+    val zinc100 @Composable get() = if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5)
+    val zinc200 @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
+    val border90 @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7)
+    val border80 @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xCCE4E4E7)
+    val border70 @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xB3E4E4E7)
+    val border50 @Composable get() = if (IsDark) Color(0x803A3A3A) else Color(0x80E4E4E7)
+    val borderFocus @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xFFA1A1AA)
+    val zinc300 @Composable get() = if (IsDark) Color(0xFFAFAFAF) else Color(0xFFD4D4D8)
+    val iconTileBg @Composable get() = if (IsDark) Color(0xFF2F2F2F) else Color.White
+    val iconTileBorder @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xCCE4E4E7)
+    val ink @Composable get() = if (IsDark) Color.White else Color(0xFF18181B)
     val ink950 @Composable get() = if (IsDark) Color.White else Color(0xFF09090B)                // bg-zinc-950 dark:bg-white
-    val inkInverse @Composable get() = if (IsDark) Color(0xFF18181B) else Color.White            // text-white dark:text-zinc-900
-    val ink950Inverse @Composable get() = if (IsDark) Color(0xFF09090B) else Color.White         // text-white dark:text-zinc-950
-    val text800 @Composable get() = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A)         // text-zinc-800 dark:text-zinc-200
-    val text700 @Composable get() = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)         // text-zinc-700 dark:text-zinc-300
-    val muted @Composable get() = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A)           // text-zinc-500 dark:text-zinc-400
+    val inkInverse @Composable get() = if (IsDark) Color(0xFF212121) else Color.White
+    val ink950Inverse @Composable get() = if (IsDark) Color.Black else Color.White
+    val text800 @Composable get() = if (IsDark) Color(0xFFAFAFAF) else Color(0xFF27272A)
+    val text700 @Composable get() = if (IsDark) Color(0xFFAFAFAF) else Color(0xFF3F3F46)
+    val muted @Composable get() = if (IsDark) Color(0xFFAFAFAF) else Color(0xFF71717A)
     val subtle @Composable get() = if (IsDark) Color(0xFF71717A) else Color(0xFFA1A1AA)          // text-zinc-400 dark:text-zinc-500
     val inputText @Composable get() = if (IsDark) Color.White else Color(0xFF111827)             // text-gray-900 dark:text-white
-    val placeholder @Composable get() = if (IsDark) Color(0xFF6B7280) else Color(0xFF9CA3AF)     // placeholder:text-gray-400 dark:placeholder:text-gray-500
-    val sendDisabledBg @Composable get() = if (IsDark) Color(0xCC1F2937) else Color(0xFFF3F4F6)  // bg-gray-100 dark:bg-gray-800/80
-    val sendDisabledBorder @Composable get() = if (IsDark) Color(0x99374151) else Color(0xCCE5E7EB) // border-gray-200/80 dark:border-gray-700/60
-    val sendDisabledFg @Composable get() = if (IsDark) Color(0xFF4B5563) else Color(0xFF9CA3AF)  // text-gray-400 dark:text-gray-600
+    val placeholder @Composable get() = if (IsDark) Color(0xFF8E8E8E) else Color(0xFF9CA3AF)
+    val sendDisabledBg @Composable get() = if (IsDark) Color(0xFF212121) else Color(0xFFF3F4F6)
+    val sendDisabledBorder @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xCCE5E7EB)
+    val sendDisabledFg @Composable get() = if (IsDark) Color(0xFF8E8E8E) else Color(0xFF9CA3AF)
     val errorBg = Color(0x1AEF4444)                                                              // bg-red-500/10
     val errorBorder = Color(0x33EF4444)                                                          // border-red-500/20
     val errorFg @Composable get() = if (IsDark) Color(0xFFF87171) else Color(0xFFDC2626)         // text-red-600 dark:text-red-400
@@ -574,6 +574,7 @@ val W_MODES get() = listOf(
 // ───────────────────────── Thinking ─────────────────────────
 /** web thinking row: «جارٍ التفكير» with a sweeping shimmer, a chevron, and the terracotta serif dots at the far end. */
 @Composable fun AiThinking(label: String, modifier: Modifier = Modifier) {
+    val dark = IsDark
     val still = LocalStill.current
     val t = rememberInfiniteTransition(label = "shim")
     val x by t.animateFloat(-1f, 2f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "x")
@@ -581,12 +582,17 @@ val W_MODES get() = listOf(
     val base = W.muted; val hi = W.ink
     Row(modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val p = if (still) .5f else x
-        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, style = TextStyle(brush = Brush.linearGradient(listOf(base, hi, base), start = Offset(p * 300f - 120f, 0f), end = Offset(p * 300f + 120f, 0f))),
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        if (dark) {
+            Text(label, color = W.muted, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        } else {
+            Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, style = TextStyle(brush = Brush.linearGradient(listOf(base, hi, base), start = Offset(p * 300f - 120f, 0f), end = Offset(p * 300f + 120f, 0f))),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        }
         Icon(LuChevronLeft.takeIf { !Lang.en } ?: LuChevronRight, null, Modifier.padding(start = 4.dp).size(16.dp), tint = W.muted)
         Spacer(Modifier.weight(1f))
-        val n = if (still) 3 else dots.toInt() + 1
-        Text(".".repeat(n).padEnd(3, ' '), color = W.terracotta, fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = 1.8.sp)
+        val n = if (still || dark) 3 else dots.toInt() + 1
+        Text(".".repeat(n).padEnd(3, ' '), color = if (dark) W.muted else W.terracotta, fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = 1.8.sp)
     }
 }
 
@@ -4252,8 +4258,9 @@ val INFOGRAPHIC_TRIGGER_REGEX = Regex(
 
 /** 1:1 Compose vector of `naje-persona-designer-data.svg` (3 gradient bars + gold dot). */
 @Composable fun NajeDesignerDataIcon(modifier: Modifier = Modifier.size(20.dp)) {
-    val gradIndigo = remember { Brush.linearGradient(listOf(Color(0xFF818CF8), Color(0xFF7C3AED))) }
-    val gradGold = remember { Brush.linearGradient(listOf(Color(0xFFFCD34D), Color(0xFFF59E0B))) }
+    val dark = IsDark
+    val gradIndigo = remember(dark) { if (dark) SolidColor(Color(0xFFAFAFAF)) else Brush.linearGradient(listOf(Color(0xFF818CF8), Color(0xFF7C3AED))) }
+    val gradGold = remember(dark) { if (dark) SolidColor(Color.White) else Brush.linearGradient(listOf(Color(0xFFFCD34D), Color(0xFFF59E0B))) }
     Canvas(modifier) {
         val sx = size.width / 48f
         val sy = size.height / 48f
@@ -4268,8 +4275,9 @@ val INFOGRAPHIC_TRIGGER_REGEX = Regex(
 
 /** 1:1 Compose vector of `naje-spark.svg` (4-point indigo + gold star). */
 @Composable fun NajeSparkIcon(modifier: Modifier = Modifier.size(12.dp)) {
-    val gradIndigo = remember { Brush.linearGradient(listOf(Color(0xFF818CF8), Color(0xFF7C3AED))) }
-    val gradGold = remember { Brush.linearGradient(listOf(Color(0xFFFCD34D), Color(0xFFF59E0B))) }
+    val dark = IsDark
+    val gradIndigo = remember(dark) { if (dark) SolidColor(Color.White) else Brush.linearGradient(listOf(Color(0xFF818CF8), Color(0xFF7C3AED))) }
+    val gradGold = remember(dark) { if (dark) SolidColor(Color.White) else Brush.linearGradient(listOf(Color(0xFFFCD34D), Color(0xFFF59E0B))) }
     Canvas(modifier) {
         val cx = size.width / 2f
         val cy = size.height / 2f
@@ -4293,7 +4301,8 @@ val INFOGRAPHIC_TRIGGER_REGEX = Regex(
 
 /** 1:1 Compose vector of `naje-ruler-spec.svg` (tilted -15° indigo ruler with white ticks). */
 @Composable fun NajeRulerSpecIcon(modifier: Modifier = Modifier.size(12.dp)) {
-    val gradIndigo = remember { Brush.linearGradient(listOf(Color(0xFF818CF8), Color(0xFF7C3AED))) }
+    val dark = IsDark
+    val gradIndigo = remember(dark) { if (dark) SolidColor(Color(0xFFAFAFAF)) else Brush.linearGradient(listOf(Color(0xFF818CF8), Color(0xFF7C3AED))) }
     Canvas(modifier) {
         val sx = size.width / 48f
         val sy = size.height / 48f

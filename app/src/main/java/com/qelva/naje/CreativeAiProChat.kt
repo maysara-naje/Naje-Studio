@@ -1484,25 +1484,24 @@ fun CreativeAiProChat(
     // OWNER-EDITS-1206 #40: in-app dictation (server streaming speech-to-text) instead of the system Google speech screen.
     val dictation = rememberNajeDictation(input) { input = it }
 
-    val bgColor = if (dark) Color(0xFF070709) else Color.White
-    val headerBg = if (dark) Color(0xF2070709) else Color(0xF2FFFFFF)
-    val borderSubtle = if (dark) Color.White.copy(alpha = 0.10f) else Color(0xFFE4E4E7)
+    val bgColor = if (dark) Color.Black else Color.White
+    val headerBg = if (dark) Color.Black else Color(0xF2FFFFFF)
+    val borderSubtle = if (dark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
 
     Box(Modifier.fillMaxSize().background(bgColor)) {
         // Subtle amber top ambient light (matching CreativeAiProChat.tsx)
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(260.dp)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFFF59E0B).copy(alpha = if (dark) 0.14f else 0.05f),
-                            Color.Transparent,
+        if (!dark) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(260.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFFF59E0B).copy(alpha = 0.05f), Color.Transparent),
                         )
                     )
-                )
-        )
+            )
+        }
 
         Column(Modifier.fillMaxSize()) {
             // Header bar with live work inside the bot icon (Owner Standing Rule)
@@ -1522,14 +1521,14 @@ fun CreativeAiProChat(
                     Surface(
                         onClick = { isSidebarOpen = !isSidebarOpen },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (dark) Color.White.copy(alpha = 0.06f) else Color(0xFFF4F4F5),
+                        color = if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5),
                         border = BorderStroke(1.dp, borderSubtle),
                     ) {
                         Icon(
                             Icons.Outlined.Menu,
                             contentDescription = WebData.t(ctx, "creative.m275", if (Lang.en) "Open Sidebar" else "فتح المحادثات"),
                             modifier = Modifier.padding(8.dp).size(18.dp),
-                            tint = if (dark) Color(0xFFE4E4E7) else Color(0xFF3F3F46),
+                            tint = if (dark) Color.White else Color(0xFF3F3F46),
                         )
                     }
 
@@ -1538,8 +1537,8 @@ fun CreativeAiProChat(
                         modifier = Modifier
                             .size(34.dp)
                             .clip(CircleShape)
-                            .background(if (isLoading) Color(0x26F59E0B) else if (dark) Color.White.copy(alpha = 0.06f) else Color(0xFFF4F4F5))
-                            .border(1.dp, if (isLoading) Color(0xFFF59E0B) else borderSubtle, CircleShape),
+                            .background(if (dark) Color(0xFF2F2F2F) else if (isLoading) Color(0x26F59E0B) else Color(0xFFF4F4F5))
+                            .border(1.dp, borderSubtle, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         BotAvatar(

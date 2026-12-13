@@ -358,15 +358,15 @@ fun NajePersonalityAssessmentModal(
         onClose()
     }
 
-    val modalBg = if (dark) Color(0xFF111218) else Color.White
-    val modalBorder = if (dark) Color(0xE627272A) else Color(0xE6E4E4E7)
-    val headerBg = if (dark) Color(0x6618181B) else Color(0x99FAFAFA)
-    val footerBg = if (dark) Color(0x9918181B) else Color(0xB3FAFAFA)
-    val hairline = if (dark) Color(0xCC27272A) else Color(0xFFF4F4F5)
+    val modalBg = if (dark) Color(0xFF2F2F2F) else Color.White
+    val modalBorder = if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7)
+    val headerBg = if (dark) Color(0xFF212121) else Color(0x99FAFAFA)
+    val footerBg = if (dark) Color(0xFF212121) else Color(0xB3FAFAFA)
+    val hairline = if (dark) Color(0xFF3A3A3A) else Color(0xFFF4F4F5)
     val titleColor = if (dark) Color.White else Color(0xFF18181B)
-    val mutedColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
-    val purpleAccent = if (dark) Color(0xFFC084FC) else Color(0xFF7E22CE)
-    val purpleSolid = Color(0xFF9333EA)
+    val mutedColor = if (dark) Color(0xFFAFAFAF) else Color(0xFF71717A)
+    val purpleAccent = if (dark) Color(0xFFAFAFAF) else Color(0xFF7E22CE)
+    val purpleSolid = if (dark) Color(0xFF2F2F2F) else Color(0xFF9333EA)
     val indigoSolid = Color(0xFF4F46E5)
 
     Dialog(
@@ -405,6 +405,7 @@ fun NajePersonalityAssessmentModal(
                 ) {
                     // Subtle ambient purple & indigo glow blobs matching web lines 280-281
                     Canvas(Modifier.matchParentSize()) {
+                        if (dark) return@Canvas
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
@@ -581,7 +582,7 @@ fun NajePersonalityAssessmentModal(
                                         .fillMaxHeight()
                                         .fillMaxWidth(animatedProgress.coerceAtLeast(0.02f))
                                         .clip(CircleShape)
-                                        .background(Brush.horizontalGradient(listOf(purpleSolid, indigoSolid))),
+                                        .then(if (dark) Modifier.background(Color(0xFFAFAFAF)) else Modifier.background(Brush.horizontalGradient(listOf(purpleSolid, indigoSolid)))),
                                 )
                             }
                         }
@@ -704,8 +705,8 @@ fun NajePersonalityAssessmentModal(
                                                 .background(
                                                     when {
                                                         isCur -> purpleSolid
-                                                        isFilled -> if (dark) Color(0xB33B0764) else Color(0xFFF3E8FF)
-                                                        else -> if (dark) Color(0x9927272A) else Color(0xFFF4F4F5)
+                                                        isFilled -> if (dark) Color(0xFF2F2F2F) else Color(0xFFF3E8FF)
+                                                        else -> if (dark) Color(0xFF212121) else Color(0xFFF4F4F5)
                                                     },
                                                 )
                                                 .then(
@@ -910,19 +911,13 @@ private fun PersonalityQuestionCardView(
                 fontWeight = FontWeight.SemiBold,
             )
 
-            val outerGradient = if (dark) {
-                Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.05f), Color.Transparent),
-                )
-            } else {
-                Brush.verticalGradient(
-                    listOf(Color.White.copy(alpha = 0.85f), Color.White.copy(alpha = 0.45f), Color.Transparent),
-                )
-            }
+            val outerGradient = Brush.verticalGradient(
+                listOf(Color.White.copy(alpha = 0.85f), Color.White.copy(alpha = 0.45f), Color.Transparent),
+            )
             val innerBorderColor = when {
                 focused && dark -> Color(0xFFC084FC)
                 focused -> Color(0xFFA855F7)
-                dark -> Color(0x993F3F46)
+                dark -> Color(0xFF3A3A3A)
                 else -> Color(0xCCE4E4E7)
             }
 
@@ -936,7 +931,7 @@ private fun PersonalityQuestionCardView(
                         spotColor = Color(0x14000000),
                     )
                     .clip(RoundedCornerShape(16.dp))
-                    .background(outerGradient)
+                    .then(if (dark) Modifier.background(Color(0xFF2F2F2F)) else Modifier.background(outerGradient))
                     .padding(2.dp),
             ) {
                 Column(
@@ -1166,7 +1161,7 @@ private fun PersonalitySummaryView(
                                         .background(
                                             when {
                                                 isAnswered -> purpleSolid
-                                                dark -> Color(0xFF27272A)
+                                                dark -> Color(0xFF212121)
                                                 else -> Color(0xB3E4E4E7)
                                             },
                                         ),
@@ -1212,11 +1207,7 @@ private fun PersonalitySummaryView(
         }
 
         // Final Submission Gradient Card
-        val submitCardGrad = if (dark) {
-            Brush.verticalGradient(listOf(Color(0x4D3B0764), Color(0x8018181B)))
-        } else {
-            Brush.verticalGradient(listOf(Color(0xCCFAF5FF), Color(0x66EEF2FF)))
-        }
+        val submitCardGrad = Brush.verticalGradient(listOf(Color(0xCCFAF5FF), Color(0x66EEF2FF)))
         val submitBtnBg = if (dark) Color.White else Color(0xFF18181B)
         val submitBtnFg = if (dark) Color(0xFF09090B) else Color.White
 
@@ -1225,8 +1216,8 @@ private fun PersonalitySummaryView(
                 .fillMaxWidth()
                 .padding(top = 6.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(submitCardGrad)
-                .border(1.dp, if (dark) Color(0x996B21A8) else Color(0xCCE9D5FF), RoundedCornerShape(16.dp))
+                .then(if (dark) Modifier.background(Color(0xFF212121)) else Modifier.background(submitCardGrad))
+                .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xCCE9D5FF), RoundedCornerShape(16.dp))
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),

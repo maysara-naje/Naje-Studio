@@ -138,9 +138,11 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
 /** Layered ambient background: three soft light pools drifting at different speeds (parallax depth)
  *  and a hairline ink orbit. Pure Canvas, no bitmaps; frozen when motion is reduced (t is fixed). */
 @Composable private fun Aura(t: Float, ink: Color, modifier: Modifier) {
+    val dark = IsDark
     val warm = ink // black-and-white only: no tinted pools
     val fade = ((t - .1f) / 1.2f).coerceIn(0f, 1f)
     Canvas(modifier) {
+        if (dark) return@Canvas
         val w = size.width; val h = size.height; val r = max(w, h)
         fun pool(c: Color, a: Float, cx: Float, cy: Float, rad: Float) =
             drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(listOf(c.copy(alpha = a * fade), Color.Transparent), Offset(cx, cy), rad), rad, Offset(cx, cy))

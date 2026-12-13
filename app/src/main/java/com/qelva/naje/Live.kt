@@ -2270,7 +2270,8 @@ private fun liveSpinAngle(still: Boolean, durationMs: Int, label: String): State
     NajeOrb(status, { inLevel }, { outLevel }, size)
 
 @Composable fun NajeOrb(status: String, inLevel: () -> Float, outLevel: () -> Float, size: Dp = 200.dp) {
-    val calm = LocalStill.current || reducedMotion()
+    val dark = IsDark
+    val calm = dark || LocalStill.current || reducedMotion()
     val idle = livePulseAlpha(calm || status == "thinking" || status == "muted", 0f, 1f, 2400, "orb_idle")
     val thinkPulse = livePulseAlpha(calm || status != "thinking", 0f, 1f, 900, "orb_think")
     val spin = liveSpinAngle(calm, 9000, "orb_spin")
@@ -2284,6 +2285,19 @@ private fun liveSpinAngle(still: Boolean, durationMs: Int, label: String): State
         val spinV = spin.value
         val r0 = this.size.minDimension / 2 * .56f; val c = center
         val r = r0 * (1f + (if (calm) 0f else if (status == "thinking") thinkV * .045f else idleV * .025f) + (if (status == "speaking") out * .18f else 0f))
+        if (dark) {
+            drawCircle(Color(0xFF2F2F2F), r, c)
+            if (status == "listening" && inl > .03f) for (k in 1..2) {
+                drawCircle(Color(0xFFAFAFAF), r * (1f + k * .13f + inl * .1f), c, style = Stroke(1.25.dp.toPx()))
+            }
+            if (status == "speaking" && out > .03f) {
+                drawCircle(Color(0xFFAFAFAF), r * (1.08f + out * .12f), c, style = Stroke(1.25.dp.toPx()))
+            }
+            if (status == "connecting" || status == "idle" || status == "reconnecting") {
+                drawArc(Color(0xFFAFAFAF), 0f, 60f, false, Offset(c.x - r * 1.16f, c.y - r * 1.16f), androidx.compose.ui.geometry.Size(r * 2.32f, r * 2.32f), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+            }
+            return@Canvas
+        }
         // your voice: two thin rings that open outward with mic level
         if (status == "listening" && inl > .03f) for (k in 1..2) drawCircle(ink.copy(alpha = (.22f - k * .07f) * (inl * 2).coerceAtMost(1f)), r * (1f + k * .13f + inl * .1f), c, style = Stroke(1.25.dp.toPx()))
         // G5-041: thinking state halo & dual orbiting arcs

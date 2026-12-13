@@ -187,13 +187,13 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
 
 @Composable private fun Modifier.planGlass(sh: RoundedCornerShape, featured: Boolean = false): Modifier {
     val dark = IsDark
-    val card = if (dark) Color(0xFF1C1C1F) else Color.White
+    val card = if (dark) Color(0xFF2F2F2F) else Color.White
     val edge = when {
-        featured && dark -> Color.White.copy(0.22f)
+        dark -> Color(0xFF3A3A3A)
         featured -> Color(0x2E09090B)
-        dark -> Color.White.copy(0.08f)
         else -> Color(0x0F09090B)
     }
+    if (dark) return this.clip(sh).background(card).border(1.dp, edge, sh)
     val sheen = Brush.linearGradient(listOf(Color.White.copy(if (dark) 0.06f else 0.22f), Color.Transparent), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, 90f))
     val lift = if (featured) 8.dp else 5.dp
     val shade = Color.Black.copy(if (dark) 0.32f else 0.045f)
@@ -330,6 +330,7 @@ private val WASH_DARK = mapOf(
 )
 @Composable private fun Modifier.tierWash(id: String, k: Float = 1f): Modifier {
     val dark = IsDark
+    if (dark) return this.background(W.card)
     val (a, b, g) = (if (dark) WASH_DARK[id] ?: WASH_DARK[when (id) { "topup5" -> "lite"; "topup10" -> "core"; "topup15" -> "pro"; else -> "ultra" }] else WASH_LIGHT[id]) ?: Triple(0xFFF6F6F8, 0xFFFAFAFA, 0xFFEDEDF0)
     val base = W.canvas
     fun mix(c: Long) = lerpColor(base, Color(c), if (dark) k.coerceAtLeast(.6f) else k)

@@ -139,16 +139,17 @@ fun NajeSpinner(
     modifier: Modifier = Modifier,
 ) {
     val still = LocalStill.current || reducedMotion()
+    val dark = IsDark
     val inf = rememberInfiniteTransition(label = "najeSpinner")
     val ringRot by inf.animateFloat(
         initialValue = 0f,
-        targetValue = if (still) 0f else 360f,
+        targetValue = if (still || dark) 0f else 360f,
         animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing)),
         label = "ringRot",
     )
     val starRot by inf.animateFloat(
         initialValue = 0f,
-        targetValue = if (still) 0f else -360f,
+        targetValue = if (still || dark) 0f else -360f,
         animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing)),
         label = "starRot",
     )
@@ -164,14 +165,13 @@ fun NajeSpinner(
         animationSpec = infiniteRepeatable(tween(750, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "nPulseAlpha",
     )
-    val dark = IsDark
-    val trackColor = if (dark) Color(0xFF3F3F46) else Color(0xFFE2E8F0)
+    val trackColor = if (dark) Color(0xFF3A3A3A) else Color(0xFFE2E8F0)
 
     Canvas(
         modifier = modifier
             .size(size)
             .graphicsLayer {
-                if (pulse && !still) {
+                if (pulse && !still && !dark) {
                     scaleX = pulseScale
                     scaleY = pulseScale
                     alpha = pulseAlpha
@@ -190,11 +190,7 @@ fun NajeSpinner(
         )
         rotate(degrees = ringRot, pivot = Offset(cx, cy)) {
             drawArc(
-                brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF818CF8), Color(0xFF7C3AED)),
-                    start = Offset(cx - radius, cy - radius),
-                    end = Offset(cx + radius, cy + radius),
-                ),
+                color = if (dark) Color(0xFFAFAFAF) else Color(0xFF818CF8),
                 startAngle = 0f,
                 sweepAngle = 90f,
                 useCenter = false,
@@ -218,11 +214,7 @@ fun NajeSpinner(
             }
             drawPath(
                 path = star,
-                brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFFFCD34D), Color(0xFFF59E0B)),
-                    start = Offset(cx - 10f * s, cy - 16f * s),
-                    end = Offset(cx + 10f * s, cy + 16f * s),
-                ),
+                color = if (dark) Color.White else Color(0xFFFCD34D),
             )
         }
     }
@@ -246,7 +238,7 @@ fun NajeThinkingShimmerText(
 ) {
     val dark = IsDark
     val still = LocalStill.current || reducedMotion()
-    if (!active || still) {
+    if (!active || still || dark) {
         Text(
             text = text,
             color = staticColor,
@@ -1344,8 +1336,8 @@ fun NajeProgressLine(
     )
 
     val cardShape = RoundedCornerShape(16.dp)
-    val cardBg = if (dark) Color(0xB3030712) else Color.White
-    val cardBorder = if (dark) Color(0xCC1F2937) else Color(0xFFE5E7EB)
+    val cardBg = if (dark) Color(0xFF212121) else Color.White
+    val cardBorder = if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB)
     val subDyPx = with(LocalDensity.current) { 4.dp.roundToPx() }
 
     Box(
@@ -1354,16 +1346,16 @@ fun NajeProgressLine(
             .widthIn(max = 512.dp)
             .padding(vertical = 12.dp)
             .shadow(
-                elevation = if (dark) 12.dp else 10.dp,
+                elevation = if (dark) 0.dp else 10.dp,
                 shape = cardShape,
-                ambientColor = Color.Black.copy(alpha = if (dark) 0.40f else 0.10f),
-                spotColor = Color.Black.copy(alpha = if (dark) 0.40f else 0.10f),
+                ambientColor = Color.Black.copy(alpha = if (dark) 0f else 0.10f),
+                spotColor = Color.Black.copy(alpha = if (dark) 0f else 0.10f),
             )
             .clip(cardShape)
             .background(cardBg)
             .border(1.dp, cardBorder, cardShape)
             .drawBehind {
-                drawCircle(
+                if (!dark) drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(Color(0x146366F1), Color.Transparent),
                         center = Offset(size.width * 0.5f, size.height * 0.4f),
@@ -1477,7 +1469,7 @@ fun NajeProgressLine(
                         active = true,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        staticColor = if (dark) Color(0xFFD1D5DB) else Color(0xFF374151),
+                        staticColor = if (dark) Color(0xFFAFAFAF) else Color(0xFF374151),
                     )
                 } else {
                     Text(
@@ -1498,8 +1490,8 @@ fun NajeProgressLine(
                     .fillMaxWidth()
                     .height(12.dp)
                     .clip(CircleShape)
-                    .background(if (dark) Color(0xE6111827) else Color(0xFFF3F4F6))
-                    .border(1.dp, if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB), CircleShape),
+                    .background(if (dark) Color(0xFF2F2F2F) else Color(0xFFF3F4F6))
+                    .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB), CircleShape),
             ) {
                 val barGradient = if (status == "failed") {
                     listOf(Color(0xFFF43F5E), Color(0xFFDC2626))
@@ -1511,9 +1503,9 @@ fun NajeProgressLine(
                         .fillMaxHeight()
                         .fillMaxWidth(animatedFrac.coerceAtLeast(0.02f))
                         .clip(CircleShape)
-                        .background(Brush.horizontalGradient(barGradient))
+                        .then(if (dark) Modifier.background(Color(0xFFAFAFAF)) else Modifier.background(Brush.horizontalGradient(barGradient)))
                         .drawBehind {
-                            if (status != "completed" && !still && size.width > 1f) {
+                            if (!dark && status != "completed" && !still && size.width > 1f) {
                                 val bandW = size.width * 0.34f
                                 val x = barShimmer * size.width
                                 drawRect(

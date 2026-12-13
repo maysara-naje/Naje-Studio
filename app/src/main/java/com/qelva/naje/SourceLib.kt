@@ -3466,7 +3466,7 @@ fun NajeFeaturePaywallModal(
                                 .fillMaxWidth()
                                 .pressScale(.98f)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Brush.horizontalGradient(listOf(Color(0xFFF59E0B), Color(0xFFFBBF24))))
+                                .then(if (IsDark) Modifier.background(Color(0xFF2F2F2F)) else Modifier.background(Brush.horizontalGradient(listOf(Color(0xFFF59E0B), Color(0xFFFBBF24)))))
                                 .clickable(onClick = onUpgrade)
                                 .padding(vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -3474,7 +3474,7 @@ fun NajeFeaturePaywallModal(
                         ) {
                             Text(
                                 text = srcText("ترقية الباقة الآن", "Upgrade now"),
-                                color = Color.Black,
+                                color = if (IsDark) Color.White else Color.Black,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.ExtraBold,
                             )

@@ -74,9 +74,7 @@ val Line @Composable get() = MaterialTheme.colorScheme.outlineVariant
 val Raised @Composable get() = MaterialTheme.colorScheme.surfaceContainerHigh
 val Bar @Composable get() = MaterialTheme.colorScheme.surface
 val Accent @Composable get() = MaterialTheme.colorScheme.primary
-/* Tonal elevation (v1.3.7): calm steps instead of one flat white.
-   Paper (screen) < Tile (cards, composer, sheets) ; Field = filled inputs / unselected options ; Raised = icon wells, hover/selected fills.
-   Light keeps a near-white base; dark uses charcoal steps (never #000). */
+/* Paper (screen) < Tile (cards, composer, sheets); Field = filled inputs / unselected options. */
 val Paper @Composable get() = MaterialTheme.colorScheme.background
 val Tile @Composable get() = MaterialTheme.colorScheme.surface
 val Field @Composable get() = MaterialTheme.colorScheme.surfaceVariant
@@ -88,10 +86,10 @@ val LightC = lightColorScheme(primary = Room.inkL, onPrimary = Room.slipL, prima
     background = Room.pageL, onBackground = Room.inkL, surface = Room.slipL, onSurface = Room.inkL, onSurfaceVariant = Room.muteL, outlineVariant = Room.edgeL,
     outline = Color(0xFFBDBDBD), surfaceContainerHigh = Room.wellL, surfaceContainer = Room.slipL, surfaceContainerLow = Color(0xFFEEEEEE), surfaceContainerLowest = Color(0xFFE8E8E8), surfaceVariant = Room.wellL, surfaceDim = Color(0xFFE8E8E8), surfaceBright = Room.slipL, surfaceContainerHighest = Color(0xFFE0E0E0), surfaceTint = Color.Transparent,
     secondaryContainer = Color(0xFFEEEEEE), onSecondaryContainer = Room.inkL, error = Color(0xFFB3261E))
-val DarkC = darkColorScheme(primary = Room.inkD, onPrimary = Room.inkL, primaryContainer = Color(0xFF2C2924), onPrimaryContainer = Room.inkD,
+val DarkC = darkColorScheme(primary = Room.inkD, onPrimary = Room.pageD, primaryContainer = Room.wellD, onPrimaryContainer = Room.inkD,
     background = Room.pageD, onBackground = Room.inkD, surface = Room.slipD, onSurface = Room.inkD, onSurfaceVariant = Room.muteD, outlineVariant = Room.edgeD,
-    outline = Color(0xFF6E675E), surfaceContainerHigh = Color(0xFF2C2924), surfaceContainer = Room.slipD, surfaceContainerLow = Room.wellD, surfaceContainerLowest = Color(0xFF121110), surfaceVariant = Room.wellD, surfaceDim = Room.pageD, surfaceBright = Color(0xFF2C2924), surfaceContainerHighest = Room.edgeD, surfaceTint = Color.Transparent,
-    secondaryContainer = Color(0xFF2C2924), onSecondaryContainer = Room.inkD, error = Color(0xFFF2B8B5))
+    outline = Room.edgeD, surfaceContainerHigh = Room.wellD, surfaceContainer = Room.slipD, surfaceContainerLow = Room.slipD, surfaceContainerLowest = Room.pageD, surfaceVariant = Room.slipD, surfaceDim = Room.pageD, surfaceBright = Room.wellD, surfaceContainerHighest = Room.edgeD, surfaceTint = Color.Transparent,
+    secondaryContainer = Room.wellD, onSecondaryContainer = Room.inkD, error = Color(0xFFF2B8B5))
 val Cairo: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.Default
 val NajeType = Typography().let { t -> fun androidx.compose.ui.text.TextStyle.c() = copy(fontFamily = Cairo, letterSpacing = 0.sp) // f9: Arabic never gets tracking (breaks joining)
     t.copy(displaySmall = t.displaySmall.c(), headlineLarge = t.headlineLarge.c(), headlineMedium = t.headlineMedium.c(),
@@ -457,12 +455,13 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             )
         } }) {
     CompositionLocalProvider(LocalOpenDrawer provides { scope.launch { drawer.open() } }) {
+    val darkTheme = IsDark
     Column(Modifier.fillMaxSize().najeCanvas().graphicsLayer {
         val s = 1f - 0.03f * dock
         scaleX = s; scaleY = s
         clip = dock > 0.04f
         shape = dockShape
-        val blur = drawer.currentValue == DrawerValue.Open && drawer.targetValue == DrawerValue.Open
+        val blur = !darkTheme && drawer.currentValue == DrawerValue.Open && drawer.targetValue == DrawerValue.Open
         renderEffect = if (blur) dockBlur else null
     }.systemBarsPadding().imePadding()) {
         if (preview) Text(tr(R.string.s_33e4b00f), Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 24.dp, vertical = 6.dp),

@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
@@ -489,12 +490,13 @@ fun NajeToastCard(
         )
     }
 
-    val bg = when (item.type) {
+    val dark = IsDark
+    val bg = if (dark) Color(0xFF212121) else when (item.type) {
         NajeToastType.SUCCESS -> NajeToastColors.successBg
         NajeToastType.ERROR -> NajeToastColors.errorBg
         NajeToastType.INFO -> NajeToastColors.infoBg
     }
-    val borderColor = when (item.type) {
+    val borderColor = if (dark) Color(0xFF3A3A3A) else when (item.type) {
         NajeToastType.SUCCESS -> NajeToastColors.successBorder
         NajeToastType.ERROR -> NajeToastColors.errorBorder
         NajeToastType.INFO -> NajeToastColors.infoBorder
@@ -535,7 +537,7 @@ fun NajeToastCard(
             .shadow(20.dp, shape, clip = false, ambientColor = Color(0x40000000), spotColor = Color(0x73000000)) // shadow-xl
             .clip(shape)
             .background(bg)
-            .background(frostBrush) // frosted backdrop-blur-lg sheen
+            .then(if (dark) Modifier else Modifier.background(frostBrush))
             .border(1.dp, borderColor, shape)
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
@@ -723,13 +725,14 @@ fun NajeConfirmDialog(
     if (!mounted) return
 
     val shape = RoundedCornerShape(24.dp)
-    val cardGradient = Brush.linearGradient(
+    val dark = IsDark
+    val cardGradient: Brush = if (dark) SolidColor(Color(0xFF212121)) else Brush.linearGradient(
         listOf(
             Color(0xFF12141C),
             Color(0xFF0C0D12),
         ),
     )
-    val topBarGradient = Brush.horizontalGradient(
+    val topBarGradient: Brush = if (dark) SolidColor(Color(0xFF2F2F2F)) else Brush.horizontalGradient(
         listOf(
             Color(0xFF6366F1), // indigo-500
             Color(0xFFA855F7), // purple-500
@@ -750,7 +753,7 @@ fun NajeConfirmDialog(
         SideEffect {
             dialogWindow?.let { win ->
                 win.setDimAmount(0f)
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                if (!dark && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                     runCatching { win.setBackgroundBlurRadius((blurSmPx * p).toInt()) }
                 }
             }
@@ -778,10 +781,10 @@ fun NajeConfirmDialog(
                         scaleY = s
                         translationY = (1f - p) * 20.dp.toPx()
                     }
-                    .shadow(24.dp, shape, clip = false, ambientColor = Color(0x88000000), spotColor = Color(0xCC000000))
+                    .shadow(if (dark) 0.dp else 24.dp, shape, clip = false, ambientColor = Color(0x88000000), spotColor = Color(0xCC000000))
                     .clip(shape)
                     .background(cardGradient)
-                    .border(1.dp, Color(0x266366F1), shape) // indigo-500/15
+                    .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0x266366F1), shape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -1583,11 +1586,12 @@ fun NajeNotificationsPanel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!preview) {
+        val dark = IsDark
         val density = androidx.compose.ui.platform.LocalDensity.current
         val blurPx = with(density) { Glass.notificationsPanelBlurRadius.roundToPx() }
         val dialogWindow = (LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
         SideEffect {
-            if (dialogWindow != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            if (!dark && dialogWindow != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                 runCatching { dialogWindow.setBackgroundBlurRadius(blurPx) }
             }
         }

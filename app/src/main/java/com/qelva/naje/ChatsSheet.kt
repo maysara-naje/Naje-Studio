@@ -160,7 +160,7 @@ private const val ARCHIVED_FILTER = "__archived__"
         properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
         dragHandle = {
             Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(if (darkSheet) Color(0xFF3F3F46) else Color(0xFFD4D4D8)))
+                Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(if (darkSheet) Color(0xFF3A3A3A) else Color(0xFFD4D4D8)))
             }
         },
     ) {
@@ -302,10 +302,11 @@ private const val ARCHIVED_FILTER = "__archived__"
 
 /** Shimmering placeholder in the exact shape of a chat row. */
 @Composable fun SkeletonRow() {
+    val dark = IsDark
     val still = LocalStill.current
     val t = rememberInfiniteTransition(label = "sk")
     val pulse by t.animateFloat(.35f, .75f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "a")
-    val a = if (still) .55f else pulse
+    val a = if (still || dark) .55f else pulse
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Field.copy(alpha = a)))
         Column(Modifier.weight(1f).padding(start = 12.dp)) { Box(Modifier.fillMaxWidth(.7f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Field.copy(alpha = a))); Spacer(Modifier.height(6.dp)); Box(Modifier.fillMaxWidth(.35f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(Field.copy(alpha = a))) } }

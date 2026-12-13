@@ -23,7 +23,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -184,6 +186,7 @@ private fun popAt(c: Float): Pair<Float, Float> { // (opacity, scale) over one 0
         label = "satT",
     ).value
     val ink = MaterialTheme.colorScheme.onSurface
+    val robotBrush = if (IsDark) SolidColor(Color(0xFFAFAFAF)) else GOLD_BRUSH
     val cd = if (Lang.en) "Loading" else "عم يتحمّل"
     Canvas(
         Modifier
@@ -209,7 +212,7 @@ private fun popAt(c: Float): Pair<Float, Float> { // (opacity, scale) over one 0
                 val dx = if (b == -1) 0f else 73f
                 val dy = if (b == -1) 0f else 34f
                 val eyeGaze = if (b == -1) Offset(gaze.x * 2.2f, gaze.y * 2.2f) else Offset(-gaze.x * 2.2f, gaze.y * 2.2f)
-                el(i, 220f + dx, 240.5f + dy) { a -> robot(dx, dy, alpha = a, eyeGaze = eyeGaze, isBlinking = isBlinking) }
+                el(i, 220f + dx, 240.5f + dy) { a -> robot(dx, dy, robotBrush, alpha = a, eyeGaze = eyeGaze, isBlinking = isBlinking) }
             }
         }
         // G11-093: Satellite thought cube aligned with NajeLivingCharacters.tsx (2.1s infinite easeInOut: y [0,-3.5,0], rotate [0,18,-10,0], opacity [0.65,1,0.65])
@@ -236,12 +239,13 @@ private fun popAt(c: Float): Pair<Float, Float> { // (opacity, scale) over one 0
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.robot(
     dx: Float,
     dy: Float,
+    brush: Brush,
     alpha: Float = 1f,
     eyeGaze: Offset = Offset.Zero,
     isBlinking: Boolean = false,
 ) {
     val st = Stroke(7f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
-    drawRoundRect(GOLD_BRUSH, Offset(191.5f + dx, 225f + dy), androidx.compose.ui.geometry.Size(57f, 44f), androidx.compose.ui.geometry.CornerRadius(10f), style = st, alpha = alpha)
+    drawRoundRect(brush, Offset(191.5f + dx, 225f + dy), androidx.compose.ui.geometry.Size(57f, 44f), androidx.compose.ui.geometry.CornerRadius(10f), style = st, alpha = alpha)
     val p = androidx.compose.ui.graphics.Path().apply {
         moveTo(219.5f + dx, 225f + dy); lineTo(219.5f + dx, 212f + dy); lineTo(208f + dx, 212f + dy)
         moveTo(184f + dx, 247f + dy); lineTo(191.5f + dx, 247f + dy); moveTo(248.5f + dx, 247f + dy); lineTo(256f + dx, 247f + dy)
@@ -254,7 +258,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.robot(
             moveTo(229f + dx + gx, 242f + dy + gy); lineTo(229f + dx + gx, 252f + dy + gy)
         }
     }
-    drawPath(p, GOLD_BRUSH, style = st, alpha = alpha)
+    drawPath(p, brush, style = st, alpha = alpha)
 }
 
 /** Chained-video progress: one pill per segment — done = ink, current = breathing ink, pending = hairline. */
@@ -1365,11 +1369,16 @@ fun FluidWaveCanvas(
         .animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = CssEaseInOut), RepeatMode.Reverse), label = "surge")
 
     val isDock = variant == FluidFrameVariant.DOCK
+    val dark = IsDark
 
     Canvas(modifier.clearAndSetSemantics { }) {
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
+        if (dark) {
+            drawRect(if (isDock) Color.Black else Color(0xFF212121))
+            return@Canvas
+        }
 
         // Frame values are read here (draw phase), never during composition: no per-frame recomposition.
         val pPhase = if (still) 0.9f else if (isActive) primaryFastS.value else primarySlowS.value
@@ -1497,7 +1506,7 @@ fun FluidWaveCanvas(
  * `1.4s ease-in-out infinite`, `0%/100%`: `opacity 0.35, scale 0.98` → `50%`: `opacity 0.85, scale 1.05`.
  */
 fun Modifier.fluidSurgePulse(active: Boolean = true): Modifier = composed {
-    if (!active || reducedMotion() || LocalStill.current || !MotionClock.foreground) return@composed this
+    if (!active || IsDark || reducedMotion() || LocalStill.current || !MotionClock.foreground) return@composed this
     val inf = rememberInfiniteTransition(label = "fluidSurgePulse")
     val p by inf.animateFloat(
         initialValue = 0f,
@@ -1571,6 +1580,7 @@ fun Modifier.najeFluidWaveBackground(
     color2: Color = Color(0xFF8B5CF6),
     radius: androidx.compose.ui.unit.Dp = 24.dp,
 ): Modifier = composed {
+    if (IsDark) return@composed this
     val still = reducedMotion() || LocalStill.current || !MotionClock.foreground
     // No infinite transitions while still/backgrounded: fixed representative frames instead.
     val tauBg = (2.0 * PI).toFloat()

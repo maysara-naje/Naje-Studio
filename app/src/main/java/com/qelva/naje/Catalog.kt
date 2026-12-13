@@ -15,7 +15,7 @@ val TEXT_TIERS get() = listOf(Opt("lite", "Naje Lite", tr(R.string.s_bd1d1402)),
 // No fixed prices are shown here: the Play store price (Billing.prices) is the authority.
 // usdFallback is display-only for the brief moment before Play prices load — and the
 // point grants are the single source of truth for what each plan carries.
-val IMAGE_MODELS = listOf(Opt("lite", "Naje Imagine Lite"), Opt("spectra", "Naje Imagine"), Opt("nova", "Naje Imagine Pro"))
+val IMAGE_MODELS = listOf(Opt("lite", "Naje Imagine Lite"), Opt("spectra", "Naje Imagine"), Opt("nova", "Naje Imagine Pro"), Opt("ultra", "Naje Imagine Ultra"))
 /** "ultra" is 4K and needs a Pro plan (needImage); lite is locked to standard. */
 val IMAGE_QUALITY = listOf(Opt("standard", "Standard 1K"), Opt("hd", "HD 2K"), Opt("ultra", "Ultra 4K"))
 val IMAGE_PRESETS get() = listOf(Opt("", tr(R.string.s_503ef21e), ""), Opt("ig_square", tr(R.string.s_d76de130), "1:1"), Opt("ig_portrait", tr(R.string.s_aaefc168), "4:5"), Opt("ig_story", tr(R.string.s_17d305df), "9:16"),

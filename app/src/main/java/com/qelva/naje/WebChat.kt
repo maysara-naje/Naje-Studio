@@ -3234,7 +3234,8 @@ fun ModelSheet(type: String, st: GenSettings, dismiss: () -> Unit) = ModalBottom
             "image" -> listOf(
                 ModelRow("lite", "Naje Imagine Lite", loc("مسودات سريعة", "Quick drafts"), null, GenPricing.fmt(GenPricing.imageBase("lite"))) { st.imageModel = "lite"; st.imageQuality = "standard"; true },
                 ModelRow("spectra", "Naje Imagine", loc("توازن الدقة واللون", "Balance of fidelity and colour"), null, GenPricing.fmt(GenPricing.imageBase("spectra"))) { st.imageModel = "spectra"; true },
-                ModelRow("nova", "Naje Imagine Pro", loc("واقعية سينمائية", "Cinematic realism"), loc("Pro وفوق", "Pro+"), GenPricing.fmt(GenPricing.imageBase("nova")), 3) { st.imageModel = "nova"; true })
+                ModelRow("nova", "Naje Imagine Pro", loc("واقعية سينمائية", "Cinematic realism"), loc("Pro وفوق", "Pro+"), GenPricing.fmt(GenPricing.imageBase("nova")), 3) { st.imageModel = "nova"; true },
+                ModelRow("ultra", "Naje Imagine Ultra", loc("الأقوى: حتى 4K، خلفية شفافة، نصوص دقيقة", "Strongest: up to 4K, transparent PNG, exact text"), loc("Pro وفوق", "Pro+"), GenPricing.fmt(GenPricing.imageBase("ultra")), 3) { st.imageModel = "ultra"; true })
             "video" -> listOf(
                 ModelRow("veo", "Naje Video Lite", loc("مشاهد سريعة 720p", "Quick 720p scenes"), null, GenPricing.fmtPer(GenPricing.videoPerSecond("veo", "720p"))) { trySetVideoModel(st, "veo") },
                 ModelRow("core", "Naje Video Core", loc("حتى 4K", "Up to 4K"), loc("Core وفوق", "Core+"), GenPricing.fmtPer(GenPricing.videoPerSecond("core", "720p")), 2) { trySetVideoModel(st, "core") },

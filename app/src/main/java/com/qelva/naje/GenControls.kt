@@ -51,7 +51,7 @@ fun firstTopupBlock(type: String, st: GenSettings, imageModelOverride: String? =
     if (UserFlags.admin || UserTier.isAdmin || !UserTier.rechargeKnown || UserTier.hasRecharged) return null
     val kind = when {
         type == "video" -> "video"
-        type == "image" && (imageModelOverride ?: st.imageModel).let { it == "nova" || it == "pro" } -> "image"
+        type == "image" && (imageModelOverride ?: st.imageModel).let { it == "nova" || it == "pro" || it == "ultra" } -> "image"
         type == "text" && st.textTier == "max" -> "text"
         type == "ui" && st.uiTier == "max" -> "ui"
         else -> return null
@@ -63,8 +63,8 @@ fun firstTopupBlock(type: String, st: GenSettings, imageModelOverride: String? =
 fun firstTopupText(kind: String): String = when (kind) {
     "video" -> L("إنشاء الفيديو (العادي و Pro) بيشتغل بس بعد أول عملية شحن رصيد ناجحة. اشحن رصيدك لتفعّل محرك الفيديو.",
         "Video generation (standard and Pro) unlocks after your first successful top-up. Add points to enable the video engine.")
-    "image" -> L("نموذج الصور الاحترافي (Naje Imagine Pro) بيشتغل بس بعد أول عملية شحن رصيد ناجحة. فيك تبدّل للنموذج العادي أو تشحن رصيدك.",
-        "Naje Imagine Pro is available only after your first successful top-up. Switch to the standard model or add points.")
+    "image" -> L("نماذج الصور الاحترافية (Naje Imagine Pro و Ultra) بتشتغل بس بعد أول عملية شحن رصيد ناجحة. فيك تبدّل للنموذج العادي أو تشحن رصيدك.",
+        "Naje Imagine Pro and Ultra are available only after your first successful top-up. Switch to the standard model or add points.")
     "ui" -> L("نموذج Naje Max لإنشاء الواجهات بيشتغل بس بعد أول عملية شحن رصيد ناجحة. فيك تختار Naje Core/Lite أو تشحن رصيدك لتفعّل Max.",
         "Naje Max for interface generation unlocks after your first successful top-up. Choose Naje Core/Lite or add points to enable Max.")
     else -> L("نموذج Naje Max للدردشة النصية بيشتغل بس بعد أول عملية شحن رصيد ناجحة. فيك تختار Naje Core/Lite أو تشحن رصيدك لتفعّل Max.",
@@ -241,6 +241,7 @@ object GenPricing {
     private fun imgTier(model: String?): String = when (model.orEmpty().lowercase(java.util.Locale.US)) {
         "lite", "fast", "image_lite", "image_fast" -> "lite"
         "nova", "pro", "image_pro", "image_hd" -> "pro"
+        "ultra", "image_ultra", "imagine-ultra", "naje-imagine-ultra" -> "ultra"
         else -> "core"
     }
 
@@ -257,6 +258,8 @@ object GenPricing {
     fun imageBase(m: String): Double = when (imgTier(m)) {
         "lite" -> d("image", "liteBase", 0.84)
         "pro" -> d("image", "proBase", 3.35)
+        // Naje Imagine Ultra: official per-image cost x25 (same 60% image margin) = 0.84 / 1.26 / 2.83.
+        "ultra" -> d("image", "ultraBase", 0.84)
         else -> d("image", "base", 1.675)
     }
 
@@ -271,6 +274,11 @@ object GenPricing {
                 "ultra" -> dd("image", "proQualityMultiplier", "ultra", 1.791)
                 "hd" -> dd("image", "proQualityMultiplier", "hd", 1.0)
                 else -> dd("image", "proQualityMultiplier", "standard", 1.0)
+            }
+            "ultra" -> when (qk) {
+                "ultra" -> dd("image", "ultraQualityMultiplier", "ultra", 3.3631)
+                "hd" -> dd("image", "ultraQualityMultiplier", "hd", 1.5)
+                else -> dd("image", "ultraQualityMultiplier", "standard", 1.0)
             }
             else -> when (qk) {
                 "ultra" -> dd("image", "qualityMultiplier", "ultra", 2.2537)
@@ -287,6 +295,7 @@ object GenPricing {
         val base = when (tier) {
             "lite" -> if (isEdit) d("image", "liteEdit", d("image", "liteBase", 0.84)) else imageBase("lite")
             "pro" -> if (isEdit) d("image", "proEdit", d("image", "proBase", 3.35)) else imageBase("nova")
+            "ultra" -> imageBase("ultra")
             else -> if (isEdit) d("image", "edit", d("image", "base", 1.675)) else imageBase("spectra")
         }
         return ceilUp2(base * imageQualityMultiplier(m, qk))
@@ -446,7 +455,8 @@ data class GenModel(val id: String, val name: String, val desc: String, val badg
 val IMAGE_GEN_MODELS get() = listOf(
     GenModel("lite", "Naje Image Lite", L("فائق السرعة (1K)", "Ultra Fast (1K)"), listOf(pts(GenPricing.imageBase("lite"))), Icons.Outlined.Bolt),
     GenModel("spectra", "Naje Image Spectra", L("المتوازن الافتراضي", "Balanced (Default)"), listOf(pts(GenPricing.imageBase("spectra"))), Icons.Outlined.AutoAwesome),
-    GenModel("nova", "Naje Image Pro", L("أقصى دقة سينمائية", "Pro Cinematic Fidelity"), listOf(pts(GenPricing.imageBase("nova"))), Icons.Outlined.Diamond))
+    GenModel("nova", "Naje Image Pro", L("أقصى دقة سينمائية", "Pro Cinematic Fidelity"), listOf(pts(GenPricing.imageBase("nova"))), Icons.Outlined.Diamond),
+    GenModel("ultra", "Naje Imagine Ultra", L("الأقوى: حتى 4K وخلفية شفافة", "Strongest: up to 4K, transparent PNG"), listOf(pts(GenPricing.imageBase("ultra"))), Icons.Outlined.Stars))
 val VIDEO_GEN_MODELS get() = listOf(
     GenModel("veo", "Naje Video Lite", L("فائق السرعة · دقة 720p (4، 6، 8 ثوانٍ)", "Ultra Fast · 720p (4, 6, 8s)"), emptyList(), Icons.Outlined.PlayCircleOutline),
     GenModel("core", "Naje Video Core", L("المتوازن الافتراضي · حتى 15 ثانية", "Balanced · Up to 15s"), emptyList(), Icons.Outlined.HighQuality),
@@ -475,7 +485,7 @@ fun genChips(type: String, st: GenSettings): List<Pair<String, String>> = when (
             st.imageQuality == "hd" && !GenPricing.isLiteImageModel(st.imageModel) -> "2K HD"
             else -> "1K"
         },
-        "model" to when (st.imageModel) { "lite" -> "Lite"; "nova" -> "Pro"; else -> "Spectra" },
+        "model" to when (st.imageModel) { "lite" -> "Lite"; "nova" -> "Pro"; "ultra" -> "Ultra"; else -> "Spectra" },
         "aspect" to st.aspect)
     "video" -> listOf(
         "aspect" to st.videoAspect,

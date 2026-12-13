@@ -3729,6 +3729,7 @@ internal val IMAGE_PANEL_PRESETS = listOf(
                                     "lite" to "Naje Image Lite (${fmtDocNumber(GenPricing.imageBase("lite"))} $ptsShort)",
                                     "spectra" to "Naje Image (${fmtDocNumber(GenPricing.imageBase("spectra"))} $ptsShort)",
                                     "nova" to "Naje Image Pro (${fmtDocNumber(GenPricing.imageBase("nova"))} $ptsShort)",
+                                    "ultra" to "Naje Imagine Ultra (${fmtDocNumber(GenPricing.imageBase("ultra"))} $ptsShort)",
                                 ),
                                 onChange = { v ->
                                     st.imageModel = v

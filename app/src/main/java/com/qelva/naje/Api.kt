@@ -1235,7 +1235,9 @@ data class Msg(val role: String, val text: String, val kind: String = if (role =
                /** Text of files attached on this turn. Kept so later messages can still see them. Not shown in the bubble. */
                val fileBody: String = "",
                /** Cross-chat memory notes from this turn: "action\\u0001line". */
-               val memoryNotes: List<String> = emptyList()) {
+               val memoryNotes: List<String> = emptyList(),
+               /** Router studio/media cards returned with this assistant turn. */
+               val routeCards: List<NajeRouteCard> = emptyList()) {
     fun memoryText(): String = when (kind) {
         "insufficient" -> Insufficient.parse(text)?.message ?: ""
         "proposal" -> tr(R.string.s_296c3cbf) + (proposal?.optString("missionTitle") ?: "") + " — " + text

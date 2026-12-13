@@ -462,8 +462,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 ?: u?.optDouble("charged")?.takeIf { !u.isNull("charged") && !it.isNaN() }
                 ?: uCost?.optDouble("points")?.takeIf { !uCost.isNull("points") && !it.isNaN() }, tokIn = u?.optInt("inputTokens")?.takeIf { !u.isNull("inputTokens") } ?: det.prompt.takeIf { it > 0 }, tokOut = u?.optInt("outputTokens")?.takeIf { !u.isNull("outputTokens") } ?: det.visibleOutput.takeIf { it > 0 },
             costInfo = CostParse.fromMessage(m),
-            thinkMs = m.optLong("thinkMs").takeIf { it > 0 }, searches = m.optInt("searches"), balanceAfter = null, thought = m.optString("thought"), memoryNotes = notesFromJson(m))
+            thinkMs = m.optLong("thinkMs").takeIf { it > 0 }, searches = m.optInt("searches"), balanceAfter = null, thought = m.optString("thought"), memoryNotes = notesFromJson(m),
+            routeCards = routeCardsFromJson(m.optJSONArray("routeCards")))
             if (u != null) MsgExtrasStore.setUsageCost(msg.id, u)
+            MsgExtrasStore.setRouteCards(msg.id, msg.routeCards)
             m.optJSONObject("uiBillingReceipt")?.let { rJson ->
                 UiBillingReceipt.fromJson(rJson)?.let { MsgExtrasStore.setUiReceipt(msg.id, it, rJson) }
             }
@@ -1048,6 +1050,14 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 }
                 return false
             }
+            fun applyNajeRoute(ev: JSONObject): NajeRoute? {
+                val route = NajeRoute.parse(ev) ?: return null
+                if (route.cards.isNotEmpty()) {
+                    MsgExtrasStore.setRouteCards(cur.id, route.cards)
+                    upd { it.copy(routeCards = route.cards) }
+                }
+                return route
+            }
             runCatching {
                 if (et == "document" && use.docFormat !in listOf("pdf_doc", "docx", "pptx", "pdf_slides")) {
                     // web Chat.tsx open-format path → /api/create/stream
@@ -1135,6 +1145,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     }
                     try {
                         streamNajeSse("/api/generate", body) { ev ->
+                            applyNajeRoute(ev)
                             if (AgentUiFlags.anyEnabled) agentFeed.ingest(ev)
                             ev.optJSONObject("memory")?.let { mem ->
                                 val line = mem.optString("line")
@@ -1215,6 +1226,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         usageAcc.beginSubCall()
                         try {
                             streamNajeSse("/api/generate", cloneSubRequestBody(body, keepFiles = true)) { ev ->
+                                applyNajeRoute(ev)
                                 val retrySites = SearchSourcesStore.ingestEvent(ev, msgId = cur.id, liveKey = liveId)
                                 if (retrySites > 0 && cur.searches != retrySites) upd { m -> m.copy(searches = retrySites) }
                                 applyUsageAndBalance(ev)
@@ -1268,7 +1280,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             .put("prompt", tr(R.string.ct_prompt) + "\n" + acc.takeLast(1500))
                             .put("history", JSONArray().put(JSONObject().put("role", "user").put("content", t.take(1500))).put(JSONObject().put("role", "assistant").put("content", acc.takeLast(1500).toString())))
                         val before = acc.length
-                        runCatching { streamNajeSse("/api/generate", cb) { ev -> applyUsageAndBalance(ev); val delta = ev.optString("text").ifEmpty { ev.optString("content") }; if (delta.isNotEmpty()) acc.append(delta); ev.optString("finishReason").takeIf { it.isNotBlank() }?.let { finish = it }; upd { it.copy(text = acc.toString()) } } }
+                        runCatching { streamNajeSse("/api/generate", cb) { ev -> applyNajeRoute(ev); applyUsageAndBalance(ev); val delta = ev.optString("text").ifEmpty { ev.optString("content") }; if (delta.isNotEmpty()) acc.append(delta); ev.optString("finishReason").takeIf { it.isNotBlank() }?.let { finish = it }; upd { it.copy(text = acc.toString()) } } }
                         if (acc.length == before) break }
                     // Verification pass: JSON blocks must parse; if not, ask for a repaired block once (skip when user asked for invalid JSON).
                     if (stopIns == null && !isIntentionalInvalidJsonPrompt(t)) Regex("```json\\s*([\\s\\S]*?)```").findAll(acc).firstOrNull { match ->
@@ -1278,7 +1290,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         val bad = badMatch.groupValues[1]
                         activity = tr(R.string.ct_verify); BgTasks.update(liveId, listOf(tr(R.string.ct_verify))); upd { m -> m.copy(steps = m.steps + Step(tr(R.string.ct_verify_fail), emptyList(), "done")) }
                         usageAcc.beginSubCall()
-                        val fix = StringBuilder(); runCatching { streamNajeSse("/api/generate", cloneSubRequestBody(body).put("prompt", tr(R.string.ct_fix_json) + "\n```json\n" + bad.take(8000) + "\n```").put("history", JSONArray())) { ev -> applyUsageAndBalance(ev); val delta = ev.optString("text").ifEmpty { ev.optString("content") }; if (delta.isNotEmpty()) fix.append(delta) } }
+                        val fix = StringBuilder(); runCatching { streamNajeSse("/api/generate", cloneSubRequestBody(body).put("prompt", tr(R.string.ct_fix_json) + "\n```json\n" + bad.take(8000) + "\n```").put("history", JSONArray())) { ev -> applyNajeRoute(ev); applyUsageAndBalance(ev); val delta = ev.optString("text").ifEmpty { ev.optString("content") }; if (delta.isNotEmpty()) fix.append(delta) } }
                         Regex("```json\\s*([\\s\\S]*?)```").find(fix)?.groupValues?.get(1)?.takeIf { f -> runCatching { if (f.trim().startsWith("[")) JSONArray(f) else JSONObject(f) }.isSuccess }?.let { good ->
                             val txt = replaceJsonCodeBlock(acc.toString(), badMatch, good); acc.clear(); acc.append(txt); upd { m -> m.copy(text = txt, steps = m.steps + Step(tr(R.string.ct_verify_ok), emptyList(), "done")) } } }
                     // UI: verify changed files on edit + real sandbox check of the HTML.
@@ -1455,6 +1467,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         if (cur.searches > 0) put("searches", cur.searches)
                         SearchSourcesStore.toJsonArray(cur.id)?.let { put("searchSources", it) }
                         if (cur.memoryNotes.isNotEmpty()) put("memoryNotes", notesToJson(cur.memoryNotes))
+                        if (cur.routeCards.isNotEmpty()) put("routeCards", routeCardsToJson(cur.routeCards))
                         MsgExtrasStore.computerUseJson(cur.id)?.let { put("computerUse", it) }
                         MsgExtrasStore.computerSessionId(cur.id)?.let { put("computerSessionId", it) }
                         MsgExtrasStore.uiReceiptJson(cur.id)?.let { put("uiBillingReceipt", it) }
@@ -1812,6 +1825,21 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                             tapped = activeMsgBar == m.id,
                         )
                         if (m.role == "assistant") {
+                            val routeCards = MsgExtrasStore.routeCards(m.id).ifEmpty { m.routeCards }
+                            if (routeCards.isNotEmpty()) NajeRouteCards(
+                                routeCards,
+                                onOpen = { card ->
+                                    when (card.type) {
+                                        "naje_build" -> { StudioPrefill.offer("build", card.prefill); OpenStudio.id = "build" }
+                                        "naje_brand" -> { StudioPrefill.offer("brand", card.prefill); OpenStudio.id = "brand" }
+                                        "naje_imagine" -> onNewChat("image", card.prefill)
+                                        "naje_video" -> onNewChat("video", card.prefill)
+                                        "naje_voice" -> onNewChat("voice", card.prefill)
+                                        "naje_telegram" -> Unit
+                                    }
+                                },
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp),
+                            )
                             MsgExtrasStore.uiReceipt(m.id)?.let { receipt ->
                                 UiBillingReceiptCard(
                                     receipt = receipt,

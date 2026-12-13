@@ -71,7 +71,8 @@ object ChatCache {
         body.forEach { m ->
             val media = JSONArray()
             m.media.filter { it.startsWith("http") }.take(4).forEach { media.put(it) }
-            a.put(JSONObject().put("r", m.role).put("t", m.text.take(2000)).put("k", m.kind).put("m", media))
+            a.put(JSONObject().put("r", m.role).put("t", m.text.take(2000)).put("k", m.kind).put("m", media)
+                .put("rc", routeCardsToJson(m.routeCards)))
         }
         val ids = runCatching { JSONArray(p(c).getString("ids", "[]") ?: "[]") }.getOrDefault(JSONArray())
         val next = JSONArray()
@@ -135,7 +136,8 @@ object ChatCache {
             val o = a.getJSONObject(i)
             val mediaArr = o.optJSONArray("m")
             val media = if (mediaArr == null) emptyList() else (0 until mediaArr.length()).map { mediaArr.optString(it) }.filter { it.isNotBlank() }
-            Msg(o.optString("r", "assistant"), o.optString("t"), o.optString("k").ifBlank { if (o.optString("r") == "user") "user" else "reply" }, media = media)
+            Msg(o.optString("r", "assistant"), o.optString("t"), o.optString("k").ifBlank { if (o.optString("r") == "user") "user" else "reply" },
+                media = media, routeCards = routeCardsFromJson(o.optJSONArray("rc")))
         }
     }.getOrDefault(emptyList())
 }

@@ -161,3 +161,6 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
     Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = fg) else icon()
         Spacer(Modifier.width(12.dp)); Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = fg) }
+
+/** App-wide language flag (kept here; PR #58 dropped it with the old login art). */
+object Lang { var en by mutableStateOf(false) }

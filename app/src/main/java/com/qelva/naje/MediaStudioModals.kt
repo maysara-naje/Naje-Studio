@@ -315,12 +315,12 @@ fun AspectRatioPresetGrid(
                         val cardBg = if (isSelected) {
                             if (dark) Color(0xFF18181B) else Color(0xFFF4F4F5)
                         } else {
-                            if (dark) Color(0x99111827) else Color(0xB3F9FAFB)
+                            if (dark) Color(0xFF212121) else Color(0xB3F9FAFB)
                         }
                         val cardBorder = if (isSelected) {
                             if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
                         } else {
-                            if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB)
+                            if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB)
                         }
                         Box(
                             Modifier
@@ -364,12 +364,12 @@ fun AspectRatioPresetGrid(
                                             .clip(RoundedCornerShape(4.dp))
                                             .background(
                                                 if (isSelected) (if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)).copy(alpha = 0.10f)
-                                                else if (dark) Color(0xFF1F2937) else Color(0x80E5E7EB),
+                                                else if (dark) Color(0xFF2F2F2F) else Color(0x80E5E7EB),
                                             )
                                             .border(
                                                 if (isSelected) 1.5.dp else 1.dp,
                                                 if (isSelected) (if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B))
-                                                else if (dark) Color(0xFF4B5563) else Color(0xFF9CA3AF),
+                                                else if (dark) Color(0xFF8E8E8E) else Color(0xFF9CA3AF),
                                                 RoundedCornerShape(4.dp),
                                             ),
                                     )
@@ -438,8 +438,8 @@ fun VideoSettingsPanel(
     ) {
         val labelColor = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937)
         val panelBg = if (dark) Color(0x73030712) else Color(0xFFF9FAFB)
-        val panelDivider = if (dark) Color(0xCC111827) else Color(0xFFE5E7EB)
-        val headerDivider = if (dark) Color(0x99111827) else Color(0xFFE5E7EB)
+        val panelDivider = if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB)
+        val headerDivider = if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB)
         val ptsShort = if (en) "pts" else "نقطة"
         val isLite = st.videoModel == "veo"
         val calculatedCost = GenPricing.video(st, filesCount)
@@ -720,7 +720,7 @@ fun NajeImageStudioModal(
 
                 val sheetShape = if (wide) RoundedCornerShape(24.dp) else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
                 val sheetBg = if (dark) Color(0xFF12151E) else Color.White
-                val borderCol = if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB)
+                val borderCol = if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB)
                 val maxH = maxHeight * 0.90f
 
                 Column(
@@ -750,7 +750,7 @@ fun NajeImageStudioModal(
                                     .width(48.dp)
                                     .height(6.dp)
                                     .clip(CircleShape)
-                                    .background(if (dark) Color(0xFF374151) else Color(0xFFD1D5DB)),
+                                    .background(if (dark) Color(0xFF3A3A3A) else Color(0xFFD1D5DB)),
                             )
                         }
                     }
@@ -999,8 +999,8 @@ fun NajeImageStudioModal(
                                                                     .weight(1f)
                                                                     .aspectRatio(1f)
                                                                     .clip(cardShape)
-                                                                    .background(if (dark) Color(0xFF111827) else Color(0xFFF9FAFB))
-                                                                    .border(1.dp, if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB), cardShape),
+                                                                    .background(if (dark) Color(0xFF212121) else Color(0xFFF9FAFB))
+                                                                    .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB), cardShape),
                                                                 contentAlignment = Alignment.Center,
                                                             ) {
                                                                 val bmp = f.preview
@@ -1088,12 +1088,12 @@ fun NajeImageStudioModal(
                                     }
 
                                     // Dashed Upload Box
-                                    val dashColor = if (dark) Color(0xFF374151) else Color(0xFFD1D5DB)
+                                    val dashColor = if (dark) Color(0xFF3A3A3A) else Color(0xFFD1D5DB)
                                     Column(
                                         Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(16.dp))
-                                            .background(if (dark) Color(0x4D111827) else Color(0x80F9FAFB))
+                                            .background(if (dark) Color(0xFF212121) else Color(0x80F9FAFB))
                                             .drawBehind {
                                                 val strokePx = 2.dp.toPx()
                                                 val rPx = 16.dp.toPx()
@@ -1235,12 +1235,12 @@ fun NajeImageStudioModal(
                                                         .clip(shape)
                                                         .background(
                                                             if (isSelected) (if (dark) Color(0xFF18181B) else Color(0xFFFAFAFA))
-                                                            else (if (dark) Color(0x66111827) else Color(0x80F9FAFB)),
+                                                            else (if (dark) Color(0xFF212121) else Color(0x80F9FAFB)),
                                                         )
                                                         .border(
                                                             if (isSelected) 2.dp else 1.dp,
                                                             if (isSelected) (if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B))
-                                                            else (if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB)),
+                                                            else (if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB)),
                                                             shape,
                                                         )
                                                         .clickable { onSelectTemplate(if (isSelected) null else item) },
@@ -1249,7 +1249,7 @@ fun NajeImageStudioModal(
                                                         Modifier
                                                             .fillMaxWidth()
                                                             .aspectRatio(16f / 9f)
-                                                            .background(if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB)),
+                                                            .background(if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB)),
                                                         contentAlignment = Alignment.Center,
                                                     ) {
                                                         if (item.thumb != null) {
@@ -1596,11 +1596,11 @@ fun NajeVideoStudioModal(
                                             .pressScale(0.97f)
                                             .then(if (isSelected && !dark) Modifier.shadow(6.dp, itemShape) else Modifier)
                                             .clip(itemShape)
-                                            .background(if (dark) Color(0xFF18181B) else Color.White)
+                                            .background(if (dark) Color(0xFF212121) else Color.White)
                                             .border(
                                                 if (isSelected) 2.dp else 1.dp,
-                                                if (isSelected) (if (dark) Color.White else Color(0xFF09090B))
-                                                else (if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)),
+                                                if (isSelected) (if (dark) Color(0xFFFBBF24) else Color(0xFF09090B))
+                                                else (if (dark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)),
                                                 itemShape,
                                             )
                                             .clickable {
@@ -1612,7 +1612,7 @@ fun NajeVideoStudioModal(
                                             Modifier
                                                 .fillMaxWidth()
                                                 .aspectRatio(16f / 10f)
-                                                .background(if (dark) Color(0xFF27272A) else Color(0xFFF4F4F5)),
+                                                .background(if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5)),
                                         ) {
                                             if (tmpl.thumb != null) {
                                                 AsyncImage(
@@ -1652,7 +1652,7 @@ fun NajeVideoStudioModal(
                                         }
                                         Text(
                                             tmpl.desc,
-                                            color = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B),
+                                            color = if (dark) Color(0xFFAFAFAF) else Color(0xFF52525B),
                                             fontSize = 11.sp,
                                             lineHeight = 15.sp,
                                             maxLines = 2,

@@ -82,8 +82,8 @@ fun NajeWritingReplyCard(data: WritingBlockData, label: String = tr(R.string.cp_
     var expanded by remember(data.body) { mutableStateOf(false) }
     val long = data.body.lines().size > 14 || data.body.length > 900
     val shape = RoundedCornerShape(18.dp)
-    val paper = if (IsDark) androidx.compose.ui.graphics.Color(0xFF16181F) else androidx.compose.ui.graphics.Color(0xFFFFFFFF)
-    val line = if (IsDark) androidx.compose.ui.graphics.Color(0x24FFFFFF) else androidx.compose.ui.graphics.Color(0xFFE4E4E7)
+    val paper = if (IsDark) androidx.compose.ui.graphics.Color(0xFF212121) else androidx.compose.ui.graphics.Color(0xFFFFFFFF)
+    val line = if (IsDark) androidx.compose.ui.graphics.Color(0xFF3A3A3A) else androidx.compose.ui.graphics.Color(0xFFE4E4E7)
 
     Column(
         Modifier

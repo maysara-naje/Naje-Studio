@@ -97,7 +97,7 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = true; err = null
                 scope.launch { runCatching { Backend.googleSignIn(ctx) }.onSuccess { onDone() }.onFailure {
                     android.util.Log.e("NajeAuth", "google login failed", it); err = googleAuthError(it) }; busy = false } },
-                Modifier.fillMaxWidth().height(56.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(28.dp), color = ink, shadowElevation = 6.dp) {
+                Modifier.fillMaxWidth().height(56.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(28.dp), color = ink, shadowElevation = if (IsDark) 0.dp else 6.dp) {
                 PillRow(busy, MaterialTheme.colorScheme.background, { Image(painterResource(R.drawable.ic_google), null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(MaterialTheme.colorScheme.background)) }, tr(R.string.login_google)) }
         }
         Spacer(Modifier.height(12.dp))

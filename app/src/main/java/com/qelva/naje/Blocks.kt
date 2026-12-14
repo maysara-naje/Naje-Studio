@@ -6183,7 +6183,7 @@ internal fun stageFullFresh(reset: Int, resetAtOpen: Int): Boolean = reset != re
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(if (IsDark) Color(0xEB0C0D10) else Color(0xEBF8F9FA))
+                    .background(if (IsDark) Color.Black else Color(0xEBF8F9FA))
                     .systemBarsPadding()
                     .onPreviewKeyEvent {
                         if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) { closeFull(); true } else false

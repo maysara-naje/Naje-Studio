@@ -2421,15 +2421,15 @@ private fun siteKind(type: String): SiteKind? {
                             .then(if (wide) Modifier.width(224.dp) else Modifier.weight(1f))
                             .shadow(if (dark) 0.dp else 1.dp, searchShape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000))
                             .clip(searchShape)
-                            .background(if (dark) Color(0xE6111827) else Color.White)
-                            .border(1.dp, if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB), searchShape)
+                            .background(if (dark) Color(0xFF212121) else Color.White)
+                            .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB), searchShape)
                             .padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Icon(Icons.Outlined.Search, null, Modifier.size(14.dp), tint = Color(0xFF9CA3AF))
+                        Icon(Icons.Outlined.Search, null, Modifier.size(14.dp), tint = if (dark) Color(0xFF8E8E8E) else Color(0xFF9CA3AF))
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                            if (q.isEmpty()) Text(placeholder, color = Color(0xFF9CA3AF), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (q.isEmpty()) Text(placeholder, color = if (dark) Color(0xFF8E8E8E) else Color(0xFF9CA3AF), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             BasicTextField(
                                 value = q,
                                 onValueChange = { q = it },
@@ -2500,19 +2500,19 @@ private fun siteKind(type: String): SiteKind? {
                                 val interaction = remember { MutableInteractionSource() }
                                 val imgScale = rememberImageHoverScale(interaction, active = on)
                                 val cardShape = RoundedCornerShape(16.dp)
-                                val borderColor = if (on) (if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)) else (if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB))
+                                val borderColor = if (on) (if (dark) Color(0xFFFBBF24) else Color(0xFF18181B)) else (if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB))
                                 Column(
                                     Modifier
                                         .weight(1f)
                                         .hoverable(interaction)
-                                        .then(if (on && isVideo) Modifier.border(2.dp, if (dark) Color(0x33FFFFFF) else Color(0x3318181B), cardShape) else Modifier)
+                                        .then(if (on && isVideo && !dark) Modifier.border(2.dp, Color(0x3318181B), cardShape) else Modifier)
                                         .then(if (!on && !dark) Modifier.shadow(1.dp, cardShape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000)) else Modifier)
                                         .clip(cardShape)
-                                        .background(if (dark) Color(0xFF111827) else Color.White)
+                                        .background(if (dark) Color(0xFF212121) else Color.White)
                                         .border(if (on) 1.5.dp else 1.dp, borderColor, cardShape)
                                         .clickable(interactionSource = interaction, indication = null) { pick(if (on) null else t) },
                                 ) {
-                                    Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).clipToBounds().background(if (dark) Color(0xFF1F2937) else Color(0xFFF3F4F6))) {
+                                    Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).clipToBounds().background(if (dark) Color(0xFF2F2F2F) else Color(0xFFF3F4F6))) {
                                         coil.compose.AsyncImage(
                                             t.thumb?.let { "file:///android_asset/$it" },
                                             t.name,
@@ -2557,7 +2557,7 @@ private fun siteKind(type: String): SiteKind? {
                                     Text(
                                         t.desc,
                                         Modifier.padding(10.dp).heightIn(min = 30.dp),
-                                        color = if (dark) Color(0xFF9CA3AF) else Color(0xFF374151),
+                                        color = if (dark) Color(0xFFAFAFAF) else Color(0xFF374151),
                                         fontSize = 11.sp,
                                         lineHeight = 15.sp,
                                         maxLines = 2,
@@ -2836,39 +2836,58 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                         Modifier
                             .size(32.dp)
                             .pressScale(.92f)
-                            .shadow(1.dp, CircleShape, clip = false)
+                            .then(if (IsDark) Modifier else Modifier.shadow(1.dp, CircleShape, clip = false))
                             .clip(CircleShape)
                             .background(if (IsDark) Color.White else Color(0xFF09090B))
                             .clickable { onLiveCall?.invoke() ?: run { LiveCall.open = true } }
                             .semantics { contentDescription = if (Lang.en) "Dialogue with NAJE" else "حوار مباشر مع ناجي" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(NajeCallWave, null, Modifier.size(18.dp), tint = if (IsDark) Color(0xFF09090B) else Color.White)
+                        Icon(NajeCallWave, null, Modifier.size(18.dp), tint = if (IsDark) Color.Black else Color.White)
                     }
                     // Web send: ready bg-zinc-900 / white + shadow-md, icon white / zinc-900; disabled bg-gray-100 / gray-800/80,
                     // border gray-200/80 / gray-700/60, icon gray-400 / gray-600.
                     else -> Box(Modifier.size(32.dp).pressScale(.92f)
-                        .then(if (canSend) Modifier.shadow(3.dp, CircleShape, clip = false) else Modifier)
+                        .then(if (canSend && !IsDark) Modifier.shadow(3.dp, CircleShape, clip = false) else Modifier)
                         .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(if (canSend) (if (IsDark) Color.White else Color(0xFF18181B)) else (if (IsDark) Color(0xCC1F2937) else Color(0xFFF3F4F6)))
-                        .border(1.dp, if (canSend) Color.Transparent else (if (IsDark) Color(0x99374151) else Color(0xCCE5E7EB)), CircleShape)
+                        .background(if (canSend) (if (IsDark) Color.White else Color(0xFF18181B)) else (if (IsDark) Color(0xFF212121) else Color(0xFFF3F4F6)))
+                        .border(1.dp, if (canSend) Color.Transparent else (if (IsDark) Color(0xFF3A3A3A) else Color(0xCCE5E7EB)), CircleShape)
                         .clickable(enabled = canSend) {
                         Haptic.confirm(view); onSend()
                         // ANDROID-UI-1206 (#11): hide the keyboard and drop focus on send (all chats).
                         sendKbd?.hide(); view.clearFocus()
                     }.semantics { contentDescription = if (Lang.en) "Send" else "إرسال" }, contentAlignment = Alignment.Center) {
-                        Icon(LuArrowUpBold, null, Modifier.size(16.dp), tint = if (canSend) (if (IsDark) Color(0xFF18181B) else Color.White) else (if (IsDark) Color(0xFF4B5563) else Color(0xFF9CA3AF))) }
+                        Icon(LuArrowUpBold, null, Modifier.size(16.dp), tint = if (canSend) (if (IsDark) Color.Black else Color.White) else (if (IsDark) Color(0xFF8E8E8E) else Color(0xFF9CA3AF))) }
                 }
                 }
             }
             @Composable fun AttachPlus() {
                 if (type == "voice") return
                 Box {
-                    Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(if (attachOpen) W.ink else (if (IsDark) Color(0xFF09090B) else Color.White)).border(1.dp, if (attachOpen) W.ink else (if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)), RoundedCornerShape(8.dp)).clickable(onClick = { if (!attachOpen) onAttach() }, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }).semantics { contentDescription = tr(R.string.s_02e23e7e) }, contentAlignment = Alignment.Center) {
-                        Icon(LuPlus, null, tint = if (attachOpen) W.inverse else (if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)), modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = if (attachOpen) 45f else 0f })
+                    Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp))
+                        .background(
+                            when {
+                                attachOpen && IsDark -> Color(0xFFFBBF24)
+                                attachOpen -> W.ink
+                                IsDark -> Color(0xFF2F2F2F)
+                                else -> Color.White
+                            },
+                        )
+                        .border(
+                            1.dp,
+                            when {
+                                attachOpen && IsDark -> Color(0xFFFBBF24)
+                                attachOpen -> W.ink
+                                IsDark -> Color(0xFF3A3A3A)
+                                else -> Color(0xFFE4E4E7)
+                            },
+                            RoundedCornerShape(8.dp),
+                        )
+                        .clickable(onClick = { if (!attachOpen) onAttach() }, indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }).semantics { contentDescription = tr(R.string.s_02e23e7e) }, contentAlignment = Alignment.Center) {
+                        Icon(LuPlus, null, tint = if (attachOpen) W.inverse else (if (IsDark) Color.White else Color(0xFF3F3F46)), modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = if (attachOpen) 45f else 0f })
                     }
                     if (attachOpen && attachPanel != null) androidx.compose.ui.window.Popup(popupPositionProvider = AboveAnchor(with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }), onDismissRequest = onAttachDismiss, properties = androidx.compose.ui.window.PopupProperties(focusable = true)) {
-                        Surface(Modifier.width(248.dp), shape = RoundedCornerShape(16.dp), color = if (IsDark) androidx.compose.ui.graphics.Color(0xFF1C1C20) else androidx.compose.ui.graphics.Color(0xFFEAEBF0), border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF2E2E35) else androidx.compose.ui.graphics.Color(0xFFD4D5DC)), shadowElevation = 12.dp) { attachPanel() }
+                        Surface(Modifier.width(248.dp), shape = RoundedCornerShape(16.dp), color = if (IsDark) androidx.compose.ui.graphics.Color(0xFF212121) else androidx.compose.ui.graphics.Color(0xFFEAEBF0), border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF3A3A3A) else androidx.compose.ui.graphics.Color(0xFFD4D5DC)), shadowElevation = if (IsDark) 0.dp else 12.dp) { attachPanel() }
                     }
                 }
             }
@@ -2886,8 +2905,8 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                                 .graphicsLayer { scaleX = pulseScale; scaleY = pulseScale }
                                 .pressScale(.92f)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (dictating) Color(0xFFEF4444) else Color.Transparent)
-                                .border(1.dp, if (dictating) Color(0xFFEF4444) else (if (IsDark) Color(0xFF27272A) else Color(0xCCE4E4E7)), RoundedCornerShape(12.dp))
+                                .background(if (dictating) Color(0xFFEF4444) else if (IsDark) Color(0xFF2F2F2F) else Color.Transparent)
+                                .border(1.dp, if (dictating) Color(0xFFEF4444) else (if (IsDark) Color(0xFF3A3A3A) else Color(0xCCE4E4E7)), RoundedCornerShape(12.dp))
                                 .pointerInput(onMic, onMicLong, dictating) {
                                     detectTapGestures(
                                         onLongPress = { if (!dictating) onMicLong?.invoke() },
@@ -2906,7 +2925,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                             when {
                                 dictating && dictationConnecting -> CircularProgressIndicator(Modifier.size(14.dp), color = Color.White, strokeWidth = 2.dp)
                                 dictating -> Icon(LuSquare, null, tint = Color.White, modifier = Modifier.size(11.dp))
-                                else -> Icon(LuMic, null, tint = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46), modifier = Modifier.size(16.dp))
+                                else -> Icon(LuMic, null, tint = if (IsDark) Color.White else Color(0xFF3F3F46), modifier = Modifier.size(16.dp))
                             }
                         }
                         if (dictating) {
@@ -3102,7 +3121,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                                     val cur = fieldValue.selection.start.coerceIn(0, fieldValue.text.length)
                                     handler(cur)
                                 },
-                            placeholder = { Text(ph, color = W.muted, fontSize = 12.sp, lineHeight = 19.5.sp) },
+                            placeholder = { Text(ph, color = if (IsDark) Color(0xFF8E8E8E) else W.muted, fontSize = 12.sp, lineHeight = 19.5.sp) },
                             maxLines = Int.MAX_VALUE,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 12.sp, lineHeight = 19.5.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                             visualTransformation = interimVisual,
@@ -3114,7 +3133,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                         Text(
                             c,
                             Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            color = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                            color = if (IsDark) Color(0xFFAFAFAF) else Color(0xFF71717A),
                             fontSize = 11.sp,
                             style = TextStyle(fontFeatureSettings = "tnum", textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                             maxLines = 1,
@@ -3543,7 +3562,7 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
                         Modifier
                             .hoverable(interaction)
                             .clip(RoundedCornerShape(12.dp))
-                            .border(if (on) 2.dp else 1.dp, if (on) Ink else Line, RoundedCornerShape(12.dp))
+                            .border(if (on) 2.dp else 1.dp, if (on) (if (IsDark) Color(0xFFFBBF24) else Ink) else Line, RoundedCornerShape(12.dp))
                             .clickable(interactionSource = interaction, indication = null) { pick(if (on) null else t) },
                     ) {
                         Box(Modifier.fillMaxWidth().aspectRatio(1f).clipToBounds().background(Raised)) {
@@ -3847,12 +3866,12 @@ private val W_STARTERS = listOf(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun WebStarterGrid(pick: (String) -> Unit) {
     val en = Lang.en
-    val pillBg = if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA)
-    val pillLine = if (IsDark) Color(0xE627272A) else Color(0xE6E4E4E7)
-    val tileBg = if (IsDark) Color(0xE627272A) else Color.White
-    val tileLine = if (IsDark) Color(0xCC3F3F46) else Color(0xCCE4E4E7)
-    val label = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
-    val iconTint = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+    val pillBg = if (IsDark) Color(0xFF212121) else Color(0xFFF8F8FA)
+    val pillLine = if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7)
+    val tileBg = if (IsDark) Color(0xFF2F2F2F) else Color.White
+    val tileLine = if (IsDark) Color(0xFF3A3A3A) else Color(0xCCE4E4E7)
+    val label = if (IsDark) Color.White else Color(0xFF3F3F46)
+    val iconTint = if (IsDark) Color.White else Color(0xFF27272A)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         FlowRow(
             Modifier.widthIn(max = 360.dp).fillMaxWidth(),

@@ -2125,7 +2125,7 @@ private fun BotTaskTurn(
                 Modifier
                     .widthIn(max = 312.dp)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(if (IsDark) Color(0xFF27272A) else Color(0xFFF4F4F5))
+                    .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
                     .clickable { userBar = !userBar }
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
@@ -2135,8 +2135,8 @@ private fun BotTaskTurn(
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     @Composable fun act(ic: androidx.compose.ui.graphics.vector.ImageVector, l: String, go: () -> Unit) =
                         Box(
-                            Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5))
-                                .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(10.dp))
+                            Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
+                                .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7), RoundedCornerShape(10.dp))
                                 .clickable { go(); userBar = false }.semantics { contentDescription = l },
                             contentAlignment = Alignment.Center,
                         ) { Icon(ic, l, Modifier.size(16.dp), tint = W.ink) }

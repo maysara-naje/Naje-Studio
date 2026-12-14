@@ -425,7 +425,10 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                     scaleX = s
                     scaleY = s
                 }
-                .najeGlass(26.dp, 18.dp),
+                .then(
+                    if (IsDark) Modifier.clip(RoundedCornerShape(26.dp)).background(androidx.compose.ui.graphics.Color.Black).border(1.dp, androidx.compose.ui.graphics.Color(0xFF3A3A3A), RoundedCornerShape(26.dp))
+                    else Modifier.najeGlass(26.dp, 18.dp),
+                ),
         ) {
             NajeDrawer(
                 preview = preview,
@@ -719,7 +722,12 @@ fun StudioHeader(
             ) {
                 if (onToggleSidebar != null) {
                     // Ghost header: the toggle is a floating round island (zinc-100 / zinc-900, hairline border, soft shadow).
-                    Box(if (transparent) Modifier.ghostIsland(CircleShape, dark) else Modifier, contentAlignment = Alignment.Center) {
+                    val toggleMod = when {
+                        transparent -> Modifier.ghostIsland(CircleShape, dark)
+                        dark -> Modifier.clip(CircleShape).background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), CircleShape)
+                        else -> Modifier
+                    }
+                    Box(toggleMod, contentAlignment = Alignment.Center) {
                         WIconBtn(
                             icon = if (Lang.en) LuPanelLeft else LuPanelRight,
                             desc = tr(R.string.s_426510a4),
@@ -813,14 +821,16 @@ fun StudioHeader(
             ) {
                 actions?.invoke(this)
                 if (showNotifications && onNotifications != null) {
-                    WIconBtn(
-                        icon = LuBell,
-                        desc = if (Lang.en) "Notifications" else "الإشعارات",
-                        size = 36.dp,
-                        glyph = 18.dp,
-                        tint = toggleTint,
-                        onClick = onNotifications,
-                    )
+                    Box(if (dark) Modifier.clip(CircleShape).background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), CircleShape) else Modifier, contentAlignment = Alignment.Center) {
+                        WIconBtn(
+                            icon = LuBell,
+                            desc = if (Lang.en) "Notifications" else "الإشعارات",
+                            size = 36.dp,
+                            glyph = 18.dp,
+                            tint = toggleTint,
+                            onClick = onNotifications,
+                        )
+                    }
                 }
             }
         }
@@ -889,8 +899,8 @@ fun TopBar(
                 currentType == "video" -> LuFilm
                 else -> null
             },
-            iconBg = if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5),
-            iconBorder = if (IsDark) Color(0xFF27272A) else Color(0xE6E4E4E7),
+            iconBg = if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5),
+            iconBorder = if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7),
             theme = "canvas",
             transparent = true,
             showNotifications = false,
@@ -916,8 +926,14 @@ fun TopBar(
                 BgHeaderIcon()
                 if (isImageOrVideo) {
                     // Image & Video chats: no temp-chat button; show new chat + ⋮ menu instead.
-                    WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { onNewChat?.invoke(currentType) ?: onNew() }
-                    WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
+                    val mediaBtnMod = if (IsDark) Modifier.clip(CircleShape).background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), CircleShape) else Modifier
+                    val mediaTint = if (IsDark) Color.White else W.zinc700
+                    Box(mediaBtnMod, contentAlignment = Alignment.Center) {
+                        WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = mediaTint) { onNewChat?.invoke(currentType) ?: onNew() }
+                    }
+                    Box(mediaBtnMod, contentAlignment = Alignment.Center) {
+                        WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = mediaTint, active = sheet) { sheet = true }
+                    }
                     if (sheet) ConversationSheet(
                         preview = preview,
                         onNew = onNew,
@@ -930,7 +946,7 @@ fun TopBar(
                     // Website Chat.tsx (standard chats): one capsule (p-1, gap-0.5) with
                     // ghost (no messages, not temp) | X (temp) | new chat (has messages) | ⋮ (always).
                     // Each button w-8 h-8 rounded-full, icon 18px stroke 1.9, text-zinc-800 / dark zinc-200; ghost 19px.
-                    val webTint = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+                    val webTint = if (IsDark) Color.White else Color(0xFF27272A)
                     if (temp && onTemp != null) WIconBtn(LuX, if (Lang.en) "Exit incognito chat" else "إنهاء وضع الدردشة المؤقتة", size = 32.dp, glyph = 18.dp, tint = webTint) {
                         if (inChat) TempLeave.ask(ChatBusy.msgCount) { onTemp.invoke() } else onTemp.invoke()
                     }

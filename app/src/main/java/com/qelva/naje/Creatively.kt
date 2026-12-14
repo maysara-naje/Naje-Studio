@@ -332,8 +332,8 @@ internal object CreativeTw {
     val Red400 = Color(0xFFF87171)
     val Green400 = Color(0xFF4ADE80)
 
-    val StudioCardDark = Color(0xFF111116)
-    val StudioBgDark = Color(0xFF070709)
+    val StudioCardDark = Color(0xFF212121)
+    val StudioBgDark = Color.Black
     val StudioBgLight = Color(0xFFFBFBFB)
 }
 
@@ -2799,9 +2799,9 @@ private fun BrandKitConfigSheet(
             exit = slideOutHorizontally(tween(240)) { it },
         ) {
             item?.let { kit ->
-                val sheetBg = if (dark) Color(0xFF111116) else Color.White
-                val fieldBg = if (dark) Color(0x9909090B) else Color(0xFFFAFAFA)
-                val borderCol = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+                val sheetBg = if (dark) Color(0xFF212121) else Color.White
+                val fieldBg = if (dark) Color(0xFF2F2F2F) else Color(0xFFFAFAFA)
+                val borderCol = if (dark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
 
                 Surface(
                     modifier = Modifier
@@ -4844,7 +4844,7 @@ private fun CreativelyAdminScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                color = if (dark) Color(0xFF0F172A) else Color.White,
+                color = if (dark) Color(0xFF212121) else Color.White,
                 border = BorderStroke(1.dp, if (isModelsSoon) Color(0x66F59E0B) else cardBorder),
             ) {
                 Row(

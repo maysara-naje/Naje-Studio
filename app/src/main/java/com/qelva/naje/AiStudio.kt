@@ -147,12 +147,12 @@ object Tw {
     val iconTileBorder @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xCCE4E4E7)
     val ink @Composable get() = if (IsDark) Color.White else Color(0xFF18181B)
     val ink950 @Composable get() = if (IsDark) Color.White else Color(0xFF09090B)                // bg-zinc-950 dark:bg-white
-    val inkInverse @Composable get() = if (IsDark) Color(0xFF212121) else Color.White
+    val inkInverse @Composable get() = if (IsDark) Color.Black else Color.White
     val ink950Inverse @Composable get() = if (IsDark) Color.Black else Color.White
-    val text800 @Composable get() = if (IsDark) Color(0xFFAFAFAF) else Color(0xFF27272A)
+    val text800 @Composable get() = if (IsDark) Color.White else Color(0xFF27272A)
     val text700 @Composable get() = if (IsDark) Color(0xFFAFAFAF) else Color(0xFF3F3F46)
     val muted @Composable get() = if (IsDark) Color(0xFFAFAFAF) else Color(0xFF71717A)
-    val subtle @Composable get() = if (IsDark) Color(0xFF71717A) else Color(0xFFA1A1AA)          // text-zinc-400 dark:text-zinc-500
+    val subtle @Composable get() = if (IsDark) Color(0xFF8E8E8E) else Color(0xFFA1A1AA)          // text-zinc-400 dark:text-zinc-500
     val inputText @Composable get() = if (IsDark) Color.White else Color(0xFF111827)             // text-gray-900 dark:text-white
     val placeholder @Composable get() = if (IsDark) Color(0xFF8E8E8E) else Color(0xFF9CA3AF)
     val sendDisabledBg @Composable get() = if (IsDark) Color(0xFF212121) else Color(0xFFF3F4F6)
@@ -230,11 +230,10 @@ fun extractReasoningHeadline(thought: String, liveActivity: String? = null): Str
 /** 30dp web action button (radius 8, pad 6, 18dp lucide glyph #52525B). */
 @Composable fun WIconBtn(icon: ImageVector, desc: String, size: Dp = 30.dp, glyph: Dp = 18.dp, tint: Color = W.icon, active: Boolean = false, onClick: () -> Unit) =
     Box(Modifier.size(size).clip(RoundedCornerShape(8.dp))
-        .background(if (IsDark) Color(0xFF2F2F2F) else if (active) W.icon.copy(alpha = .15f) else Color.Transparent)
-        .border(1.dp, if (IsDark && active) Color(0xFFFBBF24) else if (IsDark) Color(0xFF3A3A3A) else Color.Transparent, RoundedCornerShape(8.dp))
+        .background(if (active) (if (IsDark) Color(0xFF2F2F2F) else W.icon.copy(alpha = .15f)) else Color.Transparent)
         .clickable(onClick = onClick)
         .semantics { role = Role.Button; contentDescription = desc }, contentAlignment = Alignment.Center) {
-        Icon(icon, desc, Modifier.size(glyph), tint = if (IsDark) Color.White else tint)
+        Icon(icon, desc, Modifier.size(glyph), tint = if (IsDark && active) Color(0xFFFBBF24) else tint)
     }
 
 
@@ -409,7 +408,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
         }
         Text(
             label,
-            color = Tw.text700,
+            color = if (IsDark) Color.White else Tw.text700,
             fontSize = if (wide) 13.sp else 11.sp,
             lineHeight = if (wide) 18.sp else 16.sp,
             fontWeight = FontWeight.Medium,
@@ -456,10 +455,10 @@ val W_MODES get() = listOf(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(
                                 Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0x1A6366F1)).border(1.dp, Color(0x336366F1), RoundedCornerShape(10.dp)),
+                                    .background(if (dark) Color(0xFF2F2F2F) else Color(0x1A6366F1)).border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0x336366F1), RoundedCornerShape(10.dp)),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(LuHardDriveIcon, null, Modifier.size(18.dp), tint = if (dark) Color(0xFF818CF8) else Color(0xFF4F46E5))
+                                Icon(LuHardDriveIcon, null, Modifier.size(18.dp), tint = if (dark) Color.White else Color(0xFF4F46E5))
                             }
                             Column(Modifier.weight(1f)) {
                                 Text(if (en) "Google Workspace Connectors" else "موصلات Google Workspace", color = Tw.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -482,7 +481,7 @@ val W_MODES get() = listOf(
                                 .clickable { showWorkspaceInfo = false },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(if (en) "Got it" else "تمام، فهمت", color = if (dark) Color(0xFF18181B) else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(if (en) "Got it" else "تمام، فهمت", color = if (dark) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -1797,10 +1796,10 @@ fun ChatOptionsMenuSheet(
     if (showMenuSheet) {
         val enterAnim = remember { Animatable(if (preview) 1f else 0f) }
         LaunchedEffect(Unit) { if (!preview) enterAnim.animateTo(1f, DrawerSheetSpring) }
-        val sheetBg = if (dark) Color(0xFF1A1C22) else Color.White
-        val dividerCol = if (dark) Color(0xCC27272A) else Color(0xFFF4F4F5)
-        val rowText = if (dark) Color(0xFFE4E4E7) else Color(0xFF3F3F46)
-        val iconMuted = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+        val sheetBg = if (dark) Color(0xFF212121) else Color.White
+        val dividerCol = if (dark) Color(0xFF3A3A3A) else Color(0xFFF4F4F5)
+        val rowText = if (dark) Color.White else Color(0xFF3F3F46)
+        val iconMuted = if (dark) Color(0xFFAFAFAF) else Color(0xFF71717A)
         val emeraldTint = if (dark) Color(0xFF34D399) else Color(0xFF059669)
         val roseText = if (dark) Color(0xFFFB7185) else Color(0xFFE11D48)
 
@@ -1816,7 +1815,7 @@ fun ChatOptionsMenuSheet(
             properties = ModalBottomSheetProperties(shouldDismissOnBackPress = true),
             dragHandle = {
                 Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(if (dark) Color(0xFF3F3F46) else Color(0xFFD4D4D8)))
+                    Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(if (dark) Color(0xFF3A3A3A) else Color(0xFFD4D4D8)))
                 }
             },
         ) {
@@ -2254,11 +2253,11 @@ fun ChatOptionsMenuSheet(
             onDismissRequest = dismiss,
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            containerColor = if (dark) Color(0xFF1A1C22) else Color.White,
+            containerColor = if (dark) Color(0xFF212121) else Color.White,
             scrimColor = Color.Black.copy(alpha = 0.4f),
             dragHandle = {
                 Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(if (dark) Color(0xFF3F3F46) else Color(0xFFD4D4D8)))
+                    Box(Modifier.size(40.dp, 4.dp).clip(CircleShape).background(if (dark) Color(0xFF3A3A3A) else Color(0xFFD4D4D8)))
                 }
             },
         ) {
@@ -2436,7 +2435,7 @@ private fun toastPinResult(ctx: android.content.Context, res: PinShortcutResult)
     val bal: Double? = if (preview) (LiveBalance.value ?: 9880.0) else LiveBalance.value
     LaunchedEffect(open) { if (!preview && open) LiveBalance.refreshIfStale() }
     Row(Modifier.fillMaxWidth().najeGlass(16.dp, 6.dp).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box { Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF27272A)), contentAlignment = Alignment.Center) { Text(name.take(1).uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+        Box { Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFF27272A)), contentAlignment = Alignment.Center) { Text(name.take(1).uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
             Box(Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(8.dp).clip(CircleShape).background(Color.White).padding(1.dp).clip(CircleShape).background(W.emerald)) }
         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
             Text(name, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, lineHeight = 16.sp)
@@ -2449,7 +2448,7 @@ private fun toastPinResult(ctx: android.content.Context, res: PinShortcutResult)
 }
 
 @Composable fun WPrimaryButton(label: String, onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().height(40.dp).pressScale(.98f).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B)).clickable(onClick = onClick).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(40.dp).pressScale(.98f).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color.White else Color(0xFF18181B)).clickable(onClick = onClick).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(LuPlus, null, Modifier.size(16.dp), tint = W.inverse); Spacer(Modifier.width(8.dp)); Text(label, color = W.inverse, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
 
 /** Drawer recent-chat row (web Dashboard sidebar): h36 r8, 22dp type tile (brand tint), amber pin, title 12/600 #18181B. Long-press = chat actions. */
@@ -3035,7 +3034,7 @@ fun formatRefundedErrorJson(rawError: String): String {
                             .heightIn(max = 192.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (IsDark) Color(0x99000000) else Color.White)
-                            .border(1.dp, if (IsDark) Color(0xFF1F2937) else Color(0xFF4B5563), RoundedCornerShape(12.dp))
+                            .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xFF4B5563), RoundedCornerShape(12.dp))
                             .padding(12.dp),
                     ) {
                         // Admin-only channel: scrub provider/model names even here before display.
@@ -3044,8 +3043,8 @@ fun formatRefundedErrorJson(rawError: String): String {
                             Modifier
                                 .align(Alignment.TopEnd)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (IsDark) Color(0xCC111827) else Color.White)
-                                .border(1.dp, if (IsDark) Color(0xFF1F2937) else Color(0xFF4B5563), RoundedCornerShape(8.dp))
+                                .background(if (IsDark) Color(0xFF212121) else Color.White)
+                                .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xFF4B5563), RoundedCornerShape(8.dp))
                                 .clickable {
                                     clip.setText(AnnotatedString(sanitizeReasoningText(errorStr).ifBlank { jsonContent }))
                                     copied = true
@@ -3118,7 +3117,7 @@ private val StealthGhostEyes: ImageVector by lazy {
                 ) {
                     Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
                         Icon(StealthGhostBody, null, Modifier.fillMaxSize(), tint = if (dark) Color.White else Color(0xFF18181B))
-                        Icon(StealthGhostEyes, null, Modifier.fillMaxSize(), tint = if (dark) Color(0xFF0C0D10) else Color.White)
+                        Icon(StealthGhostEyes, null, Modifier.fillMaxSize(), tint = if (dark) Color.Black else Color.White)
                     }
                 }
                 Column(Modifier.weight(1f).then(if (onInfo != null) Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onInfo) else Modifier)) {
@@ -3202,7 +3201,7 @@ private val StealthGhostEyes: ImageVector by lazy {
                     .widthIn(max = 448.dp)
                     .shadow(24.dp, cardShape, ambientColor = Color(0x40000000), spotColor = Color(0x40000000))
                     .clip(cardShape)
-                    .background(if (dark) Color(0xFF12141C) else Color.White)
+                    .background(if (dark) Color(0xFF212121) else Color.White)
                     .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7), cardShape)
                     .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {}
                     .padding(24.dp),
@@ -3216,7 +3215,7 @@ private val StealthGhostEyes: ImageVector by lazy {
                         ) {
                             Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
                                 Icon(StealthGhostBody, null, Modifier.fillMaxSize(), tint = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B))
-                                Icon(StealthGhostEyes, null, Modifier.fillMaxSize(), tint = if (dark) Color(0xFF0C0D10) else Color.White)
+                                Icon(StealthGhostEyes, null, Modifier.fillMaxSize(), tint = if (dark) Color.Black else Color.White)
                             }
                         }
                         Text(
@@ -3335,8 +3334,8 @@ private val DOC_TYPE_OPTIONS = listOf(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(if (dark) Color(0xFF111827) else Color.White)
-                .border(1.dp, if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB), RoundedCornerShape(12.dp))
+                .background(if (dark) Color(0xFF212121) else Color.White)
+                .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB), RoundedCornerShape(12.dp))
                 .clickable { open = true }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -3431,7 +3430,7 @@ private fun fmtDocNumber(v: Double): String {
                         Icon(LuX, null, Modifier.size(16.dp), tint = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937))
                     }
                 }
-                Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0x99111827) else Color(0xFFE5E7EB)))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB)))
 
                 // 9-option DocType Grid
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -3454,8 +3453,8 @@ private fun fmtDocNumber(v: Double): String {
                                                 .weight(1f)
                                                 .then(if (isSel) Modifier.shadow(4.dp, shape, ambientColor = Color(0x3352525B), spotColor = Color(0x3352525B)) else Modifier)
                                                 .clip(shape)
-                                                .background(if (isSel) Color(0xFF52525B) else if (dark) Color(0xFF111827) else Color.White)
-                                                .border(1.dp, if (isSel) Color(0xFF71717A) else if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB), shape)
+                                                .background(if (isSel) Color(0xFF52525B) else if (dark) Color(0xFF212121) else Color.White)
+                                                .border(1.dp, if (isSel) Color(0xFF71717A) else if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB), shape)
                                                 .clickable { onDocType(opt.id) }
                                                 .padding(8.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -3511,8 +3510,8 @@ private fun fmtDocNumber(v: Double): String {
                                     if (en) "$num slides" else "$num شرائح",
                                     Modifier
                                         .clip(shape)
-                                        .background(if (isSel) Color(0x3352525B) else if (dark) Color(0xFF111827) else Color.White)
-                                        .border(1.dp, if (isSel) Color(0x8071717A) else if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB), shape)
+                                        .background(if (isSel) Color(0x3352525B) else if (dark) Color(0xFF212121) else Color.White)
+                                        .border(1.dp, if (isSel) Color(0x8071717A) else if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB), shape)
                                         .clickable { onSlidesCount(num) }
                                         .padding(horizontal = 12.dp, vertical = 6.dp),
                                     color = if (isSel) (if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B)) else (if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937)),
@@ -3685,8 +3684,8 @@ internal val IMAGE_PANEL_PRESETS = listOf(
     ) {
         val labelColor = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937)
         val panelBg = if (dark) Color(0x73030712) else Color(0xFFF9FAFB)
-        val panelDivider = if (dark) Color(0xCC111827) else Color(0xFFE5E7EB)
-        val headerDivider = if (dark) Color(0x99111827) else Color(0xFFE5E7EB)
+        val panelDivider = if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB)
+        val headerDivider = if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB)
         val ptsShort = if (en) "pts" else "نقطة"
         val currentPreset = if (st.imagePreset.isBlank()) "custom" else st.imagePreset
         val calculatedCost = GenPricing.image(st, filesCount)
@@ -4411,8 +4410,8 @@ val INFOGRAPHIC_TRIGGER_REGEX = Regex(
                     modifier = Modifier
                         .pressScale(.96f)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (dark) Color(0xFF1F2937) else Color(0xFFF3F4F6))
-                        .border(1.dp, if (dark) Color(0xFF374151) else Color(0xFFD1D5DB), RoundedCornerShape(8.dp))
+                        .background(if (dark) Color(0xFF2F2F2F) else Color(0xFFF3F4F6))
+                        .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xFFD1D5DB), RoundedCornerShape(8.dp))
                         .clickable(onClick = onBrowseTemplates)
                         .padding(horizontal = 10.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -4773,8 +4772,8 @@ fun combineTemplatePrompt(userText: String, templatePrompt: String): String {
     val ctx = LocalContext.current
     val en = Lang.en
     val dark = IsDark
-    val modalBg = if (dark) Color(0xFF111827) else Color.White
-    val borderCol = if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB)
+    val modalBg = if (dark) Color(0xFF212121) else Color.White
+    val borderCol = if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB)
     val headerBg = if (dark) Color(0x66030712) else Color(0x80F9FAFB)
     val cardBg = if (dark) Color(0x66030712) else Color(0x80F9FAFB)
     val titleText = WebData.t(ctx, "chatui.infographicStudioTitle", if (en) "Infographic studio — The Designer" else "استوديو الإنفوجرافيك — «المصمم»")
@@ -4890,7 +4889,7 @@ fun combineTemplatePrompt(userText: String, templatePrompt: String): String {
                                                     .fillMaxWidth()
                                                     .padding(bottom = 10.dp)
                                                     .clip(RoundedCornerShape(12.dp))
-                                                    .border(1.dp, if (dark) Color(0xFF1F2937) else Color(0x99E5E7EB), RoundedCornerShape(12.dp)),
+                                                    .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0x99E5E7EB), RoundedCornerShape(12.dp)),
                                             ) {
                                                 InfographicThumbnailPreview(tpl.id)
                                             }
@@ -4899,7 +4898,7 @@ fun combineTemplatePrompt(userText: String, templatePrompt: String): String {
                                             Text(desc, color = if (dark) Color(0xFF9CA3AF) else Color(0xFF6B7280), fontSize = 11.5.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         }
                                         Column(Modifier.padding(top = 10.dp)) {
-                                            Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0x991F2937) else Color(0x80E5E7EB)))
+                                            Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0xFF3A3A3A) else Color(0x80E5E7EB)))
                                             Row(
                                                 Modifier.fillMaxWidth().padding(top = 8.dp),
                                                 verticalAlignment = Alignment.CenterVertically,

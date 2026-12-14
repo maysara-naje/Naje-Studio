@@ -915,7 +915,7 @@ private fun PersonalityQuestionCardView(
                 listOf(Color.White.copy(alpha = 0.85f), Color.White.copy(alpha = 0.45f), Color.Transparent),
             )
             val innerBorderColor = when {
-                focused && dark -> Color(0xFFC084FC)
+                focused && dark -> Color(0xFFFBBF24)
                 focused -> Color(0xFFA855F7)
                 dark -> Color(0xFF3A3A3A)
                 else -> Color(0xCCE4E4E7)
@@ -924,11 +924,13 @@ private fun PersonalityQuestionCardView(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .shadow(
-                        elevation = if (dark) 10.dp else 6.dp,
-                        shape = RoundedCornerShape(16.dp),
-                        ambientColor = Color(0x14000000),
-                        spotColor = Color(0x14000000),
+                    .then(
+                        if (dark) Modifier else Modifier.shadow(
+                            elevation = 6.dp,
+                            shape = RoundedCornerShape(16.dp),
+                            ambientColor = Color(0x14000000),
+                            spotColor = Color(0x14000000),
+                        ),
                     )
                     .clip(RoundedCornerShape(16.dp))
                     .then(if (dark) Modifier.background(Color(0xFF2F2F2F)) else Modifier.background(outerGradient))
@@ -938,7 +940,7 @@ private fun PersonalityQuestionCardView(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(15.dp))
-                        .background(if (dark) Color(0xB3161822) else Color(0x99FFFFFF))
+                        .background(if (dark) Color(0xFF212121) else Color(0x99FFFFFF))
                         .border(
                             width = if (focused) 1.5.dp else 1.dp,
                             color = innerBorderColor,
@@ -953,7 +955,7 @@ private fun PersonalityQuestionCardView(
                         minLines = 4,
                         maxLines = 8,
                         textStyle = TextStyle(
-                            color = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B),
+                            color = if (dark) Color.White else Color(0xFF18181B),
                             fontSize = 14.sp,
                             lineHeight = 22.sp,
                         ),
@@ -1041,10 +1043,10 @@ private fun PersonalityQuestionCardView(
                         Box(
                             Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (dark) Color(0xB327272A) else Color(0xFFF4F4F5))
+                                .background(if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
                                 .border(
                                     1.dp,
-                                    if (dark) Color(0x993F3F46) else Color(0xB3E4E4E7),
+                                    if (dark) Color(0xFF3A3A3A) else Color(0xB3E4E4E7),
                                     RoundedCornerShape(12.dp),
                                 )
                                 .clickable {
@@ -1056,7 +1058,7 @@ private fun PersonalityQuestionCardView(
                         ) {
                             Text(
                                 "+ $tag",
-                                color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
+                                color = if (dark) Color.White else Color(0xFF3F3F46),
                                 fontSize = 12.sp,
                             )
                         }
@@ -1078,8 +1080,8 @@ private fun PersonalitySummaryView(
     onSubmit: () -> Unit,
 ) {
     val titleColor = if (dark) Color.White else Color(0xFF18181B)
-    val mutedColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
-    val purpleSolid = Color(0xFF9333EA)
+    val mutedColor = if (dark) Color(0xFFAFAFAF) else Color(0xFF71717A)
+    val purpleSolid = if (dark) Color(0xFF2F2F2F) else Color(0xFF9333EA)
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // Overview banner
@@ -1087,8 +1089,8 @@ private fun PersonalitySummaryView(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (dark) Color(0x9918181B) else Color(0xFFFAFAFA))
-                .border(1.dp, if (dark) Color(0xCC27272A) else Color(0xCCE4E4E7), RoundedCornerShape(16.dp))
+                .background(if (dark) Color(0xFF212121) else Color(0xFFFAFAFA))
+                .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xCCE4E4E7), RoundedCornerShape(16.dp))
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -1096,7 +1098,7 @@ private fun PersonalitySummaryView(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(LuSparkles, contentDescription = null, tint = Color(0xFFA855F7), modifier = Modifier.size(16.dp))
+                Icon(LuSparkles, contentDescription = null, tint = if (dark) Color.White else Color(0xFFA855F7), modifier = Modifier.size(16.dp))
                 Text(
                     pmText("استعراض الأسئلة الـ 15", "Overview of all 15 questions"),
                     color = titleColor,
@@ -1132,18 +1134,18 @@ private fun PersonalitySummaryView(
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(
                                         when {
-                                            isAnswered && dark -> Color(0x333B0764)
+                                            isAnswered && dark -> Color(0xFF2F2F2F)
                                             isAnswered -> Color(0x80FAF5FF)
-                                            dark -> Color(0x6618181B)
+                                            dark -> Color(0xFF212121)
                                             else -> Color.White
                                         },
                                     )
                                     .border(
                                         1.dp,
                                         when {
-                                            isAnswered && dark -> Color(0x996B21A8)
+                                            isAnswered && dark -> Color(0xFFFBBF24)
                                             isAnswered -> Color(0xCCE9D5FF)
-                                            dark -> Color(0xB327272A)
+                                            dark -> Color(0xFF3A3A3A)
                                             else -> Color(0xB3E4E4E7)
                                         },
                                         RoundedCornerShape(16.dp),
@@ -1209,7 +1211,7 @@ private fun PersonalitySummaryView(
         // Final Submission Gradient Card
         val submitCardGrad = Brush.verticalGradient(listOf(Color(0xCCFAF5FF), Color(0x66EEF2FF)))
         val submitBtnBg = if (dark) Color.White else Color(0xFF18181B)
-        val submitBtnFg = if (dark) Color(0xFF09090B) else Color.White
+        val submitBtnFg = if (dark) Color.Black else Color.White
 
         Column(
             Modifier

@@ -450,7 +450,7 @@ fun mergeDevToolEvents(target: MutableList<DevToolEvent>, incoming: List<DevTool
 @Composable
 fun DevSandboxHeaderButton(running: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val dark = IsDark
-    val bg = if (running) W.ink else (if (dark) Color(0xE618181B) else Color(0xF2FFFFFF))
+    val bg = if (running) W.ink else (if (dark) Color(0xFF2F2F2F) else Color(0xF2FFFFFF))
     val fg = if (running) W.inverse else W.ink
     val borderCol = if (running) W.ink else W.line
     Row(
@@ -512,7 +512,7 @@ fun DevSandboxCard(
     LaunchedEffect(copied) { if (copied) { delay(1500); copied = false } }
 
     val statusColor = if (res.ok) Color(0xFF10B981) else Color(0xFFEF4444)
-    val cardBg = if (dark) Color(0xFF111319) else Color(0xFFFAFAFC)
+    val cardBg = if (dark) Color(0xFF212121) else Color(0xFFFAFAFC)
     val borderCol = if (res.ok) Line else Color(0xFFEF4444).copy(alpha = .4f)
 
     Column(
@@ -567,7 +567,7 @@ fun DevSandboxCard(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (dark) Color(0xFF0A0C10) else Color(0xFFEFF1F5))
+                        .background(if (dark) Color.Black else Color(0xFFEFF1F5))
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     color = W.ink,
                     fontFamily = FontFamily.Monospace,
@@ -620,7 +620,7 @@ fun DevSandboxCard(
                         Modifier
                             .height(34.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(if (dark) Color(0xFF1F2430) else Color(0xFFE4E4E7))
+                            .background(if (dark) Color(0xFF2F2F2F) else Color(0xFFE4E4E7))
                             .clickable { htmlOpen = !htmlOpen }
                             .padding(horizontal = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -724,8 +724,8 @@ fun DevSandboxCard(
                             .fillMaxWidth()
                             .heightIn(max = 260.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF0D1117))
-                            .border(1.dp, Color(0xFF21262D), RoundedCornerShape(10.dp))
+                            .background(if (dark) Color.Black else Color(0xFF0D1117))
+                            .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xFF21262D), RoundedCornerShape(10.dp))
                             .verticalScroll(rememberScrollState())
                             .horizontalScroll(rememberScrollState())
                             .padding(10.dp),
@@ -764,7 +764,7 @@ fun DevActivityCard(
             .padding(top = 10.dp)
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(if (dark) Color(0xFF131620) else Color(0xFFF4F5F7))
+            .background(if (dark) Color(0xFF212121) else Color(0xFFF4F5F7))
             .border(1.dp, Line, RoundedCornerShape(14.dp))
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

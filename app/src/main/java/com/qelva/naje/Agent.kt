@@ -676,9 +676,9 @@ fun AgentSourcesTabView(
 ) {
     val ctx = LocalContext.current
     val dark = IsDark
-    val cardBg = if (dark) Color(0xFF131620) else Color.White
-    val bannerBg = if (dark) Color(0xFF151822) else Color(0xFFF8F8FA)
-    val borderCol = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val cardBg = if (dark) Color(0xFF212121) else Color.White
+    val bannerBg = if (dark) Color(0xFF212121) else Color(0xFFF8F8FA)
+    val borderCol = if (dark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
 
     var adding by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf("") }
@@ -1043,8 +1043,8 @@ fun AgentResultsTabView(
     modifier: Modifier = Modifier,
 ) {
     val dark = IsDark
-    val cardBg = if (dark) Color(0xFF131620) else Color.White
-    val borderCol = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val cardBg = if (dark) Color(0xFF212121) else Color.White
+    val borderCol = if (dark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
 
     var filter by remember { mutableStateOf("all") }
     var selected by remember { mutableStateOf<AgentArtifactItem?>(null) }
@@ -1394,7 +1394,7 @@ private fun AgentArtifactPreviewDialog(art: AgentArtifactItem, preview: Boolean,
         Column(
             Modifier
                 .fillMaxSize()
-                .background(if (dark) Color(0xFF0C0D12) else Color.White)
+                .background(if (dark) Color.Black else Color.White)
                 .systemBarsPadding()
         ) {
             // Top bar

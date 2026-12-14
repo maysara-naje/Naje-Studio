@@ -17,7 +17,24 @@ class TonePaletteTest {
 
         NajeColorTheme.entries.forEach { theme ->
             assertEquals(theme.name, expected, Room.palette(theme, dark = true))
+            val scheme = Room.colorScheme(theme, dark = true)
+            assertEquals(theme.name, Color.Black, scheme.background)
+            assertEquals(theme.name, Color(0xFF212121), scheme.surface)
+            assertEquals(theme.name, Color(0xFF2F2F2F), scheme.surfaceVariant)
+            assertEquals(theme.name, Color.White, scheme.onBackground)
+            assertEquals(theme.name, Color.White, scheme.onSurface)
+            assertEquals(theme.name, Color(0xFFAFAFAF), scheme.onSurfaceVariant)
+            assertEquals(theme.name, Color(0xFF3A3A3A), scheme.outlineVariant)
         }
+    }
+
+    @Test fun defaultDarkColorSchemeUsesFlatNeutralTokens() {
+        assertEquals(Color.Black, DarkC.background)
+        assertEquals(Color(0xFF212121), DarkC.surface)
+        assertEquals(Color(0xFF2F2F2F), DarkC.surfaceContainerHigh)
+        assertEquals(Color.White, DarkC.onBackground)
+        assertEquals(Color(0xFFAFAFAF), DarkC.onSurfaceVariant)
+        assertEquals(Color(0xFF3A3A3A), DarkC.outlineVariant)
     }
 
     @Test fun lightThemePaletteRemainsUnchanged() {

@@ -2292,9 +2292,9 @@ fun CreativeAiProChat(
                 modifier = Modifier
                     .fillMaxHeight()
                     .width(292.dp),
-                color = if (dark) Color(0xFF0C0D12) else Color.White,
+                color = if (dark) Color.Black else Color.White,
                 border = BorderStroke(1.dp, borderSubtle),
-                shadowElevation = 18.dp,
+                shadowElevation = if (dark) 0.dp else 18.dp,
             ) {
                 Column(Modifier.fillMaxSize()) {
                     // Sidebar Header

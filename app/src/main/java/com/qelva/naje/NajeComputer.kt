@@ -306,8 +306,8 @@ fun NajeComputerSessionCard(
     val sid = sessionId.trim().takeIf { it.isNotBlank() && it != "null" } ?: return
     val dark = IsDark
     val cardShape = RoundedCornerShape(14.dp)
-    val borderCol = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
-    val bgCol = if (dark) Color(0xFF131620) else Color(0xFFF8FAFC)
+    val borderCol = if (dark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
+    val bgCol = if (dark) Color(0xFF212121) else Color(0xFFF8FAFC)
     Row(
         modifier
             .fillMaxWidth()
@@ -324,7 +324,7 @@ fun NajeComputerSessionCard(
             Modifier
                 .size(34.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (dark) Color(0xFF18181B) else Color.White)
+                .background(if (dark) Color(0xFF2F2F2F) else Color.White)
                 .border(1.dp, borderCol, RoundedCornerShape(10.dp)),
             contentAlignment = Alignment.Center,
         ) {

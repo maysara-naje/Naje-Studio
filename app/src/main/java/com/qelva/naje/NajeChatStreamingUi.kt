@@ -68,6 +68,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -143,13 +144,13 @@ fun NajeSpinner(
     val inf = rememberInfiniteTransition(label = "najeSpinner")
     val ringRot by inf.animateFloat(
         initialValue = 0f,
-        targetValue = if (still || dark) 0f else 360f,
+        targetValue = if (still) 0f else 360f,
         animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing)),
         label = "ringRot",
     )
     val starRot by inf.animateFloat(
         initialValue = 0f,
-        targetValue = if (still || dark) 0f else -360f,
+        targetValue = if (still) 0f else -360f,
         animationSpec = infiniteRepeatable(tween(1000, easing = LinearEasing)),
         label = "starRot",
     )
@@ -190,7 +191,11 @@ fun NajeSpinner(
         )
         rotate(degrees = ringRot, pivot = Offset(cx, cy)) {
             drawArc(
-                color = if (dark) Color(0xFFAFAFAF) else Color(0xFF818CF8),
+                brush = if (dark) SolidColor(Color(0xFFAFAFAF)) else Brush.linearGradient(
+                    colors = listOf(Color(0xFF818CF8), Color(0xFF7C3AED)),
+                    start = Offset(cx - radius, cy - radius),
+                    end = Offset(cx + radius, cy + radius),
+                ),
                 startAngle = 0f,
                 sweepAngle = 90f,
                 useCenter = false,
@@ -214,7 +219,11 @@ fun NajeSpinner(
             }
             drawPath(
                 path = star,
-                color = if (dark) Color.White else Color(0xFFFCD34D),
+                brush = if (dark) SolidColor(Color.White) else Brush.linearGradient(
+                    colors = listOf(Color(0xFFFCD34D), Color(0xFFF59E0B)),
+                    start = Offset(cx - 10f * s, cy - 16f * s),
+                    end = Offset(cx + 10f * s, cy + 16f * s),
+                ),
             )
         }
     }
@@ -231,7 +240,7 @@ fun NajeThinkingShimmerText(
     fontSize: TextUnit = 12.sp,
     lineHeight: TextUnit = TextUnit.Unspecified,
     fontWeight: FontWeight = FontWeight.SemiBold,
-    staticColor: Color = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+    staticColor: Color = if (IsDark) Color(0xFFAFAFAF) else Color(0xFF71717A),
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Ellipsis,
     modifier: Modifier = Modifier,
@@ -677,12 +686,12 @@ fun NajeReasoningIndicator(
 
     if (sheetOpen) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val sheetBg = if (dark) Color(0xFF161615) else Color(0xFFFAF9F5)
-        val dividerCol = if (dark) Color(0xB327272A) else Color(0x99E4E4E7)
-        val railDot = if (dark) Color(0xFF3F3F46) else Color(0xFFD5D3CD)
-        val railLine = if (dark) Color(0xFF27272A) else Color(0xFFE5E3DD)
-        val headingCol = if (dark) Color(0xFFFAF9F5) else Color(0xFF141413)
-        val bodyCol = if (dark) Color(0xFFD4D4D8) else Color(0xFF52525B)
+        val sheetBg = if (dark) Color(0xFF212121) else Color(0xFFFAF9F5)
+        val dividerCol = if (dark) Color(0xFF3A3A3A) else Color(0x99E4E4E7)
+        val railDot = if (dark) Color(0xFF3A3A3A) else Color(0xFFD5D3CD)
+        val railLine = if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E3DD)
+        val headingCol = if (dark) Color.White else Color(0xFF141413)
+        val bodyCol = if (dark) Color(0xFFAFAFAF) else Color(0xFF52525B)
         val terracotta = Color(0xFFD96548)
 
         ModalBottomSheet(
@@ -697,7 +706,7 @@ fun NajeReasoningIndicator(
                         .width(40.dp)
                         .height(4.dp)
                         .clip(CircleShape)
-                        .background(if (dark) Color(0xFF3F3F46) else Color(0xFFD4D4D8)),
+                        .background(if (dark) Color(0xFF3A3A3A) else Color(0xFFD4D4D8)),
                 )
             },
         ) {
@@ -718,7 +727,7 @@ fun NajeReasoningIndicator(
                             .align(Alignment.CenterStart)
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(if (dark) Color(0xFF27272A) else Color(0xBFE4E4E7))
+                            .background(if (dark) Color(0xFF2F2F2F) else Color(0xBFE4E4E7))
                             .clickable { sheetOpen = false }
                             .semantics {
                                 role = Role.Button
@@ -729,7 +738,7 @@ fun NajeReasoningIndicator(
                         Icon(
                             imageVector = LuX,
                             contentDescription = null,
-                            tint = if (dark) Color(0xFFD4D4D8) else Color(0xFF52525B),
+                            tint = if (dark) Color.White else Color(0xFF52525B),
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -1398,7 +1407,7 @@ fun NajeProgressLine(
                     }
                     Text(
                         text = meta.title,
-                        color = if (dark) Color(0xFFE5E7EB) else Color(0xFF111827),
+                        color = if (dark) Color.White else Color(0xFF111827),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -1408,14 +1417,14 @@ fun NajeProgressLine(
 
                 Text(
                     text = "${progress.roundToInt()}%",
-                    color = if (dark) Color(0xFF818CF8) else Color(0xFF4F46E5),
+                    color = if (dark) Color.White else Color(0xFF4F46E5),
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Black,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(if (dark) Color(0x991E1B4B) else Color(0xFFEEF2FF))
-                        .border(1.dp, if (dark) Color(0x803730A3) else Color(0xFFC7D2FE), CircleShape)
+                        .background(if (dark) Color(0xFF2F2F2F) else Color(0xFFEEF2FF))
+                        .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xFFC7D2FE), CircleShape)
                         .padding(horizontal = 10.dp, vertical = 2.dp),
                 )
             }
@@ -1425,7 +1434,7 @@ fun NajeProgressLine(
                     .fillMaxWidth()
                     .padding(bottom = 12.dp)
                     .height(1.dp)
-                    .background(if (dark) Color(0x991F2937) else Color(0xFFF3F4F6)),
+                    .background(if (dark) Color(0xFF3A3A3A) else Color(0xFFF3F4F6)),
             )
 
             // Status row

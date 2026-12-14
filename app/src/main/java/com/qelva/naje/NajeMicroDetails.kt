@@ -742,14 +742,14 @@ fun NajeMicroDetailsModal(
         }
     }
 
-    val sheetBg = if (dark) Color(0xF5161618) else Color(0xFAFFFFFF)
-    val barBg = if (dark) Color(0xFF1C1C20) else Color(0xFFFAFAFC)
-    val wellBg = if (dark) Color.White.copy(alpha = 0.06f) else Color(0xFFF4F4F5)
-    val hairline = if (dark) Color.White.copy(alpha = 0.08f) else Color(0xB3E4E4E7)
-    val titleColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
-    val subColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
-    val invBg = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
-    val invFg = if (dark) Color(0xFF18181B) else Color.White
+    val sheetBg = if (dark) Color(0xFF212121) else Color(0xFAFFFFFF)
+    val barBg = if (dark) Color(0xFF212121) else Color(0xFFFAFAFC)
+    val wellBg = if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5)
+    val hairline = if (dark) Color(0xFF3A3A3A) else Color(0xB3E4E4E7)
+    val titleColor = if (dark) Color.White else Color(0xFF18181B)
+    val subColor = if (dark) Color(0xFFAFAFAF) else Color(0xFF71717A)
+    val invBg = if (dark) Color.White else Color(0xFF18181B)
+    val invFg = if (dark) Color.Black else Color.White
     val totalCount = NAJE_MICRO_DETAILS_250.size
 
     Dialog(

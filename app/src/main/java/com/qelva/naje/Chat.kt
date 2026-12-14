@@ -2609,7 +2609,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                     .size(36.dp)
                                     .graphicsLayer { scaleX = micScale; scaleY = micScale }
                                     .clip(CircleShape)
-                                    .background(if (micActive) Color(0xFFEF4444) else Color.Transparent)
+                                    .background(if (micActive) Color(0xFFEF4444) else if (IsDark) Color(0xFF2F2F2F) else Color.Transparent)
+                                    .border(1.dp, if (micActive) Color(0xFFEF4444) else if (IsDark) Color(0xFF3A3A3A) else Color.Transparent, CircleShape)
                                     .pointerInput(micActive) {
                                         detectTapGestures(
                                             onLongPress = { if (!micActive) dictation.toggleLanguage() },
@@ -2622,7 +2623,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                 when {
                                     micActive && dictation.connecting -> CircularProgressIndicator(Modifier.size(15.dp), color = Color.White, strokeWidth = 2.dp)
                                     micActive -> Icon(LuSquare, null, tint = Color.White, modifier = Modifier.size(12.dp))
-                                    else -> Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = W.icon, modifier = Modifier.size(18.dp))
+                                    else -> Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = if (IsDark) Color.White else W.icon, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -2808,7 +2809,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 .graphicsLayer { alpha = anim.value; scaleX = .6f + .4f * anim.value; scaleY = .6f + .4f * anim.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f) }
                 .width(240.dp)
                 .heightIn(max = 460.dp)
-                .shadow(20.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x33000000), spotColor = Color(0x55000000))
+                .then(if (IsDark) Modifier else Modifier.shadow(20.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x33000000), spotColor = Color(0x55000000)))
                 .clip(RoundedCornerShape(16.dp))
                 .background(if (IsDark) Color(0xFF212121) else Color.White)
                 .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7), RoundedCornerShape(16.dp))
@@ -2852,7 +2853,15 @@ internal fun buildStageLine(raw: String): String {
 
 @Composable
 private fun WebTool(onClick: () -> Unit, icon: @Composable () -> Unit) {
-    Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { icon() }
+    val dark = IsDark
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .then(if (dark) Modifier.background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), CircleShape) else Modifier)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { icon() }
 }
 
 @Composable fun Thinking() = NajeThinking(label = tr(R.string.s_19642046))
@@ -4667,7 +4676,7 @@ private fun DeckSlideStageView(
                                         Box(
                                             m.fillMaxHeight()
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .then(if (dark) Modifier.background(Color(0xFF212121)) else Modifier.background(
+                                                .then(if (IsDark) Modifier.background(Color(0xFF212121)) else Modifier.background(
                                                     androidx.compose.ui.graphics.Brush.linearGradient(
                                                         listOf(accent.copy(alpha = .28f), slideLine),
                                                     ),

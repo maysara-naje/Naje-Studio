@@ -376,7 +376,7 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 row.forEach { id ->
                     val on = kind == id
-                    Box(Modifier.size(48.dp).pressScale(.92f).clip(RoundedCornerShape(14.dp)).background(if (on) Color(0xFF3A3A3C) else Color.Transparent).clickable { onKind(id) }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp).pressScale(.92f).clip(RoundedCornerShape(14.dp)).background(if (on) Color(0xFF2F2F2F) else Color.Transparent).clickable { onKind(id) }, contentAlignment = Alignment.Center) {
                         Icon(shapeIcon(id), id, tint = Color.White, modifier = Modifier.size(22.dp))
                     }
                 }
@@ -392,12 +392,12 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
             val on = color == c
             Box(Modifier.size(if (on) 34.dp else 28.dp).pressScale(.9f).clip(CircleShape).background(c).border(if (on) 2.dp else if (c == Color.White) 1.dp else 0.dp, if (on) Color.White else Color.White.copy(alpha = .35f), CircleShape).clickable { onColor(c) })
         }
-        Box(Modifier.size(32.dp).clip(CircleShape).border(if (color == Color(0xFF7C5CFF)) 2.dp else 0.dp, Color.White, CircleShape).background(androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Red))).clickable { onColor(Color(0xFF7C5CFF)) })
+        Box(Modifier.size(32.dp).clip(CircleShape).border(if (color == Color(0xFF7C5CFF)) 2.dp else 0.dp, Color.White, CircleShape).then(if (IsDark) Modifier.background(Color(0xFF7C5CFF)) else Modifier.background(androidx.compose.ui.graphics.Brush.sweepGradient(listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Red)))).clickable { onColor(Color(0xFF7C5CFF)) })
     }
 }
 
 @Composable private fun ToolMini(icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, go: () -> Unit) =
-    Box(Modifier.pressScale(.9f).size(44.dp).clip(CircleShape).background(if (on) Color(0xFF3A3A3C) else Color(0xFF2C2C2E)).clickable(onClick = go), contentAlignment = Alignment.Center) {
+    Box(Modifier.pressScale(.9f).size(44.dp).clip(CircleShape).background(if (on) Color(0xFF2F2F2F) else Color(0xFF212121)).border(1.dp, if (on) Color(0xFFFBBF24) else Color(0xFF3A3A3A), CircleShape).clickable(onClick = go), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
     }
 

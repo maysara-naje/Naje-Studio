@@ -726,7 +726,7 @@ fun NajeSourceComposer(
     val view = LocalView.current
     var showAttachMenu by remember { mutableStateOf(false) }
 
-    val cardBg = if (dark) Color(0xFF131620) else Color(0xFFF4F4F7)
+    val cardBg = if (dark) Color(0xFF212121) else Color(0xFFF4F4F7)
     val cardBorder = if (dark) Color(0xE627272A) else Color(0xE6E4E4E7)
     val pillBg = if (dark) Color(0xFF18181B) else Color.White
     val pillBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
@@ -763,7 +763,7 @@ fun NajeSourceComposer(
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (dark) Color(0xFF131620) else Color(0xE6FFFFFF))
+                        .background(if (dark) Color(0xFF212121) else Color(0xE6FFFFFF))
                         .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
                         .clickable(onClick = onOpenSources)
                         .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -788,7 +788,7 @@ fun NajeSourceComposer(
                 Row(
                     Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (dark) Color(0xFF131620) else Color(0xE6FFFFFF))
+                        .background(if (dark) Color(0xFF212121) else Color(0xE6FFFFFF))
                         .border(1.dp, cardBorder, RoundedCornerShape(12.dp))
                         .clickable(enabled = !adding, onClick = onUploadDoc)
                         .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1199,13 +1199,13 @@ fun NajeSourceEmptyState(
     modifier: Modifier = Modifier,
 ) = SystemFontTheme {
     val dark = IsDark
-    val chipBg = if (dark) Color(0xFF131620) else Glass.emptyCardFill
+    val chipBg = if (dark) Color(0xFF212121) else Glass.emptyCardFill
     val chipBorder = if (dark) Color(0xE627272A) else Color(0xE6E4E4E7)
     val iconBoxBg = if (dark) Color(0xE627272A) else Color.White
     val iconBoxBorder = if (dark) Color(0xFF3F3F46) else Color(0xCCE4E4E7)
     val primaryBg = if (dark) Color.White else Color(0xFF18181B)
     val primaryFg = if (dark) Color(0xFF18181B) else Color.White
-    val secondaryBg = if (dark) Color(0xFF131620) else Color.White
+    val secondaryBg = if (dark) Color(0xFF212121) else Color.White
     val secondaryFg = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
 
     Column(
@@ -1405,7 +1405,7 @@ fun NajeSourceItemCard(
     modifier: Modifier = Modifier,
 ) {
     val dark = IsDark
-    val cardBg = if (dark) Color(0xFF131620) else Color.White
+    val cardBg = if (dark) Color(0xFF212121) else Color.White
     val cardBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
     val title = item.optString("title").ifBlank { srcText("مصدر", "Source") }
     val type = item.optString("type").ifBlank { "file" }
@@ -2036,7 +2036,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
     // OWNER-EDITS-1206 #40: in-app dictation instead of the system Google speech screen.
     val dictation = rememberNajeDictation(input) { input = it }
 
-    val cardBg = if (dark) Color(0xFF131620) else Color.White
+    val cardBg = if (dark) Color(0xFF212121) else Color.White
     val cardBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
     val inputBg = if (dark) Color(0xFF18181B) else Color(0xFFFAFAFA)
     val bannerBg = if (dark) Color(0xB318181B) else Color(0xCCF4F4F5)
@@ -2110,7 +2110,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                                 isRenamingChat = false
                                 confirmDeleteChat = false
                             },
-                            containerColor = if (dark) Color(0xFF161923) else Color.White,
+                            containerColor = if (dark) Color(0xFF212121) else Color.White,
                             shape = RoundedCornerShape(16.dp),
                             border = BorderStroke(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)),
                             modifier = Modifier.width(240.dp),
@@ -3534,7 +3534,7 @@ fun NajeSourceModeSwitcherPills(
     val dark = IsDark
     val activeBg = if (dark) Color.White else Color(0xFF18181B)
     val activeFg = if (dark) Color(0xFF09090B) else Color.White
-    val inactiveBg = if (dark) Color(0xFF131620) else Glass.modeChipFill
+    val inactiveBg = if (dark) Color(0xFF212121) else Glass.modeChipFill
     val inactiveFg = if (dark) Color(0xFFE4E4E7) else Color(0xFF3F3F46)
     val inactiveBorder = if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
 

@@ -306,8 +306,8 @@ private const val ARCHIVED_FILTER = "__archived__"
     val still = LocalStill.current
     val t = rememberInfiniteTransition(label = "sk")
     val pulse by t.animateFloat(.35f, .75f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse), label = "a")
-    val a = if (still || dark) .55f else pulse
+    val fill = if (dark) Color(0xFF212121) else Field.copy(alpha = if (still) .55f else pulse)
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(Field.copy(alpha = a)))
-        Column(Modifier.weight(1f).padding(start = 12.dp)) { Box(Modifier.fillMaxWidth(.7f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(Field.copy(alpha = a))); Spacer(Modifier.height(6.dp)); Box(Modifier.fillMaxWidth(.35f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(Field.copy(alpha = a))) } }
+        Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(fill))
+        Column(Modifier.weight(1f).padding(start = 12.dp)) { Box(Modifier.fillMaxWidth(.7f).height(12.dp).clip(RoundedCornerShape(6.dp)).background(fill)); Spacer(Modifier.height(6.dp)); Box(Modifier.fillMaxWidth(.35f).height(10.dp).clip(RoundedCornerShape(5.dp)).background(fill)) } }
 }

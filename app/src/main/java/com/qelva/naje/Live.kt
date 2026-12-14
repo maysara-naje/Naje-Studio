@@ -4030,16 +4030,16 @@ private fun LiveVoiceSettingsSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         val callDialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val dark = IsDark
         SideEffect {
             callDialogWindow?.let { win ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    runCatching { win.setBackgroundBlurRadius(if (showSettingsSheet || showVideoMenu) 6 else 0) }
+                    runCatching { win.setBackgroundBlurRadius(if (!dark && (showSettingsSheet || showVideoMenu)) 6 else 0) }
                 }
             }
         }
         val screenWidthDp = LocalConfiguration.current.screenWidthDp
         val small = LocalConfiguration.current.screenHeightDp < 720
-        val dark = IsDark
         val headerSpoken = remember(studioInput, s.liveTranscript) {
             spokenTextFromVoiceScript(if (s.liveTranscript.isNotBlank()) s.liveTranscript else studioInput)
         }
@@ -4240,7 +4240,7 @@ private fun LiveVoiceSettingsSheet(
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(if (dark) Color(0xFF131620) else Color(0xFFF8F8FA))
+                                        .background(if (dark) Color(0xFF212121) else Color(0xFFF8F8FA))
                                         .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(10.dp))
                                         .clickable { showVoiceStudio = true }
                                         .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -4287,7 +4287,7 @@ private fun LiveVoiceSettingsSheet(
                                 }
                             } else {
                                 val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
-                                val cardBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+                                val cardBg = if (dark) Color(0xFF212121) else Color(0xFFF8F8FA)
                                 val spk1VoiceAr = VOICES.firstOrNull { it.id.equals(speaker1Voice, ignoreCase = true) }?.ar ?: speaker1Voice
                                 val spk2VoiceAr = VOICES.firstOrNull { it.id.equals(speaker2Voice, ignoreCase = true) }?.ar ?: speaker2Voice
                                 Row(
@@ -4771,7 +4771,7 @@ fun DualSpeakersSetupModal(
     val cardRadius = if (isWide) 24.dp else 16.dp
     val cardShape = RoundedCornerShape(cardRadius)
 
-    val modalBg = if (dark) Color(0xFF131620) else Color.White
+    val modalBg = if (dark) Color(0xFF212121) else Color.White
     val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
     val headerBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7).copy(alpha = 0.80f)
     val iconTileBg = if (dark) Color.White else Color(0xFF18181B)
@@ -4787,7 +4787,7 @@ fun DualSpeakersSetupModal(
         SideEffect {
             dialogWindow?.let { win ->
                 win.setDimAmount(0f)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (!dark && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     runCatching { win.setBackgroundBlurRadius(8) }
                 }
             }
@@ -5297,7 +5297,7 @@ private fun NajeVoiceSelect(
     val fieldBg = if (dark) Color(0xFF09090B) else Color.White
     val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
     val textColor = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
-    val menuBg = if (dark) Color(0xFF131620) else Color.White
+    val menuBg = if (dark) Color(0xFF212121) else Color.White
 
     Box(modifier = modifier) {
         Row(
@@ -5603,10 +5603,11 @@ fun VoiceStudioSettingsDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val darkModal = IsDark
         SideEffect {
             dialogWindow?.let { win ->
                 win.setDimAmount(0.4f)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (!darkModal && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     runCatching { win.setBackgroundBlurRadius(8) }
                 }
             }
@@ -5621,10 +5622,12 @@ fun VoiceStudioSettingsDialog(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .shadow(
-                        elevation = 24.dp,
-                        ambientColor = Color.Black.copy(alpha = 0.25f),
-                        spotColor = Color.Black.copy(alpha = 0.35f),
+                    .then(
+                        if (darkModal) Modifier else Modifier.shadow(
+                            elevation = 24.dp,
+                            ambientColor = Color.Black.copy(alpha = 0.25f),
+                            spotColor = Color.Black.copy(alpha = 0.35f),
+                        ),
                     ),
             ) {
                 VoiceStudioSettingsScreen(
@@ -5738,13 +5741,13 @@ fun VoiceStudioSettingsScreen(
         }
     }
 
-    val pageBg = if (dark) Color(0xFF0C0D10) else Color.White
-    val sectionBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
-    val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
-    val titleColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
-    val mutedColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+    val pageBg = if (dark) Color.Black else Color.White
+    val sectionBg = if (dark) Color(0xFF212121) else Color(0xFFF8F8FA)
+    val borderZinc = if (dark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
+    val titleColor = if (dark) Color.White else Color(0xFF18181B)
+    val mutedColor = if (dark) Color(0xFFAFAFAF) else Color(0xFF71717A)
     val primaryBg = if (dark) Color.White else Color(0xFF18181B)
-    val primaryFg = if (dark) Color(0xFF18181B) else Color.White
+    val primaryFg = if (dark) Color.Black else Color.White
     val selectedVoiceAr = allVoices.firstOrNull { it.id.equals(selectedVoice, ignoreCase = true) }?.ar ?: selectedVoice
 
     CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
@@ -6280,7 +6283,7 @@ fun VoiceEngineTierSection(
     modifier: Modifier = Modifier,
 ) {
     val dark = IsDark
-    val sectionBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+    val sectionBg = if (dark) Color(0xFF212121) else Color(0xFFF8F8FA)
     val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
     val titleColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
 
@@ -6510,7 +6513,7 @@ fun VoiceSpeakerModeSection(
     modifier: Modifier = Modifier,
 ) {
     val dark = IsDark
-    val sectionBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+    val sectionBg = if (dark) Color(0xFF212121) else Color(0xFFF8F8FA)
     val cardBg = if (dark) Color(0xFF09090B) else Color.White
     val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
     val activeBorder = if (dark) Color(0xFFE4E4E7) else Color(0xFF18181B)
@@ -6830,7 +6833,7 @@ private fun NajeDeliverySelect(
     val openBorder = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
     val textColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
     val menuTextColor = if (dark) Color(0xFFE4E4E7) else Color(0xFF3F3F46)
-    val menuBg = if (dark) Color(0xFF131620) else Color.White
+    val menuBg = if (dark) Color(0xFF212121) else Color.White
     val chevronRot by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = tween(durationMillis = if (reducedMotion()) 0 else 200),

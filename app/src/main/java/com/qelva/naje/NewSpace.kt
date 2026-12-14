@@ -83,7 +83,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
 data class SectionTab(val id: String, val icon: ImageVector, val label: String)
 
 @Composable fun SectionHeader(tabs: List<SectionTab>, cur: String, onTab: (String) -> Unit, lead: @Composable RowScope.() -> Unit, trail: @Composable RowScope.() -> Unit) {
-    Box(Modifier.fillMaxWidth().height(56.dp).background(W.canvas.copy(alpha = .86f))) {
+    Box(Modifier.fillMaxWidth().height(56.dp).background(if (IsDark) Color.Black else W.canvas.copy(alpha = .86f))) {
         Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { lead(); Spacer(Modifier.weight(1f)); trail() }
         SegmentedTabs(tabs, cur, onTab, Modifier.align(Alignment.Center))
     }
@@ -241,13 +241,13 @@ val BUILD_TABS get() = listOf(SectionTab("code", Icons.Outlined.Code, L("الك�
             }
             BgHeaderIcon(Modifier.padding(end = 6.dp), section = section)
             if (tabs.isNotEmpty()) {
-                val pillBg = if (IsDark) Color(0xE618181B) else Color(0xE6F4F4F5)
-                val pillEdge = if (IsDark) Color(0xFF27272A) else Color(0xCCE4E4E7)
+                val pillBg = if (IsDark) Color(0xFF212121) else Color(0xE6F4F4F5)
+                val pillEdge = if (IsDark) Color(0xFF3A3A3A) else Color(0xCCE4E4E7)
                 Row(Modifier.clip(RoundedCornerShape(16.dp)).background(pillBg).border(1.dp, pillEdge, RoundedCornerShape(16.dp)).padding(2.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     tabs.forEach { t -> val on = t.id == cur
-                        val bg by androidx.compose.animation.animateColorAsState(if (on) (if (IsDark) Color(0xFF27272A) else Color.White) else Color.Transparent, androidx.compose.animation.core.tween(150), label = "bseg")
-                        Box(Modifier.size(28.dp).then(if (on) Modifier.shadow(1.dp, RoundedCornerShape(12.dp)) else Modifier).clip(RoundedCornerShape(12.dp)).background(bg)
+                        val bg by androidx.compose.animation.animateColorAsState(if (on) (if (IsDark) Color(0xFF2F2F2F) else Color.White) else Color.Transparent, androidx.compose.animation.core.tween(150), label = "bseg")
+                        Box(Modifier.size(28.dp).then(if (on && !IsDark) Modifier.shadow(1.dp, RoundedCornerShape(12.dp)) else Modifier).clip(RoundedCornerShape(12.dp)).background(bg)
                             .semantics { selected = on; role = androidx.compose.ui.semantics.Role.Tab; contentDescription = t.label }
                             .clickable { if (!on || t.id == "settings") { Haptic.segment(view); onTab(t.id) } }, contentAlignment = Alignment.Center) {
                             Icon(t.icon, null, Modifier.size(14.dp), tint = if (on) W.ink else W.muted) }

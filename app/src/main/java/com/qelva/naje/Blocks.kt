@@ -172,45 +172,10 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
             return true
         }
         "naje-writing", "writing" -> {
-            val data = remember(body) { parseWritingBlock(body) }
-            if (data != null) {
-                NajeWritingReplyCard(data)
-                return true
-            }
-            if (live) {
-                NajeWidgetStreamingSkeleton(L("جاري تجهيز بطاقة الكتابة...", "Preparing the writing card..."))
-                return true
-            }
-            return false
+            return RenderCopyBlock(raw = body, live = live, defaultLabel = tr(R.string.cp_writing))
         }
         "naje-doc", "naje-canvas", "prompt-doc" -> {
-            val trimmed = body.trim()
-            val j = remember(body) { if (trimmed.startsWith("{")) parseLooseJson(body) else null }
-            if (j != null) {
-                val label = j.optString("label").ifBlank { L("الكتابة", "Writing") }
-                val title = j.optString("title").takeIf { it.isNotBlank() }
-                val subtitle = j.optString("subtitle").takeIf { it.isNotBlank() }
-                val docBody = j.optString("body").ifBlank { j.optString("content") }.ifBlank { j.optString("text") }
-                NajeWritingCanvasCard(label = label, title = title, subtitle = subtitle, content = docBody)
-                return true
-            }
-            if (trimmed.startsWith("{") && live) {
-                NajeWidgetStreamingSkeleton(L("جاري تجهيز البطاقة...", "Preparing writing card..."))
-                return true
-            }
-            val lines = trimmed.lines()
-            var title: String? = null; var subtitle: String? = null; var start = 0
-            if (lines.firstOrNull()?.startsWith("# ") == true) {
-                title = lines[0].removePrefix("# ").trim(); start = 1
-                if (lines.getOrNull(1)?.startsWith("## ") == true) { subtitle = lines[1].removePrefix("## ").trim(); start = 2 }
-            }
-            val docBody = lines.drop(start).joinToString("\n").trim()
-            if (docBody.isBlank() && title == null) {
-                if (live) { NajeWidgetStreamingSkeleton(L("جاري تجهيز البطاقة...", "Preparing writing card...")); return true }
-                return false
-            }
-            NajeWritingCanvasCard(label = L("الكتابة", "Writing"), title = title, subtitle = subtitle, content = docBody)
-            return true
+            return RenderCopyBlock(raw = body, live = live, defaultLabel = L("الكتابة", "Writing"))
         }
         "naje-form" -> {
             val reply = LocalReply.current
@@ -299,7 +264,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
     }
     if (norm in SITE_FENCES) return SiteBlock(norm, body)   // fallback for any remaining site fence
     if (norm !in setOf("naje-quiz", "naje-cards", "naje-map", "naje-geo", "naje-choose", "naje-split", "naje-points")) {
-        if (norm == "naje-copy") { CopyCard(body); return true }
+        if (norm == "naje-copy") { return RenderCopyBlock(raw = body, live = live, defaultLabel = L("الكتابة", "Writing")) }
         // Unknown interactive block type (newer than this app): never show raw JSON — show its text.
         if (norm.startsWith("naje-") || norm.startsWith("interactive-")) { if (live) NajeWidgetStreamingSkeleton(L("جاري تجهيز المكون التفاعلي...", "Preparing interactive widget...")) else BlockPlainFallback(body); return true }
         return false
@@ -2031,141 +1996,7 @@ private fun NajeWritingCanvasCard(
     subtitle: String?,
     content: String,
 ) {
-    var open by remember { mutableStateOf(false) }
-    val clip = LocalClipboardManager.current
-    val ctx = LocalContext.current
-    val displayTitle = title?.takeIf { it.isNotBlank() } ?: label
-    val shape = RoundedCornerShape(16.dp)
-    fun copyDoc() {
-        clip.setText(AnnotatedString(content))
-        android.widget.Toast.makeText(ctx, L("تم النسخ", "Copied"), android.widget.Toast.LENGTH_SHORT).show()
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp)
-            .clip(shape)
-            .background(glassFill())
-            .border(1.dp, glassLine(), shape)
-            .clickable { open = true }
-            .padding(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.Article, null, tint = Muted, modifier = Modifier.size(16.dp))
-            Text(
-                text = label,
-                color = Muted,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(start = 6.dp).weight(1f),
-            )
-            Icon(
-                imageVector = Icons.Outlined.ContentCopy,
-                contentDescription = L("نسخ", "Copy"),
-                tint = Muted,
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { copyDoc() }
-                    .padding(6.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                imageVector = Icons.Outlined.OpenInFull,
-                contentDescription = L("فتح", "Open"),
-                tint = Muted,
-                modifier = Modifier.size(16.dp),
-            )
-        }
-        Text(
-            text = displayTitle,
-            color = Ink,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 17.sp,
-            lineHeight = 24.sp,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        if (!subtitle.isNullOrBlank()) {
-            Text(
-                text = subtitle,
-                color = Muted,
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 3.dp),
-            )
-        }
-        content.lineSequence().map { it.trim() }.firstOrNull { it.isNotBlank() && !it.startsWith("#") }?.let { preview ->
-            Text(
-                text = preview.take(160),
-                color = Muted,
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 6.dp),
-            )
-        }
-    }
-    if (open) {
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = { open = false },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Column(Modifier.fillMaxSize().background(Paper).systemBarsPadding()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton({ open = false }) { Icon(Icons.Outlined.Close, L("إغلاق", "Close"), tint = Ink) }
-                    Text(label, color = Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    IconButton({ copyDoc() }) { Icon(Icons.Outlined.ContentCopy, L("نسخ", "Copy"), tint = Ink) }
-                    IconButton({
-                        runCatching {
-                            ctx.startActivity(
-                                android.content.Intent.createChooser(
-                                    android.content.Intent(android.content.Intent.ACTION_SEND)
-                                        .setType("text/plain")
-                                        .putExtra(android.content.Intent.EXTRA_TEXT, content),
-                                    null,
-                                ),
-                            )
-                        }
-                    }) { Icon(Icons.Outlined.Share, L("مشاركة", "Share"), tint = Ink) }
-                }
-                NajeDivider()
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                ) {
-                    if (!title.isNullOrBlank()) {
-                        Text(
-                            text = title,
-                            color = Ink,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 22.sp,
-                            lineHeight = 30.sp,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
-                    }
-                    if (!subtitle.isNullOrBlank()) {
-                        Text(
-                            text = subtitle,
-                            color = Muted,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            modifier = Modifier.padding(bottom = 14.dp),
-                        )
-                    }
-                    RichText(content)
-                }
-            }
-        }
-    }
+    NajeCopyBlockCard(label = label, title = title, subtitle = subtitle, content = content)
 }
 
 @Composable
@@ -6687,47 +6518,9 @@ private val SoftTile @Composable get() = if (IsDark) Field else Color(0xFFF2F2F2
 }
 
 
-/** naje-copy: the deliverable text as a card with نسخ / مشاركة. Long-press opens it full screen. Body is the exact text; an optional first line "# label" names the variant. */
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+/** naje-copy: the deliverable text as a flat dark copy card with نسخ / مشاركة / توسيع and metadata stripping. */
 @Composable fun CopyCard(body: String) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    var full by remember { mutableStateOf(false) }
-    val raw = body.trim('\n', '\r')
-    val first = raw.lineSequence().firstOrNull().orEmpty()
-    val label = if (first.startsWith("# ")) first.removePrefix("# ").trim() else ""
-    val text = (if (label.isNotEmpty()) raw.substringAfter('\n', "") else raw).trim()
-    fun copy() {
-        val cm = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("naje", text))
-        android.widget.Toast.makeText(ctx, L("انتسخ", "Copied"), android.widget.Toast.LENGTH_SHORT).show()
-    }
-    fun share() { runCatching { ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, text), null)) } }
-    @Composable fun actions() {
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).background(Ink).clickable { copy() }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.ContentCopy, null, tint = Paper, modifier = Modifier.size(16.dp)); Text(L("نسخ", "Copy"), color = Paper, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp)) }
-            Row(Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable { share() }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Share, null, tint = Ink, modifier = Modifier.size(16.dp)); Text(L("مشاركة", "Share"), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp)) }
-        }
-    }
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(16.dp)).background(Tile).border(1.dp, Line, RoundedCornerShape(16.dp))
-        .combinedClickable(onClick = {}, onLongClick = { full = true }).padding(16.dp)) {
-        Text(label.ifBlank { L("نص جاهز للنسخ", "Ready to copy") }, color = Muted, fontSize = 12.sp)
-        Text(text, color = Ink, fontSize = 16.sp, lineHeight = 26.sp, maxLines = 12, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
-        actions()
-    }
-    if (full) androidx.compose.ui.window.Dialog({ full = false }, androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Paper)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ full = false }) { Icon(Icons.Outlined.Close, L("إغلاق", "Close"), tint = Ink) }
-                Text(label.ifBlank { L("نص جاهز للنسخ", "Ready to copy") }, color = Muted, fontSize = 13.sp)
-            }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-                androidx.compose.foundation.text.selection.SelectionContainer { Text(text, color = Ink, fontSize = 19.sp, lineHeight = 32.sp) }
-            }
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) { actions() }
-        }
-    }
+    RenderCopyBlock(raw = body, live = false, defaultLabel = L("الكتابة", "Writing"))
 }
 
 /** A document card. Tap opens the writing; it is not dumped into the thread. */

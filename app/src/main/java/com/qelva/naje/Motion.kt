@@ -23,19 +23,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.*
+import com.qelva.naje.loginbrand.NajeLogo
 
 /** Motion language: firm springs (no bounce), ink strokes as the recurring accent. */
 val NajeSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
@@ -157,108 +161,67 @@ internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.
             drawLine(color, p(s0), p(s1), 3.dp.toPx() * taper, StrokeCap.Round) } }
 }
 
-// ---- official NAJE thinking mark (bars in ink, gold robot marks kept), animated like the source SVG's najePop ----
-private val GOLD_BRUSH = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(0xFFEBC85A), Color(0xFFD4AF37)))
-private fun popAt(c: Float): Pair<Float, Float> { // (opacity, scale) over one 0..1 cycle
-    fun lerp(a: Float, b: Float, f: Float) = a + (b - a) * f
-    return when {
-        c < .11f -> { val f = c / .11f; lerp(0f, 1f, f) to lerp(.25f, 1.12f, f) }
-        c < .20f -> 1f to lerp(1.12f, 1f, (c - .11f) / .09f)
-        c < .52f -> 1f to 1f
-        c < .70f -> { val f = (c - .52f) / .18f; lerp(1f, 0f, f) to lerp(1f, .25f, f) }
-        else -> 0f to .25f
-    }
-}
+/** Shared visual indicator; keep existing call sites and label behavior. */
 @Composable fun NajeThinking(
     size: androidx.compose.ui.unit.Dp = 30.dp,
     label: String? = null,
     interactive: Boolean = true,
     preview: Boolean = false,
-) = Row(verticalAlignment = Alignment.CenterVertically) {
-    val still = preview || LocalStill.current || reducedMotion() || !MotionClock.foreground
-    val t = if (still) .99f else clock()
-    val isBlinking = rememberNajeLivingBlink(active = !still, preview = still)
-    val gaze = rememberNajeLivingGaze(isActive = !still, preview = still)
-    val satT = if (still) 0f else rememberInfiniteTransition(label = "najeThinkingSat").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2100, easing = LinearEasing)),
-        label = "satT",
-    ).value
-    val ink = MaterialTheme.colorScheme.onSurface
-    val robotBrush = if (IsDark) SolidColor(Color(0xFFAFAFAF)) else GOLD_BRUSH
-    val cd = if (Lang.en) "Loading" else "عم يتحمّل"
-    Canvas(
-        Modifier
-            .size(size, size * (211f / 300f))
-            .semantics { contentDescription = cd }
-            .najeLivingTapReaction(interactive = interactive && !still),
-    ) {
-        val k = this.size.width / 300f
-        withTransform({ translate(-106f * k, -146f * k) }) {
-        fun el(i: Int, cx: Float, cy: Float, draw: androidx.compose.ui.graphics.drawscope.DrawScope.(Float) -> Unit) {
-            val c = (((t - i * .09f) / 1.9f) % 1f + 1f) % 1f; val (o, s) = if (still) (1f to 1f) else popAt(c)
-            if (o <= .01f) return
-            drawContext.canvas.save()
-            drawContext.transform.translate(cx * k, cy * k); drawContext.transform.scale(s * k, s * k, Offset.Zero); drawContext.transform.translate(-cx, -cy)
-            draw(o)
-            drawContext.canvas.restore()
-        }
-        val bars = listOf(106f to 146f, 106f to 220.8f, 106f to 295.6f, 344.9f to 146f, 344.9f to 220.8f, 344.9f to 295.6f)
-        val order = listOf(0, 1, 2, -1, -2, 3, 4, 5)
-        order.forEachIndexed { i, b ->
-            if (b >= 0) { val (x, y) = bars[b]; el(i, x + 30.5f, y + 30.5f) { a -> drawRoundRect(ink.copy(alpha = a), Offset(x, y), androidx.compose.ui.geometry.Size(61.1f, 61.1f), androidx.compose.ui.geometry.CornerRadius(13.4f)) } }
-            else {
-                val dx = if (b == -1) 0f else 73f
-                val dy = if (b == -1) 0f else 34f
-                val eyeGaze = if (b == -1) Offset(gaze.x * 2.2f, gaze.y * 2.2f) else Offset(-gaze.x * 2.2f, gaze.y * 2.2f)
-                el(i, 220f + dx, 240.5f + dy) { a -> robot(dx, dy, robotBrush, alpha = a, eyeGaze = eyeGaze, isBlinking = isBlinking) }
-            }
-        }
-        // G11-093: Satellite thought cube aligned with NajeLivingCharacters.tsx (2.1s infinite easeInOut: y [0,-3.5,0], rotate [0,18,-10,0], opacity [0.65,1,0.65])
-        val satY = if (still) 0f else sampleLivingKeyframes(satT, floatArrayOf(0f, -3.5f, 0f)) * (211f / 40f)
-        val satRot = if (still) 0f else sampleLivingKeyframes(satT, floatArrayOf(0f, 18f, -10f, 0f))
-        val satAlpha = if (still) 0.85f else sampleLivingKeyframes(satT, floatArrayOf(0.65f, 1f, 0.65f))
-        val satCx = 291f
-        val satCy = 186f + satY
-        drawContext.canvas.save()
-        drawContext.transform.translate(satCx * k, satCy * k)
-        drawContext.transform.rotate(satRot, Offset.Zero)
-        drawContext.transform.scale(k, k, Offset.Zero)
-        drawRoundRect(
-            color = LivingTerracotta.copy(alpha = satAlpha),
-            topLeft = Offset(-13f, -13f),
-            size = androidx.compose.ui.geometry.Size(26f, 26f),
-            cornerRadius = androidx.compose.ui.geometry.CornerRadius(7.8f, 7.8f),
-        )
-        drawContext.canvas.restore()
-        }
-    }
-    if (label != null) { Spacer(Modifier.width(10.dp)); Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
-}
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.robot(
-    dx: Float,
-    dy: Float,
-    brush: Brush,
-    alpha: Float = 1f,
-    eyeGaze: Offset = Offset.Zero,
-    isBlinking: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
-    val st = Stroke(7f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
-    drawRoundRect(brush, Offset(191.5f + dx, 225f + dy), androidx.compose.ui.geometry.Size(57f, 44f), androidx.compose.ui.geometry.CornerRadius(10f), style = st, alpha = alpha)
-    val p = androidx.compose.ui.graphics.Path().apply {
-        moveTo(219.5f + dx, 225f + dy); lineTo(219.5f + dx, 212f + dy); lineTo(208f + dx, 212f + dy)
-        moveTo(184f + dx, 247f + dy); lineTo(191.5f + dx, 247f + dy); moveTo(248.5f + dx, 247f + dy); lineTo(256f + dx, 247f + dy)
-        val gx = eyeGaze.x; val gy = eyeGaze.y
-        if (isBlinking) {
-            moveTo(206.5f + dx + gx, 247f + dy + gy); lineTo(213.5f + dx + gx, 247f + dy + gy)
-            moveTo(225.5f + dx + gx, 247f + dy + gy); lineTo(232.5f + dx + gx, 247f + dy + gy)
-        } else {
-            moveTo(210f + dx + gx, 242f + dy + gy); lineTo(210f + dx + gx, 252f + dy + gy)
-            moveTo(229f + dx + gx, 242f + dy + gy); lineTo(229f + dx + gx, 252f + dy + gy)
+    val view = LocalView.current
+    var onScreen by remember { mutableStateOf(true) }
+    val still = preview || LocalStill.current || reducedMotion() || LocalInspectionMode.current
+    val description = if (Lang.en) "Loading" else "عم يتحمّل"
+    Row(
+        modifier = modifier.onGloballyPositioned { coordinates ->
+            val bounds = coordinates.boundsInWindow()
+            val root = view.rootView
+            val width = root.width.toFloat()
+            val height = root.height.toFloat()
+            onScreen = coordinates.isAttached && (width <= 0f || height <= 0f ||
+                (bounds.right > 0f && bounds.bottom > 0f && bounds.left < width && bounds.top < height))
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NajeLogo(
+            dark = IsDark,
+            progress = { 1f },
+            size = size,
+            still = still,
+            animate = onScreen && MotionClock.foreground,
+            reveal = false,
+            modifier = Modifier
+                .semantics { contentDescription = description }
+                .najeLivingTapReaction(interactive = interactive && !still && onScreen && MotionClock.foreground),
+        )
+        if (label != null) {
+            Spacer(Modifier.width(10.dp))
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         }
     }
-    drawPath(p, brush, style = st, alpha = alpha)
+}
+
+@Preview(name = "Thinking — Dark", showBackground = true, backgroundColor = 0xFF000000)
+@Composable private fun NajeThinkingDarkPreview() {
+    MaterialTheme(colorScheme = DarkC) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            NajeThinking(size = 24.dp, label = "Thinking…", preview = true)
+            NajeThinking(size = 30.dp, label = "Loading", preview = true)
+            NajeThinking(size = 56.dp, preview = true)
+        }
+    }
+}
+
+@Preview(name = "Thinking — Light", showBackground = true, backgroundColor = 0xFFFFFFFF)
+@Composable private fun NajeThinkingLightPreview() {
+    MaterialTheme(colorScheme = LightC) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            NajeThinking(size = 24.dp, label = "Thinking…", preview = true)
+            NajeThinking(size = 30.dp, label = "Loading", preview = true)
+            NajeThinking(size = 56.dp, preview = true)
+        }
+    }
 }
 
 /** Chained-video progress: one pill per segment — done = ink, current = breathing ink, pending = hairline. */

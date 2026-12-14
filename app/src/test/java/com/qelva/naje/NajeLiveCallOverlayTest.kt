@@ -134,4 +134,69 @@ class NajeLiveCallOverlayTest {
         assertFalse(scrubbed.contains("Gemini", ignoreCase = true))
         assertFalse(scrubbed.contains("Vertex", ignoreCase = true))
     }
+
+    // Turn-based credit tracking: usedThisCall accumulation, fallback delta, offline/old server.
+
+    @Test
+    fun creditTracking_accumulatesChargedPointsAcrossTurns() {
+        val s0 = initialLiveTurnCreditState(initialBalance = 5.0)
+        assertEquals(0.0, s0.usedThisCall, 1e-9)
+        assertEquals(5.0, s0.remaining!!, 1e-9)
+        assertFalse(s0.low)
+
+        val s1 = applyLiveTurnCreditValues(s0, chargedPoints = 0.25, newBalance = 4.75)
+        assertEquals(0.25, s1.usedThisCall, 1e-9)
+        assertEquals(4.75, s1.remaining!!, 1e-9)
+        assertFalse(s1.low)
+
+        val s2 = applyLiveTurnCreditValues(s1, chargedPoints = 4.40, newBalance = 0.35)
+        assertEquals(4.65, s2.usedThisCall, 1e-9)
+        assertEquals(0.35, s2.remaining!!, 1e-9)
+        assertTrue(s2.low)
+    }
+
+    @Test
+    fun creditTracking_fallsBackToBalanceDiffWhenChargedPointsMissing() {
+        val s0 = initialLiveTurnCreditState(initialBalance = 2.00)
+        val s1 = applyLiveTurnCreditValues(s0, chargedPoints = null, newBalance = 1.65)
+        assertEquals(0.35, s1.usedThisCall, 1e-9)
+        assertEquals(1.65, s1.remaining!!, 1e-9)
+
+        // If balance went up (e.g. concurrent top-up), delta clamps to 0 instead of subtracting.
+        val s2 = applyLiveTurnCreditValues(s1, chargedPoints = null, newBalance = 10.0)
+        assertEquals(0.35, s2.usedThisCall, 1e-9)
+        assertEquals(10.0, s2.remaining!!, 1e-9)
+
+        // Offline / old server without newBalance keeps remaining null so badge omits "Left".
+        val offline = applyLiveTurnCreditValues(initialLiveTurnCreditState(null), chargedPoints = 0.20, newBalance = null)
+        assertEquals(0.20, offline.usedThisCall, 1e-9)
+        assertNull(offline.remaining)
+    }
+
+    // 402 / insufficient handling: graceful end with plans sheet, no error toast.
+
+    @Test
+    fun turnErrorDecision_402EndsGracefullyWithPlansSheetAndNoToast() {
+        val current = LiveTurnCreditState(usedThisCall = 0.45, remaining = 0.05, low = false)
+        val ins = Insufficient(0.10, 0.0, true, true, 0.45, null, "live", "رصيدك خلص", "Out of credit")
+        val d402 = decideLiveTurnErrorAction(ApiError("out", 402, Insufficient.CODE, insufficient = ins), current)
+        assertTrue(d402.endGracefullyWithPlans)
+        assertFalse(d402.shouldShowToast)
+        assertEquals(ins, d402.insufficient)
+        assertTrue(d402.updatedCredit.low)
+        assertEquals(0.0, d402.updatedCredit.remaining!!, 1e-9)
+        assertEquals(0.45, d402.updatedCredit.usedThisCall, 1e-9)
+
+        val d402NoBody = decideLiveTurnErrorAction(ApiError("paywall", 402), current)
+        assertTrue(d402NoBody.endGracefullyWithPlans)
+        assertFalse(d402NoBody.shouldShowToast)
+        assertNull(d402NoBody.insufficient)
+        assertTrue(d402NoBody.updatedCredit.low)
+        assertEquals(0.05, d402NoBody.updatedCredit.remaining!!, 1e-9)
+
+        val dNet = decideLiveTurnErrorAction(ApiError("net", -1), current)
+        assertFalse(dNet.endGracefullyWithPlans)
+        assertTrue(dNet.shouldShowToast)
+        assertEquals(current, dNet.updatedCredit)
+    }
 }

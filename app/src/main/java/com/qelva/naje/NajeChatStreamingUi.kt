@@ -313,7 +313,7 @@ fun NajeThinkingBadge(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        NajeSpinner(size = 16.dp, pulse = true)
+        NajeThinking(size = 22.dp, interactive = false)
         NajeThinkingShimmerText(
             text = label,
             active = true,
@@ -643,6 +643,7 @@ fun NajeReasoningIndicator(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (!isDone) NajeThinking(size = 26.dp, interactive = false)
             NajeThinkingShimmerText(
                 text = currentTickerHeadline,
                 active = !isDone,
@@ -661,6 +662,7 @@ fun NajeReasoningIndicator(
                 modifier = Modifier.size(16.dp),
             )
         }
+
         // Live reasoning snippet preview while streaming (turns "Thinking" into live snippets of the reasoning stream)
         if (!isDone && timelineNodes.isNotEmpty()) {
             val latestBody = timelineNodes.last().text

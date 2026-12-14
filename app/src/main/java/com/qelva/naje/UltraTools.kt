@@ -56,6 +56,24 @@ private val ULTRA_ACTS = listOf(
     UltraAct("generate", "توليد 8K", "8K generate", false, true, listOf("8K", "4K", "2K", "1K")),
 )
 
+/** Shared request body builder for POST /api/image/ultra (reused by UltraToolsPanel and NajeRoute handoff). */
+internal fun buildUltraImageBody(
+    action: String,
+    size: String,
+    aspectRatio: String,
+    prompt: String,
+    images: JSONArray,
+    thinking: String = "MEDIUM",
+    search: Boolean = false,
+): JSONObject = JSONObject()
+    .put("action", action)
+    .put("size", size)
+    .put("aspectRatio", aspectRatio)
+    .put("prompt", prompt)
+    .put("images", images)
+    .put("thinking", thinking)
+    .apply { if (search) put("search", true) }
+
 @Composable
 fun UltraToolsEntry(aspect: String) {
     var open by remember { mutableStateOf(false) }
@@ -133,18 +151,19 @@ fun UltraToolsPanel(aspect: String, onClose: () -> Unit) {
         busy = true
         scope.launch {
             try {
-                val body = JSONObject().put("action", act.id).put("size", size).put("thinking", thinking).put("search", search).put("prompt", prompt).put("aspectRatio", aspect)
                 val imgs = JSONArray()
+                var mask: String? = null
                 if (b != null && (act.needsImage || act.id == "svg")) {
                     val base = if (act.id == "mask_edit") Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888).also { val c = android.graphics.Canvas(it); c.drawColor(android.graphics.Color.WHITE); c.drawBitmap(b, 0f, 0f, null) } else b
                     imgs.put(withContext(Dispatchers.Default) { pngData(base) })
                     if (act.id == "mask_edit") {
                         val m = withContext(Dispatchers.Default) { maskData(b) }
                         if (m == null) { err = Lx("لوّن المنطقة اللي بدك تعدّلها بالفرشاة.", "Paint the area to edit."); busy = false; return@launch }
-                        body.put("mask", m)
+                        mask = m
                     }
                 }
-                body.put("images", imgs)
+                val body = buildUltraImageBody(act.id, size, aspect, prompt, imgs, thinking, search)
+                if (mask != null) body.put("mask", mask)
                 val j = Backend.send("/api/image/ultra", body, "POST")
                 if (!j.optBoolean("success")) throw Exception(j.optString("error").ifBlank { Lx("تعذّر التنفيذ.", "Failed.") })
                 val arr = j.optJSONArray("files") ?: JSONArray()

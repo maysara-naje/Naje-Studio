@@ -202,6 +202,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     val msgs = remember { mutableStateListOf<Msg>().apply { addAll(if (chatIdIn != null) Local.load(ctx, chatIdIn).also { SearchSourcesStore.restoreChat(ctx, chatIdIn, it) } else sample) } }
     var loading by remember { mutableStateOf(remoteId != null && msgs.isEmpty()) }
     var input by remember { mutableStateOf(draft) }
+    LaunchedEffect(studio?.id, StudioPrefill.revision) {
+        studio?.id?.let { id -> StudioPrefill.consume(id)?.let { input = it; ComposerFocus.request() } }
+    }
     CollectImageEdits { t -> input = if (input.isBlank()) t else input.trimEnd() + "\n" + t }
     val isBuild = studio?.id == "build"
     val isAgent = studio?.id == "agent"
@@ -2070,6 +2073,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 CompositionLocalProvider(LocalMsgId provides m.id,
+                    LocalPreviousAssistantText provides rememberPreviousAssistantDeliverable(msgs, i),
                     LocalQueuedActions provides rememberQueuedActions(msgs, steer, held,
                         onStop = { stopTurnNow() },
                         sendNow = { text -> send(text) })) {

@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -224,6 +225,45 @@ internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.
     }
 }
 
+/** Ring N pulse loader for non-thinking loader surfaces (white/gold on dark, black/gold on light). */
+@Composable fun NajeRingLoader(
+    size: androidx.compose.ui.unit.Dp = 30.dp,
+    label: String? = null,
+    interactive: Boolean = true,
+    preview: Boolean = false,
+    modifier: Modifier = Modifier,
+) = Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+    val still = preview || LocalStill.current || reducedMotion() || !MotionClock.foreground
+    val pulseState: State<Float> = if (still) remember { mutableFloatStateOf(1f) }
+    else rememberInfiniteTransition(label = "najeRingLoaderPulse").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "pulse",
+    )
+    val pulse by pulseState
+    val onDarkSurface = androidx.compose.material3.LocalContentColor.current.luminance() > 0.5f
+    val ringRes = if (onDarkSurface) R.drawable.naje_n_ring_dark else R.drawable.naje_n_ring_light
+    val cd = if (Lang.en) "Loading" else "عم يتحمّل"
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(ringRes),
+        contentDescription = cd,
+        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+        modifier = Modifier
+            .size(size)
+            .graphicsLayer {
+                if (!still) {
+                    val s = 0.94f + 0.08f * pulse
+                    scaleX = s
+                    scaleY = s
+                    alpha = 0.72f + 0.28f * pulse
+                }
+            }
+            .najeLivingTapReaction(interactive = interactive && !still),
+    )
+    if (label != null) { Spacer(Modifier.width(10.dp)); Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
+}
+
 /** Chained-video progress: one pill per segment — done = ink, current = breathing ink, pending = hairline. */
 internal fun clampSegmentIndex(index: Int, count: Int): Int = if (count <= 0) 1 else index.coerceIn(1, count)
 
@@ -253,11 +293,11 @@ private object MarkOnce { var shown = false }
     val p = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { MarkOnce.shown = true; if (p.value < 1f) p.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_logo), null,
+    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(if (IsDark) R.drawable.naje_n_white else R.drawable.naje_n_black), null,
         modifier.graphicsLayer { alpha = .25f + .75f * p.value }.drawWithContent {
             val w = size.width * p.value
             clipRect(left = if (rtl) size.width - w else 0f, right = if (rtl) size.width else w) { this@drawWithContent.drawContent() } },
-        tint = MaterialTheme.colorScheme.onSurface)
+        contentScale = androidx.compose.ui.layout.ContentScale.Fit)
 }
 
 /* ============================================================================

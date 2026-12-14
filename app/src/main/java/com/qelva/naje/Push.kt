@@ -160,7 +160,7 @@ object Push {
         val notifKey = approvalId?.takeIf { it.isNotBlank() } ?: link ?: title
         val pi = PendingIntent.getActivity(ctx, notifKey.hashCode(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val b = NotificationCompat.Builder(ctx, ch)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_stat_naje)
             .setContentTitle(safeTitle)
             .setContentText(safeBody)
             .setStyle(NotificationCompat.BigTextStyle().bigText(safeBody))

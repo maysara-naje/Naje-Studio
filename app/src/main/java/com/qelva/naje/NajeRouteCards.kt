@@ -203,7 +203,7 @@ private fun RouteStudioCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     Image(
-                        painterResource(R.drawable.ic_logo),
+                        painterResource(if (IsDark) R.drawable.naje_n_white else R.drawable.naje_n_black),
                         contentDescription = null,
                         modifier = Modifier.size(24.dp),
                     )

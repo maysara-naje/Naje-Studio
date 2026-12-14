@@ -353,7 +353,7 @@ internal suspend fun runTelegramPollLoop(
             CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Box(Modifier.size(36.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(11.dp)), contentAlignment = Alignment.Center) {
-                        Image(painterResource(R.drawable.ic_logo), null, Modifier.size(24.dp))
+                        Image(painterResource(if (IsDark) R.drawable.naje_n_white else R.drawable.naje_n_black), null, Modifier.size(24.dp))
                     }
                     Icon(Icons.Outlined.Link, null, Modifier.size(16.dp), tint = Muted)
                     Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(Color(0xFF00A4E3)), contentAlignment = Alignment.Center) {

@@ -10,7 +10,7 @@ object Local {
     fun saveChat(c: Context, id: String, title: String, msgs: List<Msg>) {
         val all = JSONObject(p(c).getString("chats", "{}")!!)
         val arr = JSONArray(); msgs.filter { it.kind != "progress" }.forEach { arr.put(JSONObject().put("r", it.role).put("t", it.text).put("k", it.kind)
-            .put("m", JSONArray(it.media)).put("p", it.proposal ?: JSONObject.NULL)) }
+            .put("m", JSONArray(it.media)).put("p", it.proposal ?: JSONObject.NULL).apply { if (it.routeCards.isNotEmpty()) put("rc", routeCardsToJson(it.routeCards)) }) }
         all.put(id, JSONObject().put("title", title).put("at", System.currentTimeMillis()).put("msgs", arr))
         p(c).edit().putString("chats", all.toString()).apply()
         msgs.flatMap { it.media }.forEach { addFile(c, it, title) }
@@ -22,7 +22,7 @@ object Local {
     fun load(c: Context, id: String): List<Msg> { val o = JSONObject(p(c).getString("chats", "{}")!!).optJSONObject(id) ?: return emptyList()
         val a = o.getJSONArray("msgs"); return (0 until a.length()).map { a.getJSONObject(it) }.map { m ->
             Msg(m.getString("r"), m.getString("t"), m.optString("k"), media = (0 until m.getJSONArray("m").length()).map { i -> m.getJSONArray("m").getString(i) },
-                proposal = m.optJSONObject("p")) } }
+                proposal = m.optJSONObject("p"), routeCards = routeCardsFromJson(m.optJSONArray("rc"))) } }
     fun addFile(c: Context, url: String, from: String) { val a = JSONArray(p(c).getString("files", "[]")!!)
         for (i in 0 until a.length()) if (a.getJSONObject(i).getString("u") == url) return
         a.put(JSONObject().put("u", url).put("f", from).put("at", System.currentTimeMillis())); p(c).edit().putString("files", a.toString()).apply() }
@@ -72,7 +72,7 @@ object ChatCache {
             val media = JSONArray()
             m.media.filter { it.startsWith("http") }.take(4).forEach { media.put(it) }
             a.put(JSONObject().put("r", m.role).put("t", m.text.take(2000)).put("k", m.kind).put("m", media)
-                .put("rc", routeCardsToJson(m.routeCards)))
+                .apply { if (m.routeCards.isNotEmpty()) put("rc", routeCardsToJson(m.routeCards)) })
         }
         val ids = runCatching { JSONArray(p(c).getString("ids", "[]") ?: "[]") }.getOrDefault(JSONArray())
         val next = JSONArray()

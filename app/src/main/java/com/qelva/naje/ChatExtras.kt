@@ -172,6 +172,7 @@ object MsgExtrasStore {
     private val computerUseRaw = mutableStateMapOf<Long, JSONObject>()
     private val computerSessionIds = mutableStateMapOf<Long, String>()
     private val routeCardsByMessage = mutableStateMapOf<Long, List<NajeRouteCard>>()
+    private val routeInfoByMessage = mutableStateMapOf<Long, RouteTurnInfo>()
 
     fun setUsageExtras(msgId: Long, cachedTokens: Int?, thoughtsTokens: Int?) {
         if (cachedTokens != null && cachedTokens > 0) cached[msgId] = cachedTokens
@@ -195,6 +196,12 @@ object MsgExtrasStore {
     }
 
     fun routeCards(msgId: Long): List<NajeRouteCard> = routeCardsByMessage[msgId].orEmpty()
+
+    fun setRouteInfo(msgId: Long, info: RouteTurnInfo) {
+        routeInfoByMessage[msgId] = info
+    }
+
+    fun routeInfo(msgId: Long): RouteTurnInfo? = routeInfoByMessage[msgId]
 
     fun setComputerSessionId(msgId: Long, sessionId: String?) {
         val clean = sessionId?.trim()?.takeIf { it.isNotBlank() && it != "null" } ?: return

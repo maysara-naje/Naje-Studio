@@ -51,7 +51,7 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
         Billing.hapticView = view
         onDispose { window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); if (Billing.hapticView === view) Billing.hapticView = null }
     }
-    val scrim = if (IsDark) Color(0xFF0E0E10) else Color(0xFFE8E8ED)
+    val scrim = if (IsDark) Color.Black else Color(0xFFE8E8ED)
     Surface(Modifier.fillMaxSize(), color = scrim) { Column(Modifier.fillMaxSize().systemBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, l("رجوع", "Back"), tint = W.ink) }
@@ -102,9 +102,10 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
 
 @Composable private fun PlanTabs(tab: String, onPick: (String) -> Unit) {
     val items = listOf("all" to PlanCatalog.groupAll.t, "designers" to PlanCatalog.groupDesigners.t, "devs" to PlanCatalog.groupDevs.t)
-    val track = if (IsDark) Color(0xFF1A1A1D) else Color.White
-    val line = if (IsDark) Color.White.copy(0.10f) else Color(0x1409090B)
-    Row(Modifier.fillMaxWidth().padding(top = 4.dp).shadow(4.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black.copy(if (IsDark) 0.28f else 0.04f), spotColor = Color.Black.copy(if (IsDark) 0.28f else 0.04f))
+    val track = if (IsDark) Color(0xFF212121) else Color.White
+    val line = if (IsDark) Color(0xFF3A3A3A) else Color(0x1409090B)
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp)
+        .then(if (IsDark) Modifier else Modifier.shadow(4.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black.copy(0.04f), spotColor = Color.Black.copy(0.04f)))
         .clip(RoundedCornerShape(16.dp)).background(track).border(1.dp, line, RoundedCornerShape(16.dp)).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         items.forEach { (id, label) ->
@@ -187,13 +188,13 @@ private fun l(ar: String, en: String) = if (Lang.en) en else ar
 
 @Composable private fun Modifier.planGlass(sh: RoundedCornerShape, featured: Boolean = false): Modifier {
     val dark = IsDark
-    val card = if (dark) Color(0xFF1C1C1F) else Color.White
+    val card = if (dark) Color(0xFF2F2F2F) else Color.White
     val edge = when {
-        featured && dark -> Color.White.copy(0.22f)
+        dark -> Color(0xFF3A3A3A)
         featured -> Color(0x2E09090B)
-        dark -> Color.White.copy(0.08f)
         else -> Color(0x0F09090B)
     }
+    if (dark) return this.clip(sh).background(card).border(1.dp, edge, sh)
     val sheen = Brush.linearGradient(listOf(Color.White.copy(if (dark) 0.06f else 0.22f), Color.Transparent), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, 90f))
     val lift = if (featured) 8.dp else 5.dp
     val shade = Color.Black.copy(if (dark) 0.32f else 0.045f)
@@ -330,6 +331,7 @@ private val WASH_DARK = mapOf(
 )
 @Composable private fun Modifier.tierWash(id: String, k: Float = 1f): Modifier {
     val dark = IsDark
+    if (dark) return this.background(W.card)
     val (a, b, g) = (if (dark) WASH_DARK[id] ?: WASH_DARK[when (id) { "topup5" -> "lite"; "topup10" -> "core"; "topup15" -> "pro"; else -> "ultra" }] else WASH_LIGHT[id]) ?: Triple(0xFFF6F6F8, 0xFFFAFAFA, 0xFFEDEDF0)
     val base = W.canvas
     fun mix(c: Long) = lerpColor(base, Color(c), if (dark) k.coerceAtLeast(.6f) else k)
@@ -390,7 +392,7 @@ fun activeSubName(): String? { val s = Billing.wallet.value?.optJSONArray("subsc
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun PlanProductSheet(p: PlanProduct, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = if (IsDark) Color(0xFF1C1C1F) else Color.White) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = if (IsDark) Color(0xFF212121) else Color.White) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp).testTag("plan_product_sheet")) {
             Text(p.name.t, color = W.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(p.line.t, color = W.muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp))

@@ -1,8 +1,8 @@
 <resources>
-  <color name="naje_paper">#100E0C</color>
-  <color name="naje_widget_bg">#1C1916</color>
-  <color name="naje_widget_ink">#F4EFE8</color>
-  <color name="naje_widget_muted">#B7AFA4</color>
-  <color name="naje_widget_chip">#2A2622</color>
-  <color name="naje_widget_line">#3A342E</color>
+  <color name="naje_paper">#000000</color>
+  <color name="naje_widget_bg">#212121</color>
+  <color name="naje_widget_ink">#FFFFFF</color>
+  <color name="naje_widget_muted">#AFAFAF</color>
+  <color name="naje_widget_chip">#2F2F2F</color>
+  <color name="naje_widget_line">#3A3A3A</color>
 </resources>

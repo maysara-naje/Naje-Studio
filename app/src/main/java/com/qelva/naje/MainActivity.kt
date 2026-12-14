@@ -74,9 +74,7 @@ val Line @Composable get() = MaterialTheme.colorScheme.outlineVariant
 val Raised @Composable get() = MaterialTheme.colorScheme.surfaceContainerHigh
 val Bar @Composable get() = MaterialTheme.colorScheme.surface
 val Accent @Composable get() = MaterialTheme.colorScheme.primary
-/* Tonal elevation (v1.3.7): calm steps instead of one flat white.
-   Paper (screen) < Tile (cards, composer, sheets) ; Field = filled inputs / unselected options ; Raised = icon wells, hover/selected fills.
-   Light keeps a near-white base; dark uses charcoal steps (never #000). */
+/* Paper (screen) < Tile (cards, composer, sheets); Field = filled inputs / unselected options. */
 val Paper @Composable get() = MaterialTheme.colorScheme.background
 val Tile @Composable get() = MaterialTheme.colorScheme.surface
 val Field @Composable get() = MaterialTheme.colorScheme.surfaceVariant
@@ -88,10 +86,10 @@ val LightC = lightColorScheme(primary = Room.inkL, onPrimary = Room.slipL, prima
     background = Room.pageL, onBackground = Room.inkL, surface = Room.slipL, onSurface = Room.inkL, onSurfaceVariant = Room.muteL, outlineVariant = Room.edgeL,
     outline = Color(0xFFBDBDBD), surfaceContainerHigh = Room.wellL, surfaceContainer = Room.slipL, surfaceContainerLow = Color(0xFFEEEEEE), surfaceContainerLowest = Color(0xFFE8E8E8), surfaceVariant = Room.wellL, surfaceDim = Color(0xFFE8E8E8), surfaceBright = Room.slipL, surfaceContainerHighest = Color(0xFFE0E0E0), surfaceTint = Color.Transparent,
     secondaryContainer = Color(0xFFEEEEEE), onSecondaryContainer = Room.inkL, error = Color(0xFFB3261E))
-val DarkC = darkColorScheme(primary = Room.inkD, onPrimary = Room.inkL, primaryContainer = Color(0xFF2C2924), onPrimaryContainer = Room.inkD,
+val DarkC = darkColorScheme(primary = Room.inkD, onPrimary = Room.pageD, primaryContainer = Room.wellD, onPrimaryContainer = Room.inkD,
     background = Room.pageD, onBackground = Room.inkD, surface = Room.slipD, onSurface = Room.inkD, onSurfaceVariant = Room.muteD, outlineVariant = Room.edgeD,
-    outline = Color(0xFF6E675E), surfaceContainerHigh = Color(0xFF2C2924), surfaceContainer = Room.slipD, surfaceContainerLow = Room.wellD, surfaceContainerLowest = Color(0xFF121110), surfaceVariant = Room.wellD, surfaceDim = Room.pageD, surfaceBright = Color(0xFF2C2924), surfaceContainerHighest = Room.edgeD, surfaceTint = Color.Transparent,
-    secondaryContainer = Color(0xFF2C2924), onSecondaryContainer = Room.inkD, error = Color(0xFFF2B8B5))
+    outline = Room.edgeD, surfaceContainerHigh = Room.wellD, surfaceContainer = Room.slipD, surfaceContainerLow = Room.slipD, surfaceContainerLowest = Room.pageD, surfaceVariant = Room.slipD, surfaceDim = Room.pageD, surfaceBright = Room.wellD, surfaceContainerHighest = Room.edgeD, surfaceTint = Color.Transparent,
+    secondaryContainer = Room.wellD, onSecondaryContainer = Room.inkD, error = Color(0xFFF2B8B5))
 val Cairo: androidx.compose.ui.text.font.FontFamily = androidx.compose.ui.text.font.FontFamily.Default
 val NajeType = Typography().let { t -> fun androidx.compose.ui.text.TextStyle.c() = copy(fontFamily = Cairo, letterSpacing = 0.sp) // f9: Arabic never gets tracking (breaks joining)
     t.copy(displaySmall = t.displaySmall.c(), headlineLarge = t.headlineLarge.c(), headlineMedium = t.headlineMedium.c(),
@@ -427,7 +425,10 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                     scaleX = s
                     scaleY = s
                 }
-                .najeGlass(26.dp, 18.dp),
+                .then(
+                    if (IsDark) Modifier.clip(RoundedCornerShape(26.dp)).background(androidx.compose.ui.graphics.Color.Black).border(1.dp, androidx.compose.ui.graphics.Color(0xFF3A3A3A), RoundedCornerShape(26.dp))
+                    else Modifier.najeGlass(26.dp, 18.dp),
+                ),
         ) {
             NajeDrawer(
                 preview = preview,
@@ -457,12 +458,13 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             )
         } }) {
     CompositionLocalProvider(LocalOpenDrawer provides { scope.launch { drawer.open() } }) {
+    val darkTheme = IsDark
     Column(Modifier.fillMaxSize().najeCanvas().graphicsLayer {
         val s = 1f - 0.03f * dock
         scaleX = s; scaleY = s
         clip = dock > 0.04f
         shape = dockShape
-        val blur = drawer.currentValue == DrawerValue.Open && drawer.targetValue == DrawerValue.Open
+        val blur = !darkTheme && drawer.currentValue == DrawerValue.Open && drawer.targetValue == DrawerValue.Open
         renderEffect = if (blur) dockBlur else null
     }.systemBarsPadding().imePadding()) {
         if (preview) Text(tr(R.string.s_33e4b00f), Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 24.dp, vertical = 6.dp),
@@ -660,10 +662,10 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
  */
 /** AI Studio 1127 "ghost header" island: zinc-100 / zinc-900 fill, hairline border, soft 2/8 shadow, no blur. */
 fun Modifier.ghostIsland(shape: androidx.compose.ui.graphics.Shape, dark: Boolean): Modifier =
-    this.shadow(if (dark) 4.dp else 3.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = if (dark) .45f else .06f), spotColor = Color.Black.copy(alpha = if (dark) .45f else .08f))
+    this.shadow(if (dark) 0.dp else 3.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = if (dark) 0f else .06f), spotColor = Color.Black.copy(alpha = if (dark) 0f else .08f))
         .clip(shape)
-        .background(if (dark) Color(0xFF18181B) else Color(0xFFF4F4F5))
-        .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7), shape)
+        .background(if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
+        .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), shape)
 
 @Composable
 fun StudioHeader(
@@ -691,20 +693,20 @@ fun StudioHeader(
     val dark = IsDark
     val bg = when {
         transparent -> Color.Transparent
-        theme == "canvas" -> if (dark) Color(0xE609090B) else Color.White.copy(alpha = 0.90f)
-        else -> if (dark) Color(0xF209090B) else Color.White.copy(alpha = 0.90f)
+        theme == "canvas" -> if (dark) Color.Black else Color.White.copy(alpha = 0.90f)
+        else -> if (dark) Color.Black else Color.White.copy(alpha = 0.90f)
     }
     val borderCol = when {
         transparent -> Color.Transparent
-        theme == "canvas" -> if (dark) Color(0xCC27272A) else Color(0xE6E4E4E7)
-        else -> if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
+        theme == "canvas" -> if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7)
+        else -> if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7)
     }
     val titleCol = if (dark) Color.White else Color(0xFF18181B)
-    val subCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
-    val toggleTint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
-    val resolvedIconBg = iconBg ?: if (dark) Color(0xCC27272A) else Color(0xFFF4F4F5)
-    val resolvedIconBorder = iconBorder ?: if (dark) Color(0xCC3F3F46) else Color(0xFFE4E4E7)
-    val resolvedIconTint = iconTint ?: if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val subCol = if (dark) Color(0xFFAFAFAF) else Color(0xFF71717A)
+    val toggleTint = if (dark) Color.White else Color(0xFF3F3F46)
+    val resolvedIconBg = iconBg ?: if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5)
+    val resolvedIconBorder = iconBorder ?: if (dark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
+    val resolvedIconTint = iconTint ?: if (dark) Color.White else Color(0xFF18181B)
 
     Column(Modifier.fillMaxWidth().background(bg)) {
         Row(
@@ -720,7 +722,12 @@ fun StudioHeader(
             ) {
                 if (onToggleSidebar != null) {
                     // Ghost header: the toggle is a floating round island (zinc-100 / zinc-900, hairline border, soft shadow).
-                    Box(if (transparent) Modifier.ghostIsland(CircleShape, dark) else Modifier, contentAlignment = Alignment.Center) {
+                    val toggleMod = when {
+                        transparent -> Modifier.ghostIsland(CircleShape, dark)
+                        dark -> Modifier.clip(CircleShape).background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), CircleShape)
+                        else -> Modifier
+                    }
+                    Box(toggleMod, contentAlignment = Alignment.Center) {
                         WIconBtn(
                             icon = if (Lang.en) LuPanelLeft else LuPanelRight,
                             desc = tr(R.string.s_426510a4),
@@ -734,7 +741,9 @@ fun StudioHeader(
                         }
                     }
                 } else if (onBack != null) {
-                    IconButton(onBack, Modifier.size(36.dp)) {
+                    IconButton(onBack, Modifier.size(36.dp).clip(CircleShape)
+                        .background(if (dark) Color(0xFF2F2F2F) else Color.Transparent)
+                        .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color.Transparent, CircleShape)) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (Lang.en) "Back" else "رجوع", Modifier.size(20.dp), tint = toggleTint)
                     }
                 }
@@ -812,14 +821,16 @@ fun StudioHeader(
             ) {
                 actions?.invoke(this)
                 if (showNotifications && onNotifications != null) {
-                    WIconBtn(
-                        icon = LuBell,
-                        desc = if (Lang.en) "Notifications" else "الإشعارات",
-                        size = 36.dp,
-                        glyph = 18.dp,
-                        tint = toggleTint,
-                        onClick = onNotifications,
-                    )
+                    Box(if (dark) Modifier.clip(CircleShape).background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), CircleShape) else Modifier, contentAlignment = Alignment.Center) {
+                        WIconBtn(
+                            icon = LuBell,
+                            desc = if (Lang.en) "Notifications" else "الإشعارات",
+                            size = 36.dp,
+                            glyph = 18.dp,
+                            tint = toggleTint,
+                            onClick = onNotifications,
+                        )
+                    }
                 }
             }
         }
@@ -888,8 +899,8 @@ fun TopBar(
                 currentType == "video" -> LuFilm
                 else -> null
             },
-            iconBg = if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5),
-            iconBorder = if (IsDark) Color(0xFF27272A) else Color(0xE6E4E4E7),
+            iconBg = if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5),
+            iconBorder = if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7),
             theme = "canvas",
             transparent = true,
             showNotifications = false,
@@ -915,8 +926,14 @@ fun TopBar(
                 BgHeaderIcon()
                 if (isImageOrVideo) {
                     // Image & Video chats: no temp-chat button; show new chat + ⋮ menu instead.
-                    WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = W.zinc700) { onNewChat?.invoke(currentType) ?: onNew() }
-                    WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = W.zinc700, active = sheet) { sheet = true }
+                    val mediaBtnMod = if (IsDark) Modifier.clip(CircleShape).background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), CircleShape) else Modifier
+                    val mediaTint = if (IsDark) Color.White else W.zinc700
+                    Box(mediaBtnMod, contentAlignment = Alignment.Center) {
+                        WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = mediaTint) { onNewChat?.invoke(currentType) ?: onNew() }
+                    }
+                    Box(mediaBtnMod, contentAlignment = Alignment.Center) {
+                        WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = mediaTint, active = sheet) { sheet = true }
+                    }
                     if (sheet) ConversationSheet(
                         preview = preview,
                         onNew = onNew,
@@ -929,7 +946,7 @@ fun TopBar(
                     // Website Chat.tsx (standard chats): one capsule (p-1, gap-0.5) with
                     // ghost (no messages, not temp) | X (temp) | new chat (has messages) | ⋮ (always).
                     // Each button w-8 h-8 rounded-full, icon 18px stroke 1.9, text-zinc-800 / dark zinc-200; ghost 19px.
-                    val webTint = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A)
+                    val webTint = if (IsDark) Color.White else Color(0xFF27272A)
                     if (temp && onTemp != null) WIconBtn(LuX, if (Lang.en) "Exit incognito chat" else "إنهاء وضع الدردشة المؤقتة", size = 32.dp, glyph = 18.dp, tint = webTint) {
                         if (inChat) TempLeave.ask(ChatBusy.msgCount) { onTemp.invoke() } else onTemp.invoke()
                     }

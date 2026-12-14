@@ -66,23 +66,25 @@ fun WebTierChip(tierId: String, thinking: String, open: Boolean, modifier: Modif
     val dark = IsDark
     val shape = RoundedCornerShape(12.dp)
     val label = WEB_TEXT_TIERS.firstOrNull { it.id == tierId }?.label ?: "Naje Core"
-    val fg = if (dark) Zn.z200 else Zn.z800
+    val fg = if (dark) Color.White else Zn.z800
     val border = when {
-        open && dark -> Color.White
+        open && dark -> Color(0xFFFBBF24)
         open -> Zn.z900
-        dark -> Zn.z800.copy(alpha = .85f)
+        dark -> Color(0xFF3A3A3A)
         else -> Zn.z200.copy(alpha = .85f)
     }
     Row(
         modifier
-            .then(if (open) Modifier.border(2.dp, if (dark) Color.White.copy(alpha = .25f) else Zn.z900.copy(alpha = .20f), RoundedCornerShape(14.dp)).padding(2.dp) else Modifier)
-            .clip(shape).border(1.dp, border, shape).clickable(onClick = onClick)
+            .then(if (open && !dark) Modifier.border(2.dp, Zn.z900.copy(alpha = .20f), RoundedCornerShape(14.dp)).padding(2.dp) else Modifier)
+            .clip(shape)
+            .then(if (dark) Modifier.background(Color(0xFF212121)) else Modifier)
+            .border(1.dp, border, shape).clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(label, color = fg, fontSize = 10.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-        Text(formatThinkingDepth(thinking), color = fg.copy(alpha = .8f), fontSize = 10.sp, lineHeight = 15.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(formatThinkingDepth(thinking), color = if (dark) Color(0xFFAFAFAF) else fg.copy(alpha = .8f), fontSize = 10.sp, lineHeight = 15.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -100,9 +102,9 @@ private class WebTierPosition(val gapPx: Int, val marginPx: Int) : PopupPosition
 /** shadow-2xl (0 25px 50px -12px rgba(0,0,0,.25)) + ring-1 ring-black/5. */
 private fun Modifier.webMenuSurface(dark: Boolean): Modifier {
     val shape = RoundedCornerShape(16.dp)
-    return this.shadow(24.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = .25f), spotColor = Color.Black.copy(alpha = .25f))
-        .clip(shape).background(if (dark) Zn.z950 else Color.White)
-        .border(1.dp, if (dark) Zn.z800 else Zn.z200.copy(alpha = .9f), shape)
+    return (if (dark) this else this.shadow(24.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = .25f), spotColor = Color.Black.copy(alpha = .25f)))
+        .clip(shape).background(if (dark) Color(0xFF212121) else Color.White)
+        .border(1.dp, if (dark) Color(0xFF3A3A3A) else Zn.z200.copy(alpha = .9f), shape)
         .padding(6.dp)
 }
 
@@ -134,11 +136,11 @@ fun WebTierPopup(
                 // Header: px-2.5 py-1 border-b zinc-100 / zinc-800/80, text-[11px] font-semibold zinc-500 / zinc-400, Cpu 3.5
                 Column {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val c = if (dark) Zn.z400 else Zn.z500
+                        val c = if (dark) Color(0xFFAFAFAF) else Zn.z500
                         Icon(LuCpu, null, Modifier.size(14.dp), tint = c)
                         Text(title, color = c, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Zn.z800.copy(alpha = .8f) else Zn.z100))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0xFF3A3A3A) else Zn.z100))
                 }
                 // List: flex-col gap-0.5 pt-0.5
                 Column(Modifier.padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -151,8 +153,8 @@ fun WebTierPopup(
                             Modifier.fillMaxWidth()
                                 .onGloballyPositioned { rowTops[t.id] = it.positionInParent().y.toInt() }
                                 .clip(rowShape)
-                                .background(if (selected) (if (dark) Zn.z900 else Zn.z100.copy(alpha = .9f)) else Color.Transparent)
-                                .border(1.dp, if (selected) (if (dark) Zn.z200.copy(alpha = .8f) else Zn.z900.copy(alpha = .8f)) else Color.Transparent, rowShape)
+                                .background(if (selected) (if (dark) Color(0xFF2F2F2F) else Zn.z100.copy(alpha = .9f)) else Color.Transparent)
+                                .border(1.dp, if (selected) (if (dark) Color(0xFFFBBF24) else Zn.z900.copy(alpha = .8f)) else Color.Transparent, rowShape)
                                 .padding(4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -163,22 +165,22 @@ fun WebTierPopup(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(t.label, color = if (selected) (if (dark) Color.White else Zn.z950) else (if (dark) Zn.z200 else Zn.z800), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(if (Lang.en) t.badgeEn else t.badgeAr, color = if (dark) Zn.z400 else Zn.z500, fontSize = 10.sp, lineHeight = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                                    Text(t.label, color = if (selected) (if (dark) Color.White else Zn.z950) else (if (dark) Color.White else Zn.z800), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(if (Lang.en) t.badgeEn else t.badgeAr, color = if (dark) Color(0xFFAFAFAF) else Zn.z500, fontSize = 10.sp, lineHeight = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                                 }
-                                if (selected) Icon(LuCheck, null, Modifier.size(14.dp), tint = if (dark) Color.White else Zn.z900)
+                                if (selected) Icon(LuCheck, null, Modifier.size(14.dp), tint = if (dark) Color(0xFFFBBF24) else Zn.z900)
                             }
                             // side trigger: w-7 h-7 rounded-lg border; open bg-zinc-900 text-white; else bg-white / zinc-950, border zinc-200/90 / zinc-800, text zinc-600 / zinc-300
                             val sideShape = RoundedCornerShape(8.dp)
                             Box(
                                 Modifier.size(28.dp).clip(sideShape)
-                                    .background(if (sideOpen) (if (dark) Color.White else Zn.z900) else (if (dark) Zn.z950 else Color.White))
-                                    .border(1.dp, if (sideOpen) (if (dark) Color.White else Zn.z900) else (if (dark) Zn.z800 else Zn.z200.copy(alpha = .9f)), sideShape)
+                                    .background(if (sideOpen) (if (dark) Color(0xFFFBBF24) else Zn.z900) else (if (dark) Color(0xFF2F2F2F) else Color.White))
+                                    .border(1.dp, if (sideOpen) (if (dark) Color(0xFFFBBF24) else Zn.z900) else (if (dark) Color(0xFF3A3A3A) else Zn.z200.copy(alpha = .9f)), sideShape)
                                     .clickable { sideTier = if (sideOpen) null else t.id },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(if (Lang.en) LuChevronRight else LuChevronLeft, if (Lang.en) "${t.label} strength" else "قوة التفكير لنموذج ${t.label}", Modifier.size(14.dp),
-                                    tint = if (sideOpen) (if (dark) Zn.z900 else Color.White) else (if (dark) Zn.z300 else Zn.z600))
+                                    tint = if (sideOpen) (if (dark) Color.Black else Color.White) else (if (dark) Color.White else Zn.z600))
                             }
                         }
                     }
@@ -194,10 +196,10 @@ fun WebTierPopup(
                     // header: px-2 py-1 border-b, text-[10.5px] font-bold zinc-500; end: font-mono text-[10px] zinc-400 tier short label
                     Column {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (Lang.en) "Strength" else "قوة التفكير", Modifier.weight(1f), color = if (dark) Zn.z400 else Zn.z500, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text(WEB_TEXT_TIERS.firstOrNull { it.id == st }?.short ?: st, color = if (dark) Zn.z500 else Zn.z400, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+                            Text(if (Lang.en) "Strength" else "قوة التفكير", Modifier.weight(1f), color = if (dark) Color(0xFFAFAFAF) else Zn.z500, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(WEB_TEXT_TIERS.firstOrNull { it.id == st }?.short ?: st, color = if (dark) Color(0xFF8E8E8E) else Zn.z400, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
                         }
-                        Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Zn.z800.copy(alpha = .8f) else Zn.z100))
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0xFF3A3A3A) else Zn.z100))
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         thinkingOptionsForTier(st).forEach { opt ->
@@ -206,18 +208,18 @@ fun WebTierPopup(
                             // option: px-2.5 py-1.5 rounded-xl border; active bg-zinc-900 text-white shadow-xs; else border-transparent text-zinc-800
                             Row(
                                 Modifier.fillMaxWidth()
-                                    .then(if (active) Modifier.shadow(1.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = .05f), spotColor = Color.Black.copy(alpha = .05f)) else Modifier)
+                                    .then(if (active && !dark) Modifier.shadow(1.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = .05f), spotColor = Color.Black.copy(alpha = .05f)) else Modifier)
                                     .clip(shape)
-                                    .background(if (active) (if (dark) Color.White else Zn.z900) else Color.Transparent)
-                                    .border(1.dp, if (active) (if (dark) Color.White else Zn.z900) else Color.Transparent, shape)
+                                    .background(if (active) (if (dark) Color(0xFFFBBF24) else Zn.z900) else Color.Transparent)
+                                    .border(1.dp, if (active) (if (dark) Color(0xFFFBBF24) else Zn.z900) else Color.Transparent, shape)
                                     .clickable { onPickTierWithThinking(st, opt.id) }
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                val fg = if (active) (if (dark) Zn.z900 else Color.White) else (if (dark) Zn.z200 else Zn.z800)
+                                val fg = if (active) (if (dark) Color.Black else Color.White) else (if (dark) Color.White else Zn.z800)
                                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(opt.short, color = fg, fontSize = 11.sp, lineHeight = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    Text(if (Lang.en) opt.en else opt.ar, color = if (active) fg.copy(alpha = .8f) else (if (dark) Zn.z400 else Zn.z500), fontSize = 10.sp, lineHeight = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(if (Lang.en) opt.en else opt.ar, color = if (active) fg.copy(alpha = .8f) else (if (dark) Color(0xFFAFAFAF) else Zn.z500), fontSize = 10.sp, lineHeight = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 if (active) Icon(LuCheck, null, Modifier.size(12.dp), tint = fg)
                             }

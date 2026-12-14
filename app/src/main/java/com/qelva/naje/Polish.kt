@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
@@ -244,7 +245,7 @@ object ChatScroll { var under by mutableStateOf(false) }
 object ChatBusy { var msgCount by mutableIntStateOf(0); var transcript by mutableStateOf(""); var generating by mutableStateOf(false) }
 /** The composer area floats OVER the message list (transparent around the box); the list pads its end by the dock's measured height so the last message can still be read. */
 /** User message bubble: soft grey (never white), in every chat. Naje's bubbles stay as they were. */
-val UserBubbleBg: androidx.compose.ui.graphics.Color @Composable get() = if (IsDark) androidx.compose.ui.graphics.Color(0xFF2A2A2E) else androidx.compose.ui.graphics.Color(0xFFECECEE)
+val UserBubbleBg: androidx.compose.ui.graphics.Color @Composable get() = if (IsDark) androidx.compose.ui.graphics.Color(0xFF2F2F2F) else androidx.compose.ui.graphics.Color(0xFFECECEE)
 class ComposerDock { var px by mutableIntStateOf(0) }
 @Composable fun rememberComposerDock() = remember { ComposerDock() }
 @Composable fun ComposerDock.inset(): androidx.compose.ui.unit.Dp = with(androidx.compose.ui.platform.LocalDensity.current) { px.toDp() }
@@ -489,12 +490,13 @@ fun NajeToastCard(
         )
     }
 
-    val bg = when (item.type) {
+    val dark = IsDark
+    val bg = if (dark) Color(0xFF212121) else when (item.type) {
         NajeToastType.SUCCESS -> NajeToastColors.successBg
         NajeToastType.ERROR -> NajeToastColors.errorBg
         NajeToastType.INFO -> NajeToastColors.infoBg
     }
-    val borderColor = when (item.type) {
+    val borderColor = if (dark) Color(0xFF3A3A3A) else when (item.type) {
         NajeToastType.SUCCESS -> NajeToastColors.successBorder
         NajeToastType.ERROR -> NajeToastColors.errorBorder
         NajeToastType.INFO -> NajeToastColors.infoBorder
@@ -532,10 +534,10 @@ fun NajeToastCard(
                 scaleY = s
                 translationX = slideSign * (1f - p) * 30.dp.toPx()
             }
-            .shadow(20.dp, shape, clip = false, ambientColor = Color(0x40000000), spotColor = Color(0x73000000)) // shadow-xl
+            .shadow(if (dark) 0.dp else 20.dp, shape, clip = false, ambientColor = Color(0x40000000), spotColor = Color(0x73000000)) // shadow-xl
             .clip(shape)
             .background(bg)
-            .background(frostBrush) // frosted backdrop-blur-lg sheen
+            .then(if (dark) Modifier else Modifier.background(frostBrush))
             .border(1.dp, borderColor, shape)
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
@@ -546,7 +548,7 @@ fun NajeToastCard(
         Text(
             text = item.message,
             modifier = Modifier.weight(1f, fill = false),
-            color = NajeToastColors.messageText, // gray-100
+            color = if (dark) Color.White else NajeToastColors.messageText, // gray-100
             fontSize = 12.sp,
             lineHeight = 16.5.sp,
             fontWeight = FontWeight.SemiBold,
@@ -723,13 +725,14 @@ fun NajeConfirmDialog(
     if (!mounted) return
 
     val shape = RoundedCornerShape(24.dp)
-    val cardGradient = Brush.linearGradient(
+    val dark = IsDark
+    val cardGradient: Brush = if (dark) SolidColor(Color(0xFF212121)) else Brush.linearGradient(
         listOf(
             Color(0xFF12141C),
             Color(0xFF0C0D12),
         ),
     )
-    val topBarGradient = Brush.horizontalGradient(
+    val topBarGradient: Brush = if (dark) SolidColor(Color(0xFF2F2F2F)) else Brush.horizontalGradient(
         listOf(
             Color(0xFF6366F1), // indigo-500
             Color(0xFFA855F7), // purple-500
@@ -750,7 +753,7 @@ fun NajeConfirmDialog(
         SideEffect {
             dialogWindow?.let { win ->
                 win.setDimAmount(0f)
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                if (!dark && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                     runCatching { win.setBackgroundBlurRadius((blurSmPx * p).toInt()) }
                 }
             }
@@ -778,10 +781,10 @@ fun NajeConfirmDialog(
                         scaleY = s
                         translationY = (1f - p) * 20.dp.toPx()
                     }
-                    .shadow(24.dp, shape, clip = false, ambientColor = Color(0x88000000), spotColor = Color(0xCC000000))
+                    .shadow(if (dark) 0.dp else 24.dp, shape, clip = false, ambientColor = Color(0x88000000), spotColor = Color(0xCC000000))
                     .clip(shape)
                     .background(cardGradient)
-                    .border(1.dp, Color(0x266366F1), shape) // indigo-500/15
+                    .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0x266366F1), shape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -898,11 +901,11 @@ fun NajeToastAndConfirmHost(preview: Boolean = false) {
 
 /** Exact light/dark colors and dimensions from `index.css` `.naje-prose-table`. */
 object NajeProseTableTokens {
-    val thBg @Composable get() = if (IsDark) Color(0x0BFFFFFF) else Color(0xBFF4F5F8)     // rgba(255,255,255,0.045) / rgba(244,245,248,0.75)
-    val thText @Composable get() = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF52525B)   // #a1a1aa / #52525b
-    val thBorder @Composable get() = if (IsDark) Color(0x17FFFFFF) else Color(0xD9E4E4E7) // rgba(255,255,255,0.09) / rgba(228,228,231,0.85)
-    val tdText @Composable get() = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B)   // #f4f4f5 / #18181b
-    val tdBorder @Composable get() = if (IsDark) Color(0x12FFFFFF) else Color(0xA6E4E4E7) // rgba(255,255,255,0.07) / rgba(228,228,231,0.65)
+    val thBg @Composable get() = if (IsDark) Color(0xFF212121) else Color(0xBFF4F5F8)
+    val thText @Composable get() = if (IsDark) Color(0xFFAFAFAF) else Color(0xFF52525B)
+    val thBorder @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xD9E4E4E7)
+    val tdText @Composable get() = if (IsDark) Color.White else Color(0xFF18181B)
+    val tdBorder @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xA6E4E4E7)
     val cellPadH = 14.dp
     val cellPadV = 10.dp
     val thFontSize = 12.5.sp
@@ -1072,11 +1075,11 @@ fun NajeAttachSheet(
 
     val cardContent: @Composable () -> Unit = {
         val shape = RoundedCornerShape(16.dp)
-        val bg = if (dark) Color(0xFF1C1C20) else Color(0xFFEAEBF0)
-        val ink = if (dark) Color(0xFFF4F4F5) else Color(0xFF09090B)
-        val border = if (dark) Color(0xFF2E2E35) else Color(0xFFD4D5DC)
-        val hoverBg = if (dark) Color(0x14FFFFFF) else Color(0x0F000000)
-        val dividerCol = if (dark) Color(0xCC27272A) else Color(0xCCE4E4E7)
+        val bg = if (dark) Color(0xFF212121) else Color(0xFFEAEBF0)
+        val ink = if (dark) Color.White else Color(0xFF09090B)
+        val border = if (dark) Color(0xFF3A3A3A) else Color(0xFFD4D5DC)
+        val hoverBg = if (dark) Color(0xFF2F2F2F) else Color(0x0F000000)
+        val dividerCol = if (dark) Color(0xFF3A3A3A) else Color(0xCCE4E4E7)
 
         @Composable
         fun AttachRowView(row: NajeAttachRow) {
@@ -1322,19 +1325,19 @@ fun NajeHoldSheet(
 
     val cardContent: @Composable () -> Unit = {
         val shape = RoundedCornerShape(16.dp)
-        val bg = if (dark) Color(0xFF1C1C20) else Color(0xFFEAEBF0)
-        val ink = if (dark) Color(0xFFF4F4F5) else Color(0xFF09090B)
-        val border = if (dark) Color(0xFF2E2E35) else Color(0xFFD4D5DC)
-        val hoverBg = if (dark) Color(0x14FFFFFF) else Color(0x0F000000)
-        val onBg = if (dark) Color(0xFFF4F4F5) else Color(0xFF09090B)
-        val onInk = if (dark) Color(0xFF09090B) else Color.White
+        val bg = if (dark) Color(0xFF212121) else Color(0xFFEAEBF0)
+        val ink = if (dark) Color.White else Color(0xFF09090B)
+        val border = if (dark) Color(0xFF3A3A3A) else Color(0xFFD4D5DC)
+        val hoverBg = if (dark) Color(0xFF2F2F2F) else Color(0x0F000000)
+        val onBg = if (dark) Color.White else Color(0xFF09090B)
+        val onInk = if (dark) Color.Black else Color.White
 
         Column(
             modifier = Modifier
                 .width(sheetWidth)
                 .najeMarkIn(key = expanded)
                 .shadow(
-                    elevation = 16.dp,
+                    elevation = if (dark) 0.dp else 16.dp,
                     shape = shape,
                     clip = false,
                     ambientColor = Color(0x40000000),
@@ -1451,8 +1454,8 @@ fun NajeHoldSheet(
 
 /** Exact tokens from `index.css` `.naje-empty-return` (lines 481–506) & `.naje-ink-rule.is-fixed` (lines 467–480). */
 object NajeEmptyReturnTokens {
-    val textColor @Composable get() = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A)
-    val buttonColor @Composable get() = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF09090B)
+    val textColor @Composable get() = if (IsDark) Color(0xFFAFAFAF) else Color(0xFF71717A)
+    val buttonColor @Composable get() = if (IsDark) Color.White else Color(0xFF09090B)
     val fontSize = 13.sp
     val lineHeight = 18.2.sp // 13px * 1.4
     val gap = 8.dp
@@ -1583,11 +1586,12 @@ fun NajeNotificationsPanel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!preview) {
+        val dark = IsDark
         val density = androidx.compose.ui.platform.LocalDensity.current
         val blurPx = with(density) { Glass.notificationsPanelBlurRadius.roundToPx() }
         val dialogWindow = (LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
         SideEffect {
-            if (dialogWindow != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            if (!dark && dialogWindow != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                 runCatching { dialogWindow.setBackgroundBlurRadius(blurPx) }
             }
         }

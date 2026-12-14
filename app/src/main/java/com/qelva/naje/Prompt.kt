@@ -3108,7 +3108,7 @@ private fun EmptyPromptStateView(modifier: Modifier, onPick: (String) -> Unit) {
     val dark = IsDark
     val titleColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
     val subColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
-    val cardBg = if (dark) Color(0xFF131620) else Glass.emptyCardFill
+    val cardBg = if (dark) Color(0xFF212121) else Glass.emptyCardFill
     val cardBorder = if (dark) Color(0xE627272A) else Color(0xE6E4E4E7)
     val iconBoxBg = if (dark) Color(0xE627272A) else Color.White
     val iconBoxBorder = if (dark) Color(0xFF3F3F46) else Color(0xCCE4E4E7)
@@ -3226,7 +3226,7 @@ private fun ConstraintsPinBarView(
     avoid: List<String>,
     onRemove: (kind: String, value: String) -> Unit,
 ) {
-    val barBg = if (IsDark) Color(0xFF131620) else W.zinc50
+    val barBg = if (IsDark) Color(0xFF212121) else W.zinc50
     FlowRow(
         Modifier
             .fillMaxWidth()
@@ -4232,7 +4232,7 @@ private fun PromptSettingsStrip(
     onDepthChange: (PromptDepth) -> Unit,
     onChange: (PromptSettings) -> Unit,
 ) {
-    val cardBg = if (IsDark) Color(0xFF131620) else Color.White
+    val cardBg = if (IsDark) Color(0xFF212121) else Color.White
     Column(
         Modifier
             .fillMaxWidth()
@@ -4401,7 +4401,7 @@ private fun PromptHistoryStrip(
     onDelete: (String) -> Unit,
     onClearAll: () -> Unit,
 ) {
-    val cardBg = if (IsDark) Color(0xFF131620) else Color.White
+    val cardBg = if (IsDark) Color(0xFF212121) else Color.White
     var query by remember { mutableStateOf("") }
     val filtered = remember(items.toList(), query) {
         val q = query.trim().lowercase(Locale.ROOT)
@@ -5181,7 +5181,7 @@ private fun PromptComposerDock(
     onSend: () -> Unit,
 ) {
     val dark = IsDark
-    val wellBg = if (dark) Color(0xFF0C0D12) else Color.White
+    val wellBg = if (dark) Color(0xFF212121) else Color.White
     val borderDefault = if (dark) Color(0xCC27272A) else Color(0xCCE4E4E7)
     val borderFocused = if (dark) Color(0xFF52525B) else Color(0xFFA1A1AA)
     var focused by remember { mutableStateOf(false) }
@@ -5583,7 +5583,7 @@ private fun PromptComposerDock(
                                     .width(224.dp)
                                     .border(1.dp, W.line, RoundedCornerShape(16.dp)),
                                 shape = RoundedCornerShape(16.dp),
-                                containerColor = if (dark) Color(0xFF161923) else Color.White,
+                                containerColor = if (dark) Color(0xFF212121) else Color.White,
                                 shadowElevation = 12.dp,
                             ) {
                                 CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {

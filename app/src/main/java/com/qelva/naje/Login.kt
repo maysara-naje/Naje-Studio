@@ -102,9 +102,12 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
         return false
     }
     val dark = MaterialTheme.colorScheme.background.luminance() < .5f
-    val gradient = if (dark) listOf(Color(0xFF2E2C2A), Color(0xFF1B1A19))
-        else listOf(Color(0xFFFBF9F4), Color(0xFFEFEAE0))
-    BoxWithConstraints(Modifier.fillMaxSize().background(Brush.verticalGradient(gradient)).safeDrawingPadding()) {
+    val bgModifier = if (dark) {
+        Modifier.background(MaterialTheme.colorScheme.background)
+    } else {
+        Modifier.background(Brush.verticalGradient(listOf(Color(0xFFFBF9F4), Color(0xFFEFEAE0))))
+    }
+    BoxWithConstraints(Modifier.fillMaxSize().then(bgModifier).safeDrawingPadding()) {
         val screen = maxHeight
         val compact = screen < 700.dp
         val scene = if (idx < 0) 0 else idx % lines.size
@@ -145,7 +148,7 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress); busy = true; err = null
                         scope.launch { runCatching { Backend.googleSignIn(ctx) }.onSuccess { onDone() }.onFailure {
                             android.util.Log.e("NajeAuth", "google login failed", it); err = googleAuthError(it) }; busy = false } },
-                        Modifier.fillMaxWidth().height(56.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(28.dp), color = ink, shadowElevation = 6.dp) {
+                        Modifier.fillMaxWidth().height(56.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(28.dp), color = ink, shadowElevation = if (dark) 0.dp else 6.dp) {
                         PillRow(busy, MaterialTheme.colorScheme.background, { Image(painterResource(R.drawable.ic_google), null, Modifier.size(18.dp), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(MaterialTheme.colorScheme.background)) }, tr(R.string.login_google)) }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -196,7 +199,7 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
 /** App-wide language flag (kept here; PR #58 dropped it with the old login art). */
 object Lang { var en by mutableStateOf(false) }
 
-@Preview(name = "Login — Dark", showBackground = true, backgroundColor = 0xFF100E0C)
+@Preview(name = "Login — Dark", showBackground = true, backgroundColor = 0xFF000000)
 @Composable private fun LoginScreenDarkPreview() {
     LoginScreen(still = true, previewDark = true) {}
 }

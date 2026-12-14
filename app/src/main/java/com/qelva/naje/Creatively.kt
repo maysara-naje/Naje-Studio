@@ -332,8 +332,8 @@ internal object CreativeTw {
     val Red400 = Color(0xFFF87171)
     val Green400 = Color(0xFF4ADE80)
 
-    val StudioCardDark = Color(0xFF111116)
-    val StudioBgDark = Color(0xFF070709)
+    val StudioCardDark = Color(0xFF212121)
+    val StudioBgDark = Color.Black
     val StudioBgLight = Color(0xFFFBFBFB)
 }
 
@@ -395,7 +395,7 @@ fun CreativelyStudio(preview: Boolean, onBack: () -> Unit = {}, embed: CreativeE
 private fun CreativelyAmbientBackdrop(gallery: Boolean = false) {
     val dark = IsDark
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val bg = if (dark) Color(0xFF070709) else Color(0xFFFBFBFB)
+    val bg = if (dark) Color.Black else Color(0xFFFBFBFB)
     val studioBlend = if (dark) BlendMode.Screen else BlendMode.SrcOver
     val galleryBlend = if (dark) BlendMode.Screen else BlendMode.Multiply
 
@@ -408,6 +408,7 @@ private fun CreativelyAmbientBackdrop(gallery: Boolean = false) {
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
         drawRect(bg)
+        if (dark) return@Canvas
 
         if (!gallery) {
             // Radial 1: ellipse 80% 50% at 15% -10%, rgba(168,85,247,0.16) (dark: /20 + Screen) -> transparent 60%
@@ -2405,6 +2406,7 @@ private fun CreativeImageResultCard(
                 color = subBg,
                 border = BorderStroke(1.dp, borderCol),
             ) {
+                val noGlow = IsDark
                 Column(
                     Modifier.padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -2425,7 +2427,7 @@ private fun CreativeImageResultCard(
                                     .size(44.dp)
                                     .graphicsLayer { scaleX = scale; scaleY = scale }
                                     .drawBehind {
-                                        if (selected) {
+                                        if (selected && !noGlow) {
                                             drawCircle(
                                                 brush = Brush.radialGradient(
                                                     colors = listOf(Color(0x80FBBF24), Color.Transparent),
@@ -2797,9 +2799,9 @@ private fun BrandKitConfigSheet(
             exit = slideOutHorizontally(tween(240)) { it },
         ) {
             item?.let { kit ->
-                val sheetBg = if (dark) Color(0xFF111116) else Color.White
-                val fieldBg = if (dark) Color(0x9909090B) else Color(0xFFFAFAFA)
-                val borderCol = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+                val sheetBg = if (dark) Color(0xFF212121) else Color.White
+                val fieldBg = if (dark) Color(0xFF2F2F2F) else Color(0xFFFAFAFA)
+                val borderCol = if (dark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
 
                 Surface(
                     modifier = Modifier
@@ -3472,16 +3474,16 @@ private fun Billboard3DSimulator(df: Map<String, Any>, activeGuide: BillboardSiz
     Surface(
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         shape = RoundedCornerShape(22.dp),
-        color = if (dark) Color(0xFF09090B) else Color.White,
-        border = BorderStroke(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)),
-        shadowElevation = 4.dp,
+        color = if (dark) Color(0xFF212121) else Color.White,
+        border = BorderStroke(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)),
+        shadowElevation = if (dark) 0.dp else 4.dp,
     ) {
         Column {
             // Simulator Header + Day/Night Toggle
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .background(if (dark) Color(0xE618181B) else Color(0xFFFAFAFA))
+                    .background(if (dark) Color(0xFF212121) else Color(0xFFFAFAFA))
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -3519,8 +3521,8 @@ private fun Billboard3DSimulator(df: Map<String, Any>, activeGuide: BillboardSiz
                 Surface(
                     onClick = { simNight = !simNight },
                     shape = CircleShape,
-                    color = if (simNight) Color(0x663B0764) else Color(0x1AF59E0B),
-                    border = BorderStroke(1.dp, if (simNight) Color(0x66A855F7) else Color(0x4DF59E0B)),
+                    color = if (dark) Color(0xFF2F2F2F) else if (simNight) Color(0x663B0764) else Color(0x1AF59E0B),
+                    border = BorderStroke(1.dp, if (dark && simNight) Color(0xFFFBBF24) else if (dark) Color(0xFF3A3A3A) else if (simNight) Color(0x66A855F7) else Color(0x4DF59E0B)),
                 ) {
                     Row(
                         Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -3531,12 +3533,12 @@ private fun Billboard3DSimulator(df: Map<String, Any>, activeGuide: BillboardSiz
                             Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background((if (simNight) Color(0xFFA855F7) else Color(0xFFF59E0B)).copy(alpha = pulse))
+                                .background(if (dark) Color(0xFFFBBF24) else (if (simNight) Color(0xFFA855F7) else Color(0xFFF59E0B)).copy(alpha = pulse))
                         )
                         Text(
                             if (simNight) WebData.t(ctx, "creative.m044", if (Lang.en) "Night View" else "الوضع المسائي (مضيء)")
                             else WebData.t(ctx, "creative.m043", if (Lang.en) "Day View" else "الوضع النهاري (بدون إضاءة)"),
-                            color = if (simNight) Color(0xFFD8B4FE) else Color(0xFFFBBF24),
+                            color = if (dark) Color.White else if (simNight) Color(0xFFD8B4FE) else Color(0xFFFBBF24),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -3544,7 +3546,7 @@ private fun Billboard3DSimulator(df: Map<String, Any>, activeGuide: BillboardSiz
                     }
                 }
             }
-            HorizontalDivider(color = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7))
+            HorizontalDivider(color = if (dark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7))
 
             // Live 3D Scene Viewport (310dp)
             Box(
@@ -3899,8 +3901,8 @@ private fun CreativelyGallery(preview: Boolean, onBack: () -> Unit = {}) {
     val density = LocalDensity.current
     val activeList = if (galleryTab == "global") globalDesigns else savedDesigns
     // Exact gallery header styling (G9-083): bg-white/80 dark:bg-zinc-950/80 backdrop-blur-xl (24dp) border-zinc-200 dark:border-zinc-800/80 shadow-xs
-    val headerBg = if (dark) CreativeTw.Zinc950.copy(alpha = 0.80f) else Color.White.copy(alpha = 0.80f)
-    val headerBorder = if (dark) CreativeTw.Zinc800.copy(alpha = 0.80f) else CreativeTw.Zinc200
+    val headerBg = if (dark) Color(0xFF212121) else Color.White.copy(alpha = 0.80f)
+    val headerBorder = if (dark) Color(0xFF3A3A3A) else CreativeTw.Zinc200
     val headerFrostSheen = remember(dark) {
         Brush.verticalGradient(
             listOf(
@@ -3910,7 +3912,7 @@ private fun CreativelyGallery(preview: Boolean, onBack: () -> Unit = {}) {
         )
     }
     val headerBlurPx = with(density) { 24.dp.toPx() } // Tailwind backdrop-blur-xl = 24px
-    val headerBlurEffect = if (android.os.Build.VERSION.SDK_INT >= 31) {
+    val headerBlurEffect = if (!dark && android.os.Build.VERSION.SDK_INT >= 31) {
         remember(headerBlurPx) {
             android.graphics.RenderEffect
                 .createBlurEffect(headerBlurPx, headerBlurPx, android.graphics.Shader.TileMode.CLAMP)
@@ -4127,7 +4129,7 @@ private fun CreativelyGallery(preview: Boolean, onBack: () -> Unit = {}) {
                     Modifier
                         .matchParentSize()
                         .background(headerBg)
-                        .background(headerFrostSheen)
+                        .then(if (dark) Modifier else Modifier.background(headerFrostSheen))
                 )
                 // Unblurred header foreground content (px-6 py-4)
                 Row(
@@ -4208,14 +4210,14 @@ private fun CreativelyGallery(preview: Boolean, onBack: () -> Unit = {}) {
                 Modifier
                     .fillMaxWidth()
                     .height(3.dp)
-                    .background(
+                    .then(if (dark) Modifier else Modifier.background(
                         Brush.verticalGradient(
                             listOf(
-                                Color.Black.copy(alpha = if (dark) 0.22f else 0.05f),
+                                Color.Black.copy(alpha = 0.05f),
                                 Color.Transparent,
                             )
                         )
-                    )
+                    ))
             )
         }
     }
@@ -4842,7 +4844,7 @@ private fun CreativelyAdminScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
-                color = if (dark) Color(0xFF0F172A) else Color.White,
+                color = if (dark) Color(0xFF212121) else Color.White,
                 border = BorderStroke(1.dp, if (isModelsSoon) Color(0x66F59E0B) else cardBorder),
             ) {
                 Row(
@@ -4933,17 +4935,17 @@ private fun CreativelyAdminScreen(
                         .fillMaxWidth()
                         .creativeFadeInUp(key = "admin-users")
                         .clip(RoundedCornerShape(24.dp))
-                        .background(
+                        .then(if (dark) Modifier.background(Color(0xFF212121)) else Modifier.background(
                             Brush.linearGradient(
                                 listOf(
-                                    CreativeTw.Indigo900.copy(alpha = if (dark) 0.45f else 0.90f),
-                                    CreativeTw.Slate900.copy(alpha = if (dark) 0.85f else 0.96f),
+                                    CreativeTw.Indigo900.copy(alpha = 0.90f),
+                                    CreativeTw.Slate900.copy(alpha = 0.96f),
                                 )
                             )
-                        )
-                        .border(1.dp, CreativeTw.Indigo500.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
+                        ))
+                        .border(1.dp, if (dark) Color(0xFF3A3A3A) else CreativeTw.Indigo500.copy(alpha = 0.35f), RoundedCornerShape(24.dp))
                         .drawBehind {
-                            drawCircle(
+                            if (!dark) drawCircle(
                                 brush = Brush.radialGradient(
                                     listOf(CreativeTw.Indigo500.copy(alpha = 0.16f), Color.Transparent),
                                     center = Offset(size.width, 0f),
@@ -5482,15 +5484,15 @@ private fun CreativelyAdminScreen(
                             Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(
+                                .then(if (dark) Modifier.background(Color(0xFF212121)) else Modifier.background(
                                     Brush.linearGradient(
                                         listOf(
-                                            CreativeTw.Amber500.copy(alpha = if (dark) 0.15f else 0.10f),
-                                            Color(0xFFF97316).copy(alpha = if (dark) 0.10f else 0.05f),
+                                            CreativeTw.Amber500.copy(alpha = 0.10f),
+                                            Color(0xFFF97316).copy(alpha = 0.05f),
                                         )
                                     )
-                                )
-                                .border(1.dp, CreativeTw.Amber500.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
+                                ))
+                                .border(1.dp, if (dark) Color(0xFF3A3A3A) else CreativeTw.Amber500.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
                                 .padding(20.dp)
                         ) {
                             Column(
@@ -5500,7 +5502,7 @@ private fun CreativelyAdminScreen(
                             ) {
                                 Text(
                                     WebData.t(ctx, "creative.totalEstimate", if (Lang.en) "Estimated total consumption (all subscribers)" else "إجمالي الاستهلاك التقديري (لكل المشتركين)"),
-                                    color = if (dark) CreativeTw.Amber300 else CreativeTw.Amber800,
+                                    color = if (dark) Color.White else CreativeTw.Amber800,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center,

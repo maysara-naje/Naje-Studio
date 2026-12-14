@@ -202,7 +202,7 @@ internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.
     }
 }
 
-@Preview(name = "Thinking — Dark", showBackground = true, backgroundColor = 0xFF100E0C)
+@Preview(name = "Thinking — Dark", showBackground = true, backgroundColor = 0xFF000000)
 @Composable private fun NajeThinkingDarkPreview() {
     MaterialTheme(colorScheme = DarkC) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1332,11 +1332,16 @@ fun FluidWaveCanvas(
         .animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = CssEaseInOut), RepeatMode.Reverse), label = "surge")
 
     val isDock = variant == FluidFrameVariant.DOCK
+    val dark = IsDark
 
     Canvas(modifier.clearAndSetSemantics { }) {
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
+        if (dark) {
+            drawRect(if (isDock) Color.Black else Color(0xFF212121))
+            return@Canvas
+        }
 
         // Frame values are read here (draw phase), never during composition: no per-frame recomposition.
         val pPhase = if (still) 0.9f else if (isActive) primaryFastS.value else primarySlowS.value
@@ -1464,7 +1469,7 @@ fun FluidWaveCanvas(
  * `1.4s ease-in-out infinite`, `0%/100%`: `opacity 0.35, scale 0.98` → `50%`: `opacity 0.85, scale 1.05`.
  */
 fun Modifier.fluidSurgePulse(active: Boolean = true): Modifier = composed {
-    if (!active || reducedMotion() || LocalStill.current || !MotionClock.foreground) return@composed this
+    if (!active || IsDark || reducedMotion() || LocalStill.current || !MotionClock.foreground) return@composed this
     val inf = rememberInfiniteTransition(label = "fluidSurgePulse")
     val p by inf.animateFloat(
         initialValue = 0f,
@@ -1498,13 +1503,14 @@ fun FluidWaveChatFrame(
     applyReplyGlass: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val dark = IsDark
     val clipMod = if (variant == FluidFrameVariant.CARD) {
         if (applyReplyGlass) Modifier.najeReplyGlass(radius = 24.dp) else Modifier.clip(RoundedCornerShape(24.dp))
     } else {
         Modifier.clip(androidx.compose.ui.graphics.RectangleShape)
     }
     Box(modifier = modifier.then(clipMod)) {
-        if (isActive) {
+        if (isActive && !dark) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -1538,6 +1544,7 @@ fun Modifier.najeFluidWaveBackground(
     color2: Color = Color(0xFF8B5CF6),
     radius: androidx.compose.ui.unit.Dp = 24.dp,
 ): Modifier = composed {
+    if (IsDark) return@composed this
     val still = reducedMotion() || LocalStill.current || !MotionClock.foreground
     // No infinite transitions while still/backgrounded: fixed representative frames instead.
     val tauBg = (2.0 * PI).toFloat()

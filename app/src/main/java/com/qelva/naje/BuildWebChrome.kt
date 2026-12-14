@@ -400,10 +400,10 @@ internal fun applyWebViewViewport(wv: android.webkit.WebView, viewportWidth: Int
     val shellUrl = remember(html) { ProjectShell.of(html)?.preview?.takeIf { it.startsWith("http") } }
     val directUrl = shellUrl ?: BuildView.url?.takeIf { it.startsWith("http") && html.isNullOrBlank() }
     val viewportW = previewViewportWidthPx(device)
-    Column(modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(if (IsDark) Color(0xFF0C0E14) else Color(0xFFF8FAFC))
-        .border(1.dp, if (IsDark) Color(0xFF1E293B) else Color(0xFFE2E8F0), RoundedCornerShape(16.dp))) {
-        Row(Modifier.fillMaxWidth().background(if (IsDark) Color(0xFF11141C) else Color.White).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF0F172A) else Color(0xFFF1F5F9)).padding(3.dp)) {
+    Column(modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)).background(if (IsDark) Color.Black else Color(0xFFF8FAFC))
+        .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE2E8F0), RoundedCornerShape(16.dp))) {
+        Row(Modifier.fillMaxWidth().background(if (IsDark) Color(0xFF212121) else Color.White).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF1F5F9)).padding(3.dp)) {
                 DeviceChip("phone", device == "phone", LuSmartphone, L("جوال", "Phone")) { device = "phone" }
                 DeviceChip("tablet", device == "tablet", LuTablet, L("تابلت", "Tablet")) { device = "tablet" }
                 DeviceChip("laptop", device == "laptop", LuMonitor, L("لابتوب", "Laptop")) { device = "laptop" }
@@ -411,7 +411,7 @@ internal fun applyWebViewViewport(wv: android.webkit.WebView, viewportWidth: Int
             Spacer(Modifier.width(6.dp))
             Text(
                 "${viewportW}px",
-                Modifier.clip(RoundedCornerShape(6.dp)).background(if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5)).padding(horizontal = 6.dp, vertical = 3.dp),
+                Modifier.clip(RoundedCornerShape(6.dp)).background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5)).padding(horizontal = 6.dp, vertical = 3.dp),
                 color = W.muted,
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
@@ -419,7 +419,7 @@ internal fun applyWebViewViewport(wv: android.webkit.WebView, viewportWidth: Int
             )
             Spacer(Modifier.weight(1f))
             if (isStreaming) {
-                Row(Modifier.clip(CircleShape).background(if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5)).border(1.dp, W.line, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
+                Row(Modifier.clip(CircleShape).background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5)).border(1.dp, W.line, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Text(activityText.ifBlank { L("ناجي يبني واجهتك…", "Naje is building your UI…") }, color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 140.dp))
                 }
@@ -435,7 +435,7 @@ internal fun applyWebViewViewport(wv: android.webkit.WebView, viewportWidth: Int
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ full = false }) { Icon(LuX, L("إغلاق", "Close"), tint = W.ink) }
                 Spacer(Modifier.weight(1f))
-                Row(Modifier.clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF0F172A) else Color.White).padding(3.dp)) {
+                Row(Modifier.clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF2F2F2F) else Color.White).padding(3.dp)) {
                     DeviceChip("phone", device == "phone", LuSmartphone, L("جوال", "Phone")) { device = "phone" }
                     DeviceChip("tablet", device == "tablet", LuTablet, L("تابلت", "Tablet")) { device = "tablet" }
                     DeviceChip("laptop", device == "laptop", LuMonitor, L("لابتوب", "Laptop")) { device = "laptop" }
@@ -512,7 +512,7 @@ internal fun applyWebViewViewport(wv: android.webkit.WebView, viewportWidth: Int
         }
     }
 
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(if (IsDark) Color(0xFF0C0D12) else Color(0xFFF8FAFC)).padding(16.dp)) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).background(if (IsDark) Color.Black else Color(0xFFF8FAFC)).padding(16.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(44.dp).clip(RoundedCornerShape(16.dp)).background(W.ink), contentAlignment = Alignment.Center) {
                 Icon(LuSettings, null, Modifier.size(20.dp), tint = W.inverse) }

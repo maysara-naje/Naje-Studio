@@ -949,7 +949,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
         }
     }
 
-    val canvasBg = if (IsDark) Color(0xFF0C0D12) else Color.White
+    val canvasBg = if (IsDark) Color.Black else Color.White
 
     Box(Modifier.fillMaxSize().background(canvasBg)) {
     Column(Modifier.fillMaxSize().background(canvasBg)) {
@@ -1772,7 +1772,7 @@ private fun CvWebHeader(
                             .width(224.dp)
                             .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(16.dp)),
                         shape = RoundedCornerShape(16.dp),
-                        containerColor = if (dark) Color(0xFF161923) else Color.White,
+                        containerColor = if (dark) Color(0xFF212121) else Color.White,
                         shadowElevation = 10.dp,
                     ) {
                         val itemText = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
@@ -1845,7 +1845,7 @@ private fun CvEmptyState(bottomPadding: androidx.compose.ui.unit.Dp, onSelectPro
     val dark = IsDark
     val titleColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
     val subColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
-    val cardBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+    val cardBg = if (dark) Color(0xFF212121) else Color(0xFFF8F8FA)
     val cardBorder = if (dark) Color(0xE627272A) else Color(0xE6E4E4E7)
     val iconBoxBg = if (dark) Color(0xE627272A) else Color.White
     val iconBoxBorder = if (dark) Color(0xFF3F3F46) else Color(0xCCE4E4E7)
@@ -1939,7 +1939,7 @@ private fun CvEmptyState(bottomPadding: androidx.compose.ui.unit.Dp, onSelectPro
 private fun CvPreviousStrip(items: List<PreviousCvItem>, onOpen: (PreviousCvItem) -> Unit) {
     val dark = IsDark
     val headerColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
-    val cardBg = if (dark) Color(0xFF131620) else Color.White
+    val cardBg = if (dark) Color(0xFF212121) else Color.White
     val cardBorder = if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
     val titleColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
     val subColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
@@ -2138,7 +2138,7 @@ private fun CvAssistantTurn(
 
         // G8-008: Interactive PDF attachment card
         turn.pdfAttachment?.let { att ->
-            val cardBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+            val cardBg = if (dark) Color(0xFF212121) else Color(0xFFF8F8FA)
             val cardBorder = if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
             val previewBg = if (dark) Color(0xFF27272A) else Color(0xB3E4E4E7)
             val previewFg = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
@@ -2370,7 +2370,7 @@ private fun CvComposerDock(
     onSend: () -> Unit,
 ) {
     val dark = IsDark
-    val wellBg = if (dark) Color(0xFF131620) else Color(0xFFF4F4F7)
+    val wellBg = if (dark) Color(0xFF212121) else Color(0xFFF4F4F7)
     val borderDefault = if (dark) Color(0xE627272A) else Color(0xE6E4E4E7)
     val borderFocused = Color(0x9910B981) // focus-within:border-emerald-500/60
     var focused by remember { mutableStateOf(false) }
@@ -2482,7 +2482,7 @@ private fun CvComposerDock(
                                 .clip(CircleShape)
                                 .background(
                                     if (canSend) (if (dark) Color.White else Color(0xFF18181B))
-                                    else (if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB)),
+                                    else (if (dark) Color(0xFF2F2F2F) else Color(0xFFE5E7EB)),
                                 )
                                 .clickable(enabled = canSend, onClick = onSend)
                                 .semantics { contentDescription = if (Lang.en) "Send" else "إرسال" },
@@ -2493,7 +2493,7 @@ private fun CvComposerDock(
                                 null,
                                 Modifier.size(16.dp),
                                 tint = if (canSend) (if (dark) Color(0xFF18181B) else Color.White)
-                                else (if (dark) Color(0xFF4B5563) else Color(0xFF9CA3AF)),
+                                else (if (dark) Color(0xFF8E8E8E) else Color(0xFF9CA3AF)),
                             )
                         }
 
@@ -3185,8 +3185,8 @@ private fun CvDetailsPane(
 ) {
     val dark = IsDark
     val rootBg = if (dark) Color(0xFF0E0F14) else Color.White
-    val headerBg = if (dark) Color(0xCC111827) else Color.White
-    val borderCol = if (dark) Color(0xCC1F2937) else Color(0xCCE5E7EB)
+    val headerBg = if (dark) Color(0xFF212121) else Color.White
+    val borderCol = if (dark) Color(0xFF3A3A3A) else Color(0xCCE5E7EB)
     val navBg = if (dark) Color(0x66030712) else Color(0x80F9FAFB)
     val formBg = if (dark) Color(0x6618181B) else Color.White
     val emerald600 = if (dark) Color(0xFF34D399) else Color(0xFF059669)
@@ -3315,7 +3315,7 @@ private fun CvDetailsPane(
                         maxLines = 1,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(if (active) Color(0x33FFFFFF) else (if (dark) Color(0xFF1F2937) else Color(0x99E5E7EB)))
+                            .background(if (active) Color(0x33FFFFFF) else (if (dark) Color(0xFF2F2F2F) else Color(0x99E5E7EB)))
                             .padding(horizontal = 6.dp, vertical = 1.dp),
                     )
                 }
@@ -3389,8 +3389,8 @@ private fun CvDetailInput(
 ) {
     val dark = IsDark
     var focused by remember { mutableStateOf(false) }
-    val bg = if (dark) Color(0xCC1F2937) else Color(0xCCF9FAFB)
-    val defaultBorder = if (dark) Color(0xCC374151) else Color(0xFFE5E7EB)
+    val bg = if (dark) Color(0xFF212121) else Color(0xCCF9FAFB)
+    val defaultBorder = if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB)
     val borderCol by animateColorAsState(
         if (focused) Color(0x9910B981) else defaultBorder,
         tween(150),
@@ -3496,9 +3496,9 @@ private fun CvDetailFormPane(
     val dark = IsDark
     val titleColor = if (dark) Color.White else Color(0xFF111827)
     val subColor = Color(0xFF6B7280)
-    val cardBg = if (dark) Color(0x661F2937) else Color(0x80F9FAFB)
-    val cardBorder = if (dark) Color(0xFF1F2937) else Color(0xFFE5E7EB)
-    val sepColor = if (dark) Color(0x99374151) else Color(0x99E5E7EB)
+    val cardBg = if (dark) Color(0xFF212121) else Color(0x80F9FAFB)
+    val cardBorder = if (dark) Color(0xFF2F2F2F) else Color(0xFFE5E7EB)
+    val sepColor = if (dark) Color(0xFF3A3A3A) else Color(0x99E5E7EB)
 
     // The photo picker returns asynchronously: always snapshot the LATEST cv so edits
     // made while the picker/decoder runs are not silently overwritten (finding 5.1).
@@ -3565,8 +3565,8 @@ private fun CvDetailFormPane(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (dark) Color(0x4D1F2937) else Color(0x80F9FAFB))
-                        .dashedBorder(if (dark) Color(0xFF374151) else Color(0xFFE5E7EB), radius = 16.dp, strokeWidth = 2.dp)
+                        .background(if (dark) Color(0xFF212121) else Color(0x80F9FAFB))
+                        .dashedBorder(if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB), radius = 16.dp, strokeWidth = 2.dp)
                         .clickable(enabled = bmp == null && !photoBusy) { pickPhoto.launch("image/*") }
                         .padding(24.dp),
                     contentAlignment = Alignment.Center,
@@ -3614,8 +3614,8 @@ private fun CvDetailFormPane(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(if (dark) Color(0xFF1F2937) else Color.White)
-                                        .border(1.dp, if (dark) Color(0xFF374151) else Color(0xFFE5E7EB), RoundedCornerShape(12.dp))
+                                        .background(if (dark) Color(0xFF2F2F2F) else Color.White)
+                                        .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB), RoundedCornerShape(12.dp))
                                         .clickable { mutate { it.put("showPhoto", !showPhoto) } }
                                         .padding(horizontal = 12.dp, vertical = 7.dp),
                                 ) {
@@ -3790,7 +3790,7 @@ private fun CvDetailFormPane(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .border(1.dp, if (dark) Color(0xFF1F2937) else Color(0xB3E5E7EB), RoundedCornerShape(12.dp))
+                            .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xB3E5E7EB), RoundedCornerShape(12.dp))
                             .clickable { mutate { it.put("summary", sample) } }
                             .padding(10.dp),
                     ) {
@@ -4043,8 +4043,8 @@ private fun CvDetailFormPane(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (dark) Color(0xFF1F2937) else Color.White)
-                                    .border(1.dp, if (dark) Color(0xFF374151) else Color(0xFFE5E7EB), RoundedCornerShape(12.dp))
+                                    .background(if (dark) Color(0xFF2F2F2F) else Color.White)
+                                    .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB), RoundedCornerShape(12.dp))
                                     .clickable { degMenuOpen = true }
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -4061,7 +4061,7 @@ private fun CvDetailFormPane(
                             DropdownMenu(
                                 expanded = degMenuOpen,
                                 onDismissRequest = { degMenuOpen = false },
-                                containerColor = if (dark) Color(0xFF161923) else Color.White,
+                                containerColor = if (dark) Color(0xFF212121) else Color.White,
                             ) {
                                 degOpts.forEach { id ->
                                     DropdownMenuItem(
@@ -4233,7 +4233,7 @@ private fun CvDetailFormPane(
                         .fillMaxWidth()
                         .heightIn(min = 60.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(if (dark) Color(0x801F2937) else Color(0xB3F9FAFB))
+                        .background(if (dark) Color(0xFF212121) else Color(0xB3F9FAFB))
                         .border(1.dp, cardBorder, RoundedCornerShape(16.dp))
                         .padding(12.dp),
                     contentAlignment = if (skillsList.isEmpty()) Alignment.CenterStart else Alignment.TopStart,
@@ -4304,12 +4304,12 @@ private fun CvDetailFormPane(
                                     .alpha(if (already) 0.55f else 1f)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(
-                                        if (already) (if (dark) Color(0xFF1F2937) else Color(0xFFF3F4F6))
-                                        else (if (dark) Color(0xFF111827) else Color.White),
+                                        if (already) (if (dark) Color(0xFF2F2F2F) else Color(0xFFF3F4F6))
+                                        else (if (dark) Color(0xFF212121) else Color.White),
                                     )
                                     .border(
                                         1.dp,
-                                        if (already) Color.Transparent else (if (dark) Color(0xFF374151) else Color(0xFFE5E7EB)),
+                                        if (already) Color.Transparent else (if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB)),
                                         RoundedCornerShape(10.dp),
                                     )
                                     .clickable(enabled = !already) { addSkill(sk) }
@@ -4387,8 +4387,8 @@ private fun CvDetailFormPane(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(12.dp))
-                                        .background(if (dark) Color(0xFF1F2937) else Color.White)
-                                        .border(1.dp, if (dark) Color(0xFF374151) else Color(0xFFE5E7EB), RoundedCornerShape(12.dp))
+                                        .background(if (dark) Color(0xFF2F2F2F) else Color.White)
+                                        .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB), RoundedCornerShape(12.dp))
                                         .clickable { levelMenuOpen = true }
                                         .padding(horizontal = 12.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -4400,7 +4400,7 @@ private fun CvDetailFormPane(
                                 DropdownMenu(
                                     expanded = levelMenuOpen,
                                     onDismissRequest = { levelMenuOpen = false },
-                                    containerColor = if (dark) Color(0xFF161923) else Color.White,
+                                    containerColor = if (dark) Color(0xFF212121) else Color.White,
                                 ) {
                                     CV_LANG_LEVEL_OPTS.forEach { (id, lbl) ->
                                         DropdownMenuItem(
@@ -5262,7 +5262,7 @@ private fun RealPdfViewerPane(
 ) {
     val ctx = LocalContext.current
     val dark = IsDark
-    val stageBg = if (dark) Color(0xFF181A20) else Color.White
+    val stageBg = if (dark) Color.Black else Color.White
     val toolbarBg = if (dark) Color(0xFF111318) else Color.White
     val borderCol = if (dark) Color(0x1AFFFFFF) else Color(0xFFE4E4E7)
     val emerald = if (dark) Color(0xFF34D399) else Color(0xFF059669)
@@ -5364,7 +5364,7 @@ private fun RealPdfViewerPane(
                     DropdownMenu(
                         expanded = templateMenuOpen,
                         onDismissRequest = { templateMenuOpen = false },
-                        containerColor = if (dark) Color(0xFF161923) else Color.White,
+                        containerColor = if (dark) Color(0xFF212121) else Color.White,
                     ) {
                         if (hasCustomTemplate && customTemplateName.isNotBlank()) {
                             DropdownMenuItem(
@@ -5748,7 +5748,7 @@ private fun RealPdfViewerPane(
     val ink = Color(0xFF0F172A)
     val sub = Color(0xFF475569)
     val sheetShape = RoundedCornerShape(2.dp)
-    Box(Modifier.fillMaxSize().background(if (dark) Color(0xFF181A20) else Color.White).verticalScroll(rememberScrollState()).padding(16.dp)) {
+    Box(Modifier.fillMaxSize().background(if (dark) Color.Black else Color.White).verticalScroll(rememberScrollState()).padding(16.dp)) {
         CompositionLocalProvider(LocalLayoutDirection provides if (ar) LayoutDirection.Rtl else LayoutDirection.Ltr) {
             Column(
                 Modifier

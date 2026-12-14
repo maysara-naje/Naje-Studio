@@ -490,9 +490,9 @@ fun LiveCallDraftBubbles(draft: LiveCallDraftState, modifier: Modifier = Modifie
         }
 
         if (hasAssistant) {
-            val aBg = if (dark) Color(0xE618181B) else Color(0xFFFAFAFA)
-            val aFg = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
-            val aBorder = if (dark) Color(0xFF27272A) else Color(0xCCE4E4E7)
+            val aBg = if (dark) Color(0xFF212121) else Color(0xFFFAFAFA)
+            val aFg = if (dark) Color.White else Color(0xFF18181B)
+            val aBorder = if (dark) Color(0xFF3A3A3A) else Color(0xCCE4E4E7)
             val aShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 4.dp)
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
@@ -1186,8 +1186,8 @@ fun NajeLiveCallOverlay(
         else -> if (en) "Go ahead" else "تفضل"
     }
 
-    val pillBg = if (dark) Color(0xE627272A) else Color(0xFFF4F4F5)
-    val pillFg = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val pillBg = if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5)
+    val pillFg = if (dark) Color.White else Color(0xFF18181B)
     val orangeActive = Color(0xFFF95700)
 
     Column(
@@ -1209,8 +1209,8 @@ fun NajeLiveCallOverlay(
                     .padding(bottom = 12.dp)
                     .shadow(8.dp, RoundedCornerShape(16.dp))
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (dark) Color(0xF218181B) else Color(0xF2FFFFFF))
-                    .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7), RoundedCornerShape(16.dp))
+                    .background(if (dark) Color(0xFF212121) else Color(0xF2FFFFFF))
+                    .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), RoundedCornerShape(16.dp))
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Row(
@@ -1744,8 +1744,8 @@ fun NajeLiveCallOverlay(
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-                val sheetBg = if (dark) Color(0xFF18181B) else Color(0xFFF4F4F6)
-                val cardBg = if (dark) Color(0xE627272A) else Color.White
+                val sheetBg = if (dark) Color(0xFF212121) else Color(0xFFF4F4F6)
+                val cardBg = if (dark) Color(0xFF2F2F2F) else Color.White
 
                 Column(
                     Modifier
@@ -1760,7 +1760,7 @@ fun NajeLiveCallOverlay(
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(40.dp, 5.dp).clip(CircleShape).background(if (dark) Color(0xFF3F3F46) else Color(0xFFD4D4D8)))
+                        Box(Modifier.size(40.dp, 5.dp).clip(CircleShape).background(if (dark) Color(0xFF3A3A3A) else Color(0xFFD4D4D8)))
                     }
                     Text(
                         if (en) "Voice Settings" else "إعدادات الصوت",

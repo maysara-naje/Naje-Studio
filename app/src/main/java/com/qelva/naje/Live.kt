@@ -1014,7 +1014,8 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
     var inLevel by mutableFloatStateOf(0f); var outLevel by mutableFloatStateOf(0f)
     /** G5-035: Real 5-bar equalizer levels driven by 256-pt FFT bins [1, 3, 5, 8, 12] + RMS. */
     var audioLevels by mutableStateOf(listOf(0.25f, 0.55f, 0.85f, 0.45f, 0.25f))
-    var seconds by mutableIntStateOf(0); var points by mutableDoubleStateOf(0.0); var low by mutableStateOf(false)
+    var seconds by mutableIntStateOf(0); var points by mutableDoubleStateOf(0.0); var remaining by mutableStateOf<Double?>(null); var low by mutableStateOf(false)
+    var lowSecondsLeft by mutableStateOf<Int?>(null); var endedInsufficient by mutableStateOf(false); @Volatile private var endedForInsufficient = false
     /** Server estimate (t424u): approximate points per minute from the live meter, and the stop payload. */
     var perMinute by mutableDoubleStateOf(0.0); var insufficient by mutableStateOf<Insufficient?>(null)
     var error by mutableStateOf<String?>(null); private var metered = false
@@ -1297,13 +1298,14 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                     override fun onMessage(w: WebSocket, t: String) {
                         if (!isCurrent(w)) return
                         val j = runCatching { JSONObject(t) }.getOrNull() ?: return
+                        if (liveIsInsufficientEndingFrame(j)) endedForInsufficient = true
                         sessionScope.launch(Dispatchers.Main.immediate) { onEvent(j) }
                     }
                     override fun onFailure(w: WebSocket, e: Throwable, r: Response?) {
                         if (!isCurrent(w)) return
                         // A dropped network mid-call: one quiet reconnect (new metered session) before giving up.
                         val curStatus = status
-                        if (liveShouldQuietReconnect(curStatus, retries, r == null)) {
+                        if (liveShouldQuietReconnect(curStatus, retries, r == null, endedForInsufficient)) {
                             retries++
                             socketGen.incrementAndGet()
                             connectTimeoutJob?.cancel()
@@ -1323,7 +1325,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                             }
                             return
                         }
-                        if (status != "ended") {
+                        if (status != "ended" && !endedForInsufficient) {
                             onMain {
                                 error = if (r?.code == 404) L("المكالمات المباشرة مش متاحة لسا.", "Live calls aren't available yet.") else L("انقطع الاتصال بالمكالمة.", "The call dropped.")
                             }
@@ -1380,6 +1382,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         "ready" -> {
             connectTimeoutJob?.cancel()
             perMinute = j.optDouble("points_per_minute", 0.0).takeIf { !it.isNaN() } ?: 0.0
+            j.optLiveDouble("balance_points")?.coerceAtLeast(0.0)?.let { remaining = it; LiveBalance.set(it) }
             resumeListeningState()
             if (muted || (activationMode == "ptt" && !isPttPressed)) {
                 ws?.send(JSONObject().put("type", "mute").put("on", true).toString())
@@ -1460,15 +1463,31 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         "interrupted" -> { thinkingTimeoutJob?.cancel(); stopAssistantWordStream(); while (play.tryReceive().isSuccess) {}; synchronized(trackLock) { runCatching { track?.run { pause(); flush(); play() } } }; outLevel = 0f; resumeListeningState() }
         "turn_complete" -> { thinkingTimeoutJob?.cancel(); outLevel = 0f; isUserSpeakingNow = false; resetSpeechCapture(); resumeListeningState(); correctLastUser() }
         "meter" -> {
-            val incomingSec = j.optInt("seconds", seconds)
-            val incomingPts = j.optDouble("points", points).takeIf { !it.isNaN() } ?: points
-            val reading = liveMeterAfterReconnect(reconnectCarrySeconds, reconnectCarryPoints, incomingSec, incomingPts)
-            seconds = reading.seconds
-            points = reading.points
-            metered = true
+            val m = parseLiveMeterFrame(j, seconds, points)
+            val reading = liveMeterAfterReconnect(reconnectCarrySeconds, reconnectCarryPoints, m.seconds, m.points)
+            seconds = reading.seconds; points = reading.points; metered = true
+            m.balancePoints?.let { remaining = it; LiveBalance.set(it) }
+            m.pointsPerMinute?.let { perMinute = it }
         }
-        "low_balance" -> { low = true; Insufficient.parse(j)?.let { insufficient = it; PayGate.reason = it } }
-        "ending", "error" -> { if (j.optStr("type") == "error") error = brand(j.optStr("message", L("صار خطأ.", "Something went wrong."))); stop() }
+        "low_balance" -> {
+            low = true
+            val lb = parseLiveLowBalanceFrame(j)
+            lb.balancePoints?.let { remaining = it; LiveBalance.set(it) }
+            lb.secondsLeft?.let { lowSecondsLeft = it }
+            Insufficient.parse(j)?.let { insufficient = it; PayGate.reason = it }
+        }
+        "ending", "error" -> {
+            if (liveIsInsufficientEndingFrame(j)) {
+                endedForInsufficient = true; endedInsufficient = true; low = true
+                j.optLiveDouble("balance_points")?.coerceAtLeast(0.0)?.let { remaining = it; LiveBalance.set(it) }
+                Insufficient.parse(j)?.let { insufficient = it; PayGate.reason = it }
+                PayGate.show = true
+                stop(keepTranscript = true)
+            } else {
+                if (j.optStr("type") == "error") error = brand(j.optStr("message", L("صار خطأ.", "Something went wrong.")))
+                stop()
+            }
+        }
     } }
 
     private fun startSpeechCapture(now: Long) {
@@ -2197,12 +2216,12 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
         ws?.send(JSONObject().put("type", "interrupt").toString())
     }
 
-    fun stop() {
+    fun stop(keepTranscript: Boolean = false) {
         if (!stopped.compareAndSet(false, true)) return
         socketGen.incrementAndGet()
         connectTimeoutJob?.cancel()
         thinkingTimeoutJob?.cancel()
-        stopAssistantWordStream(clearText = true)
+        stopAssistantWordStream(clearText = !keepTranscript)
         resetSpeechCapture()
         synchronized(recLock) { runCatching { rec?.stop() } }
         synchronized(trackLock) { runCatching { track?.pause() } }
@@ -2270,7 +2289,8 @@ private fun liveSpinAngle(still: Boolean, durationMs: Int, label: String): State
     NajeOrb(status, { inLevel }, { outLevel }, size)
 
 @Composable fun NajeOrb(status: String, inLevel: () -> Float, outLevel: () -> Float, size: Dp = 200.dp) {
-    val calm = LocalStill.current || reducedMotion()
+    val dark = IsDark
+    val calm = dark || LocalStill.current || reducedMotion()
     val idle = livePulseAlpha(calm || status == "thinking" || status == "muted", 0f, 1f, 2400, "orb_idle")
     val thinkPulse = livePulseAlpha(calm || status != "thinking", 0f, 1f, 900, "orb_think")
     val spin = liveSpinAngle(calm, 9000, "orb_spin")
@@ -2284,6 +2304,19 @@ private fun liveSpinAngle(still: Boolean, durationMs: Int, label: String): State
         val spinV = spin.value
         val r0 = this.size.minDimension / 2 * .56f; val c = center
         val r = r0 * (1f + (if (calm) 0f else if (status == "thinking") thinkV * .045f else idleV * .025f) + (if (status == "speaking") out * .18f else 0f))
+        if (dark) {
+            drawCircle(Color(0xFF2F2F2F), r, c)
+            if (status == "listening" && inl > .03f) for (k in 1..2) {
+                drawCircle(Color(0xFFAFAFAF), r * (1f + k * .13f + inl * .1f), c, style = Stroke(1.25.dp.toPx()))
+            }
+            if (status == "speaking" && out > .03f) {
+                drawCircle(Color(0xFFAFAFAF), r * (1.08f + out * .12f), c, style = Stroke(1.25.dp.toPx()))
+            }
+            if (status == "connecting" || status == "idle" || status == "reconnecting") {
+                drawArc(Color(0xFFAFAFAF), 0f, 60f, false, Offset(c.x - r * 1.16f, c.y - r * 1.16f), androidx.compose.ui.geometry.Size(r * 2.32f, r * 2.32f), style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round))
+            }
+            return@Canvas
+        }
         // your voice: two thin rings that open outward with mic level
         if (status == "listening" && inl > .03f) for (k in 1..2) drawCircle(ink.copy(alpha = (.22f - k * .07f) * (inl * 2).coerceAtMost(1f)), r * (1f + k * .13f + inl * .1f), c, style = Stroke(1.25.dp.toPx()))
         // G5-041: thinking state halo & dual orbiting arcs
@@ -4016,16 +4049,16 @@ private fun LiveVoiceSettingsSheet(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         val callDialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val dark = IsDark
         SideEffect {
             callDialogWindow?.let { win ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    runCatching { win.setBackgroundBlurRadius(if (showSettingsSheet || showVideoMenu) 6 else 0) }
+                    runCatching { win.setBackgroundBlurRadius(if (!dark && (showSettingsSheet || showVideoMenu)) 6 else 0) }
                 }
             }
         }
         val screenWidthDp = LocalConfiguration.current.screenWidthDp
         val small = LocalConfiguration.current.screenHeightDp < 720
-        val dark = IsDark
         val headerSpoken = remember(studioInput, s.liveTranscript) {
             spokenTextFromVoiceScript(if (s.liveTranscript.isNotBlank()) s.liveTranscript else studioInput)
         }
@@ -4085,16 +4118,20 @@ private fun LiveVoiceSettingsSheet(
                     WIconBtn(Icons.Outlined.KeyboardArrowDown, L("تصغير وإنهاء", "Close"), size = 36.dp, glyph = 22.dp, tint = Ink) { finish() }
                     Column(Modifier.weight(1f).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(L("ناجي", "NAJE"), color = Ink, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        // G5-046: Top summary info line (tabular-nums xs zinc-500, tier · mode (with names) · chars · ≈sec · cost.toFixed(2) نقطة)
-                        Text(
-                            text = headerSummaryText,
-                            color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(fontFeatureSettings = "tnum"),
-                        )
+                        if (started) {
+                            LiveCreditBadge(used = s.points, remaining = s.remaining, low = s.low)
+                        } else {
+                            // G5-046: Top summary info line (tabular-nums xs zinc-500, tier · mode (with names) · chars · ≈sec · cost.toFixed(2) نقطة)
+                            Text(
+                                text = headerSummaryText,
+                                color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         if (started) {
@@ -4113,8 +4150,9 @@ private fun LiveVoiceSettingsSheet(
                     }
                 }
                 s.insufficient?.let { ins -> InsufficientCard(ins, Modifier.padding(vertical = 6.dp)) }
-                if (s.low && s.insufficient == null) Text(L("الرصيد قرب يخلص", "Balance is almost out"), color = EndRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.clip(CircleShape).background(EndRed.copy(alpha = .08f)).padding(12.dp, 5.dp))
+                if ((s.low || s.endedInsufficient) && s.insufficient == null) {
+                    LiveLowBalanceNotice(secondsLeft = s.lowSecondsLeft, modifier = Modifier.padding(top = 4.dp))
+                }
                 Spacer(Modifier.weight(if (!started) .16f else .45f))
                 NajeOrb(
                     if (started) (if (s.muted) "muted" else s.status) else "idle",
@@ -4226,7 +4264,7 @@ private fun LiveVoiceSettingsSheet(
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(if (dark) Color(0xFF131620) else Color(0xFFF8F8FA))
+                                        .background(if (dark) Color(0xFF212121) else Color(0xFFF8F8FA))
                                         .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(10.dp))
                                         .clickable { showVoiceStudio = true }
                                         .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -4273,7 +4311,7 @@ private fun LiveVoiceSettingsSheet(
                                 }
                             } else {
                                 val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
-                                val cardBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+                                val cardBg = if (dark) Color(0xFF212121) else Color(0xFFF8F8FA)
                                 val spk1VoiceAr = VOICES.firstOrNull { it.id.equals(speaker1Voice, ignoreCase = true) }?.ar ?: speaker1Voice
                                 val spk2VoiceAr = VOICES.firstOrNull { it.id.equals(speaker2Voice, ignoreCase = true) }?.ar ?: speaker2Voice
                                 Row(
@@ -4757,7 +4795,7 @@ fun DualSpeakersSetupModal(
     val cardRadius = if (isWide) 24.dp else 16.dp
     val cardShape = RoundedCornerShape(cardRadius)
 
-    val modalBg = if (dark) Color(0xFF131620) else Color.White
+    val modalBg = if (dark) Color(0xFF212121) else Color.White
     val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
     val headerBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7).copy(alpha = 0.80f)
     val iconTileBg = if (dark) Color.White else Color(0xFF18181B)
@@ -4773,7 +4811,7 @@ fun DualSpeakersSetupModal(
         SideEffect {
             dialogWindow?.let { win ->
                 win.setDimAmount(0f)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (!dark && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     runCatching { win.setBackgroundBlurRadius(8) }
                 }
             }
@@ -5283,7 +5321,7 @@ private fun NajeVoiceSelect(
     val fieldBg = if (dark) Color(0xFF09090B) else Color.White
     val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
     val textColor = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)
-    val menuBg = if (dark) Color(0xFF131620) else Color.White
+    val menuBg = if (dark) Color(0xFF212121) else Color.White
 
     Box(modifier = modifier) {
         Row(
@@ -5589,10 +5627,11 @@ fun VoiceStudioSettingsDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        val darkModal = IsDark
         SideEffect {
             dialogWindow?.let { win ->
                 win.setDimAmount(0.4f)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                if (!darkModal && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     runCatching { win.setBackgroundBlurRadius(8) }
                 }
             }
@@ -5607,10 +5646,12 @@ fun VoiceStudioSettingsDialog(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .shadow(
-                        elevation = 24.dp,
-                        ambientColor = Color.Black.copy(alpha = 0.25f),
-                        spotColor = Color.Black.copy(alpha = 0.35f),
+                    .then(
+                        if (darkModal) Modifier else Modifier.shadow(
+                            elevation = 24.dp,
+                            ambientColor = Color.Black.copy(alpha = 0.25f),
+                            spotColor = Color.Black.copy(alpha = 0.35f),
+                        ),
                     ),
             ) {
                 VoiceStudioSettingsScreen(
@@ -5724,13 +5765,13 @@ fun VoiceStudioSettingsScreen(
         }
     }
 
-    val pageBg = if (dark) Color(0xFF0C0D10) else Color.White
-    val sectionBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
-    val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
-    val titleColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
-    val mutedColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
+    val pageBg = if (dark) Color.Black else Color.White
+    val sectionBg = if (dark) Color(0xFF212121) else Color(0xFFF8F8FA)
+    val borderZinc = if (dark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
+    val titleColor = if (dark) Color.White else Color(0xFF18181B)
+    val mutedColor = if (dark) Color(0xFFAFAFAF) else Color(0xFF71717A)
     val primaryBg = if (dark) Color.White else Color(0xFF18181B)
-    val primaryFg = if (dark) Color(0xFF18181B) else Color.White
+    val primaryFg = if (dark) Color.Black else Color.White
     val selectedVoiceAr = allVoices.firstOrNull { it.id.equals(selectedVoice, ignoreCase = true) }?.ar ?: selectedVoice
 
     CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
@@ -6266,7 +6307,7 @@ fun VoiceEngineTierSection(
     modifier: Modifier = Modifier,
 ) {
     val dark = IsDark
-    val sectionBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+    val sectionBg = if (dark) Color(0xFF212121) else Color(0xFFF8F8FA)
     val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
     val titleColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
 
@@ -6496,7 +6537,7 @@ fun VoiceSpeakerModeSection(
     modifier: Modifier = Modifier,
 ) {
     val dark = IsDark
-    val sectionBg = if (dark) Color(0xFF131620) else Color(0xFFF8F8FA)
+    val sectionBg = if (dark) Color(0xFF212121) else Color(0xFFF8F8FA)
     val cardBg = if (dark) Color(0xFF09090B) else Color.White
     val borderZinc = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
     val activeBorder = if (dark) Color(0xFFE4E4E7) else Color(0xFF18181B)
@@ -6816,7 +6857,7 @@ private fun NajeDeliverySelect(
     val openBorder = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
     val textColor = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
     val menuTextColor = if (dark) Color(0xFFE4E4E7) else Color(0xFF3F3F46)
-    val menuBg = if (dark) Color(0xFF131620) else Color.White
+    val menuBg = if (dark) Color(0xFF212121) else Color.White
     val chevronRot by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = tween(durationMillis = if (reducedMotion()) 0 else 200),

@@ -992,8 +992,8 @@ fun ThinkingSearchTimelineSection(
     val railLine = if (dark) Color(0xFF27272A) else Color(0xFFE5E3DD)
     val headingCol = if (dark) Color(0xFFFAF9F5) else Color(0xFF141413)
     val subCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
-    val rowBg = if (dark) Color(0xFF1E1E21) else Color(0xFFF4F3EF)
-    val rowBorder = if (dark) Color(0xFF2E2E33) else Color(0xFFE6E4DE)
+    val rowBg = if (dark) Color(0xFF212121) else Color(0xFFF4F3EF)
+    val rowBorder = if (dark) Color(0xFF3A3A3A) else Color(0xFFE6E4DE)
 
     val uniqueCount = remember(sources) { uniqueSiteCount(sources) }
     val headerText = remember(uniqueCount, isStreaming, en) {
@@ -1225,12 +1225,12 @@ fun SearchSourcesBottomSheet(
     val siteCount = remember(sources) { uniqueSiteCount(sources) }
     val countLabel = remember(siteCount, en) { formatSitesChipLabel(siteCount, en) }
 
-    val sheetBg = if (dark) Color(0xFF161615) else Color(0xFFFAF9F5)
-    val dividerCol = if (dark) Color(0xB327272A) else Color(0x99E4E4E7)
-    val headingCol = if (dark) Color(0xFFFAF9F5) else Color(0xFF141413)
-    val subCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
-    val cardBg = if (dark) Color(0xFF1E1E21) else Color.White
-    val cardBorder = if (dark) Color(0xFF2E2E33) else Color(0xFFE6E4DE)
+    val sheetBg = if (dark) Color(0xFF212121) else Color(0xFFFAF9F5)
+    val dividerCol = if (dark) Color(0xFF3A3A3A) else Color(0x99E4E4E7)
+    val headingCol = if (dark) Color.White else Color(0xFF141413)
+    val subCol = if (dark) Color(0xFFAFAFAF) else Color(0xFF71717A)
+    val cardBg = if (dark) Color(0xFF2F2F2F) else Color.White
+    val cardBorder = if (dark) Color(0xFF3A3A3A) else Color(0xFFE6E4DE)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1244,7 +1244,7 @@ fun SearchSourcesBottomSheet(
                     .width(40.dp)
                     .height(4.dp)
                     .clip(CircleShape)
-                    .background(if (dark) Color(0xFF3F3F46) else Color(0xFFD4D4D8)),
+                    .background(if (dark) Color(0xFF3A3A3A) else Color(0xFFD4D4D8)),
             )
         },
     ) {

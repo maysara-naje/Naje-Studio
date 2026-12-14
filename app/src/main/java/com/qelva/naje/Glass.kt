@@ -20,6 +20,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -40,60 +41,59 @@ enum class NajeGlassVariant { BASE, BAR, WELL, INPUT, STATS_CARD, STATS, NOTIFIC
 
 /**
  * v2 glass & `.naje-reply-glass` / `@utility naje-glass-card(-lg)` / `.purple-glass-card` system (index.css).
- * Fill stays translucent so the canvas shows through; the 1px top inset specular highlight, hairline
- * border, and layered outer shadow separate glass cards from the canvas beneath them.
+ * Light mode retains its frosted appearance; dark mode uses opaque neutral surfaces.
  */
 object Glass {
     // Exact `.naje-reply-glass` rgba values (index.css lines 288–308).
-    val fill @Composable get() = if (IsDark) Color(0xB813151C) else Color(0xC7FFFFFF)
-    val edge @Composable get() = if (IsDark) Color(0x18FFFFFF) else Color(0xE0E4E4E7)
-    val insetHighlight @Composable get() = if (IsDark) Color(0x11FFFFFF) else Color(0xEBFFFFFF)
+    val fill @Composable get() = if (IsDark) Color(0xFF212121) else Color(0xC7FFFFFF)
+    val edge @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xE0E4E4E7)
+    val insetHighlight @Composable get() = if (IsDark) Color.Transparent else Color(0xEBFFFFFF)
     val rim @Composable get(): Brush = if (IsDark)
-        Brush.linearGradient(listOf(Color.White.copy(alpha = .14f), Color(0x18FFFFFF)))
+        SolidColor(Color(0xFF3A3A3A))
     else
         Brush.linearGradient(listOf(Color(0xEBFFFFFF), Color(0xE0E4E4E7)))
 
     // `@utility naje-glass-card` & `@utility naje-glass-card-lg` (index.css lines 217–223, 279–285).
-    val cardFill @Composable get() = if (IsDark) Color(0xE618181B) else Color.White
-    val cardEdge @Composable get() = if (IsDark) Color(0x14FFFFFF) else Color(0xE6E4E4E7)
-    val cardLgFill @Composable get() = if (IsDark) Color(0xF218181B) else Color(0xF2FFFFFF)
-    val cardLgEdge @Composable get() = if (IsDark) Color(0x1AFFFFFF) else Color(0xE6E4E4E7)
+    val cardFill @Composable get() = if (IsDark) Color(0xFF212121) else Color.White
+    val cardEdge @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7)
+    val cardLgFill @Composable get() = if (IsDark) Color(0xFF212121) else Color(0xF2FFFFFF)
+    val cardLgEdge @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7)
 
     // `.naje-reply-glass-bar`, `-well`, `-input` sub-surfaces (index.css lines 310–338).
-    val replyBarFill @Composable get() = if (IsDark) Color(0x09FFFFFF) else Color(0xADF4F5F8)
-    val replyBarEdge @Composable get() = if (IsDark) Color(0x14FFFFFF) else Color(0xC7E4E4E7)
-    val replyWellFill @Composable get() = if (IsDark) Color(0x0BFFFFFF) else Color(0xA6F4F5F8)
-    val replyWellEdge @Composable get() = if (IsDark) Color(0x16FFFFFF) else Color(0xD9E4E4E7)
-    val replyInputFill @Composable get() = if (IsDark) Color(0x9E0C0D12) else Color(0xD1FFFFFF)
-    val replyInputEdge @Composable get() = if (IsDark) Color(0x1CFFFFFF) else Color(0xE6E4E4E7)
-    val replySubInset @Composable get() = if (IsDark) Color(0x0DFFFFFF) else Color(0xB8FFFFFF)
+    val replyBarFill @Composable get() = if (IsDark) Color(0xFF212121) else Color(0xADF4F5F8)
+    val replyBarEdge @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xC7E4E4E7)
+    val replyWellFill @Composable get() = if (IsDark) Color(0xFF212121) else Color(0xA6F4F5F8)
+    val replyWellEdge @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xD9E4E4E7)
+    val replyInputFill @Composable get() = if (IsDark) Color(0xFF2F2F2F) else Color(0xD1FFFFFF)
+    val replyInputEdge @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7)
+    val replySubInset @Composable get() = if (IsDark) Color.Transparent else Color(0xB8FFFFFF)
 
     // `.purple-glass-card` & `.purple-glass-stats` (index.css lines 196–215).
     val statsCardFill @Composable get() = RoomPaletteNow.card
     val statsCardEdge @Composable get() = RoomPaletteNow.line
-    val statsCardDarkShadow = Color(0x73000000) // rgba(0, 0, 0, 0.45)
+    val statsCardDarkShadow = Color.Transparent
 
     // `.naje-notifications-panel` (index.css lines 230–252).
-    val notificationsPanelFill @Composable get() = if (IsDark) Color(0xFF18181B) else Color.White
-    val notificationsPanelBorder @Composable get() = if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)
-    val notificationsPanelDivider @Composable get() = if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)
-    val notificationsPanelShadow @Composable get() = if (IsDark) Color(0x80000000) else Color(0x1F000000) // rgba(0,0,0,0.5) / rgba(0,0,0,0.12)
+    val notificationsPanelFill @Composable get() = if (IsDark) Color(0xFF212121) else Color.White
+    val notificationsPanelBorder @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
+    val notificationsPanelDivider @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
+    val notificationsPanelShadow @Composable get() = if (IsDark) Color.Transparent else Color(0x1F000000)
     val notificationsPanelBlurRadius: Dp = 24.dp
 
     // Light chats use a flat #FFFFFF canvas so cards and the composer can contrast against it.
     val canvas @Composable get(): Brush = if (IsDark)
-        Brush.verticalGradient(listOf(Color(0xFF0C0D10), Color(0xFF09090B), Color(0xFF050507)))
+        SolidColor(Color.Black)
     else
         Brush.verticalGradient(listOf(Color.White, Color.White))
 
     // Theme tokens: cards & idle mode chips #F9F9F9 / #E4E4E7, composer solid white / #D4D4D8 + soft elevation.
-    val composerFill @Composable get() = if (IsDark) Color(0xDB161822) else Color.White
-    val composerBorder @Composable get() = if (IsDark) Color(0x2EFFFFFF) else Color(0xFFD4D4D8)
-    val composerFocusBorder @Composable get() = if (IsDark) Color(0x54FFFFFF) else Color(0xFFA1A1AA)
-    val emptyCardFill @Composable get() = if (IsDark) Color(0xFF171923) else Color(0xFFF9F9F9)
-    val emptyCardBorder @Composable get() = if (IsDark) Color(0xFF2B2E3B) else Color(0xFFE4E4E7)
+    val composerFill @Composable get() = if (IsDark) Color(0xFF2F2F2F) else Color.White
+    val composerBorder @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xFFD4D4D8)
+    val composerFocusBorder @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xFFA1A1AA)
+    val emptyCardFill @Composable get() = if (IsDark) Color(0xFF212121) else Color(0xFFF9F9F9)
+    val emptyCardBorder @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
     // Unselected composer mode-chip fill. Selected (dark ink) stays in each switcher.
-    val modeChipFill @Composable get() = if (IsDark) Color(0xCC131620) else Color(0xFFF9F9F9)
+    val modeChipFill @Composable get() = if (IsDark) Color(0xFF212121) else Color(0xFFF9F9F9)
 }
 
 fun Modifier.najeCanvas(): Modifier = composed { background(Glass.canvas) }
@@ -108,7 +108,7 @@ val LocalNajeScreenBg = staticCompositionLocalOf<Color?> { null }
 /**
  * Composer / prompt box: fully opaque fill, light attached shadow, no translucent ring or glow.
  * Shadow uses the same corner radius with clip=false, then the fill is clipped to that shape.
- * Light fill is #F9F9F9. Dark fill is the previous composer tone made opaque (#161822).
+ * Light fill is #F9F9F9. Dark fill is flat #2F2F2F.
  */
 fun Modifier.najeComposerBox(radius: Dp = 24.dp, focused: Boolean = false): Modifier = composed {
     // Web TextChatPanel.tsx composer card: bg-[#f4f4f7] dark:bg-[#131620], border-zinc-200/90 dark:border-zinc-800/90
@@ -116,19 +116,19 @@ fun Modifier.najeComposerBox(radius: Dp = 24.dp, focused: Boolean = false): Modi
     // (dark 0 4px 24px rgba(0,0,0,.45) + 0 1px 4px rgba(0,0,0,.3)).
     val dark = IsDark
     val shape = RoundedCornerShape(radius)
-    val fill = if (dark) Color(0xFF131620) else Color(0xFFF4F4F7)
+    val fill = if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F7)
     val border = when {
-        focused && dark -> Color(0xFF52525B)
+        focused && dark -> Color(0xFF3A3A3A)
         focused -> Color(0xFFA1A1AA)
-        dark -> Color(0xE627272A)
+        dark -> Color(0xFF3A3A3A)
         else -> Color(0xE6E4E4E7)
     }
     shadow(
-        elevation = if (dark) 12.dp else 10.dp,
+        elevation = if (dark) 0.dp else 10.dp,
         shape = shape,
         clip = false,
-        ambientColor = if (dark) Color(0x73000000) else Color(0x0A000000),
-        spotColor = if (dark) Color(0x73000000) else Color(0x14000000),
+        ambientColor = if (dark) Color.Transparent else Color(0x0A000000),
+        spotColor = if (dark) Color.Transparent else Color(0x14000000),
     )
         .clip(shape)
         .background(fill)
@@ -158,11 +158,7 @@ fun Modifier.najeComposerSurround(): Modifier = composed {
             val h = if (rootH > 1f) rootH else size.height
             val y = if (top.isNaN()) (h - size.height).coerceAtLeast(0f) else top
             val brush = if (dark) {
-                Brush.verticalGradient(
-                    listOf(Color(0xFF0C0D10), Color(0xFF09090B), Color(0xFF050507)),
-                    startY = -y,
-                    endY = h - y,
-                )
+                SolidColor(Color.Black)
             } else {
                 Brush.verticalGradient(
                     0f to Color.White,
@@ -198,13 +194,13 @@ fun Modifier.najeEmptyCard(
 ): Modifier = composed {
     val dark = IsDark
     val shape = RoundedCornerShape(radius)
-    shadow(
+    (if (dark) Modifier else shadow(
         elevation = if (dark) 8.dp else 6.dp,
         shape = shape,
         clip = false,
         ambientColor = if (dark) Color(0x88000000) else Color(0x160F172A),
         spotColor = if (dark) Color(0xA6000000) else Color(0x220F172A),
-    )
+    ))
         .clip(shape)
         .background(Glass.emptyCardFill)
         .border(1.dp, borderTint ?: Glass.emptyCardBorder, shape)
@@ -236,7 +232,13 @@ fun Modifier.najeGlass(
     val shape = RoundedCornerShape(radius)
     val dark = IsDark
 
-    when (variant) {
+    if (dark) {
+        val fill = when (variant) {
+            NajeGlassVariant.BASE, NajeGlassVariant.BAR, NajeGlassVariant.WELL, NajeGlassVariant.NOTIFICATIONS_PANEL -> Color(0xFF212121)
+            else -> Color(0xFF2F2F2F)
+        }
+        clip(shape).background(fill).border(1.dp, Color(0xFF3A3A3A), shape)
+    } else when (variant) {
         NajeGlassVariant.BASE -> {
             // Hardware blur lives on the drawer (API 31+). Below that, a denser sheet reads as glass instead of a washed card.
             val frosted = android.os.Build.VERSION.SDK_INT >= 31
@@ -248,7 +250,7 @@ fun Modifier.najeGlass(
             val edge by animateColorAsState(Glass.edge, tween(200), label = "najeGlassEdge")
             val topGloss = Glass.insetHighlight
             val fallback = if (dark)
-                Brush.verticalGradient(listOf(Color(0xE813151C), Color(0xE00C0D12)))
+                SolidColor(Color(0xFF2F2F2F))
             else
                 Brush.verticalGradient(listOf(Color(0xF0FFFFFF), Color(0xE6F4F5F8)))
 
@@ -353,18 +355,19 @@ fun Modifier.najeGlassCard(radius: Dp = 16.dp, solid: Boolean = false): Modifier
     val shape = RoundedCornerShape(radius)
     val dark = IsDark
     val fill by animateColorAsState(
-        if (solid) (if (dark) Color(0xFF18181B) else Color.White) else Glass.cardFill,
+        if (solid) (if (dark) Color(0xFF212121) else Color.White) else Glass.cardFill,
         tween(200),
         label = "glassCardFill",
     )
     val edge by animateColorAsState(Glass.cardEdge, tween(200), label = "glassCardEdge")
-    shadow(
+    val card = if (dark) Modifier else shadow(
         elevation = if (dark) 6.dp else 3.dp,
         shape = shape,
         clip = false,
         ambientColor = if (dark) Color(0x59000000) else Color(0x0A000000),
         spotColor = if (dark) Color(0x59000000) else Color(0x0F000000),
-    ).clip(shape).background(fill).border(1.dp, edge, shape)
+    )
+    card.clip(shape).background(fill).border(1.dp, edge, shape)
 }
 
 /**
@@ -375,18 +378,19 @@ fun Modifier.najeGlassCardLg(radius: Dp = 24.dp, solid: Boolean = false): Modifi
     val shape = RoundedCornerShape(radius)
     val dark = IsDark
     val fill by animateColorAsState(
-        if (solid) (if (dark) Color(0xFF18181B) else Color.White) else Glass.cardLgFill,
+        if (solid) (if (dark) Color(0xFF212121) else Color.White) else Glass.cardLgFill,
         tween(200),
         label = "glassCardLgFill",
     )
     val edge by animateColorAsState(Glass.cardLgEdge, tween(200), label = "glassCardLgEdge")
-    shadow(
+    val card = if (dark) Modifier else shadow(
         elevation = if (dark) 8.dp else 4.dp,
         shape = shape,
         clip = false,
         ambientColor = if (dark) Color(0x66000000) else Color(0x0A0F172A),
         spotColor = if (dark) Color(0x80000000) else Color(0x140F172A),
-    ).clip(shape).background(fill).insetTopHighlight(Glass.insetHighlight).border(1.dp, edge, shape)
+    )
+    card.clip(shape).background(fill).then(if (dark) Modifier else Modifier.insetTopHighlight(Glass.insetHighlight)).border(1.dp, edge, shape)
 }
 
 /**

@@ -1216,11 +1216,11 @@ private data class AgentColors(
 @Composable
 private fun agentColors(onDark: Boolean = false): AgentColors = if (onDark) {
     AgentColors(
-        card = Color(0xFF161619),
-        well = Color(0xFF1F1F24),
-        line = Color.White.copy(alpha = 0.12f),
-        ink = Color(0xFFF4F4F5),
-        muted = Color.White.copy(alpha = 0.64f),
+        card = Color(0xFF212121),
+        well = Color(0xFF2F2F2F),
+        line = Color(0xFF3A3A3A),
+        ink = Color.White,
+        muted = Color(0xFFAFAFAF),
         accent = Color(0xFF8B9DFF),
         ok = Color(0xFF34D399),
         bad = Color(0xFFF87171),

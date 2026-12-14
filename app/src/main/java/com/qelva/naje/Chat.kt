@@ -202,6 +202,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     val msgs = remember { mutableStateListOf<Msg>().apply { addAll(if (chatIdIn != null) Local.load(ctx, chatIdIn).also { SearchSourcesStore.restoreChat(ctx, chatIdIn, it) } else sample) } }
     var loading by remember { mutableStateOf(remoteId != null && msgs.isEmpty()) }
     var input by remember { mutableStateOf(draft) }
+    LaunchedEffect(studio?.id, StudioPrefill.revision) {
+        studio?.id?.let { id -> StudioPrefill.consume(id)?.let { input = it; ComposerFocus.request() } }
+    }
     CollectImageEdits { t -> input = if (input.isBlank()) t else input.trimEnd() + "\n" + t }
     val isBuild = studio?.id == "build"
     val isAgent = studio?.id == "agent"
@@ -2070,6 +2073,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     Text(dayLabel(m.at), Modifier.fillMaxWidth().padding(vertical = 6.dp), color = Muted, fontSize = 12.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 }
                 CompositionLocalProvider(LocalMsgId provides m.id,
+                    LocalPreviousAssistantText provides rememberPreviousAssistantDeliverable(msgs, i),
                     LocalQueuedActions provides rememberQueuedActions(msgs, steer, held,
                         onStop = { stopTurnNow() },
                         sendNow = { text -> send(text) })) {
@@ -2416,7 +2420,7 @@ fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit, previ
     if (studio?.id == "build") { BuildEmptyHome(modifier, preview); return }
     if (studio?.id == "developer") { DevEmptyChat(modifier, pick, onZip); return }
     // Copied from the website's empty chat (TextChatPanel.tsx): centered serif greeting, muted subtitle, rounded suggestion chips that wrap.
-    val chipBg = if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA)
+    val chipBg = if (IsDark) Color(0xFF212121) else Color(0xFFF8F8FA)
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(studio?.name ?: tr(R.string.s_a1c067e9), color = Ink, fontSize = 28.sp, fontWeight = FontWeight.Normal, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Text(studio?.desc ?: tr(R.string.s_01735082), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
@@ -2474,7 +2478,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     }
     val galLauncher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia()) { uris -> if (uris.isNotEmpty()) onAttachUris?.invoke(uris) ?: onAttach() }
     val fileLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) onAttachUris?.invoke(it) ?: onAttach() }
-    val inkOn = W.ink; val mute = W.muted
+    val inkOn = W.ink; val mute = if (IsDark) Color(0xFF8E8E8E) else W.muted
     val dictation = rememberNajeDictation(input, onInput)
     val hasInterim = dictation.interimText.isNotBlank()
     val displayInput = if (hasInterim) joinDictationText(input, dictation.interimText) else input
@@ -2551,9 +2555,9 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                     val sendKbd = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
                     PopSwap(face) {
                     val sendShape = if (buildBox) RoundedCornerShape(12.dp) else CircleShape
-                    val sendBg = W.ink
-                    val sendFg = W.inverse
-                    Box(Modifier.size(36.dp).pressScale(.92f).clip(sendShape).background(if (showStop) sendBg else if (showTalk || ready) sendBg else if (buildBox) (if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)) else W.zinc300).clickable(enabled = showStop || showTalk || ready) {
+                    val sendBg = if (IsDark) Color(0xFF2F2F2F) else W.ink
+                    val sendFg = if (IsDark) Color.White else W.inverse
+                    Box(Modifier.size(36.dp).pressScale(.92f).clip(sendShape).background(if (showStop) sendBg else if (showTalk || ready) sendBg else if (buildBox) (if (IsDark) Color(0xFF212121) else Color(0xFFE4E4E7)) else W.zinc300).clickable(enabled = showStop || showTalk || ready) {
                         when {
                             showStop -> onStop?.invoke()
                             showTalk -> LiveCall.open = true
@@ -2586,8 +2590,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                     .size(36.dp)
                                     .graphicsLayer { scaleX = micScale; scaleY = micScale }
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(if (micActive) Color(0xFFEF4444) else (if (IsDark) Color(0xFF18181B) else Color.White))
-                                    .border(1.dp, if (micActive) Color(0xFFEF4444) else (if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)), RoundedCornerShape(12.dp))
+                                    .background(if (micActive) Color(0xFFEF4444) else (if (IsDark) Color(0xFF2F2F2F) else Color.White))
+                                    .border(1.dp, if (micActive) Color(0xFFEF4444) else (if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)), RoundedCornerShape(12.dp))
                                     .pointerInput(micActive) {
                                         detectTapGestures(
                                             onLongPress = { if (!micActive) dictation.toggleLanguage() },
@@ -2600,7 +2604,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                 when {
                                     micActive && dictation.connecting -> CircularProgressIndicator(Modifier.size(15.dp), color = Color.White, strokeWidth = 2.dp)
                                     micActive -> Icon(LuSquare, null, tint = Color.White, modifier = Modifier.size(12.dp))
-                                    else -> Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = W.zinc700, modifier = Modifier.size(18.dp))
+                                    else -> Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = if (IsDark) Color.White else W.zinc700, modifier = Modifier.size(18.dp))
                                 }
                             }
                         } else {
@@ -2609,7 +2613,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                     .size(36.dp)
                                     .graphicsLayer { scaleX = micScale; scaleY = micScale }
                                     .clip(CircleShape)
-                                    .background(if (micActive) Color(0xFFEF4444) else Color.Transparent)
+                                    .background(if (micActive) Color(0xFFEF4444) else if (IsDark) Color(0xFF2F2F2F) else Color.Transparent)
+                                    .border(1.dp, if (micActive) Color(0xFFEF4444) else if (IsDark) Color(0xFF3A3A3A) else Color.Transparent, CircleShape)
                                     .pointerInput(micActive) {
                                         detectTapGestures(
                                             onLongPress = { if (!micActive) dictation.toggleLanguage() },
@@ -2622,7 +2627,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                 when {
                                     micActive && dictation.connecting -> CircularProgressIndicator(Modifier.size(15.dp), color = Color.White, strokeWidth = 2.dp)
                                     micActive -> Icon(LuSquare, null, tint = Color.White, modifier = Modifier.size(12.dp))
-                                    else -> Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = W.icon, modifier = Modifier.size(18.dp))
+                                    else -> Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = if (IsDark) Color.White else W.icon, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -2649,8 +2654,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         val pillIcon = if (studio?.id == "uidesign") LuLayoutPanel else if (isApp) LuSmartphone else LuGlobe
                         var modeOpen by remember { mutableStateOf(false) }
                         Box {
-                            Row(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF18181B) else Color.White)
-                                .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(12.dp))
+                            Row(Modifier.height(32.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF212121) else Color.White)
+                                .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7), RoundedCornerShape(12.dp))
                                 .clickable { modeOpen = true }.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("▼", color = mute, fontSize = 9.sp)
                                 Spacer(Modifier.width(4.dp))
@@ -2672,10 +2677,10 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         Spacer(Modifier.width(6.dp))
                         Box {
                             Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
-                                .background(if (buildPlus) W.ink else (if (IsDark) Color(0xFF18181B) else Color.White))
-                                .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(12.dp))
+                                .background(if (buildPlus) W.ink else (if (IsDark) Color(0xFF2F2F2F) else Color.White))
+                                .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7), RoundedCornerShape(12.dp))
                                 .clickable { buildPlus = !buildPlus }, contentAlignment = Alignment.Center) {
-                                Icon(LuPlus, if (Lang.en) "Options" else "خيارات", tint = if (buildPlus) W.inverse else W.zinc700, modifier = Modifier.size(18.dp).then(if (buildPlus) Modifier else Modifier))
+                                Icon(LuPlus, if (Lang.en) "Options" else "خيارات", tint = if (buildPlus) W.inverse else if (IsDark) Color.White else W.zinc700, modifier = Modifier.size(18.dp).then(if (buildPlus) Modifier else Modifier))
                             }
                             BuildPlusPopup(buildPlus, { buildPlus = false },
                                 onCamera = { buildPlus = false; openCamera() },
@@ -2754,8 +2759,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ComposerSheet(groups: List<MenuGroup>, note: String?, dismiss: () -> Unit) {
-    val sheetBg = if (IsDark) Color(0xFF1C1C20) else Color(0xFFEAEBF0)
-    val rowBg = if (IsDark) Color(0xFF25252B) else Color(0xFFE0E1E7)
+    val sheetBg = if (IsDark) Color(0xFF212121) else Color(0xFFEAEBF0)
+    val rowBg = if (IsDark) Color(0xFF2F2F2F) else Color(0xFFE0E1E7)
     ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = sheetBg, dragHandle = { NajeGrabber() }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
             groups.forEach { g ->
@@ -2808,15 +2813,15 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                 .graphicsLayer { alpha = anim.value; scaleX = .6f + .4f * anim.value; scaleY = .6f + .4f * anim.value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(.5f, 1f) }
                 .width(240.dp)
                 .heightIn(max = 460.dp)
-                .shadow(20.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x33000000), spotColor = Color(0x55000000))
+                .then(if (IsDark) Modifier else Modifier.shadow(20.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x33000000), spotColor = Color(0x55000000)))
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (IsDark) Color(0xFF121214) else Color.White)
-                .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(16.dp))
+                .background(if (IsDark) Color(0xFF212121) else Color.White)
+                .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7), RoundedCornerShape(16.dp))
                 .verticalScroll(rememberScrollState())
                 .padding(6.dp),
         ) {
             groups.forEachIndexed { gi, g ->
-                if (gi > 0) Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(if (IsDark) Color(0xFF27272A) else Color(0xFFF4F4F5)))
+                if (gi > 0) Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(if (IsDark) Color(0xFF3A3A3A) else Color(0xFFF4F4F5)))
                 g.title?.let { Text(it, Modifier.padding(start = 10.dp, top = 6.dp, bottom = 4.dp), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                 g.rows.forEach { r ->
                     Row(
@@ -2852,7 +2857,15 @@ internal fun buildStageLine(raw: String): String {
 
 @Composable
 private fun WebTool(onClick: () -> Unit, icon: @Composable () -> Unit) {
-    Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) { icon() }
+    val dark = IsDark
+    Box(
+        Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .then(if (dark) Modifier.background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), CircleShape) else Modifier)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { icon() }
 }
 
 @Composable fun Thinking() = NajeThinking(label = tr(R.string.s_19642046))
@@ -3003,7 +3016,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                     .padding(top = 10.dp)
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (IsDark) Color(0xFF131620) else Color(0xFFF8FAFC))
+                    .background(if (IsDark) Color(0xFF212121) else Color(0xFFF8FAFC))
                     .border(1.dp, if (sb.ok) Color(0x5510B981) else Color(0x55EF4444), RoundedCornerShape(14.dp))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -3055,7 +3068,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                             Modifier
                                 .height(32.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (IsDark) Color(0xFF1E293B) else Color.White)
+                                .background(if (IsDark) Color(0xFF2F2F2F) else Color.White)
                                 .border(1.dp, W.line, RoundedCornerShape(10.dp))
                                 .clickable(enabled = !busy, onClick = onRunSandbox)
                                 .padding(horizontal = 10.dp),
@@ -3685,8 +3698,8 @@ internal fun realBuildServerError(e: Throwable): String {
 @Composable fun BuildResultCard(summary: BuildTurnSummary? = null) {
     // UiChatPanel.tsx: p-3 rounded-2xl bg-zinc-50 dark:bg-[#131620] border zinc-200/80 dark:zinc-800/90 max-w-md
     Column(Modifier.padding(top = 10.dp).widthIn(max = 448.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
-        .background(if (IsDark) Color(0xFF131620) else Color(0xFFFAFAFA))
-        .border(1.dp, if (IsDark) Color(0xE627272A) else Color(0xCCE4E4E7), RoundedCornerShape(16.dp))
+        .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFFAFAFA))
+        .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xCCE4E4E7), RoundedCornerShape(16.dp))
         .padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Icon(LuCheck, null, Modifier.size(16.dp), tint = Color(0xFF10B981))
@@ -3717,7 +3730,7 @@ internal fun realBuildServerError(e: Throwable): String {
                 }
             }
             Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(12.dp))
-                .background(if (IsDark) Color(0xFF27272A) else Color(0xCCE4E4E7)).clickable { BuildView.tab = "code" },
+                .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xCCE4E4E7)).clickable { BuildView.tab = "code" },
                 contentAlignment = Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val codeFg = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A)
@@ -4239,8 +4252,8 @@ fun DeckPreview(
     val safeIndex = index.coerceIn(0, total - 1)
     val slide = slides.optJSONObject(safeIndex) ?: JSONObject()
     val dark = IsDark
-    val containerBg = if (dark) Color(0xFF0C0E13) else Color(0xFFF1F5F9)
-    val borderCol = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
+    val containerBg = if (dark) Color(0xFF212121) else Color(0xFFF1F5F9)
+    val borderCol = if (dark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
 
     Column(
         modifier
@@ -4260,7 +4273,7 @@ fun DeckPreview(
             Row(
                 Modifier
                     .clip(CircleShape)
-                    .background(if (dark) Color(0xFF09090B) else Color.White)
+                    .background(if (dark) Color(0xFF2F2F2F) else Color.White)
                     .border(1.dp, borderCol, CircleShape)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -4278,7 +4291,7 @@ fun DeckPreview(
             Row(
                 Modifier
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (dark) Color(0xFF18181B) else Color.White)
+                    .background(if (dark) Color(0xFF212121) else Color.White)
                     .border(1.dp, borderCol, RoundedCornerShape(12.dp))
                     .clickable { exportDeckPdf(ctx, title, slides) }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -4667,11 +4680,11 @@ private fun DeckSlideStageView(
                                         Box(
                                             m.fillMaxHeight()
                                                 .clip(RoundedCornerShape(12.dp))
-                                                .background(
+                                                .then(if (IsDark) Modifier.background(Color(0xFF212121)) else Modifier.background(
                                                     androidx.compose.ui.graphics.Brush.linearGradient(
                                                         listOf(accent.copy(alpha = .28f), slideLine),
                                                     ),
-                                                ),
+                                                )),
                                             contentAlignment = Alignment.Center,
                                         ) {
                                             Icon(Icons.Outlined.Image, contentDescription = null, tint = slideFaint, modifier = Modifier.size(28.dp))
@@ -4843,10 +4856,10 @@ private val DEV_STARTERS get() = listOf(
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun DevEmptyChat(modifier: Modifier, pick: (String) -> Unit, onZip: () -> Unit) {
-    val chipBg = if (IsDark) Color(0xFF131620) else Color(0xFFF8F8FA)
-    val boxBorder = if (IsDark) Color(0xFF3F3F46) else Color(0xCCE4E4E7)
-    val boxBg = if (IsDark) Color(0xE627272A) else Color.White
-    val label = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
+    val chipBg = if (IsDark) Color(0xFF212121) else Color(0xFFF8F8FA)
+    val boxBorder = if (IsDark) Color(0xFF3A3A3A) else Color(0xCCE4E4E7)
+    val boxBg = if (IsDark) Color(0xFF2F2F2F) else Color.White
+    val label = if (IsDark) Color(0xFFAFAFAF) else Color(0xFF3F3F46)
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         // h2: text-xl font-serif font-normal tracking-tight zinc-900; p: text-xs font-medium zinc-500 mt-1.5; wrapper mb-3
         Text(if (Lang.en) "Develop your current project" else "تطوير مشروعك الحالي", color = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B), fontSize = 20.sp, fontWeight = FontWeight.Normal, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, letterSpacing = (-0.4).sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -4867,8 +4880,8 @@ private fun DevEmptyChat(modifier: Modifier, pick: (String) -> Unit, onZip: () -
             }
         }
         // mt-4 px-4 py-2 rounded-xl border zinc-200/90 white; Upload icon 3.5 emerald-600
-        Row(Modifier.padding(top = 16.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF131620) else Color.White)
-            .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xE6E4E4E7), RoundedCornerShape(12.dp)).clickable(onClick = onZip).padding(horizontal = 16.dp, vertical = 8.dp),
+        Row(Modifier.padding(top = 16.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF2F2F2F) else Color.White)
+            .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), RoundedCornerShape(12.dp)).clickable(onClick = onZip).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Upload, null, Modifier.size(14.dp), tint = if (IsDark) Color(0xFF34D399) else Color(0xFF059669))
             Spacer(Modifier.width(8.dp))

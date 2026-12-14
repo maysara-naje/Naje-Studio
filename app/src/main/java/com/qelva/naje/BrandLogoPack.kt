@@ -544,7 +544,7 @@ private fun PackViewerDialog(v: PackViewer, onClose: () -> Unit) {
     val file = v.files.getOrNull(selected) ?: v.files.firstOrNull() ?: return
     val ctx = LocalContext.current
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Color(0xFF09090B)).padding(18.dp)) {
+        Column(Modifier.fillMaxSize().background(if (IsDark) Color.Black else Color(0xFF09090B)).padding(18.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(v.title, Modifier.weight(1f), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 WIconBtn(LuX, bp("إغلاق", "Close"), size = 34.dp, glyph = 18.dp, tint = Color.White) { onClose() }

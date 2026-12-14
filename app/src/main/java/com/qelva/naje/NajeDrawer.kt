@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -48,15 +49,28 @@ fun NajeDrawer(
     history: @Composable () -> Unit,
 ) {
     Column(Modifier.fillMaxHeight().navigationBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Box(Modifier.weight(1f)) { WProfileCard(preview, open) { onAccount() } }
-            WIconBtn(Icons.Outlined.NotificationsNone, if (Lang.en) "Notifications" else "الإشعارات", size = 32.dp, glyph = 16.dp, tint = W.zinc700) { onNotif() }
-            WIconBtn(LuPanelRight, if (Lang.en) "Close" else "إغلاق", size = 32.dp, glyph = 16.dp, tint = W.zinc700) { onClose() }
+            val topBtnMod = if (IsDark) Modifier.clip(CircleShape).background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), CircleShape) else Modifier
+            val topTint = if (IsDark) Color.White else W.zinc700
+            Box(topBtnMod, contentAlignment = Alignment.Center) {
+                WIconBtn(Icons.Outlined.NotificationsNone, if (Lang.en) "Notifications" else "الإشعارات", size = 32.dp, glyph = 16.dp, tint = topTint) { onNotif() }
+            }
+            Box(topBtnMod, contentAlignment = Alignment.Center) {
+                WIconBtn(LuPanelRight, if (Lang.en) "Close" else "إغلاق", size = 32.dp, glyph = 16.dp, tint = topTint) { onClose() }
+            }
         }
         // B (229): «محادثة جديدة» keeps its own lane — spacing below and the menu scroll is clipped so cards never ride over it.
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { WPrimaryButton(if (Lang.en) "New chat" else "محادثة جديدة") { onNewSpace() } }
-            Box(Modifier.size(40.dp).then(if (tempOn) Modifier.clip(RoundedCornerShape(12.dp)).background(W.ink) else Modifier.najeGlass(12.dp, 4.dp)).clickable(onClick = onTemp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).then(
+                when {
+                    tempOn && IsDark -> Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFFBBF24))
+                    tempOn -> Modifier.clip(RoundedCornerShape(12.dp)).background(W.ink)
+                    IsDark -> Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(12.dp))
+                    else -> Modifier.najeGlass(12.dp, 4.dp)
+                },
+            ).clickable(onClick = onTemp), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.VisibilityOff, if (Lang.en) "Temporary chat" else "دردشة مؤقتة", Modifier.size(16.dp), tint = if (tempOn) W.inverse else W.ink) }
         }
         val dScroll = rememberScrollState()
@@ -68,9 +82,12 @@ fun NajeDrawer(
                 add(Triple("video", if (Lang.en) "Video" else "فيديو", LuFilm))
                 add(Triple("voice", if (Lang.en) "Voice" else "صوت", LuMic))
             }
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (IsDark) Color(0x66000000) else Color(0x0C09090B)).border(1.dp, if (IsDark) Color.White.copy(.08f) else Color(0x1409090B), RoundedCornerShape(16.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (IsDark) Color(0xFF212121) else Color(0x0C09090B)).border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0x1409090B), RoundedCornerShape(16.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 modes.forEach { (id, label, icon) ->
-                    Row(Modifier.weight(1f).height(36.dp).najeGlass(12.dp, 2.dp).clickable { onQuick(id) }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).height(36.dp).then(
+                        if (IsDark) Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(12.dp))
+                        else Modifier.najeGlass(12.dp, 2.dp),
+                    ).clickable { onQuick(id) }, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Icon(icon, null, Modifier.size(14.dp), tint = W.ink); Spacer(Modifier.width(4.dp)); Text(label, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } }
             }
             Spacer(Modifier.height(10.dp))
@@ -145,7 +162,7 @@ fun NajeDrawer(
     }
 
 @Composable private fun Pod(icon: ImageVector) =
-    Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color.White.copy(.10f) else Color(0xFF09090B)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFF09090B)), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(14.dp), tint = if (IsDark) W.ink else Color.White)
     }
 

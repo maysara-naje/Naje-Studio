@@ -111,7 +111,7 @@ private val SECTIONS = listOf("overview" to ("نظرة عامة" to "Overview"),
     var section by remember { mutableStateOf(startSection) }
     val pid: String? = if (preview) "bp_preview" else BuildPub.projectId(ctx)
     val name = BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: BuildView.title?.takeIf { it !in listOf("دردشة جديدة", "بناء المواقع والتطبيقات", "واجهات وتصاميم") } ?: if (preview) "مطعم الياسمين" else L("مشروع جديد", "New project")
-    Column(modifier.fillMaxSize().background(if (IsDark) Color(0xFF0C0D12) else Color(0xFFF8FAFC))) {
+    Column(modifier.fillMaxSize().background(if (IsDark) Color.Black else Color(0xFFF8FAFC))) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(44.dp).clip(RoundedCornerShape(16.dp)).background(W.ink), contentAlignment = Alignment.Center) { Icon(LuSettings, null, Modifier.size(20.dp), tint = W.inverse) }
             Column(Modifier.weight(1f)) {

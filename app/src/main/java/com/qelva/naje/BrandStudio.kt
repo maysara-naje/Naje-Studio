@@ -171,13 +171,18 @@ private object BrandSamples {
     val view = androidx.compose.ui.platform.LocalView.current
     val sub = if (preview) PreviewFlags.sub else ""
     // One Naje Brand chat = one session: header tab, the embedded studio form, the pre-job conversation and the brief in progress.
-    var chatId by rememberSaveable { mutableStateOf((if (preview) null else BrandStore.lastId(ctx)) ?: BrandSessions.newId()) }   // reopening Naje Brand resumes the last conversation
+    var chatId by rememberSaveable(StudioPrefill.revision) {
+        mutableStateOf((if (preview || StudioPrefill.isPending("brand")) null else BrandStore.lastId(ctx)) ?: BrandSessions.newId())
+    }   // reopening Naje Brand resumes the last conversation; routed cards start a fresh chat
     val najeComputer = rememberNajeComputerState(chatId)
     val session = remember(chatId) { BrandSessions.get(if (preview) null else ctx, chatId).also { if (preview) previewBrandSession(it, sub) } }
     var briefBusy by remember { mutableStateOf(false) }
     var kind by remember { mutableStateOf(BRAND_KINDS[0]) }
     var autoKind by remember { mutableStateOf(true) }   // t413u: type choice is optional; Naje reads it from the brief
     var input by remember { mutableStateOf(when (sub) { "upload" -> b("شعار جديد لمقهى «سُمّاق»، خذ ألوان الملف وخلّي الشعار القديم أبسط", "A new logo for «Summaq» café: take the colours from the file, simplify the old logo"); "edit" -> b("خلّي ورقة السماق أخضر غامق وكبّرها شوي", "Make the sumac leaf dark green and a bit bigger"); else -> "" }) }
+    LaunchedEffect(StudioPrefill.revision) {
+        StudioPrefill.consume("brand")?.let { input = it; session.tab = "chat"; ComposerFocus.request() }
+    }
     var pendingStudio by remember { mutableStateOf<JSONObject?>(null) }
     var pendingRefRoles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     CollectImageEdits { t -> input = if (input.isBlank()) t else input.trimEnd() + "\n" + t }

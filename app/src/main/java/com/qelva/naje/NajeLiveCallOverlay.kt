@@ -490,9 +490,9 @@ fun LiveCallDraftBubbles(draft: LiveCallDraftState, modifier: Modifier = Modifie
         }
 
         if (hasAssistant) {
-            val aBg = if (dark) Color(0xE618181B) else Color(0xFFFAFAFA)
-            val aFg = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
-            val aBorder = if (dark) Color(0xFF27272A) else Color(0xCCE4E4E7)
+            val aBg = if (dark) Color(0xFF212121) else Color(0xFFFAFAFA)
+            val aFg = if (dark) Color.White else Color(0xFF18181B)
+            val aBorder = if (dark) Color(0xFF3A3A3A) else Color(0xCCE4E4E7)
             val aShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomEnd = 16.dp, bottomStart = 4.dp)
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
@@ -659,6 +659,7 @@ fun NajeLiveCallOverlay(
     var liveCorrections by remember { mutableStateOf<List<SpellCorrectionItem>>(emptyList()) }
     var liveAssistantStream by remember { mutableStateOf("") }
     var isProcessingTurn by remember { mutableStateOf(false) }
+    var creditState by remember { mutableStateOf(initialLiveTurnCreditState(LiveBalance.value)) }
     val audioLevels = remember { mutableStateListOf(0.25f, 0.55f, 0.85f, 0.45f, 0.25f) }
 
     var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
@@ -786,6 +787,7 @@ fun NajeLiveCallOverlay(
         val voiceObj = OVERLAY_VOICES.firstOrNull { it.id == selectedVoiceId } ?: OVERLAY_VOICES.first()
         turnJob = scope.launch {
             val thisTurn = coroutineContext[Job]
+            var paywallEnded = false
             try {
                 val histArr = JSONArray().apply {
                     latestHistory.takeLast(10).forEach { (r, c) ->
@@ -803,9 +805,8 @@ fun NajeLiveCallOverlay(
                     .put("isGreeting", false)
 
                 val data = withContext(Dispatchers.IO) { Backend.call("/api/naje-live-turn", payload) }
-                if (data.has("newBalance")) {
-                    data.optDouble("newBalance").takeIf { !it.isNaN() }?.let { LiveBalance.set(it) }
-                }
+                creditState = applyLiveTurnCredit(creditState, data)
+                creditState.remaining?.let { LiveBalance.set(it) }
 
                 val serverUserText = data.optStr("userTranscript").ifBlank { initialSpell.correctedText }.trim()
                 val replyText = data.optStr("replyText").trim()
@@ -929,16 +930,14 @@ fun NajeLiveCallOverlay(
                 latestOnTurnComplete(finalUserText, replyText, allCorrs)
             } catch (e: Exception) {
                 e.rethrowIfJobCancelled()
-                if (liveCallIsPaywallError(e)) {
-                    // Backend.call already stored the server's estimate in PayGate.reason /
-                    // LiveCallInsufficient; every paywall must ALSO open the plans sheet.
-                    (e as? ApiError)?.insufficient?.let { PayGate.reason = it }
+                val decision = decideLiveTurnErrorAction(e, creditState)
+                creditState = decision.updatedCredit
+                if (decision.endGracefullyWithPlans) {
+                    paywallEnded = true
+                    stopRecognizer()
+                    stopPlayback()
+                    decision.insufficient?.let { PayGate.reason = it }
                     PayGate.show = true
-                    Toast.makeText(
-                        ctx,
-                        if (en) "Not enough points for live call." else "رصيد النقاط ما بيكفي لتكمل المكالمة.",
-                        Toast.LENGTH_SHORT,
-                    ).show()
                     latestOnLiveDraftChange(null)
                     latestOnEndCall()
                 } else {
@@ -953,12 +952,17 @@ fun NajeLiveCallOverlay(
                     streamJob = null
                     // Only the owning turn clears the slot; a newer turn may have replaced it.
                     if (turnJob === thisTurn) turnJob = null
-                    delay(280)
-                    isProcessingTurn = false
-                    liveTranscript = ""
-                    liveCorrections = emptyList()
-                    liveAssistantStream = ""
-                    callStatus = liveCallStatusAfterTurn(isMicMuted, activationMode, isPttPressed)
+                    if (paywallEnded) {
+                        isProcessingTurn = false
+                        callStatus = "ended"
+                    } else {
+                        delay(280)
+                        isProcessingTurn = false
+                        liveTranscript = ""
+                        liveCorrections = emptyList()
+                        liveAssistantStream = ""
+                        callStatus = liveCallStatusAfterTurn(isMicMuted, activationMode, isPttPressed)
+                    }
                 }
             }
         }
@@ -1096,7 +1100,7 @@ fun NajeLiveCallOverlay(
         if (!hasAudioPerm) {
             stopRecognizer()
             callStatus = "permission_denied"
-        } else if (callStatus == "error") {
+        } else if (callStatus == "error" || callStatus == "ended") {
             // Explicit failure state: stays put until the user taps the pill to retry,
             // instead of pretending to listen on a dead mic.
         } else if (!isMicMuted && !isProcessingTurn && activationMode == "auto") {
@@ -1182,8 +1186,8 @@ fun NajeLiveCallOverlay(
         else -> if (en) "Go ahead" else "تفضل"
     }
 
-    val pillBg = if (dark) Color(0xE627272A) else Color(0xFFF4F4F5)
-    val pillFg = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B)
+    val pillBg = if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5)
+    val pillFg = if (dark) Color.White else Color(0xFF18181B)
     val orangeActive = Color(0xFFF95700)
 
     Column(
@@ -1205,8 +1209,8 @@ fun NajeLiveCallOverlay(
                     .padding(bottom = 12.dp)
                     .shadow(8.dp, RoundedCornerShape(16.dp))
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (dark) Color(0xF218181B) else Color(0xF2FFFFFF))
-                    .border(1.dp, if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7), RoundedCornerShape(16.dp))
+                    .background(if (dark) Color(0xFF212121) else Color(0xF2FFFFFF))
+                    .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), RoundedCornerShape(16.dp))
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Row(
@@ -1305,6 +1309,22 @@ fun NajeLiveCallOverlay(
                     )
                 }
             }
+        }
+
+        // Compact live credit indicator (used + remaining)
+        LiveCreditBadge(
+            used = creditState.usedThisCall,
+            remaining = creditState.remaining,
+            low = creditState.low,
+            modifier = Modifier.padding(bottom = 8.dp),
+            en = en,
+        )
+        if (creditState.low) {
+            LiveLowBalanceNotice(
+                secondsLeft = null,
+                modifier = Modifier.padding(bottom = 8.dp),
+                en = en,
+            )
         }
 
         // Floating "تفضل" Status Pill with 5 Equalizer Bars
@@ -1724,8 +1744,8 @@ fun NajeLiveCallOverlay(
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 val sheetShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-                val sheetBg = if (dark) Color(0xFF18181B) else Color(0xFFF4F4F6)
-                val cardBg = if (dark) Color(0xE627272A) else Color.White
+                val sheetBg = if (dark) Color(0xFF212121) else Color(0xFFF4F4F6)
+                val cardBg = if (dark) Color(0xFF2F2F2F) else Color.White
 
                 Column(
                     Modifier
@@ -1740,7 +1760,7 @@ fun NajeLiveCallOverlay(
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(40.dp, 5.dp).clip(CircleShape).background(if (dark) Color(0xFF3F3F46) else Color(0xFFD4D4D8)))
+                        Box(Modifier.size(40.dp, 5.dp).clip(CircleShape).background(if (dark) Color(0xFF3A3A3A) else Color(0xFFD4D4D8)))
                     }
                     Text(
                         if (en) "Voice Settings" else "إعدادات الصوت",

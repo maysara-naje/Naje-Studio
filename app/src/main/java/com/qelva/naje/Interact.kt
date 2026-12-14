@@ -52,7 +52,7 @@ val LocalBubbleFooter = compositionLocalOf<(@Composable () -> Unit)?> { null }
 /** Standard black rounded assistant bubble used ONLY in Build, Agent, Brand, Bot, and CV chats. */
 val BlackBubbleShape = RoundedCornerShape(22.dp)
 val BlackBubbleBg = Color(0xFF09090B)
-val BlackBubbleDarkBorder = Color(0xE627272A)
+val BlackBubbleDarkBorder = Color(0xFF3A3A3A)
 
 /**
  * Tap-revealed action bar (copy, like, dislike, share, ⋮) rendered OUTSIDE and BELOW a black assistant bubble.
@@ -94,8 +94,8 @@ fun BlackBubbleActionBar(
                 Modifier
                     .then(if (inside) Modifier else Modifier
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (IsDark) Color(0xFF18181B) else Color(0xFFF4F4F5))
-                        .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(14.dp))
+                        .background(if (IsDark) Color(0xFF212121) else Color(0xFFF4F4F5))
+                        .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7), RoundedCornerShape(14.dp))
                         .padding(horizontal = 6.dp, vertical = 4.dp)),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -236,7 +236,7 @@ fun firstEmojiGrapheme(raw: String): String? {
                 Modifier
                     .size(64.dp)
                     .clip(CircleShape)
-                    .background(if (IsDark) Color(0xFF27272A) else Color(0xFFF4F4F5))
+                    .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
                     .border(1.dp, Tw.border90, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {

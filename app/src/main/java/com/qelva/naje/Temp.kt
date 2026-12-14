@@ -35,6 +35,7 @@ object TempChat {
 
 /** Subtle vertical tonal wash behind a temp chat — calm ink/paper, never a purple glow. */
 @Composable fun Modifier.tempWash(): Modifier {
+    if (IsDark) return this.background(Color.Black)
     val top = Field.copy(alpha = if (IsDark) .35f else .55f)
     val paper = Paper
     return this.then(Modifier.background(Brush.verticalGradient(colorStops = arrayOf(0f to top, 0.45f to paper, 1f to paper))))
@@ -43,10 +44,10 @@ object TempChat {
 /** Website TextChatPanel stealth banner: ghost tile + «وضع الدردشة المؤقتة مفعّل» + close. */
 @Composable fun TempBanner(onClose: (() -> Unit)? = null) = AppearIn("temp") {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-        .clip(RoundedCornerShape(16.dp)).background(if (IsDark) Color(0xFF18181B) else Color(0xFFFAFAFA))
-        .border(1.dp, if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7), RoundedCornerShape(16.dp))
+        .clip(RoundedCornerShape(16.dp)).background(if (IsDark) Color(0xFF212121) else Color(0xFFFAFAFA))
+        .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7), RoundedCornerShape(16.dp))
         .padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(32.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF27272A) else Color(0xFFE4E4E7)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(32.dp).clip(RoundedCornerShape(12.dp)).background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFE4E4E7)), contentAlignment = Alignment.Center) {
             Icon(NajeGhost, null, Modifier.size(18.dp), tint = Ink) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

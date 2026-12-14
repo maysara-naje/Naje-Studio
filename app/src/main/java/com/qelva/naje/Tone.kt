@@ -103,12 +103,12 @@ object Room {
     val edgeL = Color(0xFFE4E4E7)
     val inkL = Color(0xFF18181B)
     val muteL = Color(0xFF71717A)
-    val pageD = Color(0xFF100E0C)
-    val slipD = Color(0xFF1C1916)
-    val wellD = Color(0xFF28241F)
-    val edgeD = Color(0xFF3D362E)
-    val inkD = Color(0xFFF6F1E8)
-    val muteD = Color(0xFFCBBFAE)
+    val pageD = Color(0xFF000000)
+    val slipD = Color(0xFF212121)
+    val wellD = Color(0xFF2F2F2F)
+    val edgeD = Color(0xFF3A3A3A)
+    val inkD = Color(0xFFFFFFFF)
+    val muteD = Color(0xFFAFAFAF)
 
     /** Exact 1:1 per-mode palette table from `index.css` lines 76–147. */
     fun palette(theme: NajeColorTheme, dark: Boolean): RoomPalette = when (theme) {
@@ -116,65 +116,40 @@ object Room {
             canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
             ink = Color(0xFF18181B), muted = Color(0xFF71717A), line = Color(0xFFE4E4E7),
         ) else RoomPalette(
-            canvas = Color(0xFF100E0C), elevated = Color(0xFF1C1916), card = Color(0xFF28241F),
-            ink = Color(0xFFF6F1E8), muted = Color(0xFFCBBFAE), line = Color(0xFF3D362E),
+            canvas = pageD, elevated = slipD, card = wellD, ink = inkD, muted = muteD, line = edgeD,
         )
         NajeColorTheme.NOIR -> if (!dark) RoomPalette(
             canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
             ink = Color(0xFF111111), muted = Color(0xFF71717A), line = Color(0xFFE4E4E7),
-        ) else RoomPalette(
-            canvas = Color(0xFF0A0A0A), elevated = Color(0xFF161616), card = Color(0xFF222222),
-            ink = Color(0xFFF5F5F5), muted = Color(0xFFC6C6C6), line = Color(0xFF333333),
-        )
+        ) else RoomPalette(pageD, slipD, wellD, inkD, muteD, edgeD)
         NajeColorTheme.AZURE -> if (!dark) RoomPalette(
             canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
             ink = Color(0xFF141824), muted = Color(0xFF64748B), line = Color(0xFFE2E8F0),
-        ) else RoomPalette(
-            canvas = Color(0xFF0C1018), elevated = Color(0xFF161C28), card = Color(0xFF222838),
-            ink = Color(0xFFEEF2FB), muted = Color(0xFFC2CBE0), line = Color(0xFF303848),
-        )
+        ) else RoomPalette(pageD, slipD, wellD, inkD, muteD, edgeD)
         NajeColorTheme.EMERALD -> if (!dark) RoomPalette(
             canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
             ink = Color(0xFF122016), muted = Color(0xFF3E5646), line = Color(0xFFE4E4E7),
-        ) else RoomPalette(
-            canvas = Color(0xFF0C120E), elevated = Color(0xFF16201A), card = Color(0xFF223028),
-            ink = Color(0xFFEEF6F0), muted = Color(0xFFC2D4C8), line = Color(0xFF2E4036),
-        )
+        ) else RoomPalette(pageD, slipD, wellD, inkD, muteD, edgeD)
         NajeColorTheme.AMBER -> if (!dark) RoomPalette(
             canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
             ink = Color(0xFF2A1C0C), muted = Color(0xFF78716C), line = Color(0xFFE7E5E4),
-        ) else RoomPalette(
-            canvas = Color(0xFF140E09), elevated = Color(0xFF241910), card = Color(0xFF322418),
-            ink = Color(0xFFFBF3E6), muted = Color(0xFFE0CBA8), line = Color(0xFF4A3824),
-        )
+        ) else RoomPalette(pageD, slipD, wellD, inkD, muteD, edgeD)
         NajeColorTheme.CORAL -> if (!dark) RoomPalette(
             canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
             ink = Color(0xFF2A1410), muted = Color(0xFF78716C), line = Color(0xFFE7E5E4),
-        ) else RoomPalette(
-            canvas = Color(0xFF140C0C), elevated = Color(0xFF241616), card = Color(0xFF322020),
-            ink = Color(0xFFFBEEED), muted = Color(0xFFE4C4BE), line = Color(0xFF4A3030),
-        )
+        ) else RoomPalette(pageD, slipD, wellD, inkD, muteD, edgeD)
         NajeColorTheme.TEAL -> if (!dark) RoomPalette(
             canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
             ink = Color(0xFF10201E), muted = Color(0xFF3A5652), line = Color(0xFFE4E4E7),
-        ) else RoomPalette(
-            canvas = Color(0xFF0C1212), elevated = Color(0xFF14201E), card = Color(0xFF1E302C),
-            ink = Color(0xFFEEF6F5), muted = Color(0xFFC2D6D2), line = Color(0xFF2C4440),
-        )
+        ) else RoomPalette(pageD, slipD, wellD, inkD, muteD, edgeD)
         NajeColorTheme.ROSE -> if (!dark) RoomPalette(
             canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
             ink = Color(0xFF241018), muted = Color(0xFF78716C), line = Color(0xFFE7E5E4),
-        ) else RoomPalette(
-            canvas = Color(0xFF120C10), elevated = Color(0xFF20141A), card = Color(0xFF302028),
-            ink = Color(0xFFFBEFF3), muted = Color(0xFFE2C8D2), line = Color(0xFF442C38),
-        )
+        ) else RoomPalette(pageD, slipD, wellD, inkD, muteD, edgeD)
         NajeColorTheme.SLATE -> if (!dark) RoomPalette(
             canvas = Color(0xFFFFFFFF), elevated = Color(0xFFFFFFFF), card = Color(0xFFFFFFFF),
             ink = Color(0xFF16141C), muted = Color(0xFF64748B), line = Color(0xFFE2E8F0),
-        ) else RoomPalette(
-            canvas = Color(0xFF0E0E14), elevated = Color(0xFF181820), card = Color(0xFF24242E),
-            ink = Color(0xFFF2F1F6), muted = Color(0xFFC8C6D4), line = Color(0xFF34343E),
-        )
+        ) else RoomPalette(pageD, slipD, wellD, inkD, muteD, edgeD)
     }
 
     /** Material3 [ColorScheme] derived from any [NajeColorTheme] and dark/light mode. */
@@ -208,7 +183,7 @@ object Room {
                 error = Color(0xFFB3261E),
             )
         } else {
-            val raised = lerp(p.card, p.line, 0.25f)
+            val raised = p.card
             darkColorScheme(
                 primary = p.ink,
                 onPrimary = p.canvas,
@@ -220,7 +195,7 @@ object Room {
                 onSurface = p.ink,
                 onSurfaceVariant = p.muted,
                 outlineVariant = p.line,
-                outline = lerp(p.line, p.muted, 0.35f),
+                outline = p.line,
                 surfaceContainerHigh = raised,
                 surfaceContainer = p.elevated,
                 surfaceContainerLow = p.card,
@@ -262,12 +237,12 @@ val IsDark @Composable get() = MaterialTheme.colorScheme.background.luminance() 
 /** Group card: a slip on the page. Hairline only — no shadow, no glass. */
 // Item 33 (decision 1206): cards in the middle of a chat get their own slightly different shade
 // plus a soft professional shadow attached to the card. Only chat cards use this; Modifier.tile stays as is.
-val ChatCardFill @Composable get() = if (IsDark) Color(0xFF1C1C1F) else Color(0xFFF7F7F8)
+val ChatCardFill @Composable get() = if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF7F7F8)
 fun Modifier.chatCard(radius: Dp = 18.dp): Modifier = composed {
     val shape = RoundedCornerShape(radius)
-    shadow(elevation = 6.dp, shape = shape, clip = false,
-        ambientColor = Color.Black.copy(alpha = if (IsDark) 0.5f else 0.10f),
-        spotColor = Color.Black.copy(alpha = if (IsDark) 0.6f else 0.14f))
+    shadow(elevation = if (IsDark) 0.dp else 6.dp, shape = shape, clip = false,
+        ambientColor = Color.Black.copy(alpha = if (IsDark) 0f else 0.10f),
+        spotColor = Color.Black.copy(alpha = if (IsDark) 0f else 0.14f))
         .clip(shape).background(ChatCardFill).border(1.dp, Line, shape)
 }
 
@@ -316,7 +291,9 @@ val LocalCursorAccent = staticCompositionLocalOf<Color?> { null }
     return OutlinedTextFieldDefaults.colors(
         focusedContainerColor = Tile, unfocusedContainerColor = Field, disabledContainerColor = Field, errorContainerColor = Field,
         focusedBorderColor = Ink.copy(alpha = .7f), unfocusedBorderColor = Line, disabledBorderColor = Line.copy(alpha = .4f),
-        focusedTextColor = Ink, unfocusedTextColor = Ink, focusedPlaceholderColor = Muted, unfocusedPlaceholderColor = Muted,
+        focusedTextColor = Ink, unfocusedTextColor = Ink,
+        focusedPlaceholderColor = if (IsDark) Color(0xFF8E8E8E) else Muted,
+        unfocusedPlaceholderColor = if (IsDark) Color(0xFF8E8E8E) else Muted,
         focusedLabelColor = Ink, unfocusedLabelColor = Muted, cursorColor = c, errorCursorColor = c,
     )
 }

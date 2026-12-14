@@ -31,10 +31,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.*
+import com.qelva.naje.loginbrand.NajeLogo
 
 /** Motion language: firm springs (no bounce), ink strokes as the recurring accent. */
 val NajeSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
@@ -156,16 +162,80 @@ internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.
             drawLine(color, p(s0), p(s1), 3.dp.toPx() * taper, StrokeCap.Round) } }
 }
 
-// ---- official NAJE ring loader (white/gold on dark surfaces, black/gold on light surfaces) ----
+/** Shared visual indicator; keep existing call sites and label behavior. */
 @Composable fun NajeThinking(
     size: androidx.compose.ui.unit.Dp = 30.dp,
     label: String? = null,
     interactive: Boolean = true,
     preview: Boolean = false,
-) = Row(verticalAlignment = Alignment.CenterVertically) {
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    var onScreen by remember { mutableStateOf(true) }
+    val still = preview || LocalStill.current || reducedMotion() || LocalInspectionMode.current
+    val description = if (Lang.en) "Loading" else "عم يتحمّل"
+    Row(
+        modifier = modifier.onGloballyPositioned { coordinates ->
+            val bounds = coordinates.boundsInWindow()
+            val root = view.rootView
+            val width = root.width.toFloat()
+            val height = root.height.toFloat()
+            onScreen = coordinates.isAttached && (width <= 0f || height <= 0f ||
+                (bounds.right > 0f && bounds.bottom > 0f && bounds.left < width && bounds.top < height))
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        NajeLogo(
+            dark = IsDark,
+            progress = { 1f },
+            size = size,
+            still = still,
+            animate = onScreen && MotionClock.foreground,
+            reveal = false,
+            modifier = Modifier
+                .semantics { contentDescription = description }
+                .najeLivingTapReaction(interactive = interactive && !still && onScreen && MotionClock.foreground),
+        )
+        if (label != null) {
+            Spacer(Modifier.width(10.dp))
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Preview(name = "Thinking — Dark", showBackground = true, backgroundColor = 0xFF000000)
+@Composable private fun NajeThinkingDarkPreview() {
+    MaterialTheme(colorScheme = DarkC) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            NajeThinking(size = 24.dp, label = "Thinking…", preview = true)
+            NajeThinking(size = 30.dp, label = "Loading", preview = true)
+            NajeThinking(size = 56.dp, preview = true)
+        }
+    }
+}
+
+@Preview(name = "Thinking — Light", showBackground = true, backgroundColor = 0xFFFFFFFF)
+@Composable private fun NajeThinkingLightPreview() {
+    MaterialTheme(colorScheme = LightC) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            NajeThinking(size = 24.dp, label = "Thinking…", preview = true)
+            NajeThinking(size = 30.dp, label = "Loading", preview = true)
+            NajeThinking(size = 56.dp, preview = true)
+        }
+    }
+}
+
+/** Ring N pulse loader for non-thinking loader surfaces (white/gold on dark, black/gold on light). */
+@Composable fun NajeRingLoader(
+    size: androidx.compose.ui.unit.Dp = 30.dp,
+    label: String? = null,
+    interactive: Boolean = true,
+    preview: Boolean = false,
+    modifier: Modifier = Modifier,
+) = Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
     val still = preview || LocalStill.current || reducedMotion() || !MotionClock.foreground
     val pulseState: State<Float> = if (still) remember { mutableFloatStateOf(1f) }
-    else rememberInfiniteTransition(label = "najeThinkingPulse").animateFloat(
+    else rememberInfiniteTransition(label = "najeRingLoaderPulse").animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
@@ -1302,11 +1372,16 @@ fun FluidWaveCanvas(
         .animateFloat(0f, 1f, infiniteRepeatable(tween(700, easing = CssEaseInOut), RepeatMode.Reverse), label = "surge")
 
     val isDock = variant == FluidFrameVariant.DOCK
+    val dark = IsDark
 
     Canvas(modifier.clearAndSetSemantics { }) {
         val w = size.width
         val h = size.height
         if (w <= 0f || h <= 0f) return@Canvas
+        if (dark) {
+            drawRect(if (isDock) Color.Black else Color(0xFF212121))
+            return@Canvas
+        }
 
         // Frame values are read here (draw phase), never during composition: no per-frame recomposition.
         val pPhase = if (still) 0.9f else if (isActive) primaryFastS.value else primarySlowS.value
@@ -1434,7 +1509,7 @@ fun FluidWaveCanvas(
  * `1.4s ease-in-out infinite`, `0%/100%`: `opacity 0.35, scale 0.98` → `50%`: `opacity 0.85, scale 1.05`.
  */
 fun Modifier.fluidSurgePulse(active: Boolean = true): Modifier = composed {
-    if (!active || reducedMotion() || LocalStill.current || !MotionClock.foreground) return@composed this
+    if (!active || IsDark || reducedMotion() || LocalStill.current || !MotionClock.foreground) return@composed this
     val inf = rememberInfiniteTransition(label = "fluidSurgePulse")
     val p by inf.animateFloat(
         initialValue = 0f,
@@ -1468,13 +1543,14 @@ fun FluidWaveChatFrame(
     applyReplyGlass: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val dark = IsDark
     val clipMod = if (variant == FluidFrameVariant.CARD) {
         if (applyReplyGlass) Modifier.najeReplyGlass(radius = 24.dp) else Modifier.clip(RoundedCornerShape(24.dp))
     } else {
         Modifier.clip(androidx.compose.ui.graphics.RectangleShape)
     }
     Box(modifier = modifier.then(clipMod)) {
-        if (isActive) {
+        if (isActive && !dark) {
             Box(
                 modifier = Modifier
                     .matchParentSize()
@@ -1508,6 +1584,7 @@ fun Modifier.najeFluidWaveBackground(
     color2: Color = Color(0xFF8B5CF6),
     radius: androidx.compose.ui.unit.Dp = 24.dp,
 ): Modifier = composed {
+    if (IsDark) return@composed this
     val still = reducedMotion() || LocalStill.current || !MotionClock.foreground
     // No infinite transitions while still/backgrounded: fixed representative frames instead.
     val tauBg = (2.0 * PI).toFloat()

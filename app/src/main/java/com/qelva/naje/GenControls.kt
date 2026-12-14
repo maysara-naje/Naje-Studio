@@ -505,14 +505,14 @@ internal class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPosit
     val img = type == "image"
     val wide = kind == "aspect" || kind == "model" || kind == "voice" || kind == "duration" || (kind == "quality" && img)
     val shown = remember { androidx.compose.animation.core.Animatable(0f) }; val calm = reducedMotion(); LaunchedEffect(Unit) { if (calm) shown.snapTo(1f) else shown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = .78f, stiffness = 320f)) }
-    Surface(Modifier.then(if (wide) Modifier.fillMaxWidth(.92f) else Modifier.width(270.dp)).heightIn(max = 460.dp).graphicsLayerCompat(shown.value.coerceIn(0f, 1f), .96f + .04f * shown.value), shape = RoundedCornerShape(16.dp), color = if (IsDark) androidx.compose.ui.graphics.Color(0xFF12141C) else androidx.compose.ui.graphics.Color.White, border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xE6E4E4E7)), shadowElevation = if (IsDark) 0.dp else 16.dp) {
+    Surface(Modifier.then(if (wide) Modifier.fillMaxWidth(.92f) else Modifier.width(270.dp)).heightIn(max = 460.dp).graphicsLayerCompat(shown.value.coerceIn(0f, 1f), .96f + .04f * shown.value), shape = RoundedCornerShape(16.dp), color = if (IsDark) androidx.compose.ui.graphics.Color(0xFF212121) else androidx.compose.ui.graphics.Color.White, border = BorderStroke(1.dp, if (IsDark) androidx.compose.ui.graphics.Color(0xFF3A3A3A) else androidx.compose.ui.graphics.Color(0xE6E4E4E7)), shadowElevation = if (IsDark) 0.dp else 16.dp) {
         GenPanelContent(kind, type, st, filesCount, dismiss)
     }
 }
 
 /** Website settings boxes (Image/Video/Voice settings panels): labeled selects, not a chip wall. */
 @Composable fun MediaDock(type: String, st: GenSettings) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xFFF4F4F5).copy(alpha = if (IsDark) 0.06f else 1f) else androidx.compose.ui.graphics.Color(0xFFF4F4F5)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF212121) else androidx.compose.ui.graphics.Color(0xFFF4F4F5)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (type) {
             "image" -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

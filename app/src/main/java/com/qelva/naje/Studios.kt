@@ -290,7 +290,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
                 androidx.compose.animation.AnimatedVisibility(BuildView.tab == "code", Modifier.matchParentSize(),
                     enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(180)), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140))) {
                     val html = BuildPub.html
-                    Box(Modifier.fillMaxSize().background(Color(0xFF0D1117))) {
+                    Box(Modifier.fillMaxSize().background(if (IsDark) Color.Black else Color(0xFF0D1117))) {
                         if (isDeveloper) {
                             DevFilesPane(BuildView.workspace, preview, BuildView.files(preview), Modifier.fillMaxSize())
                         } else {
@@ -329,24 +329,24 @@ fun studioSample(s: Studio): List<Msg> = when (s.id) {
 @Composable fun FaceBar(title: String, icon: ImageVector, tab: String, onTab: (String) -> Unit, onBack: () -> Unit) {
     val openDrawer = LocalOpenDrawer.current
     Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.padding(start = 2.dp).ghostIsland(androidx.compose.foundation.shape.CircleShape, IsDark), contentAlignment = Alignment.Center) { WIconBtn(LuPanelRight, if (Lang.en) "Open menu" else "القائمة الجانبية", size = 38.dp, glyph = 18.dp, tint = W.zinc700) { openDrawer?.invoke() ?: onBack() } }
+        Box(Modifier.padding(start = 2.dp).ghostIsland(androidx.compose.foundation.shape.CircleShape, IsDark), contentAlignment = Alignment.Center) { WIconBtn(LuPanelRight, if (Lang.en) "Open menu" else "القائمة الجانبية", size = 38.dp, glyph = 18.dp, tint = if (IsDark) Color.White else W.zinc700) { openDrawer?.invoke() ?: onBack() } }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             SegmentedTabs(listOf(
                 SectionTab("studio", icon, if (Lang.en) "Studio" else "استوديو"),
                 SectionTab("gallery", Icons.Outlined.PhotoLibrary, if (Lang.en) "Gallery" else "المعرض"),
             ), tab, onTab, tabW = 44.dp)
         }
-        Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF27272A) else Color(0xFFF4F4F5)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5)), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(15.dp), tint = W.ink) }
         // Owner request: no studio/chat name in the header (icon only).
     }
 }
 @Composable private fun WebStudioBar(s: Studio, onBack: () -> Unit) {
     val openDrawer = LocalOpenDrawer.current
-    Column(Modifier.fillMaxWidth().background(if (IsDark) androidx.compose.ui.graphics.Color(0xE609090B) else androidx.compose.ui.graphics.Color.White.copy(alpha = .92f))) {
+    Column(Modifier.fillMaxWidth().background(if (IsDark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White.copy(alpha = .92f))) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.padding(start = 2.dp).ghostIsland(androidx.compose.foundation.shape.CircleShape, IsDark), contentAlignment = Alignment.Center) { WIconBtn(LuPanelRight, if (Lang.en) "Open menu" else "القائمة الجانبية", size = 38.dp, glyph = 18.dp, tint = W.zinc700) { openDrawer?.invoke() ?: onBack() } }
-            Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF27272A) else androidx.compose.ui.graphics.Color(0xFFF4F4F5)).border(1.dp, Line, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+            Box(Modifier.padding(start = 2.dp).ghostIsland(androidx.compose.foundation.shape.CircleShape, IsDark), contentAlignment = Alignment.Center) { WIconBtn(LuPanelRight, if (Lang.en) "Open menu" else "القائمة الجانبية", size = 38.dp, glyph = 18.dp, tint = if (IsDark) Color.White else W.zinc700) { openDrawer?.invoke() ?: onBack() } }
+            Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF2F2F2F) else androidx.compose.ui.graphics.Color(0xFFF4F4F5)).border(1.dp, Line, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
                 Icon(s.icon, null, Modifier.size(16.dp), tint = W.ink) }
             Spacer(Modifier.weight(1f))
         }
@@ -847,7 +847,7 @@ private fun bL(ar: String, en: String) = if (Lang.en) en else ar
         Modifier
             .size(size)
             .clip(RoundedCornerShape(size * .30f))
-            .background(if (IsDark) Color.White.copy(.10f) else Color(0xFF09090B)),
+            .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFF09090B)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(LuHammer, null, Modifier.size(size * .56f), tint = if (IsDark) W.ink else Color.White)

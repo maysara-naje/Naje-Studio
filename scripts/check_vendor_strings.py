@@ -66,6 +66,9 @@ SCRUBBER_FILES = {
     "Dictation.kt",
     "AiStudio.kt",
     "Campaign.kt",
+    "BrandKits.kt",
+    "Creatively.kt",
+    "Polish.kt",
 }
 
 # Exact internal wire IDs (never user-facing text).

@@ -24,6 +24,9 @@ class BrandScrubTest {
         assertEquals("Naje is busy", brand("Gemini 2.5 is busy"))
         assertEquals("Naje Video failed", brand("Veo failed"))
         assertEquals("Naje", brand("OpenAI"))
+        assertEquals("Naje", brand("GPT"))
+        assertEquals("Naje", brand("GPT-4"))
+        assertEquals("Naje", brand("xAI"))
         assertEquals("Naje", brand("Claude"))
         assertEquals("ناجي", brand("جيميني"))
     }

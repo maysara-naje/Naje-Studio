@@ -249,14 +249,13 @@ private val W_STARTERS get() = listOf(
     WStarter("ابتكر لعبة ذكية بقوانين حقيقية...", "Create a playable game with real rules...", "لعبة بقوانين حقيقية", "Playable Game", "ابتكر لعبة تفاعلية حقيقية كاملة القواعد وسلسة على الجوال عن ", "Create a complete, mobile-friendly playable game with real rules about ", LuGamepad2),
     WStarter("فاجئني بفكرة عشوائية وبنية حية...", "Surprise me with an open interactive build...", "فاجئني بفكرة ذكية", "Surprise Build", "اختر فكرة علمية أو هندسية أو إبداعية غير متوقعة وقدّمها بأقوى مزيج من الشرح الذكي والصور والمخطط والبيئة التفاعلية الحية.", "Pick a surprising scientific, engineering, or creative idea and showcase it with crisp prose, real visuals, diagrams, and a live interactive stage.", LuCompass))
 private val PHRASES_AR = listOf(
-    "كيف بقدر أساعدك اليوم؟",
     "جاهز أساعدك ترتّب أفكارك ومشاريعك.",
     "بشو حاب نبلّش محادثتنا؟",
     "اسأل أي سؤال، اكتب محتوى، أو استكشف حل جديد.",
     "معك خطوة بخطوة لنوصل لأحسن نتيجة.",
     "جاهز للإجابة والتحليل والكتابة الإبداعية.",
 )
-private val PHRASES_EN = listOf("How can I help you today?", "Ready to bring your ideas and projects to life.", "What would you like to start with?", "Ask a question, write content, or explore solutions.", "Here with you every step of the way.")
+private val PHRASES_EN = listOf("Ready to bring your ideas and projects to life.", "What would you like to start with?", "Ask a question, write content, or explore solutions.", "Here with you every step of the way.")
 
 /** Session-level guard: welcome-back / time greeting is shown only once per app session on the empty state. */
 object SessionGreeting {
@@ -298,14 +297,14 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     // Issue #12: the home screen must not move while typing. Remember the tallest height seen so the
     // keyboard shrinking the viewport doesn't re-center (and lift) the welcome block; the column just scrolls.
     var tallest by remember { mutableStateOf(0.dp) }
-    val seen = if (maxHeight == Dp.Infinity) 520.dp else maxHeight
+    val imeBottom = androidx.compose.foundation.layout.WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val seen = if (maxHeight == Dp.Infinity) 520.dp else (maxHeight + imeBottom)
     if (seen > tallest) tallest = seen
     val room = maxOf(seen, tallest)
     val isWide = maxWidth >= 600.dp
     Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = if (isWide) 16.dp else 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            if (showGreeting) webGreeting(hour) + if (name.isNotBlank()) (if (Lang.en) ", " else "، ") + name else ""
-            else if (Lang.en) "How can I help you?" else "كيف بقدر أساعدك؟",
+            if (Lang.en) "How can I help you?" else "كيف بقدر أساعدك؟",
             color = Tw.ink, fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal,
             fontSize = if (isWide) 36.sp else 24.sp, lineHeight = if (isWide) 44.sp else 32.sp, letterSpacing = (-0.5).sp, textAlign = TextAlign.Center,
         )

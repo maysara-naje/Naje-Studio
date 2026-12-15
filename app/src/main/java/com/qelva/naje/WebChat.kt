@@ -975,8 +975,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         val i = msgs.indexOfFirst { it.id == um.id }; if (i >= 0) msgs[i] = um.copy(remoteId = mid) } } }
                 runCatching { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }; busy = false; activity = null; return@launch }
             // Background work only for a real image / video / file the user explicitly asked for; everything else answers inline.
-            val allowedTools = if (routeOverride != null) setOf("text", "image", "video", "voice", "document", "ui") else setOf("text", "image", "video", "document", "ui")
-            val et = normalizeChatTool(UserFlags.type(d.tool)).let { if (isTextChat(type) && src == null && it !in allowedTools) "text" else it }
+            val et = resolveChatTool(type, src, d.tool, routeOverride)
             if (et == "video" && isTextChat(type) && routeOverride == null) { busy = false; activity = null
                 msgs.add(Msg("assistant", tr(R.string.s_dce9de14), videoPrompt = t)); return@launch }
             if (et != "text") {
@@ -1818,7 +1817,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     if (m.role == "assistant" && i > 0 && msgs[i - 1].role == "assistant") {
                         Text(if (Lang.en) "continued" else "استمرار", Modifier.padding(start = 4.dp, bottom = 2.dp), color = Muted, fontSize = 11.sp)
                     }
+                    val prevUserPrompt = remember(m.id, i, msgs.size) {
+                        (0 until i).reversed().map { msgs[it] }.firstOrNull { it.role == "user" }?.text.orEmpty()
+                    }
                     androidx.compose.runtime.CompositionLocalProvider(
+                        LocalStageContextPrompt provides prevUserPrompt,
                         LocalStageAttachments provides remember(m.id, i, msgs.size) { stageAttsFor(msgs, i) },
                         LocalMsgId provides m.id,
                         LocalStageHandlers provides remember {
@@ -3566,6 +3569,21 @@ internal fun isTextChat(t: String): Boolean = t == "text" || t == "general" || t
 
 /** Normalize a router/server tool id into the streaming branch: "general" never escapes to /api/generate. */
 internal fun normalizeChatTool(tool: String): String = if (tool == "general") "text" else tool
+
+/**
+ * Resolves the execution tool for a chat turn.
+ * In general text chat without uploaded media, UI requests must stay inline as text
+ * (using the server's interactive_widgets protocol) rather than switching to a detached Build job.
+ */
+internal fun resolveChatTool(type: String, src: Any?, dTool: String?, routeOverride: Any? = null): String {
+    val allowedTools = when {
+        isTextChat(type) && src == null -> if (routeOverride != null) setOf("text", "image", "video", "voice", "document") else setOf("text", "image", "video", "document")
+        routeOverride != null -> setOf("text", "image", "video", "voice", "document", "ui")
+        else -> setOf("text", "image", "video", "document", "ui")
+    }
+    val rawEt = normalizeChatTool(UserFlags.type(dTool ?: "text"))
+    return if (isTextChat(type) && src == null && (rawEt == "ui" || rawEt !in allowedTools)) "text" else rawEt
+}
 
 /** Output looks truncated: model hit its limit, an odd number of code fences, or HTML never closed. */
 fun isCut(t: String, finish: String, tool: String): Boolean {

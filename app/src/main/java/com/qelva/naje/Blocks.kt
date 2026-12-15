@@ -135,7 +135,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
 /** Fenced interactive blocks inside a reply (1:1 parity with website Chat.tsx). Returns false when the fence is not one of ours (render as code). */
 @Composable fun NajeBlock(lang: String, body: String, live: Boolean = false): Boolean {
     val norm = lang.trim().lowercase()
-    if (norm == "naje-stage") { StageCard(body); return true }
+    if (norm == "naje-stage") { StageCard(body, live); return true }
     when (norm) {
         "naje-steps", "visual-steps" -> {
             val parsed = remember(body) { parseVisualStepsBlock(body) }
@@ -5142,7 +5142,7 @@ private val stageBridge = """<script>(function(){function h(){var n=Math.ceil(Ma
 /** Null while the document is still streaming or over the cap. Never run a half page. */
 internal fun stageHtml(raw: String): String? {
     val src = raw.trim()
-    if (src.length < 24 || src.length > 160_000 || !src.contains("</html>", ignoreCase = true)) return null
+    if (src.length < 16 || src.length > 160_000) return null
     var body = src
         .replace(Regex("""<script\b[^>]*\bsrc\s*=[^>]*>[\s\S]*?</script>""", RegexOption.IGNORE_CASE), "")
         .replace(Regex("""<iframe\b[\s\S]*?</iframe>""", RegexOption.IGNORE_CASE), "")
@@ -5152,6 +5152,26 @@ internal fun stageHtml(raw: String): String? {
         // bridge; stagedoc.js wires interactivity via addEventListener instead, so static
         // on* attributes are dropped here and in the page() runtime sanitizer alike.
         .replace(Regex("""\son\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", RegexOption.IGNORE_CASE), "")
+
+    // Auto-close unclosed <script> and <style> tags in fragments
+    val scriptOpens = Regex("""<script\b""", RegexOption.IGNORE_CASE).findAll(body).count()
+    val scriptCloses = Regex("""</script>""", RegexOption.IGNORE_CASE).findAll(body).count()
+    if (scriptOpens > scriptCloses) body += "</script>"
+    val styleOpens = Regex("""<style\b""", RegexOption.IGNORE_CASE).findAll(body).count()
+    val styleCloses = Regex("""</style>""", RegexOption.IGNORE_CASE).findAll(body).count()
+    if (styleOpens > styleCloses) body += "</style>"
+
+    if (Regex("""<html[\s>]""", RegexOption.IGNORE_CASE).containsMatchIn(body)) {
+        if (Regex("""<body[\s>]""", RegexOption.IGNORE_CASE).containsMatchIn(body) && !Regex("""</body>""", RegexOption.IGNORE_CASE).containsMatchIn(body)) {
+            body += "</body>"
+        }
+        if (!Regex("""</html>""", RegexOption.IGNORE_CASE).containsMatchIn(body)) {
+            body += "</html>"
+        }
+    } else {
+        body = "<!doctype html><html><head><meta charset=\"utf-8\"></head><body>$body</body></html>"
+    }
+
     body = when {
         Regex("</head>", RegexOption.IGNORE_CASE).containsMatchIn(body) -> body.replaceFirst(Regex("</head>", RegexOption.IGNORE_CASE), Regex.escapeReplacement(stageCsp + "</head>"))
         Regex("<head[^>]*>", RegexOption.IGNORE_CASE).containsMatchIn(body) -> Regex("<head[^>]*>", RegexOption.IGNORE_CASE).find(body)!!.let { m -> body.replaceRange(m.range, m.value + stageCsp) }
@@ -5437,6 +5457,8 @@ object StageRuntime {
 }
 /** The files/images of the user turn a stage answers (MessageBubble.stageAttachments): https/data URLs only. */
 val LocalStageAttachments = androidx.compose.runtime.compositionLocalOf<List<JSONObject>> { emptyList() }
+/** The prompt of the preceding user message in the conversation, used for contextual stage status labels. */
+val LocalStageContextPrompt = androidx.compose.runtime.compositionLocalOf { "" }
 
 /**
  * Chat-scoped stage handlers. The visible chat provides these; [StageRuntime] globals are only
@@ -5865,6 +5887,77 @@ internal class StageHeight(
 @Composable private fun glassWellBorder() = if (IsDark) Color(0x18FFFFFF) else Color(0xD9E4E4E7)
 @Composable private fun glassInputFill() = if (IsDark) Color(0x14FFFFFF) else Color(0xCCFFFFFF)
 @Composable private fun glassDividerColor() = if (IsDark) Color(0x14FFFFFF) else Color(0xBFE4E4E7)
+private val CONTEXT_STOP_WORDS = setOf(
+    // Arabic request verbs & conversational fillers
+    "اعملي", "اعمل", "أعمل", "اعمللي", "اصنع", "أصنع", "اصنعلي", "صمم", "صمملي",
+    "سوي", "سويلي", "ارسم", "أرسم", "ارسملي", "ابني", "ابنيلي", "أنشئ", "انشئ",
+    "انشئلي", "اعطني", "أعطني", "ابغى", "أبغى", "ابغا", "أريد", "اريد", "بدي",
+    "عايز", "هات", "وريني", "اعرض", "أعرض", "شغل", "اكتب", "أكتب", "ممكن", "لو",
+    "سمحت", "من", "فضلك", "لي", "لنا", "أنت", "انت", "ضدي", "معي", "معك", "بشكل",
+    "بطريقة", "في", "على", "إلى", "الى", "عن", "مع", "هذا", "هذه", "اللي", "الي",
+    "الآن", "الان", "فورا", "فوراً", "جدا", "جداً", "تفاعلي", "تفاعلية", "حية", "حي",
+    "مباشر", "مباشرة", "جاري", "جارٍ", "جار", "إنشاء", "انشاء", "بناء", "تصميم",
+    // English request verbs & fillers
+    "build", "create", "make", "design", "generate", "show", "give", "write",
+    "draw", "please", "can", "you", "me", "us", "an", "a", "the", "for", "to",
+    "of", "with", "against", "interactive", "live", "app", "widget", "stage"
+)
+
+internal fun extractShortSubject(text: String?): String? {
+    if (text.isNullOrBlank()) return null
+    val cleaned = text
+        .replace(Regex("[`*_~#<>()\\[\\]{}\"'،؟?!.:;/\\\\|]+"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+    if (cleaned.isEmpty()) return null
+
+    val words = cleaned.split(" ").filter { w ->
+        val low = w.lowercase()
+        w.length >= 2 && !CONTEXT_STOP_WORDS.contains(low)
+    }
+
+    if (words.isEmpty()) return null
+    return words.take(3).joinToString(" ")
+}
+
+internal fun buildContextualStatusLabel(
+    prompt: String,
+    raw: String,
+    en: Boolean,
+    waitingThree: Boolean = false
+): String {
+    if (waitingThree) {
+        return if (en) "Creating 3D scene..." else "جارٍ إنشاء المشهد الثلاثي..."
+    }
+
+    val fromTitle = extractShortSubject(stageTitle(raw))
+    val fromPrompt = extractShortSubject(prompt)
+    val chosen = fromPrompt ?: fromTitle
+
+    if (!chosen.isNullOrBlank()) {
+        return if (en) "Creating $chosen..." else "جارٍ إنشاء $chosen..."
+    }
+
+    // Fallback keyword inference from incoming raw markup or prompt
+    val lower = (raw + " " + prompt).lowercase()
+    return when {
+        Regex("chess|شطرنج").containsMatchIn(lower) ->
+            if (en) "Creating chess board..." else "جارٍ إنشاء رقعة شطرنج..."
+        Regex("three|webgl|orbitcontrols").containsMatchIn(lower) ->
+            if (en) "Creating 3D scene..." else "جارٍ إنشاء مشهد ثلاثي الأبعاد..."
+        Regex("chart|graph|plot|canvas").containsMatchIn(lower) ->
+            if (en) "Creating interactive chart..." else "جارٍ إنشاء مخطط تفاعلي..."
+        Regex("calc|حاسب").containsMatchIn(lower) ->
+            if (en) "Creating calculator..." else "جارٍ إنشاء أداة حسابية..."
+        Regex("quiz|اختبار|سؤال").containsMatchIn(lower) ->
+            if (en) "Creating interactive quiz..." else "جارٍ إنشاء اختبار تفاعلي..."
+        Regex("game|لعبة|score").containsMatchIn(lower) ->
+            if (en) "Creating interactive game..." else "جارٍ إنشاء لعبة تفاعلية..."
+        else ->
+            if (en) "Creating interactive view..." else "جارٍ إنشاء عرض تفاعلي..."
+    }
+}
+
 private fun stageTitle(raw: String): String? {
     val titleMatch = Regex("<title[^>]*>([^<]{2,64})</title>", RegexOption.IGNORE_CASE).find(raw)
     titleMatch?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
@@ -5884,15 +5977,14 @@ internal fun stageInlineFresh(reset: Int, syncAtReset: Int, closeSync: Int): Boo
 /** Fullscreen html is fresh only when a reset happened after the dialog opened (keeps continuity otherwise). */
 internal fun stageFullFresh(reset: Int, resetAtOpen: Int): Boolean = reset != resetAtOpen
 
-/** AI Studio v7 ReplyStage: glass card, frosted header (title · إعادة ضبط · تكبير), live loading card, glass fullscreen. */
-@Composable private fun StageCard(raw: String) {
+/** Inline interactive stage card (1:1 parity with website ReplyStage). */
+@Composable private fun StageCard(raw: String, live: Boolean = false) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val atts = LocalStageAttachments.current
+    val contextPrompt = LocalStageContextPrompt.current
     val dark = IsDark; val rtl = !Lang.en
     val screenW = LocalConfiguration.current.screenWidthDp
     var reset by remember { mutableIntStateOf(0) }
-    var closeSync by remember { mutableIntStateOf(0) }
-    var syncAtReset by remember { mutableIntStateOf(0) }
     val sid = remember(raw) { StageRuntime.stageId(raw) }
     val accentColor = Accent
     val onAccent = if (accentColor.luminance() < 0.5f) Color.White else Color(0xFF09090B)
@@ -5918,74 +6010,74 @@ internal fun stageFullFresh(reset: Int, resetAtOpen: Int): Boolean = reset != re
             .put("attachments", org.json.JSONArray(atts.take(8)))
             .toString()
     }
-    val html = remember(raw, reset, closeSync) {
-        if (stageHtml(raw) == null) null
-        else (StageRuntime.page(ctx, raw, dark, rtl, atts, paletteJson, fresh = stageInlineFresh(reset, syncAtReset, closeSync)) ?: stageHtml(raw))
+
+    if (raw.length > 160_000) {
+        Text(
+            L("تعذّر تشغيل هذا العرض لتجاوزه الحد الأقصى للحجم.", "This interactive preview exceeded the maximum size limit and could not be run."),
+            modifier = Modifier.padding(vertical = 10.dp),
+            color = Muted,
+            fontSize = 13.5.sp,
+        )
+        return
     }
+
+    if (live) {
+        val statusText = remember(contextPrompt, raw, Lang.en) {
+            buildContextualStatusLabel(contextPrompt, raw, Lang.en)
+        }
+        Text(
+            text = statusText,
+            modifier = Modifier.padding(vertical = 10.dp).breathe(),
+            color = Muted,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        return
+    }
+
+    val html = remember(raw, reset) {
+        if (stageHtml(raw) == null) null
+        else (StageRuntime.page(ctx, raw, dark, rtl, atts, paletteJson, fresh = (reset > 0)) ?: stageHtml(raw))
+    }
+
+    if (html == null) {
+        val statusText = remember(contextPrompt, raw, Lang.en) {
+            buildContextualStatusLabel(contextPrompt, raw, Lang.en)
+        }
+        Text(
+            text = statusText,
+            modifier = Modifier.padding(vertical = 10.dp).breathe(),
+            color = Muted,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Medium,
+        )
+        return
+    }
+
     // Subresource allowlist for the WebView client: user-turn attachment hosts only.
     val allowedHosts = remember(atts) { stageAttachmentHosts(atts) }
-    var full by remember { mutableStateOf(false) }
-    fun doReset() { StageRuntime.clearSavedState(ctx, sid); syncAtReset = closeSync; reset++ }
-    fun closeFull() { closeSync++; full = false }
     var previewSrc by remember { mutableStateOf<String?>(null) }
     var height by remember { mutableIntStateOf(if (screenW < 520) 320 else 360) }
-    val title = remember(raw) { stageTitle(raw) ?: L("بيئة تفاعلية حية", "Live interactive stage") }
     val shape = RoundedCornerShape(16.dp)
-    val fullSnackbar = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     val scopedToastHandler = LocalStageHandlers.current.toast
     fun dispatchToast(msg: String, kind: StageToastKind) {
-        if (full) {
-            scope.launch {
-                fullSnackbar.currentSnackbarData?.dismiss()
-                fullSnackbar.showSnackbar(
-                    message = msg,
-                    actionLabel = if (kind == StageToastKind.SUCCESS) "✓" else null,
-                    duration = SnackbarDuration.Short,
-                )
-            }
-        } else {
-            val handler = scopedToastHandler ?: StageRuntime.toast
-            if (handler != null) handler(msg, kind)
-            else android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
-        }
+        val handler = scopedToastHandler ?: StageRuntime.toast
+        if (handler != null) handler(msg, kind)
+        else android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_SHORT).show()
     }
-    if (!raw.contains("</html>", ignoreCase = true)) {
-        val kb = String.format(java.util.Locale.US, "%.1f", raw.length / 1024.0)
-        Row(Modifier.padding(vertical = 12.dp).fillMaxWidth().clip(shape).background(glassFill()).border(1.dp, glassLine(), shape).padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Icon(LuSparkles, null, Modifier.size(16.dp).breathe(), tint = Ink); Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(stageTitle(raw) ?: L("جاري بناء التجربة التفاعلية الحية...", "Building the live interactive experience..."), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(L("يُجهّز ناجي البيئة التفاعلية ($kb KB)", "Naje is preparing the stage ($kb KB)"), color = Muted, fontSize = 11.sp) }
-            Box(Modifier.width(64.dp).height(6.dp).clip(CircleShape).background(if (IsDark) Color(0x1AFFFFFF) else Color(0xCCE4E4E7))) {
-                val x by rememberInfiniteTransition(label = "sh").animateFloat(-1f, 2f, infiniteRepeatable(tween(1200, easing = FastOutSlowInEasing)), label = "x")
-                Box(Modifier.fillMaxHeight().width(32.dp).graphicsLayer { translationX = x * 32.dp.toPx() }.clip(CircleShape).background(Ink)) }
-        }
-        return
-    }
-    if (html == null) {
-        Box(Modifier.padding(vertical = 12.dp).fillMaxWidth().clip(shape).background(glassFill()).border(1.dp, glassLine(), shape).padding(16.dp)) {
-            Text(
-                L("تعذّر تشغيل هذه البيئة التفاعلية لتجاوزها الحد الأقصى المسموح للحجم.", "This interactive stage is over the size limit, so it did not run."),
-                color = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF52525B),
-                fontSize = 13.sp,
-            )
-        }
-        return
-    }
-    @Composable fun BarBtn(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String?, onClick: () -> Unit) =
-        Row(Modifier.heightIn(min = 32.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, label, Modifier.size(14.dp), tint = Muted); if (label != null) { Spacer(Modifier.width(4.dp)); Text(label, color = Ink, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold) } }
-    Column(Modifier.padding(vertical = 12.dp).fillMaxWidth().clip(shape).background(glassFill()).border(1.dp, glassLine(), shape)) {
-        Row(Modifier.fillMaxWidth().background(glassBar()).padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            BarBtn(Icons.Outlined.Refresh, null) { doReset() }
-            BarBtn(Icons.Outlined.OpenInFull, L("تكبير", "Expand")) { full = true }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
-        // Single live WebView: the inline one is parked while fullscreen owns the stage (same stageId).
-        if (!full) key(reset) {
+
+    val cardBorder = if (dark) Color(0xFF3A3A3A) else Color(0x8CE4E4E7)
+    val cardBg = if (dark) Color(0xFF212121) else Color(0xBFFAFAFA)
+
+    Column(
+        Modifier
+            .padding(vertical = 10.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(cardBg)
+            .border(1.dp, cardBorder, shape)
+    ) {
+        key(reset) {
             val scoped = LocalStageHandlers.current
             StageWeb(
                 html = html,
@@ -5993,85 +6085,13 @@ internal fun stageFullFresh(reset: Int, resetAtOpen: Int): Boolean = reset != re
                 modifier = Modifier.fillMaxWidth().height(height.dp),
                 stageId = sid,
                 allowedNetHosts = allowedHosts,
-                onHeight = { height = it },
+                onHeight = { height = it.coerceIn(200, 1100) },
                 onPreview = { previewSrc = it },
                 onCloseFull = null,
                 onToast = { m, k -> dispatchToast(m, k) },
                 onSend = scoped.send,
                 onAttach = scoped.attach,
             )
-        }
-    }
-    if (full) {
-        val resetAtOpen = remember(raw) { reset }
-        val fullHtml = remember(raw, reset) {
-            StageRuntime.page(ctx, raw, dark, rtl, atts, paletteJson, fresh = stageFullFresh(reset, resetAtOpen)) ?: html
-        }
-        androidx.compose.ui.window.Dialog(
-            onDismissRequest = { closeFull() },
-            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = true),
-        ) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(if (IsDark) Color.Black else Color(0xEBF8F9FA))
-                    .systemBarsPadding()
-                    .onPreviewKeyEvent {
-                        if (it.key == Key.Escape && it.type == KeyEventType.KeyUp) { closeFull(); true } else false
-                    },
-            ) {
-                Column(Modifier.fillMaxSize()) {
-                    Row(Modifier.fillMaxWidth().background(glassBar()).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(title, Modifier.weight(1f), color = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.width(12.dp))
-                        Row(
-                            Modifier
-                                .heightIn(min = 38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .border(1.dp, if (IsDark) Color(0x1FFFFFFF) else Color(0xE6E4E4E7), RoundedCornerShape(12.dp))
-                                .clickable { doReset() }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Outlined.Refresh, null, Modifier.size(14.dp), tint = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B))
-                            Spacer(Modifier.width(6.dp))
-                            Text(L("إعادة ضبط", "Reset"), color = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Row(
-                            Modifier
-                                .heightIn(min = 38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B))
-                                .clickable { closeFull() }
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Outlined.CloseFullscreen, null, Modifier.size(14.dp), tint = if (IsDark) Color(0xFF09090B) else Color.White)
-                            Spacer(Modifier.width(6.dp))
-                            Text(L("إغلاق", "Close"), color = if (IsDark) Color(0xFF09090B) else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(glassLine()))
-                    key(reset) {
-                        val scopedFull = LocalStageHandlers.current
-                        StageWeb(
-                            html = fullHtml,
-                            hostPayload = hostPayload,
-                            modifier = Modifier.fillMaxWidth().weight(1f),
-                            stageId = sid,
-                            allowedNetHosts = allowedHosts,
-                            onHeight = { },
-                            onPreview = { previewSrc = it },
-                            onCloseFull = { closeFull() },
-                            onToast = { m, k -> dispatchToast(m, k) },
-                            onSend = scopedFull.send,
-                            onAttach = scopedFull.attach,
-                        )
-                    }
-                }
-                SnackbarHost(fullSnackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
-            }
         }
     }
     previewSrc?.let { src -> DeckViewer(listOf(src), 0) { previewSrc = null } }

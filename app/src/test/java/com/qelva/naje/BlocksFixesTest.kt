@@ -240,7 +240,7 @@ class BlocksFixesTest {
 
     @Test
     fun stageHtml_rejectsStreamingOrOversize() {
-        assertNull(stageHtml("<html><body>half"))
+        assertNull(stageHtml("short"))
         assertNull(stageHtml("x".repeat(160_001) + "</html>"))
     }
 

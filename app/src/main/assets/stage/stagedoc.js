@@ -23,16 +23,16 @@ var NajeStageDoc=(()=>{var u=Object.defineProperty;var g=Object.getOwnPropertyDe
 }
 html.dark {
   color-scheme: dark;
-  --bg: rgba(19, 21, 28, 0.68);
-  --surface: rgba(255, 255, 255, 0.048);
-  --surface-2: rgba(255, 255, 255, 0.088);
-  --input-bg: rgba(12, 13, 18, 0.62);
-  --glass-edge: rgba(255, 255, 255, 0.075);
-  --ink: #f4f4f5;
-  --muted: #a1a1aa;
-  --line: rgba(255, 255, 255, 0.105);
-  --accent: #f4f4f5;
-  --accent-ink: #09090b;
+  --bg: transparent;
+  --surface: #212121;
+  --surface-2: #2F2F2F;
+  --input-bg: #212121;
+  --glass-edge: transparent;
+  --ink: #FFFFFF;
+  --muted: #AFAFAF;
+  --line: #3A3A3A;
+  --accent: #FFFFFF;
+  --accent-ink: #000000;
   --ok: #34d399;
   --ok-soft: rgba(52, 211, 153, 0.14);
   --warn: #fbbf24;
@@ -41,6 +41,22 @@ html.dark {
   --danger-soft: rgba(248, 113, 113, 0.14);
   --info: #38bdf8;
   --info-soft: rgba(56, 189, 248, 0.14);
+}
+html.dark input::placeholder,
+html.dark textarea::placeholder,
+html.dark ::placeholder {
+  color: #8E8E8E;
+}
+html.dark .naje-card,
+html.dark .naje-kpi,
+html.dark .naje-btn,
+html.dark .naje-3d-hud {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+html.dark .naje-3d-viewport {
+  background: var(--surface);
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body {
@@ -218,6 +234,9 @@ function applyPalette(p){
   if(p.ink)st.setProperty('--ink',String(p.ink));
   if(p.muted)st.setProperty('--muted',String(p.muted));
   if(p.line)st.setProperty('--line',String(p.line));
+  if(p.surface)st.setProperty('--surface',String(p.surface));
+  if(p.surface2)st.setProperty('--surface-2',String(p.surface2));
+  if(p.bg)st.setProperty('--bg',String(p.bg));
 }
 function applyTheme(t,d,p){
   curTheme=t==='dark'?'dark':'light';

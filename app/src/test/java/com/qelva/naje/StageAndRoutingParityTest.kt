@@ -116,41 +116,74 @@ class StageAndRoutingParityTest {
     }
 
     @Test
+    fun extractShortSubject_filtersStopWordsAndPunctuation() {
+        assertEquals("mortgage calculator", extractShortSubject("Make a mortgage calculator"))
+        assertEquals("حاسبة قروض", extractShortSubject("اصنع حاسبة قروض"))
+        assertEquals("tic tac toe", extractShortSubject("Create a tic tac toe game!"))
+        assertEquals("لعبة ممتعة", extractShortSubject("لعبة تفاعلية ممتعة"))
+        assertNull(extractShortSubject(""))
+        assertNull(extractShortSubject("please make a"))
+    }
+
+    @Test
     fun buildContextualStatusLabel_contextualKeywords() {
         // Calculator
         val calcEn = buildContextualStatusLabel("Make a mortgage calculator", "", en = true)
         val calcAr = buildContextualStatusLabel("اصنع حاسبة قروض", "", en = false)
-        assertEquals("Preparing interactive calculator...", calcEn)
-        assertEquals("جارٍ تجهيز الحاسبة التفاعلية...", calcAr)
+        assertEquals("Creating mortgage calculator...", calcEn)
+        assertEquals("جارٍ إنشاء حاسبة قروض...", calcAr)
 
         // Chart / Dashboard
         val chartEn = buildContextualStatusLabel("Show a sales dashboard with charts", "", en = true)
         val chartAr = buildContextualStatusLabel("لوحة بيانات ومخطط مبيعات", "", en = false)
-        assertEquals("Preparing interactive chart...", chartEn)
-        assertEquals("جارٍ تجهيز المخطط التفاعلي...", chartAr)
+        assertEquals("Creating sales dashboard charts...", chartEn)
+        assertEquals("جارٍ إنشاء لوحة بيانات ومخطط...", chartAr)
 
         // Game
         val gameEn = buildContextualStatusLabel("Create a tic tac toe game", "", en = true)
         val gameAr = buildContextualStatusLabel("لعبة تفاعلية ممتعة", "", en = false)
-        assertEquals("Preparing interactive game...", gameEn)
-        assertEquals("جارٍ تجهيز اللعبة التفاعلية...", gameAr)
+        assertEquals("Creating tic tac toe...", gameEn)
+        assertEquals("جارٍ إنشاء لعبة ممتعة...", gameAr)
 
         // Form
         val formEn = buildContextualStatusLabel("Create a survey form", "", en = true)
         val formAr = buildContextualStatusLabel("نموذج استبيان تفاعلي", "", en = false)
-        assertEquals("Preparing interactive form...", formEn)
-        assertEquals("جارٍ تجهيز النموذج التفاعلي...", formAr)
+        assertEquals("Creating survey form...", formEn)
+        assertEquals("جارٍ إنشاء نموذج استبيان...", formAr)
 
-        // Fallback with custom prompt
-        val customEn = buildContextualStatusLabel("My custom widget", "", en = true)
-        val customAr = buildContextualStatusLabel("تطبيقي الخاص", "", en = false)
-        assertEquals("Preparing interactive experience: My custom widget...", customEn)
-        assertEquals("جارٍ تجهيز العرض التفاعلي: تطبيقي الخاص...", customAr)
+        // Title extraction
+        val titleEn = buildContextualStatusLabel("", "<title>Weather Forecast</title>", en = true)
+        val titleAr = buildContextualStatusLabel("", "<title>حالة الطقس</title>", en = false)
+        assertEquals("Creating Weather Forecast...", titleEn)
+        assertEquals("جارٍ إنشاء حالة الطقس...", titleAr)
 
-        // Default with blank prompt
+        // Raw markup keyword fallbacks when prompt is empty
+        val chessEn = buildContextualStatusLabel("", "<canvas id='chess'></canvas>", en = true)
+        val chessAr = buildContextualStatusLabel("", "<canvas id='شطرنج'></canvas>", en = false)
+        assertEquals("Creating chess board...", chessEn)
+        assertEquals("جارٍ إنشاء رقعة شطرنج...", chessAr)
+
+        val threeDEn = buildContextualStatusLabel("", "<script>THREE.Scene()</script>", en = true)
+        val threeDAr = buildContextualStatusLabel("", "<script>OrbitControls</script>", en = false)
+        assertEquals("Creating 3D scene...", threeDEn)
+        assertEquals("جارٍ إنشاء مشهد ثلاثي الأبعاد...", threeDAr)
+
+        val chartRawEn = buildContextualStatusLabel("", "<div class='plot'></div>", en = true)
+        assertEquals("Creating interactive chart...", chartRawEn)
+
+        val quizRawAr = buildContextualStatusLabel("", "<form class='quiz'></form>", en = false)
+        assertEquals("جارٍ إنشاء اختبار تفاعلي...", quizRawAr)
+
+        // Waiting for three bundle
+        val wait3dEn = buildContextualStatusLabel("", "", en = true, waitingThree = true)
+        val wait3dAr = buildContextualStatusLabel("", "", en = false, waitingThree = true)
+        assertEquals("Creating 3D scene...", wait3dEn)
+        assertEquals("جارٍ إنشاء المشهد الثلاثي...", wait3dAr)
+
+        // Default with blank prompt and raw
         val defEn = buildContextualStatusLabel("", "", en = true)
         val defAr = buildContextualStatusLabel("", "", en = false)
-        assertEquals("Preparing interactive preview...", defEn)
-        assertEquals("جارٍ تجهيز المعاينة التفاعلية...", defAr)
+        assertEquals("Creating interactive view...", defEn)
+        assertEquals("جارٍ إنشاء عرض تفاعلي...", defAr)
     }
 }

@@ -23,15 +23,15 @@ var NajeStageDoc=(()=>{var u=Object.defineProperty;var g=Object.getOwnPropertyDe
 }
 html.dark {
   color-scheme: dark;
-  --bg: #212121;
+  --bg: transparent;
   --surface: #212121;
   --surface-2: #2F2F2F;
   --input-bg: #212121;
   --glass-edge: transparent;
-  --ink: #ffffff;
-  --muted: #afafaf;
+  --ink: #FFFFFF;
+  --muted: #AFAFAF;
   --line: #3A3A3A;
-  --accent: #ffffff;
+  --accent: #FFFFFF;
   --accent-ink: #000000;
   --ok: #34d399;
   --ok-soft: rgba(52, 211, 153, 0.14);
@@ -42,9 +42,21 @@ html.dark {
   --info: #38bdf8;
   --info-soft: rgba(56, 189, 248, 0.14);
 }
-html.dark * {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
+html.dark input::placeholder,
+html.dark textarea::placeholder,
+html.dark ::placeholder {
+  color: #8E8E8E;
+}
+html.dark .naje-card,
+html.dark .naje-kpi,
+html.dark .naje-btn,
+html.dark .naje-3d-hud {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+html.dark .naje-3d-viewport {
+  background: var(--surface);
 }
 *, *::before, *::after { box-sizing: border-box; }
 html, body {

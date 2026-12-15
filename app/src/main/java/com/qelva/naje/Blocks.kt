@@ -5887,32 +5887,74 @@ internal class StageHeight(
 @Composable private fun glassWellBorder() = if (IsDark) Color(0x18FFFFFF) else Color(0xD9E4E4E7)
 @Composable private fun glassInputFill() = if (IsDark) Color(0x14FFFFFF) else Color(0xCCFFFFFF)
 @Composable private fun glassDividerColor() = if (IsDark) Color(0x14FFFFFF) else Color(0xBFE4E4E7)
-internal fun buildContextualStatusLabel(prompt: String, raw: String, en: Boolean): String {
-    val title = stageTitle(raw)
-    if (!title.isNullOrBlank()) {
-        return if (en) "Preparing $title..." else "جارٍ تجهيز $title..."
-    }
-    val p = prompt.trim()
-    val pLower = p.lowercase()
-    val isGame = pLower.contains("لعبة") || pLower.contains("game") || pLower.contains("العب") || pLower.contains("play")
-    val isCalc = pLower.contains("حاسبة") || pLower.contains("احسب") || pLower.contains("calculator") || pLower.contains("calc")
-    val isSim = pLower.contains("محاكاة") || pLower.contains("simulation") || pLower.contains("محاكي")
-    val isQuiz = pLower.contains("اختبار") || pLower.contains("كويز") || pLower.contains("quiz")
-    val isForm = pLower.contains("استبيان") || pLower.contains("نموذج") || pLower.contains("form")
-    val isChart = pLower.contains("رسم بياني") || pLower.contains("مخطط") || pLower.contains("chart") || pLower.contains("graph")
+private val CONTEXT_STOP_WORDS = setOf(
+    // Arabic request verbs & conversational fillers
+    "اعملي", "اعمل", "أعمل", "اعمللي", "اصنع", "أصنع", "اصنعلي", "صمم", "صمملي",
+    "سوي", "سويلي", "ارسم", "أرسم", "ارسملي", "ابني", "ابنيلي", "أنشئ", "انشئ",
+    "انشئلي", "اعطني", "أعطني", "ابغى", "أبغى", "ابغا", "أريد", "اريد", "بدي",
+    "عايز", "هات", "وريني", "اعرض", "أعرض", "شغل", "اكتب", "أكتب", "ممكن", "لو",
+    "سمحت", "من", "فضلك", "لي", "لنا", "أنت", "انت", "ضدي", "معي", "معك", "بشكل",
+    "بطريقة", "في", "على", "إلى", "الى", "عن", "مع", "هذا", "هذه", "اللي", "الي",
+    "الآن", "الان", "فورا", "فوراً", "جدا", "جداً", "تفاعلي", "تفاعلية", "حية", "حي",
+    "مباشر", "مباشرة", "جاري", "جارٍ", "جار", "إنشاء", "انشاء", "بناء", "تصميم",
+    // English request verbs & fillers
+    "build", "create", "make", "design", "generate", "show", "give", "write",
+    "draw", "please", "can", "you", "me", "us", "an", "a", "the", "for", "to",
+    "of", "with", "against", "interactive", "live", "app", "widget", "stage"
+)
 
+internal fun extractShortSubject(text: String?): String? {
+    if (text.isNullOrBlank()) return null
+    val cleaned = text
+        .replace(Regex("[`*_~#<>()\\[\\]{}\"'،؟?!.:;/\\\\|]+"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+    if (cleaned.isEmpty()) return null
+
+    val words = cleaned.split(" ").filter { w ->
+        val low = w.lowercase()
+        w.length >= 2 && !CONTEXT_STOP_WORDS.contains(low)
+    }
+
+    if (words.isEmpty()) return null
+    return words.take(3).joinToString(" ")
+}
+
+internal fun buildContextualStatusLabel(
+    prompt: String,
+    raw: String,
+    en: Boolean,
+    waitingThree: Boolean = false
+): String {
+    if (waitingThree) {
+        return if (en) "Creating 3D scene..." else "جارٍ إنشاء المشهد الثلاثي..."
+    }
+
+    val fromTitle = extractShortSubject(stageTitle(raw))
+    val fromPrompt = extractShortSubject(prompt)
+    val chosen = fromPrompt ?: fromTitle
+
+    if (!chosen.isNullOrBlank()) {
+        return if (en) "Creating $chosen..." else "جارٍ إنشاء $chosen..."
+    }
+
+    // Fallback keyword inference from incoming raw markup or prompt
+    val lower = (raw + " " + prompt).lowercase()
     return when {
-        isGame -> if (en) "Preparing interactive game..." else "جارٍ تجهيز اللعبة التفاعلية..."
-        isCalc -> if (en) "Preparing interactive calculator..." else "جارٍ تجهيز الحاسبة التفاعلية..."
-        isSim -> if (en) "Preparing simulation..." else "جارٍ تجهيز المحاكاة..."
-        isQuiz -> if (en) "Preparing quiz..." else "جارٍ تجهيز الاختبار..."
-        isForm -> if (en) "Preparing interactive form..." else "جارٍ تجهيز النموذج التفاعلي..."
-        isChart -> if (en) "Preparing interactive chart..." else "جارٍ تجهيز المخطط التفاعلي..."
-        p.isNotBlank() -> {
-            val shortPrompt = p.take(30).trim()
-            if (en) "Preparing interactive experience: $shortPrompt..." else "جارٍ تجهيز العرض التفاعلي: $shortPrompt..."
-        }
-        else -> if (en) "Preparing interactive preview..." else "جارٍ تجهيز العرض التفاعلي..."
+        Regex("chess|شطرنج").containsMatchIn(lower) ->
+            if (en) "Creating chess board..." else "جارٍ إنشاء رقعة شطرنج..."
+        Regex("three|webgl|orbitcontrols").containsMatchIn(lower) ->
+            if (en) "Creating 3D scene..." else "جارٍ إنشاء مشهد ثلاثي الأبعاد..."
+        Regex("chart|graph|plot|canvas").containsMatchIn(lower) ->
+            if (en) "Creating interactive chart..." else "جارٍ إنشاء مخطط تفاعلي..."
+        Regex("calc|حاسب").containsMatchIn(lower) ->
+            if (en) "Creating calculator..." else "جارٍ إنشاء أداة حسابية..."
+        Regex("quiz|اختبار|سؤال").containsMatchIn(lower) ->
+            if (en) "Creating interactive quiz..." else "جارٍ إنشاء اختبار تفاعلي..."
+        Regex("game|لعبة|score").containsMatchIn(lower) ->
+            if (en) "Creating interactive game..." else "جارٍ إنشاء لعبة تفاعلية..."
+        else ->
+            if (en) "Creating interactive view..." else "جارٍ إنشاء عرض تفاعلي..."
     }
 }
 

@@ -5906,7 +5906,7 @@ internal fun buildContextualStatusLabel(prompt: String, raw: String, en: Boolean
         isCalc -> if (en) "Preparing interactive calculator..." else "جارٍ تجهيز الحاسبة التفاعلية..."
         isSim -> if (en) "Preparing simulation..." else "جارٍ تجهيز المحاكاة..."
         isQuiz -> if (en) "Preparing quiz..." else "جارٍ تجهيز الاختبار..."
-        isForm -> if (en) "Preparing form..." else "جارٍ تجهيز النموذج التفاعلي..."
+        isForm -> if (en) "Preparing interactive form..." else "جارٍ تجهيز النموذج التفاعلي..."
         isChart -> if (en) "Preparing interactive chart..." else "جارٍ تجهيز المخطط التفاعلي..."
         p.isNotBlank() -> {
             val shortPrompt = p.take(30).trim()

@@ -108,7 +108,7 @@ class NajeApp : Application(), coil.ImageLoaderFactory {
 private val BRAND = listOf(
     "Gemini Omni(?: \\d(?:\\.\\d)?)?" to "Naje Motion", "Gemini TTS" to "Naje Voice", "Imagen(?: \\d(?:\\.\\d)?)?(?: Pro)?" to "Naje Imagine",
     "Veo(?: \\d(?:\\.\\d)?)?" to "Naje Video", "Vertex(?: AI)?" to "Naje", "Google AI Studio" to "Naje", "Google AI" to "Naje", "Gemini(?: \\d(?:\\.\\d)?)?(?: (?:Pro|Flash|Lite))?" to "Naje",
-    "OpenAI" to "Naje", "ChatGPT" to "Naje", "GPT-\\d\\w*" to "Naje", "Flux" to "Naje Imagine", "Midjourney" to "Naje Imagine", "Sora" to "Naje Video", "Claude" to "Naje",
+    "OpenAI" to "Naje", "ChatGPT" to "Naje", "GPT(?:-\\d\\w*)?" to "Naje", "Flux" to "Naje Imagine", "Midjourney" to "Naje Imagine", "Sora" to "Naje Video", "Claude" to "Naje",
     "DeepSeek" to "Naje", "NVIDIA" to "Naje", "Kimi" to "Naje", "Moonshot" to "Naje",
     "NVIDIA(?: NIM)?" to "Naje", "NIM" to "Naje", "Nemotron" to "Naje", "DeepSeek" to "Naje", "Grok" to "Naje",
     "Qwen" to "Naje", "Llama" to "Naje", "Meta(?: AI)?" to "Naje", "Mistral" to "Naje", "Kimi" to "Naje",
@@ -121,7 +121,7 @@ private val BRAND = listOf(
 fun brand(s: String): String = if (s.isEmpty()) s else BRAND.fold(s) { acc, (r, b) -> r.replace(acc, b) }
 
 /** Server `error` text must never reach the user raw: scrub vendor/model names and tech traces. */
-private val BRAND_VENDOR_ERR = Regex("gemini|vertex|nvidia|nim|kimi|deepseek|grok|openai|claude|anthropic|veo|imagen|nemotron|mistral|exception|traceback|http[^0-9a-z]{0,3}\\d{3}|status[^0-9a-z]{0,3}\\d{3}", RegexOption.IGNORE_CASE)
+private val BRAND_VENDOR_ERR = Regex("gemini|vertex|nvidia|nim|kimi|deepseek|grok|openai|gpt|xai|claude|anthropic|veo|imagen|nemotron|mistral|exception|traceback|http[^0-9a-z]{0,3}\\d{3}|status[^0-9a-z]{0,3}\\d{3}", RegexOption.IGNORE_CASE)
 internal fun safeBrandError(raw: String?): String {
     val clean = raw?.takeIf { it.isNotBlank() && !it.equals("null", true) }
         ?: return if (Lang.en) "The design stopped before finishing." else "توقّف التصميم قبل ما يكتمل."

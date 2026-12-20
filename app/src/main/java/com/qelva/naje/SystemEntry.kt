@@ -106,7 +106,8 @@ object SystemEntry {
         if (uri != null && !uri.isHierarchical) return Routed("ignore")
         // Only our own schemes route anywhere; anything else (ftp:, content:, file:, ...) is ignored.
         if (scheme.isNotBlank() && scheme != "http" && scheme != "https" && scheme != "naje") return Routed("ignore")
-        val ourHttps = (scheme == "https" || scheme == "http") && host == "naje-ai.qelvaai.com"
+        val ourHttps = (scheme == "https" || scheme == "http") &&
+            (host == "naje-ai.qelvaai.com" || host == "naje.me" || host == "www.naje.me")
         val foreignWeb = (scheme == "https" || scheme == "http") && host.isNotBlank() && !ourHttps
         if (foreignWeb) return Routed("ignore")
 
@@ -141,6 +142,7 @@ object SystemEntry {
                 val deep = "https://naje-ai.qelvaai.com/$studio" + (q?.let { "?$it" } ?: "")
                 return Routed("studio", chatId = uri?.getQueryParameter("chat") ?: uri?.getQueryParameter("chatId"), studio = studio, deepLink = deep)
             }
+            if (ourHttps && head.isEmpty() && screenKey == null) return Routed("home")
             if (ourHttps) return Routed("ignore")
             if (link != null || screenKey != null) return Routed("home")
             return null

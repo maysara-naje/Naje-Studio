@@ -1,6 +1,8 @@
 package com.qelva.naje
 
 import androidx.compose.ui.composed
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -914,8 +916,8 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     .put("type", "ui")
                     .put("mode", if (isPlanMode) "plan" else "build")
                     // OWNER-EDITS-1206 #52: project target chosen in the Build box (web or app).
-                    .put("target", if (isBuild && (workLine == "apk" || workLine == "aab")) "app" else "web")
-                    .put("workLine", if (isBuild) (workLine ?: "web") else "web")
+                    .put("target", if (isBuild && (workLine == "app" || workLine == "apk" || workLine == "aab")) "app" else "web")
+                    .put("workLine", if (isBuild) (if (workLine == "app" || workLine == "apk" || workLine == "aab") "app" else (workLine ?: "web")) else "web")
                     .put("model", tier.second ?: "core")
                     .put("history", history)
                     .put("files", filesArr)
@@ -2653,7 +2655,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         // OWNER-EDITS-1206 #52: Build box offers Web / App (the project target) instead of Plan / Build. UI Design keeps Design / Plan.
                         val isBuildStudio = studio?.id != "uidesign"
                         val lineLabel = if (Lang.en) "Work line" else "خط العمل"
-                        val isApp = workLine == "apk" || workLine == "aab"
+                        val isApp = workLine == "app" || workLine == "apk" || workLine == "aab"
                         val pillIcon = if (studio?.id == "uidesign") LuLayoutPanel else if (isApp) LuSmartphone else LuGlobe
                         var modeOpen by remember { mutableStateOf(false) }
                         Box {
@@ -2668,8 +2670,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                             }
                             DropdownMenu(modeOpen, { modeOpen = false }) {
                                 if (isBuildStudio) {
-                                    DropdownMenuItem({ Text(if (Lang.en) "APK app" else "تطبيق APK") }, { onWorkLine("apk"); modeOpen = false })
-                                    DropdownMenuItem({ Text(if (Lang.en) "AAB app" else "تطبيق AAB") }, { onWorkLine("aab"); modeOpen = false })
+                                    DropdownMenuItem({ Text(if (Lang.en) "App" else "تطبيق") }, { onWorkLine("app"); modeOpen = false })
                                     DropdownMenuItem({ Text(if (Lang.en) "Website" else "موقع ويب") }, { onWorkLine("web"); modeOpen = false })
                                 } else {
                                     DropdownMenuItem({ Text(primaryLabel) }, { onMode(primaryLabel); modeOpen = false })
@@ -4964,26 +4965,103 @@ private fun UiDesignEmptyChat(modifier: Modifier) {
 }
 
 
-/** Release 226 item D: sheet shown on the first Build send to pick the work line (APK app, AAB app, website). */
+/** Release 226 item D: sheet shown on the first Build send to pick the work line (App, website). Flat theme. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkLineSheet(dismiss: () -> Unit, pick: (String) -> Unit) {
-    ModalBottomSheet(dismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Bar, dragHandle = { NajeGrabber() }) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (Lang.en) "Choose the work line" else "اختر خط العمل", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            @Composable fun opt(ic: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, key: String) {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised).clickable { pick(key) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(ic, null, Modifier.size(22.dp), tint = Ink)
+    val sheetBg = if (IsDark) Color(0xFF000000) else Color.White
+    val titleColor = if (IsDark) Color.White else Color(0xFF18181B)
+    val gold = Color(0xFFF59E0B)
+    var selectedKey by remember { mutableStateOf<String?>("app") }
+    ModalBottomSheet(
+        dismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = sheetBg,
+        dragHandle = { NajeGrabber() }
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                if (Lang.en) "Choose the work line" else "اختر خط العمل",
+                color = titleColor,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+
+            @Composable
+            fun opt(
+                ic: androidx.compose.ui.graphics.vector.ImageVector,
+                title: String,
+                sub: String,
+                key: String
+            ) {
+                val isSelected = selectedKey == key
+                val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+                val isPressed by interactionSource.collectIsPressedAsState()
+
+                val rowBg = when {
+                    isPressed -> if (IsDark) Color(0xFF2F2F2F) else Color(0xFFE4E4E7)
+                    else -> if (IsDark) Color(0xFF212121) else Color(0xFFF4F4F5)
+                }
+                val borderColor = when {
+                    isSelected -> gold
+                    else -> if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
+                }
+
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(rowBg)
+                        .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null
+                        ) {
+                            selectedKey = key
+                            pick(key)
+                        }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFE4E4E7)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(ic, null, Modifier.size(18.dp), tint = if (isSelected) gold else (if (IsDark) Color.White else Color(0xFF18181B)))
+                    }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(title, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Text(sub, color = Muted, fontSize = 12.sp)
+                        Text(title, color = if (IsDark) Color.White else Color(0xFF18181B), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(sub, color = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A), fontSize = 12.sp)
+                    }
+                    if (isSelected) {
+                        Icon(Icons.Outlined.Check, null, Modifier.size(18.dp), tint = gold)
                     }
                 }
             }
-            opt(LuSmartphone, if (Lang.en) "APK app" else "تطبيق APK", if (Lang.en) "Install file to test on a phone" else "ملف تثبيت للتجربة على الجوال", "apk")
-            opt(Icons.Outlined.Inventory2, if (Lang.en) "AAB app" else "تطبيق AAB", if (Lang.en) "Bundle for Google Play" else "حزمة للنشر على Google Play", "aab")
-            opt(LuGlobe, if (Lang.en) "Website" else "موقع ويب", if (Lang.en) "A live site on the web" else "موقع حي على الويب", "web")
+
+            opt(
+                LuSmartphone,
+                if (Lang.en) "App" else "تطبيق",
+                if (Lang.en) "Mobile app for Android" else "تطبيق هاتف للأندرويد",
+                "app"
+            )
+            opt(
+                LuGlobe,
+                if (Lang.en) "Website" else "موقع ويب",
+                if (Lang.en) "A live site on the web" else "موقع حي على الويب",
+                "web"
+            )
         }
     }
 }

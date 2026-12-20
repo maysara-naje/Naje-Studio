@@ -51,7 +51,7 @@ fun BotsListScreen(preview: Boolean, onClose: () -> Unit, onOpen: (Bot) -> Unit,
                 if (searching) {
                     BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(color = W.ink, fontSize = 17.sp, textAlign = TextAlign.Center), modifier = Modifier.fillMaxWidth())
                 } else {
-                    Text(if (Lang.en) "Bots" else "بوتات", color = W.ink, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    Text(if (Lang.en) "My assistant" else "مساعدك", color = W.ink, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                 }
             }
             IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(Icons.Outlined.Search, null, tint = W.ink) }
@@ -115,7 +115,7 @@ fun BotsDrawerButton(onClick: () -> Unit) = SystemFontTheme {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.AutoAwesome, null, tint = W.ink, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
-        Text(if (Lang.en) "Your bots" else "بوتاتك", color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(if (Lang.en) "My assistant" else "مساعدك", color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
     }
 }
 

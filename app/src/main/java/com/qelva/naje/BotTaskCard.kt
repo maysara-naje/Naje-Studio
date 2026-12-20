@@ -674,7 +674,7 @@ fun BotBetaSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = bt("ناجي بوت (تجريبي)", "Naje Bot (Beta)"),
+                        text = bt("مساعدك (تجريبي)", "My assistant (Beta)"),
                         color = Ink,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
@@ -923,7 +923,7 @@ fun BotBetaSheet(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = bt("أي مهمة يبدأها ناجي بوت بتظهر هنا لحظة بلحظة.", "Any task started by Naje Bot will appear here live."),
+                            text = bt("أي مهمة يبدأها مساعدك بتظهر هنا لحظة بلحظة.", "Any task started by your assistant will appear here live."),
                             color = W.muted,
                             fontSize = 12.sp,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,

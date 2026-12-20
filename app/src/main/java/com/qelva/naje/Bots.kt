@@ -939,7 +939,7 @@ internal fun BotsSidebarContent(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = b("ناجي بوت", "NAJE BOT"),
+            text = b("مساعدك", "My assistant"),
             color = W.muted,
             fontSize = 11.sp,
             letterSpacing = 1.54.sp,

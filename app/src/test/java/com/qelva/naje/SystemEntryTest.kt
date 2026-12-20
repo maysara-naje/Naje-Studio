@@ -99,6 +99,13 @@ class SystemEntryTest {
         assertEquals("memory", SystemEntry.classify("naje://memory")?.kind)
         assertEquals("bot", SystemEntry.classify("naje://bot")?.kind)
         assertNull(SystemEntry.classify("naje://bot/approvals/apr_901?botId=bot_a"))
+        // Retired Naje Bot links all open the unified «مساعدك».
+        assertEquals("bot", SystemEntry.classify("naje://bot/tasks/t1")?.kind)
+        assertEquals("bot", SystemEntry.classify("naje://assistant")?.kind)
+        assertEquals("bot", SystemEntry.classify("naje://naje-bot")?.kind)
+        assertEquals("bot", SystemEntry.classify(null, "bots")?.kind)
+        assertEquals("bot", SystemEntry.classify("https://naje-ai.qelvaai.com/naje-bot")?.kind)
+        assertEquals("bot", SystemEntry.classify("/naje-bot")?.kind)
         assertEquals("studio", SystemEntry.classify("naje://build")?.kind)
         assertEquals("build", SystemEntry.classify("naje://build")?.studio)
         assertEquals("https://naje-ai.qelvaai.com/build", SystemEntry.classify("naje://build")?.deepLink)

@@ -188,7 +188,7 @@ internal fun NewChannelScreen(
             )
 
             Text(
-                text = b("البوتات في القناة", "Bots in the channel"),
+                text = b("المساعدين في القناة", "Assistants in the channel"),
                 color = W.muted,
                 fontSize = 11.sp,
                 letterSpacing = 1.54.sp,
@@ -302,7 +302,7 @@ internal fun ChannelChatScreen(
             runCatching { Bots.sendChannelMessage(channel.id, text, replyRef?.first) }
                 .onSuccess { (updated, assigned) ->
                     if (updated != null) onChange(updated)
-                    if (!assigned && members.size > 1) err = b("اذكر اسم البوت عشان يرد.", "Name the bot so it answers.")
+                    if (!assigned && members.size > 1) err = b("اذكر اسم المساعد عشان يرد.", "Name the assistant so it answers.")
                 }
                 .onFailure { err = it.message }
         }
@@ -324,7 +324,7 @@ internal fun ChannelChatScreen(
             Column(Modifier.weight(1f)) {
                 Text(channel.name, color = W.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    members.joinToString(" · ") { it.name }.ifBlank { b("بدون بوتات", "No bots") },
+                    members.joinToString(" · ") { it.name }.ifBlank { b("بدون مساعدين", "No assistants") },
                     color = W.muted,
                     fontSize = 11.sp,
                     maxLines = 1,
@@ -568,7 +568,7 @@ internal fun ChannelChatScreen(
                     value = input,
                     onValueChange = { if (dictation.active || dictation.interimText.isNotBlank()) dictation.cancel(); input = it },
                     placeholder = if (members.size > 1) {
-                        b("اذكر بوت، متل ${members.first().name}", "Name a bot, such as ${members.first().name}")
+                        b("اذكر مساعد، متل ${members.first().name}", "Name an assistant, such as ${members.first().name}")
                     } else {
                         b("رسالة للقناة", "Message the channel")
                     },
@@ -848,7 +848,7 @@ private fun LibraryPanel(preview: Boolean) {
             Spacer(Modifier.height(12.dp))
         }
         if (pages.isEmpty()) {
-            Text(b("المكتبة فاضية. اطلب من البوت تقرير أو مذكرة.", "The library is empty. Ask a bot for a report or a memo."), color = W.muted, fontSize = 13.sp)
+            Text(b("المكتبة فاضية. اطلب من المساعد تقرير أو مذكرة.", "The library is empty. Ask an assistant for a report or a memo."), color = W.muted, fontSize = 13.sp)
         } else {
             HorizontalDivider(thickness = 1.dp, color = W.line)
             pages.forEach { item ->
@@ -896,7 +896,7 @@ private fun ConnectorsPanel(preview: Boolean) {
 
     Column(Modifier.fillMaxWidth()) {
         Text(
-            b("الربط للحساب كله، وكل البوتات بتقدر تستخدمه.", "Connections apply across your account so all bots can use them."),
+            b("الربط للحساب كله، وكل المساعدين بتقدر تستخدمه.", "Connections apply across your account so all assistants can use them."),
             color = W.muted,
             fontSize = 13.sp,
             lineHeight = 20.sp,
@@ -1364,7 +1364,7 @@ private fun TeamRoomPanel(preview: Boolean, bots: List<Bot>) {
 
     Column(Modifier.fillMaxWidth()) {
         Text(
-            b("اذكر اسم بوت بالرسالة عشان ياخدها كمهمة.", "Mention a bot name in the message to assign it the text as a task."),
+            b("اذكر اسم مساعد بالرسالة عشان ياخدها كمهمة.", "Mention an assistant name in the message to assign it the text as a task."),
             color = W.muted,
             fontSize = 13.sp,
         )

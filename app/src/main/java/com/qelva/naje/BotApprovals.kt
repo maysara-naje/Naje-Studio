@@ -1224,7 +1224,7 @@ fun BotApprovalsScreenSheet(
                     )
                     Text(
                         text = if (fromPush) ba("فُتحت مباشرة من الإشعار لمراجعتك", "Opened directly from notification for your review")
-                        else ba("لا يُرسل البوت أي إجراء خارجي قبل موافقتك", "The bot never executes external actions without your approval"),
+                        else ba("لا يُرسل المساعد أي إجراء خارجي قبل موافقتك", "The assistant never executes external actions without your approval"),
                         color = W.muted,
                         fontSize = 12.sp,
                     )
@@ -1319,8 +1319,8 @@ fun BotApprovalsContent(
         when {
             comingSoon -> {
                 BotComingSoonCard(
-                    messageAr = comingSoonMsg?.first ?: "موافقات ومسودات ناجي بوت قريباً على حسابك.",
-                    messageEn = comingSoonMsg?.second ?: "Naje Bot approvals & drafts are coming soon.",
+                    messageAr = comingSoonMsg?.first ?: "موافقات ومسودات مساعدك قريباً على حسابك.",
+                    messageEn = comingSoonMsg?.second ?: "Your Assistant approvals & drafts are coming soon.",
                 )
             }
             !loading && filtered.isEmpty() -> {
@@ -1341,7 +1341,7 @@ fun BotApprovalsContent(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = ba("عندما يحتاج البوت موافقتك على إجراء خارجي أو مسودة رسالة ستظهر هنا فوراً.", "Whenever the bot needs approval for an external action or outgoing draft, it will appear here."),
+                        text = ba("عندما يحتاج المساعد موافقتك على إجراء خارجي أو مسودة رسالة ستظهر هنا فوراً.", "Whenever the assistant needs approval for an external action or outgoing draft, it will appear here."),
                         color = W.muted,
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,

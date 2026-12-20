@@ -291,9 +291,9 @@ internal val BOT_PRESETS = listOf(
     ),
     BotPreset(
         "منسّق", "Coordinator",
-        "بسلّم الشغل لبوتات تانية.", "Hands work to other bots.",
-        "وزّع الشغل على البوتات التانية ولا تنفّذه بنفسك.",
-        "Hand the work to other bots instead of doing it yourself.",
+        "بسلّم الشغل لمساعدين تانية.", "Hands work to other assistants.",
+        "وزّع الشغل على المساعدين التانية ولا تنفّذه بنفسك.",
+        "Hand the work to other assistants instead of doing it yourself.",
     ),
     BotPreset(
         "مبيعات", "Sales",
@@ -316,8 +316,8 @@ internal val BOT_PRESETS = listOf(
     BotPreset(
         "رئيس الطاقم", "Chief of staff",
         "برتب يومك وبسلّم الشغل.", "Orders the day and hands work off.",
-        "رتّب اللي بستناني، وسلّم التنفيذ للبوت المناسب. لا تنشر ولا تدفع.",
-        "Order what is waiting, and hand the work to the right bot. Do not publish or pay.",
+        "رتّب اللي بستناني، وسلّم التنفيذ للمساعد المناسب. لا تنشر ولا تدفع.",
+        "Order what is waiting, and hand the work to the right assistant. Do not publish or pay.",
     ),
 )
 
@@ -900,7 +900,7 @@ fun BotsSection(preview: Boolean, onOpen: (Bot) -> Unit, onNew: () -> Unit) = Sy
                 .onSuccess { bots = it.bots; channels = it.channels; err = null }
                 .onFailure { e ->
                     err = if ((e as? ApiError)?.code == 503 || e.message.orEmpty().contains("bots_offline", true)) {
-                        b("خدمة البوتات غير متصلة حالياً.", "Bots service is currently offline.")
+                        b("خدمة المساعدين غير متصلة حالياً.", "Assistants service is currently offline.")
                     } else {
                         e.message
                     }
@@ -939,7 +939,7 @@ internal fun BotsSidebarContent(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = b("ناجي بوت", "NAJE BOT"),
+            text = b("مساعدك", "YOUR ASSISTANT"),
             color = W.muted,
             fontSize = 11.sp,
             letterSpacing = 1.54.sp,
@@ -1524,7 +1524,7 @@ internal fun roleSuggestions(bot: Bot): List<Pair<String, String>> {
             "عبّي البيانات على النموذج وتوقف قبل الإرسال للمراجعة" to "Fill out the web form and pause before submitting",
         )
         RX_ROLE_COORDINATOR.containsMatchIn(profileText) -> listOf(
-            "رتّب مهام اليوم المفتوحة ووزّعها على البوتات المناسبة" to "Organize today’s tasks and assign them to the right bots",
+            "رتّب مهام اليوم المفتوحة ووزّعها على المساعدين المناسبة" to "Organize today’s tasks and assign them to the right assistants",
             "راجع ما أنجزه الفريق حتى الآن ولخّص الخطوة التالية" to "Review team progress so far and summarize next steps",
             "أنشئ صفحة متابعة أسبوعية لحالة كل مهمة" to "Create a weekly tracking page for task status",
         )
@@ -1563,7 +1563,7 @@ internal fun BotChatEmptyStarters(
         BotMark(bot.avatar, bot.color, 64.dp, spec = bot.avatarSpec)
         Spacer(Modifier.height(12.dp))
         Text(
-            text = bot.name.ifBlank { b("بوت", "Bot") },
+            text = bot.name.ifBlank { b("مساعد", "Bot") },
             color = W.ink,
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
@@ -2621,7 +2621,7 @@ private fun BotProfile(
 
     fun save() {
         if (name.isBlank()) {
-            err = b("سمّي البوت أول.", "Name the bot first.")
+            err = b("سمّي المساعد أول.", "Name the assistant first.")
             return
         }
         busy = true
@@ -2980,7 +2980,7 @@ private fun BotProfile(
                                 Text(b("المهارات", "Skills"), color = W.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                 Text(
                                     if (start.skills.isEmpty()) b("اربط مهارات من مهاراتك، أو اعمل وحدة جديدة", "Attach your skills, or make a new one")
-                                    else b("${start.skills.size} مربوطة · البوت بيقرأها لما الشغل يناسبها", "${start.skills.size} attached · read when the task fits"),
+                                    else b("${start.skills.size} مربوطة · المساعد بيقرأها لما الشغل يناسبها", "${start.skills.size} attached · read when the task fits"),
                                     color = W.muted,
                                     fontSize = 12.sp,
                                 )
@@ -3006,7 +3006,7 @@ private fun BotProfile(
                                 .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(b("حذف البوت", "Delete bot"), color = W.rose, fontSize = 13.sp)
+                            Text(b("حذف المساعد", "Delete assistant"), color = W.rose, fontSize = 13.sp)
                         }
                     }
                 }
@@ -3036,7 +3036,7 @@ private fun BotProfile(
             },
             dismissButton = { TextButton({ askDelete = false }) { Text(b("إلغاء", "Cancel")) } },
             title = { Text(b("نحذف ${start.name}؟", "Delete ${start.name}?")) },
-            text = { Text(b("بنحذف البوت ومهامه، وبنطفى كمبيوتره وبنمسح.", "The bot and its tasks are deleted, and its computer is shut down and wiped.")) },
+            text = { Text(b("بنحذف المساعد ومهامه، وبنطفى كمبيوتره وبنمسح.", "The assistant and its tasks are deleted, and its computer is shut down and wiped.")) },
         )
     }
 }
@@ -3248,7 +3248,7 @@ private fun BotLinksTab(visits: List<BotVisitRow>, screen: BotScreenSnap) {
         HorizontalDivider(thickness = 1.dp, color = W.line)
         if (rows.isEmpty()) {
             Text(
-                b("الروابط اللي بفتحها البوت بتظهر هون.", "Pages the bot opens show up here."),
+                b("الروابط اللي بفتحها المساعد بتظهر هون.", "Pages the assistant opens show up here."),
                 color = W.muted,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(vertical = 16.dp),
@@ -3297,7 +3297,7 @@ private fun BotMediaTab(tasks: List<BotTask>) {
     ) {
         if (shots.isEmpty()) {
             Box(Modifier.fillMaxWidth().background(W.canvas).padding(16.dp)) {
-                Text(b("اللقطات اللي برسلها البوت بتظهر هون.", "Shots the bot sends show up here."), color = W.muted, fontSize = 13.sp)
+                Text(b("اللقطات اللي برسلها المساعد بتظهر هون.", "Shots the assistant sends show up here."), color = W.muted, fontSize = 13.sp)
             }
         } else {
             LazyVerticalGrid(
@@ -3410,7 +3410,7 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
         LaunchedEffect(bot.id) {
             if (bot.id.isBlank()) {
                 phase = "error"
-                err = b("اختار بوت عشان تفتح كمبيوتره.", "Pick a bot to open its computer.")
+                err = b("اختار مساعد عشان تفتح كمبيوتره.", "Pick an assistant to open its computer.")
                 return@LaunchedEffect
             }
             runCatching {
@@ -3440,7 +3440,7 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                     Caps.markBotsOffline()
                     err = b("الكمبيوتر مش متاح هلأ.", "Computer isn’t available yet.")
                 } else {
-                    err = m.ifBlank { b("تعذّر الاتصال بكمبيوتر البوت.", "Couldn't connect to the bot's computer.") }
+                    err = m.ifBlank { b("تعذّر الاتصال بكمبيوتر المساعد.", "Couldn't connect to the assistant's computer.") }
                 }
             }
         }
@@ -3642,7 +3642,7 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                 ) {
                     Image(
                         bitmap = shotBitmap,
-                        contentDescription = pageUrl.ifBlank { b("شاشة كمبيوتر البوت", "Bot computer screen") },
+                        contentDescription = pageUrl.ifBlank { b("شاشة كمبيوتر المساعد", "Assistant computer screen") },
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -3931,7 +3931,7 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                 ) { Text(b("أرسل", "Send")) }
             },
             dismissButton = { TextButton({ drawer = "none" }) { Text(b("إلغاء", "Cancel")) } },
-            title = { Text(b("اكتب على جهاز البوت", "Type on the bot's computer")) },
+            title = { Text(b("اكتب على جهاز المساعد", "Type on the assistant's computer")) },
             text = { OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth(), minLines = 2) },
         )
     }

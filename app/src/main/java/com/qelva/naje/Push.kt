@@ -37,10 +37,10 @@ object Push {
         mk(CH_RUNS, "تشغيلات جاهزة", "Runs finished")
         mk(CH_BALANCE, "رصيد النقاط", "Points balance")
         mk(CH_OFFERS, "عروض ناجي", "Naje offers")
-        mk(CH_APPROVALS, "موافقات ناجي بوت", "Naje Bot approvals", NotificationManager.IMPORTANCE_HIGH)
-        mk(CH_ROUTINES, "روتينات ناجي بوت", "Naje Bot routines")
-        mk(CH_TASKS, "مهام ناجي بوت", "Naje Bot tasks")
-        mk(CH_CHANNELS, "قنوات ناجي بوت", "Naje Bot channels")
+        mk(CH_APPROVALS, "موافقات مساعدك", "Assistant approvals", NotificationManager.IMPORTANCE_HIGH)
+        mk(CH_ROUTINES, "روتينات مساعدك", "Assistant routines")
+        mk(CH_TASKS, "مهام مساعدك", "Assistant tasks")
+        mk(CH_CHANNELS, "قنوات مساعدك", "Assistant channels")
     }
 
     /** DETAILS #169 — quiet hours 23:00–08:00 local (Asia/Hebron on device). */

@@ -3126,7 +3126,7 @@ fun BotPagesLibraryContent(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = bp("افتح صفحات البوت والمخرجات التفاعلية من المكتبة", "Open bot pages and interactive artifacts from your library"),
+                    text = bp("افتح صفحات المساعد والمخرجات التفاعلية من المكتبة", "Open assistant pages and interactive artifacts from your library"),
                     color = W.muted,
                     fontSize = 12.sp,
                 )
@@ -3217,7 +3217,7 @@ fun BotPagesLibraryContent(
                         Spacer(Modifier.height(6.dp))
                         Text(bp("لا توجد صفحات محفوظة بعد", "No saved pages yet"), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = bp("اطلب من البوت إنشاء تقرير أو خطة رحلة أو لوحة لتظهر هنا.", "Ask your bot to create a report, trip plan, or board to see it here."),
+                            text = bp("اطلب من المساعد إنشاء تقرير أو خطة رحلة أو لوحة لتظهر هنا.", "Ask your assistant to create a report, trip plan, or board to see it here."),
                             color = W.muted,
                             fontSize = 12.sp,
                             textAlign = TextAlign.Center,
@@ -3248,7 +3248,7 @@ fun BotPagesLibraryContent(
                         Spacer(Modifier.height(6.dp))
                         Text(bp("لا توجد مخرجات تفاعلية بعد", "No interactive artifacts yet"), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = bp("أي رسم بياني أو صفحة HTML ينشئها البوت ستفتح هنا داخل بيئة معزولة.", "Any chart or HTML artifact created by your bot will open here in a sandbox."),
+                            text = bp("أي رسم بياني أو صفحة HTML ينشئها المساعد ستفتح هنا داخل بيئة معزولة.", "Any chart or HTML artifact created by your assistant will open here in a sandbox."),
                             color = W.muted,
                             fontSize = 12.sp,
                             textAlign = TextAlign.Center,

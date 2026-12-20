@@ -27,7 +27,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** «بوتاتك» screen: top bar, large round avatars row, collapsible section, bots list with date and preview. */
+/** «مساعدك» assistants manager (fallback / multi-assistant view; the drawer opens the assistant directly via [AssistantEntryGate]): top bar, large round avatars row, collapsible section, bots list with date and preview. */
 @Composable
 fun BotsListScreen(preview: Boolean, onClose: () -> Unit, onOpen: (Bot) -> Unit, onNew: () -> Unit) = SystemFontTheme {
     var bots by remember { mutableStateOf(if (preview) Bots.samples else emptyList<Bot>()) }
@@ -51,7 +51,7 @@ fun BotsListScreen(preview: Boolean, onClose: () -> Unit, onOpen: (Bot) -> Unit,
                 if (searching) {
                     BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(color = W.ink, fontSize = 17.sp, textAlign = TextAlign.Center), modifier = Modifier.fillMaxWidth())
                 } else {
-                    Text(if (Lang.en) "Bots" else "بوتات", color = W.ink, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    Text(if (Lang.en) "Your Assistant" else "مساعدك", color = W.ink, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                 }
             }
             IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(Icons.Outlined.Search, null, tint = W.ink) }
@@ -109,14 +109,39 @@ fun BotsListScreen(preview: Boolean, onClose: () -> Unit, onOpen: (Bot) -> Unit,
     }
 }
 
-/** Drawer entry: one «بوتاتك» button replacing every bot item. */
+/** Drawer entry: the single «مساعدك» button (replaces every former bot item). */
 @Composable
 fun BotsDrawerButton(onClick: () -> Unit) = SystemFontTheme {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.AutoAwesome, null, tint = W.ink, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
-        Text(if (Lang.en) "Your bots" else "بوتاتك", color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(if (Lang.en) "Your Assistant" else "مساعدك", color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
     }
 }
 
 object BotListNav { var back = false }
+
+/**
+ * Single entry point of the unified Assistant «مساعدك». Resolves the user's assistant
+ * (pinned first, else the first one) and opens it; with none yet it opens the creation flow.
+ * Other assistants created before the unification stay reachable from the assistant sidebar,
+ * and nothing is deleted. If the list cannot be loaded, [onFallback] shows the assistants manager.
+ */
+@Composable
+fun AssistantEntryGate(preview: Boolean, onOpen: (Bot) -> Unit, onNew: () -> Unit, onFallback: () -> Unit) = SystemFontTheme {
+    LaunchedEffect(preview) {
+        if (preview) { onOpen(Bots.samples[0]); return@LaunchedEffect }
+        val mine = runCatching { Bots.snapshot().bots }.getOrNull()
+        when {
+            mine == null -> onFallback()
+            mine.isEmpty() -> onNew()
+            else -> onOpen(pickAssistant(mine))
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Color(0xFFF4F4F4)), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(color = W.ink, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+    }
+}
+
+/** The user's default assistant: the pinned one if any, otherwise the first. */
+fun pickAssistant(bots: List<Bot>): Bot = bots.firstOrNull { it.pinned } ?: bots.first()

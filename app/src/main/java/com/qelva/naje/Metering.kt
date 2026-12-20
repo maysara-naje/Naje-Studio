@@ -241,7 +241,7 @@ object UsageStore {
             f.contains("tts") || f.contains("stt") || f.contains("audio") || f.contains("voice") || f.contains("music") ||
                 f == "live" || f.startsWith("live_") -> "صوت" to "Voice"
             f.contains("computer") || f.contains("sandbox") || f.contains("browser") -> "كمبيوتر" to "Computer"
-            f.contains("bot") -> "ناجي بوت" to "Naje Bot"
+            f.contains("bot") -> "مساعدك" to "Assistant"
             f.contains("chat") || f.contains("text") || f.contains("agent") || f == "general" -> "دردشة" to "Chat"
             f.contains("search") -> "بحث" to "Search"
             f.contains("storage") -> "تخزين" to "Storage"

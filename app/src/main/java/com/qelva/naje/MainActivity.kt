@@ -1218,11 +1218,12 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         if (UserFlags.admin && !focusCredits && !focusStore) {
             SetLabel(if (Lang.en) "Admin" else "الإدارة")
             SetCard { SetRow(if (Lang.en) "Charge a plan to a user" else "شحن باقة لمستخدم", Icons.Outlined.CardGiftcard, if (Lang.en) "By their Naje account email" else "بإيميل حسابه بالتطبيق") { adminGrant = true } } }
-        // Experimental Naje Bot entry: hidden unless the server enables at least one NAJE_BOT_* flag for this user.
+        // «مساعدك» settings: memory, skills, routines, connectors, vault, approvals, channels and usage stay reachable here
+        // (they hold user data). Hidden unless the server enables at least one NAJE_BOT_* flag for this user.
         if (BotFeatureFlags.anyBotFlagEnabled && !focusCredits && !focusStore) {
-            SetLabel(if (Lang.en) "Experimental" else "تجريبي")
+            SetLabel(if (Lang.en) "Your Assistant" else "مساعدك")
             SetCard {
-                SetRow(if (Lang.en) "Assistant (Beta)" else "مساعدك (تجريبي)", Icons.Outlined.AutoAwesome, if (Lang.en) "Live tasks and event stream" else "المهام المباشرة وبث الأحداث") { botBetaOpen = true }
+                SetRow(if (Lang.en) "Live tasks (Beta)" else "المهام المباشرة (تجريبي)", Icons.Outlined.AutoAwesome, if (Lang.en) "Live tasks and event stream" else "المهام المباشرة وبث الأحداث") { botBetaOpen = true }
                 if (BotFeatureFlags.memoryEnabled) {
                     SetDivider()
                     SetRow(if (Lang.en) "What you know about me" else "شو بتعرف عني", Icons.Outlined.Psychology, if (Lang.en) "Typed memory, edit, delete & export" else "الذاكرة المصنّفة، التعديل، الحذف والتصدير") { botMemoryOpen = true }

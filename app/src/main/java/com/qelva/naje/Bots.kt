@@ -3852,26 +3852,28 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                     Icon(LuGlobe, b("متصفح", "Browser"), tint = if (!control) Color.White.copy(alpha = 0.35f) else if (drawer == "browser") Color.White else Color.White.copy(alpha = 0.7f), modifier = Modifier.size(19.dp))
                 }
             }
-            IconButton(
-                onClick = { if (control) drawer = "keys" },
-                enabled = control,
-            ) { Icon(Icons.Outlined.Keyboard, b("لوحة المفاتيح", "Keyboard"), tint = if (control) Color.White else Color.White.copy(alpha = 0.35f), modifier = Modifier.size(20.dp)) }
-            FilterChip(
-                selected = control,
-                onClick = {
-                    val next = !control
-                    if (apiDesktop && !preview) {
-                        scope.launch {
-                            runCatching { Bots.computerHold(next) }.onSuccess { control = it }
+            if (USER_DESKTOP_TAKEOVER_ENABLED) {
+                IconButton(
+                    onClick = { if (control) drawer = "keys" },
+                    enabled = control,
+                ) { Icon(Icons.Outlined.Keyboard, b("لوحة المفاتيح", "Keyboard"), tint = if (control) Color.White else Color.White.copy(alpha = 0.35f), modifier = Modifier.size(20.dp)) }
+                FilterChip(
+                    selected = control,
+                    onClick = {
+                        val next = !control
+                        if (apiDesktop && !preview) {
+                            scope.launch {
+                                runCatching { Bots.computerHold(next) }.onSuccess { control = it }
+                            }
+                        } else {
+                            control = next
+                            web?.evaluateJavascript("najeControl($next)", null)
                         }
-                    } else {
-                        control = next
-                        web?.evaluateJavascript("najeControl($next)", null)
-                    }
-                },
-                label = { Text(if (control) b("إرجاع السيطرة", "Return control") else b("تولَّ السيطرة", "Take control"), fontSize = 12.sp) },
-                leadingIcon = { Icon(if (control) Icons.Outlined.TouchApp else Icons.Outlined.Visibility, null, Modifier.size(15.dp)) },
-            )
+                    },
+                    label = { Text(if (control) b("إرجاع السيطرة", "Return control") else b("تولَّ السيطرة", "Take control"), fontSize = 12.sp) },
+                    leadingIcon = { Icon(if (control) Icons.Outlined.TouchApp else Icons.Outlined.Visibility, null, Modifier.size(15.dp)) },
+                )
+            }
             IconButton({
                 if (apiDesktop) {
                     scope.launch {

@@ -978,17 +978,19 @@ fun BotComputerHandoffBanner(
             lineHeight = 16.sp,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            BotComputerPillAction(
-                label = when {
-                    busy -> "…"
-                    held -> bcu("رجّع السيطرة", "Return control")
-                    else -> bcu("تولَّ السيطرة", "Take control")
-                },
-                primary = true,
-                enabled = !busy,
-                dark = dark,
-                onClick = { if (held) onReturnControl() else onTakeControl() },
-            )
+            if (USER_DESKTOP_TAKEOVER_ENABLED || held) {
+                BotComputerPillAction(
+                    label = when {
+                        busy -> "…"
+                        held -> bcu("رجّع السيطرة", "Return control")
+                        else -> bcu("تولَّ السيطرة", "Take control")
+                    },
+                    primary = true,
+                    enabled = !busy,
+                    dark = dark,
+                    onClick = { if (held) onReturnControl() else onTakeControl() },
+                )
+            }
         }
     }
 }
@@ -1056,7 +1058,7 @@ fun BotComputerApprovalCard(
             ) {
                 BotComputerPillAction(bcu("اسمح", "Allow"), primary = true, enabled = !busy, dark = dark, onClick = onAllow)
                 BotComputerPillAction(bcu("ارفض", "Deny"), primary = false, enabled = !busy, dark = dark, onClick = onDeny)
-                if (onTakeControl != null) {
+                if (onTakeControl != null && USER_DESKTOP_TAKEOVER_ENABLED) {
                     BotComputerPillAction(
                         bcu("خلّيني أتحكم", "Let me control"),
                         primary = false,

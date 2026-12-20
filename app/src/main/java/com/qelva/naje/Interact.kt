@@ -215,7 +215,7 @@ fun firstEmojiGrapheme(raw: String): String? {
 ) {
     val en = Lang.en
     val title = if (isNajeOnUser) {
-        if (en) "NAJE reacted to your message with $emoji" else "تفاعل ناجي على رسالتك بـ $emoji"
+        if (en) "NAJE reacted to your message with $emoji" else "قام ناجي بالتفاعل على رسالتك بـ $emoji"
     } else {
         if (en) "Reaction: $emoji" else "التفاعل على الرسالة بـ $emoji"
     }

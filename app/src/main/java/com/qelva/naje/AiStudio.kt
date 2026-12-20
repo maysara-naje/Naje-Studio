@@ -361,7 +361,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
                     if (row.size == 1) {
                         val s = row[0]
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                            Box(Modifier.fillMaxWidth(0.5f)) {
+                            Box(Modifier.fillMaxWidth(0.5f).padding(horizontal = 1.5.dp)) {
                                 StarterChip(if (Lang.en) s.shortEn else s.shortAr, s.icon, fill = true, wide = false) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) }
                             }
                         }

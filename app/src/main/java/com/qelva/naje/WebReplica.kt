@@ -230,3 +230,42 @@ fun WebTierPopup(
         }
     } }
 }
+
+val LuBriefcase: ImageVector by lazy { lu("briefcase", "M16 20V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16", "M4 6h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z") }
+val LuGraduationCap: ImageVector by lazy { lu("graduation-cap", "M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z", "M22 10v6", "M6 12.5V16a6 3 0 0 0 12 0v-3.5") }
+val LuFolderKanban: ImageVector by lazy { lu("folder-kanban", "M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z", "M8 10v4", "M12 10v2", "M16 10v6") }
+
+/** One starter for the web mobile grid. */
+data class WebStarterItem(val label: String, val icon: ImageVector, val onClick: () -> Unit)
+
+/**
+ * Web mobile starter grid: "grid grid-cols-2 gap-1.5 max-w-[360px] py-1 px-1"; each button px-2.5 py-1.5 rounded-xl
+ * bg-[#f8f8fa]/#212121 border zinc-200/90 shadow-2xs, icon tile w-5 h-5 rounded-md border zinc-200/80 bg-white, icon w-3,
+ * label text-[11px] font-medium zinc-700; odd last → max-sm:last:col-span-2 w-[calc(50%-3px)] mx-auto.
+ */
+@Composable
+fun WebStarterGrid(items: List<WebStarterItem>, maxWidth: androidx.compose.ui.unit.Dp = 360.dp, iconTint: Color? = null) {
+    val dark = IsDark
+    val shape = RoundedCornerShape(12.dp)
+    val tileShape = RoundedCornerShape(6.dp)
+    @Composable fun card(it: WebStarterItem, m: Modifier) {
+        Row(
+            m.shadow(if (dark) 0.dp else 1.dp, shape, clip = false, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000)).clip(shape)
+                .background(if (dark) Color(0xFF212121) else Color(0xFFF8F8FA))
+                .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), shape)
+                .clickable(onClick = it.onClick).padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.size(20.dp).clip(tileShape).background(if (dark) Color(0xFF2F2F2F) else Color.White).border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xCCE4E4E7), tileShape), contentAlignment = Alignment.Center) {
+                Icon(it.icon, null, Modifier.size(12.dp), tint = iconTint ?: (if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A)))
+            }
+            Text(it.label, color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46), fontSize = 11.sp, lineHeight = 16.5.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    Column(Modifier.widthIn(max = maxWidth).fillMaxWidth().padding(4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        items.chunked(2).forEach { row ->
+            if (row.size == 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { card(row[0], Modifier.fillMaxWidth(.5f).padding(horizontal = 1.5.dp)) }
+            else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { card(it, Modifier.weight(1f)) } }
+        }
+    }
+}

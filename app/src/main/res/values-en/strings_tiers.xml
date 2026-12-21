@@ -22,7 +22,7 @@
   <string name="f_cv">Naje CV: a CV built from your real history</string>
   <string name="f_priority">More accurate answers from Core models</string>
   <string name="f_all_core">Everything in Naje Core, with images and video up to 4K, including Imagine Pro</string>
-  <string name="f_bot">Naje Bot: a cloud computer that works for you, with live view and take-control. Up to 3 bots</string>
+  <string name="f_bot">Your Assistant: a cloud computer that works for you, with live view. Up to 3 assistants</string>
   <string name="f_agent">Naje Build: build a site or app and publish it on your link. 3 apps, 1 GB each</string>
   <string name="f_4k">Images and video up to 4K</string>
   <string name="f_vid30">Naje Video Pro: takes of 10, 20, or 30 seconds</string>
@@ -44,8 +44,8 @@
   <string name="f_live_ultra">Live calls up to 60 minutes a session</string>
   <string name="f_build_pro">3 apps on Naje Build, 1 GB storage each</string>
   <string name="f_build_ultra">A wider Naje Build: up to 10 apps, 5 GB each, plus a custom domain</string>
-  <string name="f_bots_pro">Up to 3 Naje Bots</string>
-  <string name="f_bots_ultra">Up to 10 Naje Bots</string>
+  <string name="f_bots_pro">Up to 3 assistants in Your Assistant</string>
+  <string name="f_bots_ultra">Up to 10 assistants in Your Assistant</string>
   <string name="f_ad">Access to Naje Ad for professional commercials</string>
   <string name="f_brand_ultra">Naje Brand: designs your identity or ad and reviews the result</string>
 </resources>

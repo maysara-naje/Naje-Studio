@@ -11,7 +11,7 @@ import org.json.JSONObject
  */
 
 private val BOT_VENDOR_REGEX = Regex(
-    """(?<![\w/._=-])(?:Google\s+Cloud|Google\s+AI(?:\s+Studio)?|Vertex(?:\s+AI)?|Gemini(?:\s+\d+(?:\.\d+)?)?(?:\s+(?:Pro|Flash|Lite|Ultra|Nano|Omni))?|OpenAI|ChatGPT|GPT-\d\w*|Claude(?:\s+\d+(?:\.\d+)?)?|Anthropic|Grok(?:\s+Bot)?|xAI|Llama(?:\s+\d\w*)?|Mistral|DeepSeek|NVIDIA|NIM|Nemotron|Kimi|Qwen|Perplexity|Cohere|Imagen(?:\s+\d+(?:\.\d+)?)?(?:\s+Pro)?|Veo(?:\s+\d+(?:\.\d+)?)?|Sora|Flux|Midjourney|ElevenLabs|Chirp|Google|جيميني|جيمناي|أوبن\s*إيه\s*آي|كلود|غروك|جروك)(?![\w/_=-]|\.\w)""",
+    """(?<![\w/._=-])(?:Google\s+Cloud|Google\s+AI(?:\s+Studio)?|Vertex(?:\s+AI)?|Gemini(?:\s+\d+(?:\.\d+)?)?(?:\s+(?:Pro|Flash|Lite|Ultra|Nano|Omni))?|OpenAI|ChatGPT|GPT-\d\w*|Claude(?:\s+\d+(?:\.\d+)?)?|Anthropic|Grok(?:\s+Assistant)?|xAI|Llama(?:\s+\d\w*)?|Mistral|DeepSeek|NVIDIA|NIM|Nemotron|Kimi|Qwen|Perplexity|Cohere|Imagen(?:\s+\d+(?:\.\d+)?)?(?:\s+Pro)?|Veo(?:\s+\d+(?:\.\d+)?)?|Sora|Flux|Midjourney|ElevenLabs|Chirp|Google|جيميني|جيمناي|أوبن\s*إيه\s*آي|كلود|غروك|جروك)(?![\w/_=-]|\.\w)""",
     RegexOption.IGNORE_CASE,
 )
 
@@ -30,7 +30,9 @@ fun sanitizeBotCopy(raw: String?): String {
         val v = m.value
         if (v.any { it in '\u0600'..'\u06FF' }) "ناجي" else "Naje"
     }
-    return step2.replace(Regex("""[ \t]{2,}"""), " ").trim()
+    // Unified «مساعدك»: server copy that still says "Naje Bot" is shown with the assistant wording.
+    val step3 = step2.replace("ناجي بوت", "مساعدك").replace(Regex("""(?i)\bNaje[ _-]?Bots?\b"""), "Assistant")
+    return step3.replace(Regex("""[ \t]{2,}"""), " ").trim()
 }
 
 // ── Unified Task Model (P01-04) ──────────────────────────────────────────────
@@ -130,7 +132,7 @@ data class BotUnifiedTask(
             "build" -> if (en) "Build task" else "مهمة بناء"
             "brand", "studio", "image", "video" -> if (en) "Studio task" else "مهمة استوديو"
             "routine" -> if (en) "Scheduled routine" else "روتين مجدول"
-            else -> if (en) "Naje Bot task" else "مهمة ناجي بوت"
+            else -> if (en) "Assistant task" else "مهمة مساعدك"
         }
     }
 }
@@ -187,17 +189,17 @@ object BotArabicErrors {
         BotArabicError(
             code = "build_failed",
             messageAr = "تعذّر البناء بسبب خطأ برمجي.",
-            nextStepAr = "اضغط «استئناف» ليحاول البوت إصلاح الخطأ تلقائياً.",
+            nextStepAr = "اضغط «استئناف» ليحاول المساعد إصلاح الخطأ تلقائياً.",
             messageEn = "Build failed due to a code error.",
-            nextStepEn = "Tap Resume so the bot can attempt an automatic fix.",
+            nextStepEn = "Tap Resume so the assistant can attempt an automatic fix.",
             retryable = true,
         ),
         BotArabicError(
             code = "forbidden",
             messageAr = "هذه العملية غير مسموحة ضمن الصلاحيات الحالية.",
-            nextStepAr = "راجع صلاحيات البوت أو اطلب المهمة بطريقة مختلفة.",
+            nextStepAr = "راجع صلاحيات المساعد أو اطلب المهمة بطريقة مختلفة.",
             messageEn = "This action is not permitted with current permissions.",
-            nextStepEn = "Check bot permissions or try a different approach.",
+            nextStepEn = "Check assistant permissions or try a different approach.",
             retryable = false,
         ),
         BotArabicError(
@@ -290,18 +292,18 @@ object BotArabicErrors {
         ),
         BotArabicError(
             code = "budget_soft_stop",
-            messageAr = "وصلت إلى ١٠٠٪ من حد باقة البوت لهذه الفترة.",
+            messageAr = "وصلت إلى ١٠٠٪ من حد باقة المساعد لهذه الفترة.",
             nextStepAr = "افتح الباقات للترقية أو راجع شاشة الاستخدام.",
-            messageEn = "You've reached 100% of your bot plan budget for this period.",
+            messageEn = "You've reached 100% of your assistant plan budget for this period.",
             nextStepEn = "Open Plans to upgrade or review your Usage screen.",
             retryable = false,
         ),
         BotArabicError(
             code = "computer_held",
-            messageAr = "الشاشة تحت تحكمك الآن فتوقّف البوت بانتظارك.",
-            nextStepAr = "رجّع السيطرة للبوت ليكمّل الخطوات.",
-            messageEn = "You currently hold screen control, so the bot paused.",
-            nextStepEn = "Hand control back to the bot to continue.",
+            messageAr = "الشاشة تحت تحكمك الآن فتوقّف المساعد بانتظارك.",
+            nextStepAr = "رجّع السيطرة للمساعد ليكمّل الخطوات.",
+            messageEn = "You currently hold screen control, so the assistant paused.",
+            nextStepEn = "Hand control back to the assistant to continue.",
             retryable = true,
         ),
         BotArabicError(
@@ -1106,7 +1108,7 @@ fun parseBotEvent(frame: BotSseFrame): BotEvent? {
                 action = sanitizeBotCopy(json.str("action", "intent", "summary")).ifBlank { parsedApproval?.summary(en = false).orEmpty() },
                 reasonAr = sanitizeBotCopy(json.str("reasonAr", "messageAr", "reason", "intent"))
                     .ifBlank { parsedApproval?.reason(en = false).orEmpty() }
-                    .ifBlank { "يحتاج البوت لموافقتك قبل متابعة هذه الخطوة." },
+                    .ifBlank { "يحتاج المساعد لموافقتك قبل متابعة هذه الخطوة." },
                 approval = parsedApproval,
             )
         }
@@ -1398,7 +1400,7 @@ fun reduceBotEvent(
         is BotEvent.FormNeeded -> existing.copy(
             status = BotTaskStatus.WAITING_APPROVAL,
             approvalReasonAr = event.form.reason(en = false)
-                .ifBlank { "يحتاج البوت لإدخال بيانات سرّية عبر النموذج الآمن." },
+                .ifBlank { "يحتاج المساعد لإدخال بيانات سرّية عبر النموذج الآمن." },
             updatedAt = event.timestampMs ?: System.currentTimeMillis(),
         )
 

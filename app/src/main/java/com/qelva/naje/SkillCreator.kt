@@ -106,7 +106,7 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
                 Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                     Text(when (page) { "new" -> L("مهارة جديدة", "New skill"); "skill" -> cur?.optString("title")?.ifBlank { null } ?: L("المهارة", "Skill"); else -> L("صانع المهارات", "Skill creator") },
                         color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (page == "list") Text(SkillCreator.botId?.let { L("اختار المهارات اللي بدك البوت يستخدمها.", "Pick the skills this bot can use.") }
+                    if (page == "list") Text(SkillCreator.botId?.let { L("اختار المهارات اللي بدك المساعد يستخدمها.", "Pick the skills this assistant can use.") }
                         ?: L("علّم ناجي طريقة شغل بتتكرر عندك، وجرّبها قبل ما تعتمدها.", "Teach Naje a way of working you repeat, and test it first."), color = W.muted, fontSize = 12.sp)
                 }
                 WIconBtn(LuX, L("إغلاق", "Close"), size = 32.dp, glyph = 18.dp, tint = W.zinc700) { onClose() }
@@ -623,7 +623,7 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
         confirmButton = { TextButton({ ask = false; if (preview) onDeleted() else scope.launch { runCatching { Backend.send("/v1/skills/$skillId", JSONObject(), "DELETE") }.onSuccess { onDeleted() }.onFailure(onErr) } }) { Text(L("احذف", "Delete"), color = W.rose) } },
         dismissButton = { TextButton({ ask = false }) { Text(L("إلغاء", "Cancel"), color = W.ink) } },
         title = { Text(L("نحذف «${s.optString("title")}»؟", "Delete “${s.optString("title")}”?"), color = W.ink) },
-        text = { Text(L("بتنشال من البوتات المربوطة فيها، وما بترجع.", "It is removed from any bots using it, for good."), color = W.zinc700) })
+        text = { Text(L("بتنشال من المساعدين المربوطة فيها، وما بترجع.", "It is removed from any assistants using it, for good."), color = W.zinc700) })
 }
 
 @Composable private fun SkcTests(preview: Boolean, s: JSONObject, costs: JSONObject, onErr: (Throwable) -> Unit, onChange: (JSONObject) -> Unit) {

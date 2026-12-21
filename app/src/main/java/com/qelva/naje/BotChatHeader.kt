@@ -63,7 +63,7 @@ internal fun BotChatHeader(
                 fallbackSpec = bot.avatarSpec,
             )
             Text(
-                bot.name.ifBlank { if (Lang.en) "Bot" else "بوت" },
+                bot.name.ifBlank { if (Lang.en) "Bot" else "مساعد" },
                 color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.offset(y = (-4).dp).widthIn(max = 160.dp).clip(RoundedCornerShape(50)).background(Color.White).border(1.dp, edge, RoundedCornerShape(50))
                     .padding(horizontal = 16.dp, vertical = 7.dp),
@@ -94,7 +94,7 @@ internal fun BotChatHeader(
                     item(if (Lang.en) "Rename" else "إعادة التسمية", Icons.Outlined.Edit, onProfile)
                     item(if (Lang.en) "Search in chat" else "البحث في الدردشة", Icons.Outlined.Search, onSearch)
                     item(if (Lang.en) "Share as template…" else "مشاركة كقالب…", Icons.Outlined.Reply, onShare)
-                    item(if (Lang.en) "Bot settings" else "إعدادات البوت", Icons.Outlined.Settings, onProfile)
+                    item(if (Lang.en) "Assistant settings" else "إعدادات المساعد", Icons.Outlined.Settings, onProfile)
                 }
             }
         }

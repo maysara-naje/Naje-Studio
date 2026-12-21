@@ -320,7 +320,7 @@
   function modeTarget(now) {
     var d = dockPose();
     var a = area();
-    var s = (layout && layout.flightUnit) || 30; // px per model unit for ~52dp body
+    var s = (layout && layout.flightUnit) || 30; // px per model unit for ~44dp body
     var rtl = !!(layout && layout.rtl);
     var half = s * 0.9;
     var m = state.mode;

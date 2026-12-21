@@ -248,7 +248,7 @@ internal fun AssistantComposer(
                             .layoutId("field")
                             .heightIn(min = ComposerButtonSize, max = 160.dp)
                             .verticalScroll(fieldScroll),
-                        contentAlignment = Alignment.CenterStart,
+                        contentAlignment = if (expanded) Alignment.TopStart else Alignment.CenterStart,
                     ) {
                         CompositionLocalProvider(
                             LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl,
@@ -375,7 +375,8 @@ internal fun AssistantComposer(
                 val inset = ComposerInset.roundToPx()
                 val gap = ComposerGap.roundToPx()
                 val btn = ComposerButtonSize.roundToPx()
-                val topPad = 22.dp.roundToPx()
+                // Tight top padding: the text sits at the top of the expanded card (no empty gap above it).
+                val topPad = 12.dp.roundToPx()
                 val sidePad = 18.dp.roundToPx()
                 val textToButtons = 22.dp.roundToPx()
                 val p = progress

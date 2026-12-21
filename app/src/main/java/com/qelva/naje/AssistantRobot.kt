@@ -617,7 +617,8 @@ val LocalAssistantRobotStage = staticCompositionLocalOf<AssistantRobotStage?> { 
 
 /**
  * Layout JSON for the flight overlay, in CSS px (dp). Pure.
- * [flightUnit] = CSS px per model unit so the flying body is ~52dp wide.
+ * [flightUnit] = CSS px per model unit so the flying body is ~44dp wide (compact,
+ * slightly under the 50dp header dock; owner: same size or slightly smaller while moving).
  */
 fun robotFlightLayoutJson(
     dockCxPx: Float,
@@ -641,7 +642,7 @@ fun robotFlightLayoutJson(
     val compTop = composerTopPx - overlayTopPx
     val top = (headerBottomPx - overlayTopPx).coerceAtLeast(0f)
     // px per model unit: core is ~1.77 units wide → ~52dp body.
-    val unit = 52f / 1.77f
+    val unit = 44f / 1.77f
     val dockUnit = (dockWidthPx / d) / 1.77f
     return "{" +
         "\"dock\":{\"x\":" + f(dockX) + ",\"y\":" + f(dockY) + ",\"s\":" + String.format(java.util.Locale.US, "%.2f", dockUnit * 0.9f) + "}," +
@@ -653,7 +654,7 @@ fun robotFlightLayoutJson(
 }
 
 /**
- * The assistant robot at [size] (clamped to the spec's 48–56dp).
+ * The assistant robot at [size] (clamped to 44–56dp; the header dock uses a compact 50dp).
  *
  * [working] = any background work / reply is active (robot stays out of the ship);
  * [typing] = composer has text. [typingState] carries the real keystroke state
@@ -682,7 +683,7 @@ fun AssistantRobot(
     val context = LocalContext.current
     val inspection = LocalInspectionMode.current
     val reduced = reducedMotion() || animatorDurationScale(context) == 0f
-    val clampedSize = size.coerceIn(48.dp, 56.dp)
+    val clampedSize = size.coerceIn(44.dp, 56.dp)
     val description = if (Lang.en) "My assistant robot" else "روبوت مساعدك"
     val stage = LocalAssistantRobotStage.current
     val role = if (stage != null) RobotSceneRole.DOCK else RobotSceneRole.SOLO

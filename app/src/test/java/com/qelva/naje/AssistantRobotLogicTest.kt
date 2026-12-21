@@ -288,6 +288,42 @@ class AssistantRobotLogicTest {
         assertTrue(json.contains("\"dock\":{\"x\":216.0,\"y\":40.0"))
         assertTrue(json.contains("\"bottom\":756.0"))
         assertTrue(json.contains("\"rtl\":true"))
-        assertTrue(json.contains("\"flightUnit\":29.38"))
+        assertTrue(json.contains("\"flightUnit\":24.86"))
+    }
+
+    @Test
+    fun typingGlidesCompactRobotDownAboveComposerAndReturnsWhenIdle() {
+        // Composer typing state drives the mode: keystrokes -> peek, pause -> look at user, empty -> dock.
+        assertEquals(RobotMode.TYPING_PEEK, resolveRobotMode(RobotInputs(typingState = resolveRobotTypingState("مرحب", now - 100, now)), now))
+        assertEquals(RobotMode.TYPING_PAUSED, resolveRobotMode(RobotInputs(typingState = resolveRobotTypingState("مرحب", now - 2_000, now)), now))
+        assertEquals(RobotMode.IDLE, resolveRobotMode(RobotInputs(typingState = resolveRobotTypingState("", now - 100, now)), now))
+        assertTrue(RobotMode.TYPING_PEEK.outOfShip)
+        assertTrue(RobotMode.TYPING_PAUSED.outOfShip)
+
+        // Layout: safe-area bottom sits just above the real composer top, and the flying body is compact (~44dp).
+        val density = 2.5f
+        val json = robotFlightLayoutJson(
+            dockCxPx = 540f, dockCyPx = 100f, dockWidthPx = 125f,
+            composerLeftPx = 30f, composerTopPx = 1900f, composerWidthPx = 1000f,
+            overlayLeftPx = 0f, overlayTopPx = 0f, overlayWidthPx = 1080f, overlayHeightPx = 2200f,
+            density = density, rtl = true, headerBottomPx = 180f,
+        )
+        assertTrue(json.contains("\"bottom\":" + String.format(java.util.Locale.US, "%.1f", (1900f - 4f * density) / density)))
+        assertTrue(json.contains("\"composer\":{\"left\":12.0,\"width\":400.0}"))
+        val unit = Regex("\"flightUnit\":([0-9.]+)").find(json)!!.groupValues[1].toFloat()
+        val bodyDp = unit * 1.77f
+        assertTrue("flying body $bodyDp dp must be compact 40-46dp", bodyDp in 40f..46f)
+
+        // Scene: typing / paused targets are placed right above the composer (area bottom), idle returns to the dock.
+        val scene = File("src/main/assets/" + ROBOT_SCENE_ASSET).readText()
+        assertTrue(scene.contains("if (m === 'typing' || m === 'paused')"))
+        assertTrue(scene.contains("y: clamp(a.bottom - half + 2, a.top + half, a.bottom - half)"))
+        assertTrue(scene.contains("phase = 'ret'"))
+
+        // Host wiring: composer bounds + composer text feed the flight overlay.
+        val bots = File("src/main/java/com/qelva/naje/Bots.kt").readText()
+        assertTrue(bots.contains("robotStage.composerBounds = it.boundsInWindow()"))
+        assertTrue(bots.contains("resolveRobotTypingState(input, lastComposerEditMs, robotNowMs)"))
+        assertTrue(bots.contains("typingState = robotTypingState"))
     }
 }

@@ -558,8 +558,8 @@ fun validateBotRoutineDraft(draft: BotRoutineDraft): BotRoutineValidation {
         errsEn += "Routine name must be at least 2 characters."
     }
     if (draft.goal.trim().length < 3) {
-        errsAr += "اكتب هدفاً واضحاً لما سيفعله البوت في هذا الروتين."
-        errsEn += "Enter a clear goal for what the bot should do."
+        errsAr += "اكتب هدفاً واضحاً لما سيفعله المساعد في هذا الروتين."
+        errsEn += "Enter a clear goal for what the assistant should do."
     }
     if (draft.triggerType != BotRoutineTriggerType.WEBHOOK && draft.scheduleText.trim().length < 2) {
         errsAr += "أدخل موعداً أو صيغة جدول (مثلاً: كل يوم ٨ الصبح)."
@@ -2025,8 +2025,8 @@ fun BotRoutineEditorSheet(
                 placeholder = {
                     Text(
                         br(
-                            "شو بدك البوت يعمل كل ما يشتغل هالروتين؟",
-                            "What should the bot do every time this routine runs?",
+                            "شو بدك المساعد يعمل كل ما يشتغل هالروتين؟",
+                            "What should the assistant do every time this routine runs?",
                         ),
                     )
                 },

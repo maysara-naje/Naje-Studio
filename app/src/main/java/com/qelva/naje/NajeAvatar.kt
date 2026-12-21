@@ -1187,7 +1187,7 @@ fun NajeAvatarStudio(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (Lang.en) "Your bot's look" else "شكل بوتك",
+                    if (Lang.en) "Your assistant's look" else "شكل مساعدك",
                     color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 )
                 Text(

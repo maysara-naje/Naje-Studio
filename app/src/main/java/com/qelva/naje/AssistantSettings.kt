@@ -490,7 +490,7 @@ private fun SettingsSegmented(
                         .background(if (on) W.zinc100 else Color.Transparent)
                         .border(1.dp, if (on) AssistantSettingsGold else Color.Transparent, RoundedCornerShape(9.dp))
                         .clickable(enabled = enabled) { onSelect(key) }
-                        .semantics { selected = on }
+                        .semantics { this.selected = on }
                         .padding(horizontal = 6.dp, vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {

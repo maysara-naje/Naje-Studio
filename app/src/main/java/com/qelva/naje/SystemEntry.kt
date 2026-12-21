@@ -35,6 +35,9 @@ data class Routed(
 )
 
 object SystemEntry {
+    /** Link hosts / first path segments / screen extras that open the unified assistant «مساعدك» (incl. retired Naje Bot ones). */
+    val ASSISTANT_KEYS = setOf("bot", "bots", "naje-bot", "najebot", "naje_bot", "assistant", "masaadak")
+
     val route = mutableStateOf<Routed?>(null)
     var cameraEpoch by mutableIntStateOf(0)
     var memoryEpoch by mutableIntStateOf(0)
@@ -87,7 +90,7 @@ object SystemEntry {
     }
 
     /**
-     * Hosts: chat, voice, imagine, build, agent, bot, memory, settings.
+     * Hosts: chat, voice, imagine, build, agent, bot/assistant («مساعدك»), memory, settings.
      * Other [DeepLink.studioFromPath] hits stay on the existing resolver.
      * Unknown naje hosts open home. Approval links return null so lane F keeps them.
      * https links outside /chat* return "ignore" so an in-app mission link is not stolen.
@@ -106,7 +109,8 @@ object SystemEntry {
         if (uri != null && !uri.isHierarchical) return Routed("ignore")
         // Only our own schemes route anywhere; anything else (ftp:, content:, file:, ...) is ignored.
         if (scheme.isNotBlank() && scheme != "http" && scheme != "https" && scheme != "naje") return Routed("ignore")
-        val ourHttps = (scheme == "https" || scheme == "http") && host == "naje-ai.qelvaai.com"
+        val ourHttps = (scheme == "https" || scheme == "http") &&
+            (host == "naje-ai.qelvaai.com" || host == "naje.me" || host == "www.naje.me")
         val foreignWeb = (scheme == "https" || scheme == "http") && host.isNotBlank() && !ourHttps
         if (foreignWeb) return Routed("ignore")
 
@@ -128,7 +132,8 @@ object SystemEntry {
         if (key == "imagine" || key == "image") return Routed("imagine")
         if (key == "settings") return Routed("settings")
         if (key == "memory") return Routed("memory")
-        if (key == "bot") return Routed("bot")
+        // Retired Naje Bot links (naje://bot, /naje-bot, screen=bot|bots|assistant) open the unified «مساعدك».
+        if (key in ASSISTANT_KEYS) return Routed("bot")
 
         // Exact "chat" first segment only: /chatty or /chats is not a chat link.
         // screen "new"/"chat" with no link must still open a chat (shortcuts, widgets).
@@ -141,6 +146,7 @@ object SystemEntry {
                 val deep = "https://naje-ai.qelvaai.com/$studio" + (q?.let { "?$it" } ?: "")
                 return Routed("studio", chatId = uri?.getQueryParameter("chat") ?: uri?.getQueryParameter("chatId"), studio = studio, deepLink = deep)
             }
+            if (ourHttps && head.isEmpty() && screenKey == null) return Routed("home")
             if (ourHttps) return Routed("ignore")
             if (link != null || screenKey != null) return Routed("home")
             return null

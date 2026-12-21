@@ -612,6 +612,57 @@ suspend fun downloadZip(ctx: Context, name: String) {
     }.onFailure { Toast.makeText(ctx, it.message, Toast.LENGTH_LONG).show() }
 }
 
+@Composable
+fun DomainSelector(
+    selectedDomain: String,
+    onSelectDomain: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val dark = IsDark
+    val containerBg = if (dark) Color(0xFF212121) else Color(0xFFF4F4F5)
+    val borderCol = if (dark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
+    val gold = Color(0xFFF59E0B)
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(containerBg)
+            .border(1.dp, borderCol, RoundedCornerShape(10.dp))
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        listOf("naje.me", "qelva.site").forEach { dom ->
+            val sel = selectedDomain == dom
+            val itemBg = if (sel) {
+                if (dark) Color(0xFF2F2F2F) else Color.White
+            } else {
+                Color.Transparent
+            }
+            val itemBorder = if (sel) gold else Color.Transparent
+            val itemFg = if (sel) gold else Muted
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(itemBg)
+                    .border(1.dp, itemBorder, RoundedCornerShape(8.dp))
+                    .clickable { onSelectDomain(dom) }
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = dom,
+                    color = itemFg,
+                    fontSize = 12.sp,
+                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
 /* ───────── (b) «نشر التطبيق» ───────── */
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -619,6 +670,12 @@ suspend fun downloadZip(ctx: Context, name: String) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val pub = BuildPub.published()
+    val pubDomain = pub?.cleanStr("domain") ?: when {
+        pub?.optString("url")?.contains(".qelva.site") == true -> "qelva.site"
+        pub?.optString("url")?.contains(".naje.me") == true -> "naje.me"
+        else -> "naje.me"
+    }
+    var selectedDomain by remember { mutableStateOf(pubDomain) }
     var slug by remember { mutableStateOf(pub?.optString("slug")?.ifBlank { null } ?: if (preview) "moon-royal-thunder-pepper" else slugFrom(appName)) }
     var avail by remember { mutableStateOf<Boolean?>(if (preview) true else null) } // null = checking/unknown
     var why by remember { mutableStateOf("") } // server reason: taken | reserved | offensive | impersonation
@@ -642,7 +699,7 @@ suspend fun downloadZip(ctx: Context, name: String) {
                 val targetVer = maxOf(BuildPub.currentVersion(), p.optInt("current_version", 0))
                 val updated = Backend.call(
                     "/v1/build/projects/${p.getString("id")}/publish",
-                    JSONObject().put("slug", slug).apply { if (targetVer > 0) put("version", targetVer) },
+                    JSONObject().put("slug", slug).put("domain", selectedDomain).apply { if (targetVer > 0) put("version", targetVer) },
                 )
                 BuildPub.project = updated
                 BuildPub.syncFromProject(ctx, updated)
@@ -668,7 +725,11 @@ suspend fun downloadZip(ctx: Context, name: String) {
                         androidx.compose.foundation.text.BasicTextField(slug, { slug = it.lowercase().replace(Regex("[^a-z0-9-]"), "").take(32) }, Modifier.weight(1f).padding(vertical = 14.dp).semantics { contentDescription = L("اسم التطبيق", "App name") },
                             singleLine = true, textStyle = androidx.compose.ui.text.TextStyle(color = Ink, fontSize = 15.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(Ink),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false))
-                        Text(SITES_SUFFIX, color = Muted, fontSize = 13.sp, maxLines = 1)
+                        DomainSelector(
+                            selectedDomain = selectedDomain,
+                            onSelectDomain = { selectedDomain = it },
+                            modifier = Modifier.padding(end = 4.dp),
+                        )
                         IconButton({ slug = randomSlug() }, Modifier.size(44.dp)) { Icon(Icons.Outlined.Casino, L("اقترح اسم", "Suggest a name"), Modifier.size(18.dp), tint = Muted) }
                     }
                 }
@@ -701,7 +762,17 @@ suspend fun downloadZip(ctx: Context, name: String) {
                 if (!preview && !BuildPub.hasPublishableBuild()) Text(L("ابنِ التطبيق أول، بعدين انشره.", "Build the app first, then publish it."), Modifier.fillMaxWidth().padding(top = 8.dp), color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
             } else {
                 // ── published ──
-                val url = pub.optString("url"); val open = BuildPub.openUrl() ?: url
+                val serverUrl = pub.optString("url")
+                val activeDomain = pub.cleanStr("domain") ?: when {
+                    serverUrl.contains(".qelva.site") -> "qelva.site"
+                    serverUrl.contains(".naje.me") -> "naje.me"
+                    else -> selectedDomain
+                }
+                val otherDomain = if (activeDomain == "qelva.site") "naje.me" else "qelva.site"
+                val pubSlug = pub.optString("slug").ifBlank { slug }
+                val primaryUrl = if (serverUrl.isNotBlank()) serverUrl else "https://$pubSlug.$activeDomain"
+                val secondaryUrl = "https://$pubSlug.$otherDomain"
+                val open = BuildPub.openUrl() ?: primaryUrl
                 Spacer(Modifier.height(6.dp))
                 Box(Modifier.fillMaxWidth().aspectRatio(1.9f).clip(RoundedCornerShape(16.dp)).background(Color(0xFF111113))) {
                     BuildPub.project?.optString("cover_url")?.takeIf { it.isNotBlank() }?.let { AsyncImage(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
@@ -710,7 +781,7 @@ suspend fun downloadZip(ctx: Context, name: String) {
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    CircleAction(Icons.Outlined.Public, L("شارك على الإنترنت", "Share online")) { shareApp(ctx, BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: appName, url) }
+                    CircleAction(Icons.Outlined.Public, L("شارك على الإنترنت", "Share online")) { shareApp(ctx, BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: appName, primaryUrl) }
                     CircleAction(Icons.Outlined.OpenInBrowser, L("افتح", "Open")) { openLink(ctx, open) }
                     CircleAction(Icons.Outlined.Settings, L("الإعدادات", "Settings")) { BuildPub.sheet = "settings" }
                 }
@@ -719,11 +790,22 @@ suspend fun downloadZip(ctx: Context, name: String) {
                 Spacer(Modifier.height(8.dp))
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised).border(1.dp, Line.copy(alpha = .6f), RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(url.removePrefix("https://"), Modifier.weight(1f).padding(vertical = 14.dp), color = Ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        IconButton({ copyPlain(ctx, url) }, Modifier.size(44.dp)) { Icon(Icons.Outlined.ContentCopy, L("انسخ الرابط", "Copy link"), Modifier.size(18.dp), tint = Muted) }
+                        Text(primaryUrl.removePrefix("https://"), Modifier.weight(1f).padding(vertical = 14.dp), color = Ink, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        IconButton({ copyPlain(ctx, primaryUrl) }, Modifier.size(44.dp)) { Icon(Icons.Outlined.ContentCopy, L("انسخ الرابط", "Copy link"), Modifier.size(18.dp), tint = Muted) }
+                        IconButton({ openLink(ctx, primaryUrl) }, Modifier.size(44.dp)) { Icon(Icons.Outlined.OpenInBrowser, L("افتح", "Open"), Modifier.size(18.dp), tint = Muted) }
                     }
                 }
-                if (open != url) Text(L("الرابط المباشر لسّا بيجهز؛ لحد هيك «افتح» بيستخدم رابط ناجي الاحتياطي.", "The direct link is still getting ready; until then Open uses NAJE's fallback link."),
+                Spacer(Modifier.height(10.dp))
+                Text(L("رابط بديل", "Alternative link"), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(6.dp))
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised).border(1.dp, Line.copy(alpha = .6f), RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(secondaryUrl.removePrefix("https://"), Modifier.weight(1f).padding(vertical = 12.dp), color = Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        IconButton({ copyPlain(ctx, secondaryUrl) }, Modifier.size(40.dp)) { Icon(Icons.Outlined.ContentCopy, L("انسخ الرابط", "Copy link"), Modifier.size(16.dp), tint = Muted) }
+                        IconButton({ openLink(ctx, secondaryUrl) }, Modifier.size(40.dp)) { Icon(Icons.Outlined.OpenInBrowser, L("افتح", "Open"), Modifier.size(16.dp), tint = Muted) }
+                    }
+                }
+                if (open != primaryUrl) Text(L("الرابط المباشر لسّا بيجهز؛ لحد هيك «افتح» بيستخدم رابط ناجي الاحتياطي.", "The direct link is still getting ready; until then Open uses NAJE's fallback link."),
                     Modifier.padding(top = 6.dp), color = Muted, fontSize = 11.sp, lineHeight = 15.sp)
                 Spacer(Modifier.height(14.dp))
                 PubRows(listOf("settings" to L("الإعدادات", "Settings"), "secrets" to L("الأسرار", "Secrets"), "access" to L("الوصول", "Access"), "domain" to L("النطاق المخصص", "Custom domain")))

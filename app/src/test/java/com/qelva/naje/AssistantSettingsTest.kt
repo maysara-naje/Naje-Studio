@@ -91,7 +91,8 @@ class AssistantSettingsTest {
     @Test
     fun computerSpecNormalizesToAllowedOptions() {
         assertEquals(
-            AssistantComputerSpec(4, 8, 20),
+            // Ties (3 -> 2|4, 6 -> 4|8) snap to the smaller option, per the normalized() doc.
+            AssistantComputerSpec(2, 4, 20),
             AssistantComputerSpec(3, 6, 35).normalized(),
         )
         assertEquals(

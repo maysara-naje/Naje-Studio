@@ -54,7 +54,7 @@ fun BotPage(bot: Bot, onBack: () -> Unit, onEdit: () -> Unit, onComputer: () -> 
                         onClick = { menu = false; go() }, modifier = Modifier.height(56.dp),
                     )
                     item(if (en) "Edit instructions" else "تعديل التعليمات", Icons.Outlined.Edit, onEdit)
-                    item(if (en) "Replace the main bot…" else "استبدال الـ Bot الرئيسي…", Icons.Outlined.SwapHoriz) {
+                    item(if (en) "Replace the main assistant…" else "استبدال الـ Assistant الرئيسي…", Icons.Outlined.SwapHoriz) {
                         scope.launch {
                             runCatching { Bots.update(bot.id, JSONObject().put("pinned", true)) }
                                 .onSuccess { res -> onChanged(res.optJSONObject("bot")?.toBot() ?: bot.copy(pinned = true)) }
@@ -73,7 +73,7 @@ fun BotPage(bot: Bot, onBack: () -> Unit, onEdit: () -> Unit, onComputer: () -> 
                 }
             }
             Spacer(Modifier.height(20.dp))
-            Text(bot.name.ifBlank { if (en) "Bot" else "بوت" }, color = W.ink, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Text(bot.name.ifBlank { if (en) "Bot" else "مساعد" }, color = W.ink, fontSize = 22.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(16.dp))
             Text(if (en) "Edit" else "تعديل", color = W.ink, fontSize = 17.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFE9E9EA)).clickable(onClick = onEdit).padding(horizontal = 28.dp, vertical = 14.dp))
             Spacer(Modifier.height(28.dp))
@@ -97,7 +97,7 @@ fun BotPage(bot: Bot, onBack: () -> Unit, onEdit: () -> Unit, onComputer: () -> 
                 }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(36.dp)).background(card).clickable(onClick = onComputer).padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (en) "Bot computer" else "حاسوب البوت", color = W.ink, fontSize = 19.sp)
+                        Text(if (en) "Assistant computer" else "حاسوب المساعد", color = W.ink, fontSize = 19.sp)
                         Text(if (bot.machine == "sleeping") (if (en) "Asleep" else "نائم") else (if (en) "Awake" else "مستيقظ"), color = W.muted, fontSize = 15.sp)
                     }
                     Box(Modifier.width(120.dp).height(76.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFBDBDBD)))
@@ -108,7 +108,7 @@ fun BotPage(bot: Bot, onBack: () -> Unit, onEdit: () -> Unit, onComputer: () -> 
                         Switch(checked = alerts, onCheckedChange = { alerts = it }, colors = SwitchDefaults.colors(checkedTrackColor = Color.Black, checkedThumbColor = Color.White, uncheckedTrackColor = Color.Black, uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Black, checkedBorderColor = Color.Black))
                     }
                 }
-                Text(if (en) "Get a notification when this bot finishes or is waiting for you" else "احصل على إشعار عندما ينتهي هذا البوت أو ينتظرك", color = W.muted, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 12.dp))
+                Text(if (en) "Get a notification when this assistant finishes or is waiting for you" else "احصل على إشعار عندما ينتهي هذا المساعد أو ينتظرك", color = W.muted, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 12.dp))
             } else {
                 val skills = bot.skills
                 if (skills.isEmpty()) Text(if (en) "Nothing in the library yet" else "المكتبة فاضية حالياً", color = W.muted, fontSize = 15.sp, modifier = Modifier.padding(12.dp))

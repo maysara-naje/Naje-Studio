@@ -22,7 +22,7 @@
   <string name="f_cv">ناجي للسيرة الذاتية: سيرة تنبني من سجلك الحقيقي</string>
   <string name="f_priority">إجابات أدق من نماذج كور</string>
   <string name="f_all_core">كل مزايا ناجي كور، مع صور وفيديو حتى 4K ونموذج تخيّل برو</string>
-  <string name="f_bot">ناجي بوت: كمبيوتر سحابي يشتغل عنك، مع متابعة وسيطرة مباشرة. حتى 3 بوتات</string>
+  <string name="f_bot">مساعدك: كمبيوتر سحابي يشتغل عنك، مع متابعة مباشرة. حتى 3 مساعدين</string>
   <string name="f_agent">ناجي بيلد: ابنِ موقعاً أو تطبيقاً وانشره على رابطك. 3 تطبيقات، 1 غيغابايت لكل واحد</string>
   <string name="f_4k">صور وفيديو حتى 4K</string>
   <string name="f_vid30">ناجي فيديو برو: لقطات 10 أو 20 أو 30 ثانية</string>
@@ -44,8 +44,8 @@
   <string name="f_live_ultra">مكالمة مباشرة حتى 60 دقيقة للجلسة</string>
   <string name="f_build_pro">3 تطبيقات على ناجي بيلد، ومساحة 1 غيغابايت لكل تطبيق</string>
   <string name="f_build_ultra">ناجي بيلد أوسع: حتى 10 تطبيقات، 5 غيغابايت لكل تطبيق، مع نطاق خاص</string>
-  <string name="f_bots_pro">حتى 3 بوتات ناجي بوت</string>
-  <string name="f_bots_ultra">حتى 10 بوتات ناجي بوت</string>
+  <string name="f_bots_pro">حتى 3 مساعدين ضمن مساعدك</string>
+  <string name="f_bots_ultra">حتى 10 مساعدين ضمن مساعدك</string>
   <string name="f_ad">وصول لناجي آد لصناعة الإعلانات</string>
   <string name="f_brand_ultra">ناجي براند: يصمّم هويتك أو إعلانك ويراجع النتيجة</string>
 </resources>

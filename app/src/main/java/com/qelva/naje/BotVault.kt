@@ -950,8 +950,8 @@ fun BotVaultLockGate(
         )
         Text(
             text = bv(
-                "بياناتك مشفّرة بمفتاح خاص بحسابك. البوت بيعبّي الحقول بالنيابة عنك بدون ما يشوف كلمات السر أو أرقام البطاقات.",
-                "Your secrets are encrypted with a per-account key. The bot fills fields without ever seeing raw passwords or card numbers.",
+                "بياناتك مشفّرة بمفتاح خاص بحسابك. المساعد بيعبّي الحقول بالنيابة عنك بدون ما يشوف كلمات السر أو أرقام البطاقات.",
+                "Your secrets are encrypted with a per-account key. The assistant fills fields without ever seeing raw passwords or card numbers.",
             ),
             color = W.muted,
             fontSize = 13.sp,
@@ -1112,7 +1112,7 @@ fun BotVaultScreenSheet(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = bv("حفظ مشفّر · البوت لا يرى القيم السرية", "Encrypted storage · Bot never reads raw secrets"),
+                        text = bv("حفظ مشفّر · المساعد لا يرى القيم السرية", "Encrypted storage · Assistant never reads raw secrets"),
                         color = W.muted,
                         fontSize = 12.sp,
                     )
@@ -1403,7 +1403,7 @@ fun BotVaultContent(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = bv("أضف تسجيل دخول أو بطاقة مشفّرة أو عنوان ليستخدمها البوت بأمان.", "Add a login, tokenized card, or address for the bot to use securely."),
+                        text = bv("أضف تسجيل دخول أو بطاقة مشفّرة أو عنوان ليستخدمها المساعد بأمان.", "Add a login, tokenized card, or address for the assistant to use securely."),
                         color = W.muted,
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
@@ -1549,11 +1549,11 @@ fun BotVaultItemDetailSheet(
                 BotVaultItemKind.LOGIN -> {
                     BotVaultDetailRow(bv("اسم المستخدم", "Username"), item.username)
                     BotVaultDetailRow(bv("كلمة المرور", "Password"), if (item.hasPassword) "••••••••" else "")
-                    row(
+                    BotVaultDetailRow(
                         bv("مفتاح المصادقة", "Authenticator key"),
                         if (item.hasAuthenticatorKey) bv("محفوظ ومشفّر", "Saved and encrypted") else "",
                     )
-                    row(
+                    BotVaultDetailRow(
                         bv("المواقع المرتبطة", "Website bindings"),
                         item.websites.ifEmpty { listOf(item.site) }.filter { it.isNotBlank() }.joinToString("\n"),
                     )
@@ -1561,7 +1561,7 @@ fun BotVaultItemDetailSheet(
                 BotVaultItemKind.CARD -> {
                     BotVaultDetailRow(bv("نوع البطاقة", "Card brand"), item.cardBrand)
                     BotVaultDetailRow(bv("آخر ٤ أرقام", "Last 4"), if (item.cardLast4.isNotBlank()) "•••• ${item.cardLast4}" else "")
-                    row(
+                    BotVaultDetailRow(
                         bv("الانتهاء", "Expiry"),
                         listOf(item.cardExpMonth, item.cardExpYear).filter { it.isNotBlank() }.joinToString("/"),
                     )

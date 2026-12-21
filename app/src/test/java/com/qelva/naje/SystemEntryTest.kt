@@ -120,6 +120,30 @@ class SystemEntryTest {
         assertEquals("focus", SystemEntry.assistKind(false))
     }
 
+    @Test fun najeMeAppLinksRouteCorrectly() {
+        assertEquals("home", SystemEntry.classify("https://naje.me/")?.kind)
+        assertEquals("home", SystemEntry.classify("https://naje.me")?.kind)
+        assertEquals("home", SystemEntry.classify("https://www.naje.me/")?.kind)
+        assertEquals("home", SystemEntry.classify("https://www.naje.me")?.kind)
+        assertEquals("chat", SystemEntry.classify("https://naje.me/chat")?.kind)
+        assertEquals("open-text", SystemEntry.classify("https://naje.me/chat/c101")?.kind)
+        assertEquals("c101", SystemEntry.classify("https://naje.me/chat/c101")?.chatId)
+        assertEquals("open-text", SystemEntry.classify("https://www.naje.me/chat/c202")?.kind)
+        assertEquals("c202", SystemEntry.classify("https://www.naje.me/chat/c202")?.chatId)
+        assertEquals("ignore", SystemEntry.classify("https://some-site.naje.me/")?.kind)
+        assertEquals("ignore", SystemEntry.classify("https://my-app.naje.me/chat")?.kind)
+
+        // Cold start or onNewIntent consume with VIEW intent
+        val homeIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://naje.me/"))
+        SystemEntry.consume(ctx, homeIntent)
+        assertEquals("home", SystemEntry.route.value?.kind)
+
+        val chatIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://naje.me/chat/c303"))
+        SystemEntry.consume(ctx, chatIntent)
+        assertEquals("open-text", SystemEntry.route.value?.kind)
+        assertEquals("c303", SystemEntry.route.value?.chatId)
+    }
+
     @Test fun consumeRewritesStudioLinksAndDoesNotStealMissions() {
         val build = Intent(Intent.ACTION_VIEW, Uri.parse("naje://build"))
         build.putExtra("naje_link", "naje://build")

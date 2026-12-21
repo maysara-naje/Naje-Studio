@@ -71,6 +71,7 @@ internal fun BotChatHeader(
     onSearch: () -> Unit,
     onShare: () -> Unit,
     typing: Boolean = false,
+    typingState: RobotTypingState? = null,
     onOpenDrawer: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
@@ -106,6 +107,7 @@ internal fun BotChatHeader(
             bot = bot,
             running = running,
             typing = typing,
+            typingState = typingState,
             onClick = openSettings,
             modifier = Modifier.align(Alignment.Center),
         )
@@ -202,6 +204,7 @@ private fun AssistantSpaceship(
     running: Boolean,
     typing: Boolean,
     onClick: () -> Unit,
+    typingState: RobotTypingState? = null,
     modifier: Modifier = Modifier,
 ) {
     val shipShape = RoundedCornerShape(50)
@@ -239,6 +242,7 @@ private fun AssistantSpaceship(
                 size = 52.dp,
                 working = running,
                 typing = typing,
+                typingState = typingState,
                 fallbackKind = bot.avatar,
                 fallbackColor = bot.color,
                 fallbackSpec = bot.avatarSpec,

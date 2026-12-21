@@ -1091,12 +1091,10 @@ fun WebChatMessageBubble(
     ) {
         if (m.kind == "error") {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f)).padding(12.dp),
+                Modifier.fillMaxWidth().padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(m.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(najeShortErrorReplyText(m.text, m.text), color = if (IsDark) Color(0xFFF87171) else Color(0xFFEF4444), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (onRegenerate != null && !busy) TextButton(onRegenerate) { Text(tr(R.string.ct_retry_btn)) }
             }
         } else if (m.kind == "insufficient") {

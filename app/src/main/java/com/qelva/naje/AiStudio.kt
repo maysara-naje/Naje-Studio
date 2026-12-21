@@ -2729,335 +2729,75 @@ fun formatRefundedErrorJson(rawError: String): String {
     primaryCta: Pair<String, () -> Unit>? = null,
 ) {
     val ctx = LocalContext.current
-    val clip = LocalClipboardManager.current
     val en = Lang.en
-    var devOpen by remember { mutableStateOf(false) }
-    var copied by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val fallback = WebData.t(ctx, "chatui.errCard.intro", if (en) "Sorry — the system hit a technical problem while running your request." else "نعتذر منك، صارت مشكلة فنية وقت تنفيذ طلبك.")
+    // Short plain reply: the envelope's "intro" sentence (or its "title"), never the diagnosis/steps/dev log.
+    val text = remember(jsonContent, en) { najeShortErrorReplyText(jsonContent, fallback) }
+    val red = if (IsDark) Color(0xFFF87171) else Color(0xFFEF4444)
 
-    val parsed = remember(jsonContent, en) {
-        var title = WebData.t(ctx, "chatui.errCard.title", if (en) "Something unexpected went wrong" else "صار خطأ غير متوقّع")
-        var iconKey = "warning"
-        var intro = WebData.t(ctx, "chatui.errCard.intro", if (en) "Sorry — the system hit a technical problem while running your request." else "نعتذر منك، صارت مشكلة فنية وقت تنفيذ طلبك.")
-        var explanation = WebData.t(ctx, "chatui.errCard.explanation", if (en) "We couldn't identify the error precisely. Please try again later." else "ما قدرنا نحدّد سبب المشكلة بالضبط، جرّب كمان شوي.")
-        var solutions = listOf(
-            WebData.t(ctx, "chatui.errCard.s1", if (en) "Refresh and try again." else "حدّث الصفحة وجرّب مرة تانية."),
-            WebData.t(ctx, "chatui.errCard.s2", if (en) "Check your internet connection." else "تأكّد من اتصال الإنترنت عندك."),
-        )
-        var errorStr = ""
-        var supportCode = ""
-        runCatching {
-            val clean = jsonContent.trimStart().removePrefix("__NAJE_ERROR_JSON__:")
-            val o = JSONObject(clean)
-            o.optString("title").takeIf { it.isNotBlank() }?.let { title = it }
-            o.optString("icon").ifBlank { o.optString("emoji") }.takeIf { it.isNotBlank() }?.let { iconKey = it }
-            o.optString("intro").takeIf { it.isNotBlank() }?.let { intro = it }
-            o.optString("explanation").takeIf { it.isNotBlank() }?.let { explanation = it }
-            o.optJSONArray("solutions")?.let { a ->
-                val list = (0 until a.length()).mapNotNull { a.optString(it).takeIf { s -> s.isNotBlank() } }
-                if (list.isNotEmpty()) solutions = list
-            }
-            o.optString("errorStr").takeIf { it.isNotBlank() }?.let { errorStr = it }
-            o.optString("supportCode").takeIf { it.isNotBlank() }?.let { supportCode = it }
-        }.onFailure { errorStr = jsonContent }
-        listOf(title, iconKey, intro, explanation, errorStr, supportCode) to solutions
-    }
-    val title = parsed.first[0]
-    val iconKey = parsed.first[1]
-    val intro = parsed.first[2]
-    val explanation = parsed.first[3]
-    val errorStr = parsed.first[4]
-    val supportCode = parsed.first[5]
-    val solutions = parsed.second
-
-    val bg = if (IsDark) Color(0x334C0519) else Color(0xCCFFF1F2)
-    val border = if (IsDark) Color(0x33F43F5E) else Color(0xFFFECDD3)
-    val hair = if (IsDark) Color(0x26F43F5E) else Color(0xCCFECDD3)
-    val roseAccent = if (IsDark) Color(0xFFFB7185) else Color(0xFFBE123C)
-    val roseChipBg = if (IsDark) Color(0x26F43F5E) else Color(0xFFFFE4E6)
-    val roseChipTint = if (IsDark) Color(0xFFFDA4AF) else Color(0xFFBE123C)
-    val diagBg = if (IsDark) Color(0x4D000000) else Color(0xE6FFFFFF)
-
-    Column(
-        modifier
-            .fillMaxWidth()
-            .shadow(if (IsDark) 0.dp else 1.dp, RoundedCornerShape(16.dp), ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000))
-            .clip(RoundedCornerShape(16.dp))
-            .background(bg)
-            .border(1.dp, border, RoundedCornerShape(16.dp))
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(errorHeaderIcon(iconKey), null, Modifier.size(20.dp), tint = roseAccent)
-                Text(title, color = roseAccent, fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.3).sp)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (onClose != null) {
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(roseChipBg)
-                            .clickable(onClick = onClose)
-                            .padding(4.dp)
-                            .semantics { role = Role.Button; contentDescription = WebData.t(ctx, "shared.closeCard", if (en) "Close maintenance card" else "إغلاق البطاقة") },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(LuX, null, Modifier.size(16.dp), tint = roseChipTint)
-                    }
-                }
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(roseChipBg)
-                        .padding(4.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Outlined.WarningAmber, null, Modifier.size(16.dp), tint = roseChipTint)
-                }
-            }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(hair))
-
-        // Official Statement
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier.fillMaxWidth().padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                WebData.t(ctx, "chatui.errCard.status", if (en) "Status details:" else "تفاصيل الحالة:"),
-                color = roseAccent, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp,
+                text,
+                Modifier.weight(1f, fill = false),
+                color = red,
+                fontSize = 15.sp,
+                lineHeight = 22.sp,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
-            Text(intro, color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, lineHeight = 22.sp)
-        }
-
-        // Technical Diagnosis
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(diagBg)
-                .border(1.dp, hair, RoundedCornerShape(12.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Outlined.Build, null, Modifier.size(14.dp), tint = roseAccent)
-                Text(
-                    WebData.t(ctx, "chatui.errCard.cause", if (en) "Likely cause:" else "السبب المتوقع:"),
-                    color = roseAccent, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp,
+            if (onClose != null) {
+                Icon(
+                    Icons.Outlined.Close,
+                    null,
+                    Modifier.size(16.dp).clip(CircleShape).clickable(onClick = onClose).padding(1.dp),
+                    tint = red.copy(alpha = 0.8f),
                 )
             }
-            Text(explanation, color = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46), fontSize = 12.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp)
         }
-
-        // Proposed Solutions
-        if (solutions.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Outlined.Lightbulb, null, Modifier.size(14.dp), tint = W.ink)
-                    Text(
-                        WebData.t(ctx, "chatui.errCard.steps", if (en) "Suggested next steps:" else "خطوات الحل المقترحة:"),
-                        color = W.ink, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp,
-                    )
-                }
-                Column(Modifier.padding(start = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    solutions.forEach { sol ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-                            Text(if (en) "▶" else "◀", color = W.ink, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
-                            Text(sol, color = W.zinc800, fontSize = 12.sp, fontWeight = FontWeight.Medium, lineHeight = 19.sp, modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-        }
-
-        // Optional Primary CTA (e.g. Top up for insufficient balance) or Retry action
-        if (primaryCta != null || onRetry != null) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                primaryCta?.let { (label, go) ->
-                    Row(
-                        Modifier
-                            .weight(1f)
-                            .pressScale(.97f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(W.ink)
-                            .clickable(onClick = go)
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Text(label, color = W.inverse, fontSize = 12.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
-                    }
-                }
+        if (onRetry != null || primaryCta != null) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 onRetry?.let { retry ->
                     Row(
-                        Modifier
-                            .weight(1f)
-                            .pressScale(.97f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(roseChipBg)
-                            .border(1.dp, border, RoundedCornerShape(12.dp))
-                            .clickable(onClick = retry)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = retry).padding(horizontal = 2.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(Icons.Outlined.Refresh, null, Modifier.size(15.dp), tint = roseAccent)
-                        Spacer(Modifier.width(6.dp))
-                        Text(tr(R.string.ct_retry_btn), color = roseAccent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Icon(Icons.Outlined.Refresh, null, Modifier.size(14.dp), tint = red)
+                        Text(tr(R.string.ct_retry_btn), color = red, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
-            }
-        }
-
-        // WhatsApp Support CTA (non-admin): explicit confirm step. Only the localized user-facing
-        // copy plus a safe classification code ever leaves the app — never the raw server error,
-        // and the name/email go out only if the user keeps them checked.
-        if (!UserFlags.admin) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(hair))
-            val rawPhone = "+970567929170"
-            var waConfirm by remember { mutableStateOf(false) }
-            var waIncludeName by remember { mutableStateOf(true) }
-            var waIncludeEmail by remember { mutableStateOf(true) }
-            // Safe support payload: user-facing localized strings only (scrubbed), plus a
-            // classification code the support team can map — the raw `errorStr` never leaves the app.
-            val waCode = supportCode.ifBlank { iconKey.ifBlank { "unknown" } }
-            val u = Backend.auth?.currentUser
-            val unknown = WebData.t(ctx, "shared.unknownPerson", if (en) "Unknown" else "غير معروف")
-            fun waBody(includeName: Boolean, includeEmail: Boolean): String {
-                val tpl = WebData.t(
-                    ctx, "chatui.errCard.whatsappBody",
-                    if (en) "Hello NAJE support team\nI hit a technical error:\n\n*Error title:* {{title}}\n*Statement:* {{intro}}\n*Diagnosis:* {{explanation}}\n*Code:* {{code}}\n*User name:* {{name}}\n*Email:* {{email}}"
-                    else "مرحبا فريق دعم ناجي\nعم أواجه مشكلة فنية بالتطبيق:\n\n*عنوان الخطأ:* {{title}}\n*البيان:* {{intro}}\n*التشخيص:* {{explanation}}\n*الرمز:* {{code}}\n*الاسم:* {{name}}\n*البريد:* {{email}}",
-                )
-                return tpl
-                    .replace("{{title}}", sanitizeReasoningText(title))
-                    .replace("{{intro}}", sanitizeReasoningText(intro))
-                    .replace("{{explanation}}", sanitizeReasoningText(explanation))
-                    .replace("{{code}}", waCode)
-                    .replace("{{name}}", if (includeName) (u?.displayName?.ifBlank { null } ?: unknown) else unknown)
-                    .replace("{{email}}", if (includeEmail) (u?.email?.ifBlank { null } ?: unknown) else unknown)
-            }
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .pressScale(.97f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF059669))
-                    .clickable { waConfirm = true }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(Icons.Outlined.ChatBubbleOutline, null, Modifier.size(16.dp), tint = Color.White)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    WebData.t(ctx, "chatui.errCard.whatsappCta", if (en) "Contact NAJE support on WhatsApp" else "تواصل مع دعم ناجي على واتس آب") + " ($rawPhone)",
-                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
-                )
-            }
-            if (waConfirm) {
-                AlertDialog(
-                    onDismissRequest = { waConfirm = false },
-                    title = { Text(if (en) "Share diagnostics on WhatsApp?" else "مشاركة التشخيص عبر واتساب؟") },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                if (en) "This opens WhatsApp with the text below. The raw technical error never leaves the app — only this summary and code \"$waCode\". Uncheck anything you prefer not to share."
-                                else "رح يفتح واتساب مع النص التالي. الخطأ التقني الخام ما بيطلع من التطبيق أبداً — فقط هالملخص والرمز \"$waCode\". شيل الصح عن أي شي ما بدك تشاركه.",
-                                fontSize = 12.sp,
-                            )
-                            Box(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(diagBg)
-                                    .border(1.dp, hair, RoundedCornerShape(8.dp)).padding(10.dp)
-                                    .heightIn(max = 160.dp).verticalScroll(rememberScrollState()),
-                            ) {
-                                Text(waBody(waIncludeName, waIncludeEmail), fontSize = 11.sp, fontFamily = FontFamily.Monospace)
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = waIncludeName, onCheckedChange = { waIncludeName = it })
-                                Text(
-                                    (if (en) "Include my name" else "تضمين اسمي") + " (" + (u?.displayName?.ifBlank { null } ?: unknown) + ")",
-                                    Modifier.clickable { waIncludeName = !waIncludeName }.padding(start = 4.dp), fontSize = 12.sp,
-                                )
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = waIncludeEmail, onCheckedChange = { waIncludeEmail = it })
-                                Text(
-                                    (if (en) "Include my email" else "تضمين بريدي") + " (" + (u?.email?.ifBlank { null } ?: unknown) + ")",
-                                    Modifier.clickable { waIncludeEmail = !waIncludeEmail }.padding(start = 4.dp), fontSize = 12.sp,
-                                )
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            waConfirm = false
-                            val body = waBody(waIncludeName, waIncludeEmail)
-                            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/970567929170?text=" + Uri.encode(body)))) }
-                        }) { Text(if (en) "Open WhatsApp" else "افتح واتساب") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { waConfirm = false }) { Text(if (en) "Cancel" else "إلغاء") }
-                    },
-                )
-            }
-        }
-
-        // Admin Developer Log
-        if (UserFlags.admin && errorStr.isNotBlank()) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(hair))
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().clickable { devOpen = !devOpen }.padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Icon(Icons.Outlined.Search, null, Modifier.size(14.dp), tint = if (IsDark) Color(0xFF818CF8) else Color(0xFF4F46E5))
-                        Text(
-                            WebData.t(ctx, "chatui.errCard.devLog", if (en) "Show technical error details" else "عرض تفاصيل الخطأ الفنية للمطورين"),
-                            color = if (IsDark) Color(0xFF818CF8) else Color(0xFF4F46E5), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Icon(if (devOpen) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, null, Modifier.size(16.dp), tint = if (IsDark) Color(0xFF818CF8) else Color(0xFF4F46E5))
-                }
-                AnimatedVisibility(visible = devOpen, enter = expandVertically(tween(200)) + fadeIn(tween(200)), exit = shrinkVertically(tween(200)) + fadeOut(tween(160))) {
-                    Box(
-                        Modifier
-                            .padding(top = 10.dp)
-                            .fillMaxWidth()
-                            .heightIn(max = 192.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (IsDark) Color(0x99000000) else Color.White)
-                            .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xFF4B5563), RoundedCornerShape(12.dp))
-                            .padding(12.dp),
-                    ) {
-                        // Admin-only channel: scrub provider/model names even here before display.
-                        Text(sanitizeReasoningText(errorStr), Modifier.fillMaxWidth().padding(end = 32.dp).verticalScroll(rememberScrollState()), color = if (IsDark) Color(0xFF9CA3AF) else Color(0xFF1F2937), fontSize = 10.sp, fontFamily = FontFamily.Monospace, lineHeight = 14.sp)
-                        Box(
-                            Modifier
-                                .align(Alignment.TopEnd)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (IsDark) Color(0xFF212121) else Color.White)
-                                .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xFF4B5563), RoundedCornerShape(8.dp))
-                                .clickable {
-                                    clip.setText(AnnotatedString(sanitizeReasoningText(errorStr).ifBlank { jsonContent }))
-                                    copied = true
-                                    scope.launch { kotlinx.coroutines.delay(2000); copied = false }
-                                }
-                                .padding(6.dp),
-                        ) {
-                            Icon(if (copied) LuCheck else LuCopy, null, Modifier.size(12.dp), tint = if (IsDark) Color(0xFF9CA3AF) else Color(0xFF1F2937))
-                        }
-                    }
+                primaryCta?.let { (label, action) ->
+                    Text(
+                        label,
+                        Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = action).padding(horizontal = 2.dp, vertical = 2.dp),
+                        color = red,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline,
+                    )
                 }
             }
         }
     }
+}
+
+/** Extracts the one short sentence to show for a "__NAJE_ERROR_JSON__:" chat error (or a short raw message). */
+internal fun najeShortErrorReplyText(jsonContent: String, fallback: String): String {
+    val trimmed = jsonContent.trim()
+    if (trimmed.isEmpty()) return fallback
+    val hadEnvelope = trimmed.startsWith("__NAJE_ERROR_JSON__:")
+    val body = if (hadEnvelope) trimmed.removePrefix("__NAJE_ERROR_JSON__:").trim() else trimmed
+    if (body.startsWith("{")) {
+        val o = runCatching { JSONObject(body) }.getOrNull() ?: return fallback
+        val intro = o.optString("intro").trim().takeIf { it.isNotBlank() && it != "null" }
+        val title = o.optString("title").trim().takeIf { it.isNotBlank() && it != "null" }
+        return intro ?: title ?: fallback
+    }
+    if (hadEnvelope) return fallback
+    val oneLine = body.replace(Regex("\\s+"), " ")
+    if (oneLine.startsWith("[") || oneLine.startsWith("<") || oneLine.length > 160) return fallback
+    return oneLine
 }
 
 // ───────────────────────── G2-005 Temporary Chat Stealth Banner ─────────────────────────

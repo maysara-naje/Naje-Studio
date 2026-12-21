@@ -4,30 +4,41 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.view.MotionEvent
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -40,41 +51,43 @@ import kotlin.math.sign
 import kotlin.math.sqrt
 
 /*
- * D2 — the 3D «مساعدك» robot on Android.
+ * D2 + GLB — the real 3D «مساعدك» robot on Android.
  *
- * Host: a transparent, lazy WebView (created only while composed/visible,
- * paused with the lifecycle, destroyed on release) running the bundled
- * three-naje.min.js from assets/stage — the same runtime the stage uses.
+ * Host: transparent, lazy WebViews running the bundled, fully offline
+ * assets/stage/robot-three.min.js (three r170 core + GLTFLoader + meshopt
+ * decoder + KHR_materials_variants) and assets/stage/robot-scene.js.
  *
- * Model: if assets/models/musaidak-robot.glb is bundled AND the three bundle
- * exposes a GLTF loader, the scene loads it (served through
- * shouldInterceptRequest, never the network) and selects the variant by id.
- * The current three-naje bundle ships core + OrbitControls + RoomEnvironment
- * only (no GLTF loader / materials-variants extension) and the .glb binary is
- * not in this repo copy, so today the scene renders a procedural robot tinted
- * by the chosen variant — same state machine, same bridge. Bundling the .glb
- * later only needs the loader added to the bundle; no Kotlin change.
- * If the WebView/three asset is unavailable or motion is reduced, the current
- * 2D BotMark is shown instead, so the header never breaks.
+ * Model: assets/models/musaidak-robot.glb (the same file the website uses) is
+ * served to the page through shouldInterceptRequest from app assets — never
+ * the network — and the 20 colour variants are selected through the GLB's own
+ * KHR_materials_variants mappings, exactly like the web. The procedural robot
+ * remains only as an automatic fallback if the GLB cannot be loaded.
  *
- * Touch: the WebView is exactly robot-sized (48–56dp); it never overlays the
- * chat, so scrolling/taps elsewhere are untouched. Accessibility gets a
- * labelled click action that triggers the same playful flee as a tap.
+ * Chat choreography: the header spaceship hosts the docked robot (role
+ * "dock"); a transparent, touch-through overlay (role "flight") lets the Core
+ * fly out of the ship: down to the composer while the user types (head/eyes
+ * scan left ↔ right), turning to look straight at the user when typing
+ * pauses, roaming while background work / a reply runs, and back into the
+ * spaceship when everything is idle.
  */
 
 // ── Pure state logic (unit-tested, no Android) ──────────────────────────────
 
 /** What the robot is doing. [id] is the wire value sent to the JS scene. */
 enum class RobotMode(val id: String) {
-    IDLE("idle"),           // docked in the spaceship, gentle bob
-    ROAMING("roaming"),     // out, drifting between waypoints
-    WORKING("working"),     // out of the ship while any background work runs
-    TYPING_PEEK("typing"),  // floated down, peeking at the composer
-    FLEE("flee"),           // startled dart away after a tap
-    SLEEPY("sleepy");       // docked, eyes nearly closed after long idle
+    IDLE("idle"),           // docked in the spaceship, gentle breathing
+    ROAMING("roaming"),     // legacy wire value (idle no longer leaves the ship)
+    WORKING("working"),     // out of the ship while background work / a reply runs
+    TYPING_PEEK("typing"),  // floated down to the composer, reading left ↔ right
+    TYPING_PAUSED("paused"),// still by the composer, looking straight at the user
+    CELEBRATE("celebrate"), // brief happy bounce after work / a reply finishes
+    FLEE("flee"),           // legacy wire value (tap reactions are sent separately)
+    SLEEPY("sleepy");       // docked, eyes half closed after long idle
 
     /** True while the robot should be out of its spaceship/cradle. */
-    val outOfShip: Boolean get() = this == ROAMING || this == WORKING || this == TYPING_PEEK || this == FLEE
+    val outOfShip: Boolean
+        get() = this == ROAMING || this == WORKING || this == TYPING_PEEK ||
+            this == TYPING_PAUSED || this == CELEBRATE || this == FLEE
 
     companion object {
         fun of(id: String?): RobotMode = values().firstOrNull { it.id == id?.trim()?.lowercase() } ?: IDLE
@@ -92,6 +105,8 @@ enum class RobotExpression(val id: String) {
             RobotMode.ROAMING -> CURIOUS
             RobotMode.WORKING -> FOCUS
             RobotMode.TYPING_PEEK -> CURIOUS
+            RobotMode.TYPING_PAUSED -> CURIOUS
+            RobotMode.CELEBRATE -> HAPPY
             RobotMode.FLEE -> STARTLED
             RobotMode.SLEEPY -> SLEEPY
         }
@@ -101,11 +116,31 @@ enum class RobotExpression(val id: String) {
 const val ROBOT_FLEE_MS = 900L
 const val ROBOT_ROAM_AFTER_MS = 6_000L
 const val ROBOT_SLEEPY_AFTER_MS = 45_000L
+/** Typing is "paused" this long after the last composer edit (700–900 ms window). */
+const val ROBOT_TYPING_PAUSE_MS = 800L
+/** Celebration window after background work / a reply finishes. */
+const val ROBOT_CELEBRATE_MS = 1_600L
+/** Repeated taps inside this window count as one burst. */
+const val ROBOT_TAP_BURST_MS = 2_500L
+
+/** Composer typing state sent to the scene: 'typing' | 'paused' | 'idle'. */
+enum class RobotTypingState(val id: String) { IDLE("idle"), TYPING("typing"), PAUSED("paused") }
+
+/**
+ * Real keystroke state from the composer. Empty composer → idle; edited within
+ * [ROBOT_TYPING_PAUSE_MS] → typing (scan left ↔ right); text present but no edit
+ * for longer → paused (look at the user). Pure.
+ */
+fun resolveRobotTypingState(composerText: String, lastEditMs: Long, nowMs: Long): RobotTypingState {
+    if (composerText.isBlank()) return RobotTypingState.IDLE
+    if (lastEditMs <= 0L) return RobotTypingState.PAUSED
+    val since = nowMs - lastEditMs
+    return if (since in 0 until ROBOT_TYPING_PAUSE_MS) RobotTypingState.TYPING else RobotTypingState.PAUSED
+}
 
 /**
  * Inputs the host screen knows about. [working] must be true while ANY
- * background work is active (assistant tasks, build jobs, background tasks,
- * background sub-agents) so the robot stays out of the ship.
+ * background work or reply/streaming is active so the robot stays out of the ship.
  */
 data class RobotInputs(
     val working: Boolean = false,
@@ -114,26 +149,67 @@ data class RobotInputs(
     val lastActiveMs: Long = 0L,
     val reducedMotion: Boolean = false,
     val foreground: Boolean = true,
+    val typingState: RobotTypingState? = null,
+    val celebrating: Boolean = false,
 )
 
 /**
  * Mode resolution, highest priority first:
- * flee (just tapped) → typing peek → working (out of ship) → sleepy →
- * roaming → idle. Reduced motion / background collapses playful modes to a
- * calm docked/working pose; work still keeps the robot out of the ship.
+ * typing (active keystrokes → peek + scan) → paused typing (look at user) →
+ * working (out of ship) → celebrate → sleepy → idle (docked).
+ * With no background work, no reply and no typing the robot is docked in the
+ * spaceship; it never roams away while idle. In the background it docks unless
+ * work is running.
  */
 fun resolveRobotMode(inputs: RobotInputs, nowMs: Long): RobotMode {
+    val typingState = inputs.typingState
+        ?: if (inputs.typing) RobotTypingState.TYPING else RobotTypingState.IDLE
     if (!inputs.foreground) return if (inputs.working) RobotMode.WORKING else RobotMode.IDLE
-    if (inputs.touchedAtMs > 0L && nowMs - inputs.touchedAtMs in 0 until ROBOT_FLEE_MS && !inputs.reducedMotion) {
-        return RobotMode.FLEE
-    }
-    if (inputs.typing) return RobotMode.TYPING_PEEK
+    if (typingState == RobotTypingState.TYPING) return RobotMode.TYPING_PEEK
+    if (typingState == RobotTypingState.PAUSED) return RobotMode.TYPING_PAUSED
     if (inputs.working) return RobotMode.WORKING
+    if (inputs.celebrating && !inputs.reducedMotion) return RobotMode.CELEBRATE
     if (inputs.reducedMotion) return RobotMode.IDLE
     val idleFor = if (inputs.lastActiveMs > 0L) nowMs - inputs.lastActiveMs else 0L
     if (idleFor >= ROBOT_SLEEPY_AFTER_MS) return RobotMode.SLEEPY
-    if (idleFor >= ROBOT_ROAM_AFTER_MS) return RobotMode.ROAMING
     return RobotMode.IDLE
+}
+
+/** Playful tap reactions (wire ids understood by robot-scene.js). */
+enum class RobotTapReaction(val id: String) {
+    FLEE("flee"), SPIN("spin"), WIGGLE("wiggle"), SHY("shy"), FLIP("flip"),
+    PEEK("peek"), CELEBRATE("celebrate");
+}
+
+/**
+ * Picks a varied, lightweight reaction: double-tap celebrates; the 3rd and later
+ * taps of a quick burst make it duck and peek back out curiously; otherwise it
+ * cycles shy dodge/flee → joyful spin → happy wiggle → mini-flip. Pure.
+ */
+fun robotReactionForTap(kind: String, burstCount: Int): RobotTapReaction {
+    if (kind.trim().lowercase() == "double") return RobotTapReaction.CELEBRATE
+    if (burstCount >= 3) return RobotTapReaction.PEEK
+    return when (Math.floorMod(burstCount - 1, 4)) {
+        0 -> RobotTapReaction.FLEE
+        1 -> RobotTapReaction.SPIN
+        2 -> RobotTapReaction.WIGGLE
+        else -> RobotTapReaction.FLIP
+    }
+}
+
+/** Burst counter for repeated taps. Pure. */
+fun robotTapBurstCount(previousCount: Int, previousTapMs: Long, nowMs: Long): Int =
+    if (previousTapMs > 0L && nowMs - previousTapMs in 0..ROBOT_TAP_BURST_MS) previousCount + 1 else 1
+
+/** The 20 GLB colour variants (KHR_materials_variants names), web parity. */
+val ROBOT_GLB_VARIANTS: List<String> = listOf("white", "black").flatMap { body ->
+    listOf("gold", "green", "purple", "blue", "pink", "red", "orange", "cyan", "yellow", "teal").map { "$body-$it" }
+}
+
+/** Maps an assistant variant id onto a GLB variant name; unknown ids → white-gold. Pure. */
+fun robotGlbVariantName(variantId: String?): String {
+    val id = variantId?.trim()?.lowercase().orEmpty()
+    return if (id in ROBOT_GLB_VARIANTS) id else "white-gold"
 }
 
 /** Normalised roaming target in [-1, 1]² view space (0,0 = dock centre). */
@@ -240,157 +316,118 @@ fun robotExpressionFor(mode: RobotMode, motion: RobotMotionState): RobotExpressi
     if (motion.bounced && mode != RobotMode.FLEE) RobotExpression.SURPRISED
     else RobotExpression.forMode(mode)
 
+
 /** JSON payload pushed to the scene via `NajeRobot.setState(...)`. Pure. */
 fun robotStateJson(
     mode: RobotMode,
     variant: AssistantVariant,
     reducedMotion: Boolean,
     motionScale: Float = 1f,
+    typingState: RobotTypingState = RobotTypingState.IDLE,
+    flightHost: Boolean = false,
+    reactSeq: Int = 0,
+    react: RobotTapReaction = RobotTapReaction.FLEE,
+    celebrateSeq: Int = 0,
 ): String {
     val scale = motionScale.coerceIn(0f, 2f)
     return "{" +
-        "\"mode\":\"${mode.id}\"," +
-        "\"expression\":\"${RobotExpression.forMode(mode).id}\"," +
-        "\"variant\":\"${variant.id}\"," +
-        "\"body\":\"${variant.body.hex}\"," +
-        "\"accent\":\"${variant.accent.hex}\"," +
-        "\"outOfShip\":${mode.outOfShip}," +
-        "\"reducedMotion\":$reducedMotion," +
-        "\"motionScale\":$scale" +
+        "\"mode\":\"" + mode.id + "\"," +
+        "\"expression\":\"" + RobotExpression.forMode(mode).id + "\"," +
+        "\"typing\":\"" + typingState.id + "\"," +
+        "\"variant\":\"" + robotGlbVariantName(variant.id) + "\"," +
+        "\"body\":\"" + variant.body.hex + "\"," +
+        "\"accent\":\"" + variant.accent.hex + "\"," +
+        "\"outOfShip\":" + mode.outOfShip + "," +
+        "\"reducedMotion\":" + reducedMotion + "," +
+        "\"motionScale\":" + scale + "," +
+        "\"flightHost\":" + flightHost + "," +
+        "\"reactSeq\":" + reactSeq + "," +
+        "\"react\":\"" + react.id + "\"," +
+        "\"celebrateSeq\":" + celebrateSeq +
         "}"
 }
 
-/** Asset path of the bundled model, when the binary is added to the repo. */
+/** Asset path of the bundled real 3D model (same file as the website). */
 const val ROBOT_MODEL_ASSET = "models/musaidak-robot.glb"
-const val ROBOT_THREE_ASSET = "stage/three-naje.min.js"
+/** Robot runtime: three r170 + GLTFLoader + meshopt decoder + KHR_materials_variants, offline. */
+const val ROBOT_THREE_ASSET = "stage/robot-three.min.js"
+/** Robot scene / choreography script, offline. */
+const val ROBOT_SCENE_ASSET = "stage/robot-scene.js"
+/** Origin used by the robot pages; every request under it is answered from assets. */
+const val ROBOT_PAGE_ORIGIN = "https://robot.invalid/"
+const val ROBOT_MODEL_URL = "https://robot.invalid/models/musaidak-robot.glb"
 
-/** Host page: three runtime + procedural scene + optional GLB load. Pure. */
+/** Scene role: dock (header ship), flight (chat overlay), solo (creation/settings preview). */
+enum class RobotSceneRole(val id: String) { DOCK("dock"), FLIGHT("flight"), SOLO("solo") }
+
+/**
+ * Which bundled asset answers a robot-page request. Only the model is ever
+ * fetched by the page (scripts are inlined); everything else is refused. Pure.
+ */
+fun robotAssetForRequest(host: String?, path: String?): String? =
+    if (host == "robot.invalid" && path == "/models/musaidak-robot.glb") ROBOT_MODEL_ASSET else null
+
+private fun escapeScript(js: String): String = js.replace("</script", "<\\/script", ignoreCase = true)
+
+/** Host page: offline three runtime + robot scene. Pure. */
 internal fun buildAssistantRobotPage(
     threeJs: String,
     initialStateJson: String,
     modelAvailable: Boolean,
+    sceneJs: String = "",
+    role: RobotSceneRole = RobotSceneRole.SOLO,
+    initialLayoutJson: String? = null,
 ): String {
-    val safeThree = threeJs.replace("</script", "<\\/script", ignoreCase = true)
-    val modelUrl = if (modelAvailable) "\"https://robot.invalid/models/musaidak-robot.glb\"" else "null"
+    val modelUrl = if (modelAvailable) "\"$ROBOT_MODEL_URL\"" else "null"
     return "<!doctype html><html><head><meta charset=\"utf-8\">" +
         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,user-scalable=no\">" +
-        "<style>html,body{margin:0;padding:0;background:transparent;overflow:hidden;height:100%}" +
+        "<style>html,body{margin:0;padding:0;background:transparent;overflow:hidden;height:100%;width:100%}" +
         "canvas{display:block;width:100%;height:100%;touch-action:none}</style></head><body>" +
-        "<script>" + safeThree + "</script>" +
-        "<script>(function(){" +
-        "var state=" + initialStateJson + ";" +
-        "var modelUrl=" + modelUrl + ";" +
-        "var bridge=window.NajeRobotBridge||null;" +
-        "function report(kind){try{if(bridge&&bridge.onReady)bridge.onReady(kind)}catch(e){}}" +
-        "function fail(msg){try{if(bridge&&bridge.onError)bridge.onError(String(msg||'scene'))}catch(e){}}" +
-        "if(!window.THREE){fail('three-missing');return}" +
-        "var renderer;try{renderer=new THREE.WebGLRenderer({alpha:true,antialias:true,powerPreference:'low-power'})}catch(e){fail(e);return}" +
-        "renderer.setClearColor(0x000000,0);" +
-        "var dpr=Math.min(window.devicePixelRatio||1,2);" +
-        "function size(){var w=window.innerWidth||56,h=window.innerHeight||56;renderer.setSize(w*dpr,h*dpr,false);renderer.domElement.style.width=w+'px';renderer.domElement.style.height=h+'px'}" +
-        "size();addEventListener('resize',size);" +
-        "document.body.appendChild(renderer.domElement);" +
-        "var scene=new THREE.Scene();" +
-        "scene.add(new THREE.HemisphereLight(0xfff9f0,0xc8c4be,2.2));" +
-        "var dir=new THREE.DirectionalLight(0xffffff,1.35);dir.position.set(1.8,3.2,3.5);scene.add(dir);" +
-        "var camera=new THREE.PerspectiveCamera(33,1,0.05,40);camera.position.set(0,0.11,4.1);camera.lookAt(0,0,0);" +
-        // Procedural robot (variant-tinted); replaced by the GLB when loadable.
-        "var robot=new THREE.Group();scene.add(robot);" +
-        "var bodyMat=new THREE.MeshStandardMaterial({color:state.body,roughness:0.35,metalness:0.08});" +
-        "var accentMat=new THREE.MeshStandardMaterial({color:state.accent,roughness:0.3,metalness:0.15,emissive:state.accent,emissiveIntensity:0.25});" +
-        "var faceMat=new THREE.MeshStandardMaterial({color:0x101014,roughness:0.25,metalness:0.1});" +
-        "var bodyGeo=THREE.CapsuleGeometry?new THREE.CapsuleGeometry(0.62,0.55,6,20):new THREE.SphereGeometry(0.72,28,22);" +
-        "var body=new THREE.Mesh(bodyGeo,bodyMat);robot.add(body);" +
-        "var face=new THREE.Mesh(new THREE.SphereGeometry(0.5,24,18),faceMat);" +
-        "face.scale.set(1.02,0.78,0.55);face.position.set(0,0.18,0.42);robot.add(face);" +
-        "function eye(x){var e=new THREE.Mesh(new THREE.SphereGeometry(0.085,16,12),accentMat);e.position.set(x,0.22,0.86);robot.add(e);return e}" +
-        "var eyeL=eye(-0.2),eyeR=eye(0.2);" +
-        "function ear(x){var e=new THREE.Mesh(new THREE.SphereGeometry(0.14,16,12),accentMat);e.position.set(x,0.28,0);robot.add(e);return e}" +
-        "ear(-0.68);ear(0.68);" +
-        "var antenna=new THREE.Mesh(new THREE.SphereGeometry(0.11,16,12),accentMat);antenna.position.set(0,1.02,0);robot.add(antenna);" +
-        "var ring=new THREE.Mesh(new THREE.TorusGeometry(0.86,0.045,10,40),accentMat);" +
-        "ring.rotation.x=Math.PI/2.35;robot.add(ring);" +
-        // Spaceship cradle the robot docks into / flies out of.
-        "var cradle=new THREE.Mesh(new THREE.TorusGeometry(0.78,0.09,10,36,Math.PI)," +
-        "new THREE.MeshStandardMaterial({color:0x8e8e93,roughness:0.45,metalness:0.35}));" +
-        "cradle.rotation.z=Math.PI;cradle.position.y=-0.72;scene.add(cradle);" +
-        "var modelGroup=null;" +
-        "if(modelUrl&&THREE.GLTFLoader){try{new THREE.GLTFLoader().load(modelUrl,function(gltf){" +
-        "modelGroup=gltf.scene;scene.add(modelGroup);robot.visible=false;" +
-        "try{if(gltf.functions&&gltf.functions.selectVariant)gltf.functions.selectVariant(gltf.scene,state.variant)}catch(e){}" +
-        "report('model')},undefined,function(){report('procedural')})}catch(e){report('procedural')}}" +
-        "else{report('procedural')}" +
-        // Motion: waypoints/flip/squash mirror the Kotlin state concepts.
-        "var waypoints=[[0,0],[0.55,-0.35],[-0.5,-0.55],[-0.6,0.25],[0.45,0.45],[0,-0.65]];" +
-        "var wp=0,pos={x:0,y:0},vel={x:0,y:0},squash=0,flipT=1,facing=1,fleeUntil=0,paused=false,raf=0,last=0;" +
-        "function target(now){if(state.mode==='flee'||now<fleeUntil){var best=waypoints[0],bd=-1;" +
-        "for(var i=0;i<waypoints.length;i++){var dx=waypoints[i][0]-pos.x,dy=waypoints[i][1]-pos.y,d=dx*dx+dy*dy;if(d>bd){bd=d;best=waypoints[i]}}return best}" +
-        "if(state.mode==='roaming'||state.mode==='working')return waypoints[wp%waypoints.length];" +
-        "if(state.mode==='typing')return[0,-0.55];return[0,0]}" +
-        "function frame(now){" +
-        "var dt=Math.min(0.1,last?(now-last)/1000:0.016);last=now;" +
-        "var speed=(state.mode==='flee'||now<fleeUntil)?2.4:0.9;" +
-        "speed*=Math.max(0.1,state.motionScale||1);" +
-        "var t=target(now),dx=t[0]-pos.x,dy=t[1]-pos.y,dist=Math.sqrt(dx*dx+dy*dy);" +
-        "if(dist<0.05){wp++;vel.x*=0.4;vel.y*=0.4}else{var b=Math.min(1,dt*3);" +
-        "vel.x+=(dx/dist*speed-vel.x)*b;vel.y+=(dy/dist*speed-vel.y)*b}" +
-        "pos.x+=vel.x*dt;pos.y+=vel.y*dt;" +
-        "if(pos.x>0.8||pos.x<-0.8){pos.x=Math.max(-0.8,Math.min(0.8,pos.x));vel.x*=-0.72;squash=1;flipT=0}" +
-        "if(pos.y>0.8||pos.y<-0.8){pos.y=Math.max(-0.8,Math.min(0.8,pos.y));vel.y*=-0.72;squash=1;flipT=0}" +
-        "if(Math.abs(vel.x)>0.05){var f=vel.x>0?1:-1;if(f!==facing){facing=f;flipT=0}}" +
-        "flipT=Math.min(1,flipT+dt*2.2);squash=Math.max(0,squash-dt*4);" +
-        "var bob=state.reducedMotion?0:Math.sin(now/620)*0.045;" +
-        "var lift=state.outOfShip?0.34:-0.08;" +
-        "var g=modelGroup||robot;" +
-        "g.position.set(pos.x*0.62,pos.y*0.62+lift+bob,0);" +
-        "g.rotation.y=(1-flipT)*Math.PI*facing;" +
-        "g.rotation.x=state.mode==='typing'?0.29:(state.mode==='sleepy'?0.12:0);" +
-        "var sq=1-squash*0.22;g.scale.set(2-sq>1.18?1.18:1+(1-sq)*0.8,sq,1);" +
-        "ring.rotation.z+=dt*(state.mode==='working'?2.4:0.5);" +
-        "cradle.visible=!state.outOfShip;" +
-        "var eyeScaleY=state.mode==='sleepy'?0.15:(state.mode==='flee'?1.35:1);" +
-        "eyeL.scale.y=eyeScaleY;eyeR.scale.y=eyeScaleY;" +
-        "renderer.render(scene,camera);" +
-        "if(!paused&&!state.reducedMotion)raf=requestAnimationFrame(frame)}" +
-        "function drawOnce(){last=0;frame(performance.now())}" +
-        "window.NajeRobot={" +
-        "setState:function(next){var prev=state;state=next;" +
-        "bodyMat.color.set(state.body);accentMat.color.set(state.accent);accentMat.emissive.set(state.accent);" +
-        "if(state.mode==='flee'&&prev.mode!=='flee')fleeUntil=performance.now()+900;" +
-        "if(state.reducedMotion)drawOnce();else if(!paused&&!raf)raf=requestAnimationFrame(frame)}," +
-        "pause:function(){paused=true;if(raf)cancelAnimationFrame(raf);raf=0;last=0}," +
-        "resume:function(){if(!paused)return;paused=false;last=0;if(!state.reducedMotion)raf=requestAnimationFrame(frame);else drawOnce()}" +
-        "};" +
-        "renderer.domElement.addEventListener('pointerdown',function(ev){ev.preventDefault();" +
-        "fleeUntil=performance.now()+900;try{if(bridge&&bridge.onTap)bridge.onTap()}catch(e){}});" +
-        "document.addEventListener('visibilitychange',function(){if(document.hidden)window.NajeRobot.pause();else window.NajeRobot.resume()});" +
-        "if(state.reducedMotion)drawOnce();else raf=requestAnimationFrame(frame);" +
-        "})();</script></body></html>"
+        "<script>" + escapeScript(threeJs) + "</script>" +
+        "<script>window.__NAJE_ROBOT_ROLE=\"" + role.id + "\";" +
+        "window.__NAJE_ROBOT_STATE=" + initialStateJson + ";" +
+        "window.__NAJE_ROBOT_LAYOUT=" + (initialLayoutJson ?: "null") + ";" +
+        "window.__NAJE_ROBOT_MODEL_URL=" + modelUrl + ";</script>" +
+        "<script>" + escapeScript(sceneJs) + "</script>" +
+        "</body></html>"
 }
 
 // ── Android host ─────────────────────────────────────────────────────────────
 
 private object AssistantRobotAssets {
     @Volatile private var threeJs: String? = null
-    @Volatile private var threeLoaded = false
+    @Volatile private var sceneJs: String? = null
+    @Volatile private var loaded = false
     @Volatile private var modelAvailable: Boolean? = null
 
-    fun three(context: Context): String? {
-        if (threeLoaded) return threeJs
+    private fun load(context: Context) {
+        if (loaded) return
         synchronized(this) {
-            if (!threeLoaded) {
+            if (!loaded) {
                 threeJs = runCatching {
                     context.assets.open(ROBOT_THREE_ASSET).bufferedReader().use { it.readText() }
                 }.getOrNull()
-                threeLoaded = true
+                sceneJs = runCatching {
+                    context.assets.open(ROBOT_SCENE_ASSET).bufferedReader().use { it.readText() }
+                }.getOrNull()
+                loaded = true
             }
         }
-        return threeJs
     }
+
+    fun three(context: Context): String? { load(context); return threeJs }
+    fun scene(context: Context): String? { load(context); return sceneJs }
 
     fun hasModel(context: Context): Boolean {
         modelAvailable?.let { return it }
-        val found = runCatching { context.assets.open(ROBOT_MODEL_ASSET).use { true } }.getOrDefault(false)
+        val found = runCatching {
+            context.assets.open(ROBOT_MODEL_ASSET).use { s ->
+                val head = ByteArray(4)
+                val n = s.read(head)
+                n == 4 && head[0] == 'g'.code.toByte() && head[1] == 'l'.code.toByte() &&
+                    head[2] == 'T'.code.toByte() && head[3] == 'F'.code.toByte()
+            }
+        }.getOrDefault(false)
         modelAvailable = found
         return found
     }
@@ -405,15 +442,48 @@ private fun animatorDurationScale(context: Context): Float = runCatching {
     )
 }.getOrDefault(1f)
 
+/** Serves the bundled GLB from assets; refuses every other request (offline only). */
+internal fun robotAssetResponse(context: Context, request: WebResourceRequest?): WebResourceResponse {
+    val url = request?.url
+    val asset = robotAssetForRequest(url?.host, url?.path)
+    if (asset != null) {
+        val bytes = runCatching { context.assets.open(asset).use { it.readBytes() } }.getOrNull()
+        if (bytes != null) {
+            return WebResourceResponse(
+                "model/gltf-binary",
+                null,
+                200,
+                "OK",
+                mapOf(
+                    "Access-Control-Allow-Origin" to "*",
+                    "Cache-Control" to "no-store",
+                    "Content-Length" to bytes.size.toString(),
+                ),
+                ByteArrayInputStream(bytes),
+            )
+        }
+    }
+    return WebResourceResponse(
+        "text/plain",
+        "utf-8",
+        404,
+        "Not Found",
+        mapOf("Access-Control-Allow-Origin" to "*"),
+        ByteArrayInputStream(ByteArray(0)),
+    )
+}
+
 private class AssistantRobotBridge(
-    private val onTap: () -> Unit,
+    private val onTap: (String) -> Unit,
     private val onError: () -> Unit,
+    private val onFlightVisible: (Boolean) -> Unit = {},
+    private val onPose: (Float, Float, Float, Boolean) -> Unit = { _, _, _, _ -> },
 ) {
     private val main = Handler(Looper.getMainLooper())
 
     @JavascriptInterface
-    fun onTap() {
-        main.post { onTap() }
+    fun onTap(kind: String) {
+        main.post { onTap(kind) }
     }
 
     @JavascriptInterface
@@ -425,15 +495,174 @@ private class AssistantRobotBridge(
     fun onError(message: String) {
         main.post { onError() }
     }
+
+    @JavascriptInterface
+    fun onFlightVisible(visible: Boolean) {
+        main.post { onFlightVisible(visible) }
+    }
+
+    /** Flight pose in CSS px (≈ dp) relative to the overlay viewport. */
+    @JavascriptInterface
+    fun onPose(x: Float, y: Float, r: Float, visible: Boolean) {
+        main.post { onPose(x, y, r, visible) }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+private fun configureRobotWebView(view: WebView) {
+    view.settings.javaScriptEnabled = true
+    view.settings.domStorageEnabled = false
+    @Suppress("DEPRECATION") view.settings.databaseEnabled = false
+    view.settings.allowFileAccess = false
+    view.settings.allowContentAccess = false
+    view.settings.javaScriptCanOpenWindowsAutomatically = false
+    view.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+    @Suppress("DEPRECATION") view.settings.allowUniversalAccessFromFileURLs = false
+    view.setBackgroundColor(android.graphics.Color.TRANSPARENT)
+    view.isVerticalScrollBarEnabled = false
+    view.isHorizontalScrollBarEnabled = false
+}
+
+private fun robotWebViewClient(
+    context: Context,
+    onGone: () -> Unit,
+): WebViewClient = object : WebViewClient() {
+    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
+
+    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse =
+        robotAssetResponse(context, request)
+
+    override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+        (view.parent as? android.view.ViewGroup)?.removeView(view)
+        view.destroy()
+        onGone()
+        return true
+    }
+}
+
+/** Pauses/resumes the scene with the lifecycle (no RAF while backgrounded). */
+@Composable
+private fun BindRobotLifecycle(webView: WebView?) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, webView) {
+        val view = webView
+        if (view == null) {
+            onDispose { }
+        } else {
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_PAUSE -> {
+                        view.evaluateJavascript("try{window.NajeRobot&&NajeRobot.pause()}catch(e){}", null)
+                        view.onPause()
+                    }
+                    Lifecycle.Event.ON_RESUME -> {
+                        view.onResume()
+                        view.evaluateJavascript("try{window.NajeRobot&&NajeRobot.resume()}catch(e){}", null)
+                    }
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
+    }
+}
+
+private fun pushState(view: WebView, payload: String) {
+    view.evaluateJavascript(
+        "try{window.NajeRobot&&NajeRobot.setState(JSON.parse(" + JSONObject.quote(payload) + "))}catch(e){}",
+        null,
+    )
+}
+
+private fun pushLayout(view: WebView, layout: String) {
+    view.evaluateJavascript(
+        "try{window.NajeRobot&&NajeRobot.setLayout(JSON.parse(" + JSONObject.quote(layout) + "))}catch(e){}",
+        null,
+    )
+}
+
+/**
+ * Shared choreography state between the header dock robot and the chat flight
+ * overlay. Provided by BotChat through [LocalAssistantRobotStage].
+ */
+@Stable
+class AssistantRobotStage {
+    /** Spaceship robot bounds in window px. */
+    var dockBounds by mutableStateOf<Rect?>(null)
+    /** Composer box bounds in window px. */
+    var composerBounds by mutableStateOf<Rect?>(null)
+    /** Overlay bounds in window px. */
+    var overlayBounds by mutableStateOf<Rect?>(null)
+    /** True while the flight overlay is composed and running. */
+    var flightHost by mutableStateOf(false)
+    /** Tap reaction relay (dock ↔ flight). */
+    var reactSeq by mutableIntStateOf(0)
+    var react by mutableStateOf(RobotTapReaction.FLEE)
+    var tapBurst by mutableIntStateOf(0)
+    var lastTapMs by mutableLongStateOf(0L)
+    /** True during the celebration window after work / a reply finishes. */
+    var celebrating by mutableStateOf(false)
+
+    fun onTap(kind: String) {
+        val now = System.currentTimeMillis()
+        tapBurst = robotTapBurstCount(tapBurst, lastTapMs, now)
+        lastTapMs = now
+        react = robotReactionForTap(kind, tapBurst)
+        reactSeq += 1
+    }
+}
+
+val LocalAssistantRobotStage = staticCompositionLocalOf<AssistantRobotStage?> { null }
+
+/**
+ * Layout JSON for the flight overlay, in CSS px (dp). Pure.
+ * [flightUnit] = CSS px per model unit so the flying body is ~52dp wide.
+ */
+fun robotFlightLayoutJson(
+    dockCxPx: Float,
+    dockCyPx: Float,
+    dockWidthPx: Float,
+    composerLeftPx: Float,
+    composerTopPx: Float,
+    composerWidthPx: Float,
+    overlayLeftPx: Float,
+    overlayTopPx: Float,
+    overlayWidthPx: Float,
+    overlayHeightPx: Float,
+    density: Float,
+    rtl: Boolean,
+    headerBottomPx: Float,
+): String {
+    val d = if (density > 0f) density else 1f
+    fun f(v: Float): String = String.format(java.util.Locale.US, "%.1f", v / d)
+    val dockX = dockCxPx - overlayLeftPx
+    val dockY = dockCyPx - overlayTopPx
+    val compTop = composerTopPx - overlayTopPx
+    val top = (headerBottomPx - overlayTopPx).coerceAtLeast(0f)
+    // px per model unit: core is ~1.77 units wide → ~52dp body.
+    val unit = 52f / 1.77f
+    val dockUnit = (dockWidthPx / d) / 1.77f
+    return "{" +
+        "\"dock\":{\"x\":" + f(dockX) + ",\"y\":" + f(dockY) + ",\"s\":" + String.format(java.util.Locale.US, "%.2f", dockUnit * 0.9f) + "}," +
+        "\"area\":{\"left\":8.0,\"top\":" + f(top) + ",\"right\":" + f(overlayWidthPx - 8f * d) + ",\"bottom\":" + f(compTop - 4f * d) + "}," +
+        "\"composer\":{\"left\":" + f(composerLeftPx - overlayLeftPx) + ",\"width\":" + f(composerWidthPx) + "}," +
+        "\"flightUnit\":" + String.format(java.util.Locale.US, "%.2f", unit) + "," +
+        "\"rtl\":" + rtl +
+        "}"
 }
 
 /**
  * The assistant robot at [size] (clamped to the spec's 48–56dp).
  *
- * [working] = any background work is active (robot stays out of the ship);
- * [typing] = composer has focus/text (robot peeks). Falls back to [BotMark]
- * with the legacy [fallbackKind]/[fallbackColor]/[fallbackSpec] when the 3D
- * host cannot run or motion is reduced. [onTap] fires after the flee starts.
+ * [working] = any background work / reply is active (robot stays out of the ship);
+ * [typing] = composer has text. [typingState] carries the real keystroke state
+ * ('typing' while keys land, 'paused' ~800 ms after the last one, 'idle' when empty);
+ * when null it is derived from [typing]. Falls back to [BotMark] only when the 3D
+ * host cannot run. [onTap] fires after the playful reaction starts.
+ *
+ * Inside a chat that provides [LocalAssistantRobotStage] this is the dock robot in
+ * the header spaceship; otherwise it is a standalone preview (creation / settings).
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -447,69 +676,96 @@ fun AssistantRobot(
     fallbackColor: String = variant.accent.hex,
     fallbackSpec: String = "",
     onTap: (() -> Unit)? = null,
+    typingState: RobotTypingState? = null,
+    celebrating: Boolean = false,
 ) {
     val context = LocalContext.current
     val inspection = LocalInspectionMode.current
-    val reduced = reducedMotion()
+    val reduced = reducedMotion() || animatorDurationScale(context) == 0f
     val clampedSize = size.coerceIn(48.dp, 56.dp)
     val description = if (Lang.en) "My assistant robot" else "روبوت مساعدك"
+    val stage = LocalAssistantRobotStage.current
+    val role = if (stage != null) RobotSceneRole.DOCK else RobotSceneRole.SOLO
 
-    var touchedAt by remember { mutableLongStateOf(0L) }
     var lastActive by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var webFailed by remember { mutableStateOf(false) }
+    var localReactSeq by remember { mutableIntStateOf(0) }
+    var localReact by remember { mutableStateOf(RobotTapReaction.FLEE) }
+    var localBurst by remember { mutableIntStateOf(0) }
+    var localLastTap by remember { mutableLongStateOf(0L) }
     val tapCallback by rememberUpdatedState(onTap)
 
     LaunchedEffect(working, typing) {
         if (working || typing) lastActive = System.currentTimeMillis()
     }
-    // 1s heartbeat only drives idle→roaming→sleepy transitions; the scene
-    // animates itself. Skipped entirely under reduced motion.
-    LaunchedEffect(reduced) {
-        if (reduced) return@LaunchedEffect
+    // Heartbeat drives idle→sleepy and lets time-based transitions settle.
+    LaunchedEffect(Unit) {
         while (true) {
-            delay(1_000L)
+            delay(500L)
             nowMs = System.currentTimeMillis()
         }
     }
 
+    val effectiveTyping = typingState ?: if (typing) RobotTypingState.PAUSED else RobotTypingState.IDLE
     val mode = resolveRobotMode(
         RobotInputs(
             working = working,
             typing = typing,
-            touchedAtMs = touchedAt,
             lastActiveMs = lastActive,
             reducedMotion = reduced,
             foreground = MotionClock.foreground,
+            typingState = effectiveTyping,
+            celebrating = celebrating || stage?.celebrating == true,
         ),
         nowMs,
     )
     val motionScale = remember(context) { animatorDurationScale(context) }
-    val payload = robotStateJson(mode, variant, reduced, motionScale)
+    val flightHost = stage?.flightHost == true
+    val payload = robotStateJson(
+        mode, variant, reduced, motionScale,
+        typingState = effectiveTyping,
+        flightHost = flightHost,
+        reactSeq = if (stage != null) stage.reactSeq else localReactSeq,
+        react = if (stage != null) stage.react else localReact,
+    )
 
-    fun handleTap() {
+    fun handleTap(kind: String) {
         val now = System.currentTimeMillis()
-        touchedAt = now
         lastActive = now
         nowMs = now
+        if (stage != null) {
+            stage.onTap(kind)
+        } else {
+            localBurst = robotTapBurstCount(localBurst, localLastTap, now)
+            localLastTap = now
+            localReact = robotReactionForTap(kind, localBurst)
+            localReactSeq += 1
+        }
         tapCallback?.invoke()
     }
 
     val threeJs = remember(context) { if (inspection) null else AssistantRobotAssets.three(context) }
+    val sceneJs = remember(context) { if (inspection) null else AssistantRobotAssets.scene(context) }
     val modelAvailable = remember(context) { AssistantRobotAssets.hasModel(context) }
+    val dockModifier = if (stage != null) {
+        modifier.onGloballyPositioned { stage.dockBounds = it.boundsInWindow() }
+    } else {
+        modifier
+    }
 
     Box(
-        modifier
+        dockModifier
             .size(clampedSize)
             .semantics {
                 contentDescription = description
                 onClick(if (Lang.en) "Play with the robot" else "العب مع الروبوت") {
-                    handleTap()
+                    handleTap("single")
                     true
                 }
             },
     ) {
-        if (inspection || reduced || threeJs == null || webFailed) {
+        if (inspection || threeJs == null || sceneJs == null || webFailed) {
             BotMark(
                 fallbackKind,
                 fallbackColor,
@@ -522,100 +778,27 @@ fun AssistantRobot(
                 spec = fallbackSpec,
             )
         } else {
-            val lifecycleOwner = LocalLifecycleOwner.current
             var webView by remember { mutableStateOf<WebView?>(null) }
             var lastPayload by remember { mutableStateOf<String?>(null) }
             val initialPayload = remember { payload }
-
-            DisposableEffect(lifecycleOwner, webView) {
-                val view = webView
-                if (view == null) {
-                    onDispose { }
-                } else {
-                    val observer = LifecycleEventObserver { _, event ->
-                        when (event) {
-                            Lifecycle.Event.ON_PAUSE -> {
-                                view.evaluateJavascript("try{window.NajeRobot&&NajeRobot.pause()}catch(e){}", null)
-                                view.onPause()
-                            }
-                            Lifecycle.Event.ON_RESUME -> {
-                                view.onResume()
-                                view.evaluateJavascript("try{window.NajeRobot&&NajeRobot.resume()}catch(e){}", null)
-                            }
-                            else -> Unit
-                        }
-                    }
-                    lifecycleOwner.lifecycle.addObserver(observer)
-                    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-                }
-            }
+            BindRobotLifecycle(webView)
 
             AndroidView(
                 factory = { ctx ->
                     WebView(ctx).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = false
-                        @Suppress("DEPRECATION") settings.databaseEnabled = false
-                        settings.allowFileAccess = false
-                        settings.allowContentAccess = false
-                        settings.javaScriptCanOpenWindowsAutomatically = false
-                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                        @Suppress("DEPRECATION") settings.allowUniversalAccessFromFileURLs = false
-                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
-                        isVerticalScrollBarEnabled = false
-                        isHorizontalScrollBarEnabled = false
+                        configureRobotWebView(this)
                         contentDescription = description
                         addJavascriptInterface(
                             AssistantRobotBridge(
-                                onTap = { handleTap() },
+                                onTap = { kind -> handleTap(kind) },
                                 onError = { webFailed = true },
                             ),
                             "NajeRobotBridge",
                         )
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                            ): Boolean = true
-
-                            override fun shouldInterceptRequest(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                            ): WebResourceResponse? {
-                                val url = request?.url
-                                // Only the bundled model may load, from assets.
-                                if (url?.host == "robot.invalid" && url.path == "/models/musaidak-robot.glb") {
-                                    val bytes = runCatching {
-                                        ctx.assets.open(ROBOT_MODEL_ASSET).use { it.readBytes() }
-                                    }.getOrNull()
-                                    if (bytes != null) {
-                                        return WebResourceResponse(
-                                            "model/gltf-binary",
-                                            null,
-                                            ByteArrayInputStream(bytes),
-                                        )
-                                    }
-                                }
-                                return WebResourceResponse(
-                                    "text/plain",
-                                    "utf-8",
-                                    ByteArrayInputStream(ByteArray(0)),
-                                )
-                            }
-
-                            override fun onRenderProcessGone(
-                                view: WebView,
-                                detail: android.webkit.RenderProcessGoneDetail,
-                            ): Boolean {
-                                (view.parent as? android.view.ViewGroup)?.removeView(view)
-                                view.destroy()
-                                webFailed = true
-                                return true
-                            }
-                        }
+                        webViewClient = robotWebViewClient(ctx) { webFailed = true }
                         loadDataWithBaseURL(
-                            "https://robot.invalid/",
-                            buildAssistantRobotPage(threeJs, initialPayload, modelAvailable),
+                            ROBOT_PAGE_ORIGIN,
+                            buildAssistantRobotPage(threeJs, initialPayload, modelAvailable, sceneJs, role),
                             "text/html",
                             "utf-8",
                             null,
@@ -626,11 +809,7 @@ fun AssistantRobot(
                 update = { view ->
                     if (lastPayload != payload) {
                         lastPayload = payload
-                        view.evaluateJavascript(
-                            "try{window.NajeRobot&&NajeRobot.setState(JSON.parse(" +
-                                JSONObject.quote(payload) + "))}catch(e){}",
-                            null,
-                        )
+                        pushState(view, payload)
                     }
                 },
                 onRelease = { view ->
@@ -644,4 +823,188 @@ fun AssistantRobot(
             )
         }
     }
+}
+
+/** Full-screen overlay WebView that only consumes touches landing on the flying robot. */
+@SuppressLint("ViewConstructor")
+private class RobotFlightWebView(context: Context) : WebView(context) {
+    /** Robot hit circle in view px: x, y, radius; radius <= 0 means not shown. */
+    var hitX = 0f
+    var hitY = 0f
+    var hitR = 0f
+    private var tracking = false
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                val dx = ev.x - hitX
+                val dy = ev.y - hitY
+                tracking = hitR > 0f && dx * dx + dy * dy <= hitR * hitR
+                if (!tracking) return false
+            }
+            else -> if (!tracking) return false
+        }
+        val handled = super.dispatchTouchEvent(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) tracking = false
+        return handled
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        // Deliver taps to the page as pointer events; never scroll.
+        return super.onTouchEvent(event)
+    }
+}
+
+/**
+ * Transparent chat overlay that flies the real GLB Core out of the header
+ * spaceship: to the composer while typing (scan left ↔ right), facing the user
+ * when typing pauses, roaming while work / a reply runs, and back into the ship
+ * when idle. Touches outside the robot pass straight through to the chat.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun AssistantRobotFlightOverlay(
+    stage: AssistantRobotStage,
+    variant: AssistantVariant,
+    working: Boolean,
+    typingState: RobotTypingState,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val inspection = LocalInspectionMode.current
+    if (inspection) return
+    val reduced = reducedMotion() || animatorDurationScale(context) == 0f
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var celebrateUntil by remember { mutableLongStateOf(0L) }
+    var wasBusy by remember { mutableStateOf(working) }
+    var webFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(working) {
+        if (wasBusy && !working) celebrateUntil = System.currentTimeMillis() + ROBOT_CELEBRATE_MS
+        wasBusy = working
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(150L)
+            nowMs = System.currentTimeMillis()
+        }
+    }
+    val celebrating = nowMs < celebrateUntil
+    LaunchedEffect(celebrating) { stage.celebrating = celebrating }
+    DisposableEffect(Unit) { onDispose { stage.celebrating = false } }
+    val mode = resolveRobotMode(
+        RobotInputs(
+            working = working,
+            reducedMotion = reduced,
+            foreground = MotionClock.foreground,
+            typingState = typingState,
+            celebrating = celebrating,
+            lastActiveMs = nowMs,
+        ),
+        nowMs,
+    )
+    val motionScale = remember(context) { animatorDurationScale(context) }
+    val payload = robotStateJson(
+        mode, variant, reduced, motionScale,
+        typingState = typingState,
+        flightHost = true,
+        reactSeq = stage.reactSeq,
+        react = stage.react,
+    )
+
+    val dock = stage.dockBounds
+    val overlay = stage.overlayBounds
+    val composer = stage.composerBounds
+    val layout = if (dock != null && overlay != null) {
+        robotFlightLayoutJson(
+            dockCxPx = dock.center.x,
+            dockCyPx = dock.center.y,
+            dockWidthPx = dock.width,
+            composerLeftPx = composer?.left ?: (overlay.left + 12f * density),
+            composerTopPx = composer?.top ?: (overlay.bottom - 72f * density),
+            composerWidthPx = composer?.width ?: (overlay.width - 24f * density),
+            overlayLeftPx = overlay.left,
+            overlayTopPx = overlay.top,
+            overlayWidthPx = overlay.width,
+            overlayHeightPx = overlay.height,
+            density = density,
+            rtl = rtl,
+            headerBottomPx = dock.bottom + 8f * density,
+        )
+    } else null
+
+    val threeJs = remember(context) { AssistantRobotAssets.three(context) }
+    val sceneJs = remember(context) { AssistantRobotAssets.scene(context) }
+    val modelAvailable = remember(context) { AssistantRobotAssets.hasModel(context) }
+
+    DisposableEffect(Unit) {
+        stage.flightHost = threeJs != null && sceneJs != null
+        onDispose { stage.flightHost = false }
+    }
+    LaunchedEffect(webFailed) { if (webFailed) stage.flightHost = false }
+
+    if (threeJs == null || sceneJs == null || webFailed) return
+
+    var webView by remember { mutableStateOf<RobotFlightWebView?>(null) }
+    var lastPayload by remember { mutableStateOf<String?>(null) }
+    var lastLayout by remember { mutableStateOf<String?>(null) }
+    val initialPayload = remember { payload }
+    val initialLayout = remember { layout }
+    BindRobotLifecycle(webView)
+
+    AndroidView(
+        factory = { ctx ->
+            RobotFlightWebView(ctx).apply {
+                configureRobotWebView(this)
+                importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                val self = this
+                addJavascriptInterface(
+                    AssistantRobotBridge(
+                        onTap = { kind -> stage.onTap(kind) },
+                        onError = { webFailed = true },
+                        onPose = { x, y, r, visible ->
+                            val px = density
+                            self.hitX = x * px
+                            self.hitY = y * px
+                            self.hitR = if (visible) r * px else 0f
+                        },
+                    ),
+                    "NajeRobotBridge",
+                )
+                webViewClient = robotWebViewClient(ctx) { webFailed = true }
+                loadDataWithBaseURL(
+                    ROBOT_PAGE_ORIGIN,
+                    buildAssistantRobotPage(
+                        threeJs, initialPayload, modelAvailable, sceneJs, RobotSceneRole.FLIGHT, initialLayout,
+                    ),
+                    "text/html",
+                    "utf-8",
+                    null,
+                )
+                webView = this
+            }
+        },
+        update = { view ->
+            if (lastPayload != payload) {
+                lastPayload = payload
+                pushState(view, payload)
+            }
+            if (layout != null && lastLayout != layout) {
+                lastLayout = layout
+                pushLayout(view, layout)
+            }
+        },
+        onRelease = { view ->
+            view.evaluateJavascript("try{window.NajeRobot&&NajeRobot.pause()}catch(e){}", null)
+            view.stopLoading()
+            view.removeJavascriptInterface("NajeRobotBridge")
+            view.destroy()
+            if (webView === view) webView = null
+        },
+        modifier = modifier
+            .fillMaxSize()
+            .onGloballyPositioned { stage.overlayBounds = it.boundsInWindow() },
+    )
 }

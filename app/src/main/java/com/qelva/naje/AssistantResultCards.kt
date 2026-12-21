@@ -637,7 +637,11 @@ fun parseAssistantCards(json: JSONObject): List<AssistantResultCard> {
     if (links != null) {
         for (i in 0 until links.length()) {
             val link = links.optJSONObject(i) ?: continue
-            val kind = normalizeAssistantCardKind(link.optString("kind"))
+            val linkKind = link.optString("kind").trim().lowercase()
+            // A plain "image" result link keeps the existing rich image rendering;
+            // only explicit imagine results (imagine / image_result) become cards.
+            if (linkKind == "image") continue
+            val kind = normalizeAssistantCardKind(linkKind)
             // Only studio results become cards; image/audio/file links are
             // already rendered richly by the existing link view.
             if (kind == AssistantCardKind.BRAND_RESULT ||

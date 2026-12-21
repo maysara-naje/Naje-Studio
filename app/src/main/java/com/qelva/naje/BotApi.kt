@@ -1055,6 +1055,38 @@ object BotApi {
     }
 
     /**
+     * D7 (Refs #85): toggle an emoji reaction on one message of a task.
+     * `POST /api/bots/:botId/tasks/:taskId/reactions` with `{emoji, target}`,
+     * following the existing task-action routes (`.../permission`, `.../cancel`)
+     * and the web toggle semantics (same emoji clears, another replaces).
+     * The B4 endpoint was not in the local web mirror when this was written,
+     * so a missing route must degrade silently: [executeJson] already maps
+     * 404/405/501 to [BotApiResult.ComingSoon]; the caller rolls back its
+     * optimistic toggle and disables picking. On success returns the
+     * server's authoritative list for [target], or null when the response
+     * carries no reaction data (write accepted, nothing to reconcile).
+     */
+    suspend fun toggleTaskReaction(
+        botId: String,
+        taskId: String,
+        target: ReactionTarget,
+        emoji: String,
+    ): BotApiResult<List<MessageReaction>?> {
+        val safeBot = URLEncoder.encode(botId.trim(), "UTF-8")
+        val safeTask = URLEncoder.encode(taskId.trim(), "UTF-8")
+        val body = JSONObject()
+            .put("emoji", emoji)
+            .put("target", target.wire)
+        return executeJson(
+            "POST",
+            buildUrl("/api/bots/$safeBot/tasks/$safeTask/reactions"),
+            body,
+            comingSoonAr = "التفاعلات قريباً على حسابك.",
+            comingSoonEn = "Reactions are coming soon to your account.",
+        ) { json -> parseReactionResponse(json, target) }
+    }
+
+    /**
      * `GET /api/bot/stream` SSE client with automatic `Last-Event-ID` reconnect and event deduplication.
      *
      * - Sends `Accept: text/event-stream`, `Cache-Control: no-cache`, `Authorization: Bearer <token>`,

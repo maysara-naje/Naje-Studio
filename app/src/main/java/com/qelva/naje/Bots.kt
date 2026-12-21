@@ -179,6 +179,10 @@ data class BotTask(
     val assistantReactions: List<MessageReaction> = emptyList(),
     /** D9 result cards (build/publish/studios/sub-agents); empty on old tasks. */
     val cards: List<AssistantResultCard> = emptyList(),
+    /** Live activity pill: tool running right now (server sets it at tool start). */
+    val activeTool: String? = null,
+    /** B10: true when this task is a background agent spawned by the assistant. */
+    val backgroundAgent: Boolean = false,
 )
 
 data class BotRoutine(
@@ -374,6 +378,8 @@ internal fun JSONObject.toBotTask(): BotTask {
         userReactions = userReactions,
         assistantReactions = assistantReactions,
         cards = parseAssistantCards(this),
+        activeTool = optString("activeTool").takeUnless { it.isBlank() || it == "null" },
+        backgroundAgent = optJSONObject("backgroundAgent") != null,
     )
 }
 
@@ -2124,20 +2130,6 @@ private fun BotChat(
         // D5 flat top bar: drawer at RTL start (app drawer via
         // LocalOpenDrawer, workspace nav as fallback), spaceship centre
         // (tap = settings), new chat + menu at RTL end. Typing peeks.
-        BotChatHeader(
-            bot = bot,
-            running = running,
-            typing = input.isNotBlank(),
-            typingState = robotTypingState,
-            onBack = onBack,
-            onNewChat = onStartPrimaryChat,
-            onProfile = onProfile,
-            onSearch = { searchOn = true },
-            onShare = { exportChat() },
-            onOpenDrawer = openDrawer ?: onOpenNav,
-            onOpenSettings = onOpenSettings,
-            onRename = { renameText = bot.name; renameOn = true },
-        )
         if (renameOn) {
             AlertDialog(
                 onDismissRequest = { renameOn = false },
@@ -2207,7 +2199,7 @@ private fun BotChat(
                     if (greeting != null) {
                         AssistantGreetingBubble(
                             text = greeting,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 100.dp),
                         )
                     }
                     // G10-017: Role-based empty state (64dp BotMark, 16sp semibold name, 12sp muted role, 3 profile-aware starter cards)
@@ -2223,7 +2215,7 @@ private fun BotChat(
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(Unit) { detectTapGestures { if (activeBubbleBar.value != null) activeBubbleBar.value = null } },
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = dockH + 16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 96.dp, bottom = dockH + 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(thread, key = { it.id }) { t ->
@@ -2275,6 +2267,22 @@ private fun BotChat(
                 }
             }
 
+                // Floating header overlay: chat scrolls underneath the floating controls.
+                BotChatHeader(
+                    bot = bot,
+                    running = running,
+                    typing = input.isNotBlank(),
+                    typingState = robotTypingState,
+                    onBack = onBack,
+                    onNewChat = onStartPrimaryChat,
+                    onProfile = onProfile,
+                    onSearch = { searchOn = true },
+                    onShare = { exportChat() },
+                    onOpenDrawer = openDrawer ?: onOpenNav,
+                    onOpenSettings = onOpenSettings,
+                    onRename = { renameText = bot.name; renameOn = true },
+                    activity = resolveAssistantActivityPill(tasks),
+                )
             // Transparent area around composer per OWNER RULE; Send+Mic LEFT, "+" attach RIGHT
             Column(
                 Modifier

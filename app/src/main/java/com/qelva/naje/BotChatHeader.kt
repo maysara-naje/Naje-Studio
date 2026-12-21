@@ -3,22 +3,31 @@ package com.qelva.naje
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Person
@@ -66,6 +75,8 @@ internal fun BotChatHeader(
     bot: Bot,
     running: Boolean,
     onBack: () -> Unit,
+    /** Kept for call-site compatibility; the header has no new-chat button (one continuous assistant chat). */
+    @Suppress("UNUSED_PARAMETER")
     onNewChat: () -> Unit,
     onProfile: () -> Unit,
     onSearch: () -> Unit,
@@ -75,18 +86,27 @@ internal fun BotChatHeader(
     onOpenDrawer: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
+    activity: AssistantActivityPill? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     val openSettings = onOpenSettings ?: onProfile
 
     Box(
-        Modifier.fillMaxWidth().height(72.dp).zIndex(2f)
-            .background(W.canvas)
+        Modifier.fillMaxWidth().height(100.dp).zIndex(2f)
+            // No solid full-width bar: a soft top-edge fade lets the chat scroll
+            // cleanly underneath the floating controls.
+            .background(
+                Brush.verticalGradient(
+                    0f to W.canvas,
+                    0.55f to W.canvas.copy(alpha = 0.92f),
+                    1f to W.canvas.copy(alpha = 0f),
+                ),
+            )
             .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         // RTL start: sidebar/drawer button (back arrow only as legacy fallback)
         FlatBarButton(
-            modifier = Modifier.align(Alignment.CenterStart),
+            modifier = Modifier.align(Alignment.TopStart).offset(y = 2.dp),
             description = if (onOpenDrawer != null) {
                 if (Lang.en) "Open sidebar" else "فتح القائمة الجانبية"
             } else {
@@ -102,62 +122,58 @@ internal fun BotChatHeader(
             )
         }
 
-        // Center: floating spaceship with the robot docked inside.
-        AssistantSpaceship(
-            bot = bot,
-            running = running,
-            typing = typing,
-            typingState = typingState,
-            onClick = openSettings,
-            modifier = Modifier.align(Alignment.Center),
-        )
+        // Center: floating 3D robot/spaceship (GLB, no extra frame) with the
+        // live 2–3 word activity pill tucked directly underneath.
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 2.dp)) {
+            AssistantSpaceship(
+                bot = bot,
+                running = running,
+                typing = typing,
+                typingState = typingState,
+                onClick = openSettings,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+            AssistantActivityPillView(
+                activity = activity,
+                onClick = openSettings,
+                modifier = Modifier.align(Alignment.TopCenter).offset(y = 44.dp),
+            )
+        }
 
-        // RTL end: new chat + ⋮ menu
-        Row(
-            Modifier.align(Alignment.CenterEnd),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        // RTL end: ONE floating circular ⋮ button (symmetrical with the start button).
+        Box(Modifier.align(Alignment.TopEnd).offset(y = 2.dp)) {
             FlatBarButton(
-                description = if (Lang.en) "New chat" else "محادثة جديدة",
-                onClick = onNewChat,
+                description = if (Lang.en) "More options" else "خيارات إضافية",
+                onClick = { menu = true },
             ) {
-                Icon(Icons.Outlined.EditNote, contentDescription = null, tint = W.ink, modifier = Modifier.size(24.dp))
+                Icon(Icons.Outlined.MoreVert, contentDescription = null, tint = W.ink, modifier = Modifier.size(24.dp))
             }
-            Spacer(Modifier.width(4.dp))
-            Box {
-                FlatBarButton(
-                    description = if (Lang.en) "More options" else "خيارات إضافية",
-                    onClick = { menu = true },
-                ) {
-                    Icon(Icons.Outlined.MoreVert, contentDescription = null, tint = W.ink, modifier = Modifier.size(24.dp))
-                }
-                DropdownMenu(
-                    expanded = menu,
-                    onDismissRequest = { menu = false },
-                    modifier = Modifier
-                        .background(W.elevated, RoundedCornerShape(16.dp))
-                        .border(1.dp, W.line, RoundedCornerShape(16.dp))
-                        .widthIn(min = 240.dp),
-                ) {
-                    ASSISTANT_MENU_ACTIONS.forEach { action ->
-                        DropdownMenuItem(
-                            text = { Text(action.title, color = W.ink, fontSize = 15.sp) },
-                            leadingIcon = {
-                                Icon(assistantMenuIcon(action), contentDescription = null, tint = W.ink, modifier = Modifier.size(22.dp))
-                            },
-                            onClick = {
-                                menu = false
-                                when (action) {
-                                    AssistantMenuAction.PROFILE -> onProfile()
-                                    AssistantMenuAction.RENAME -> (onRename ?: onProfile)()
-                                    AssistantMenuAction.SEARCH -> onSearch()
-                                    AssistantMenuAction.SHARE_TEMPLATE -> onShare()
-                                    AssistantMenuAction.SETTINGS -> openSettings()
-                                }
-                            },
-                            modifier = Modifier.height(52.dp),
-                        )
-                    }
+            DropdownMenu(
+                expanded = menu,
+                onDismissRequest = { menu = false },
+                modifier = Modifier
+                    .background(W.elevated, RoundedCornerShape(16.dp))
+                    .border(1.dp, W.line, RoundedCornerShape(16.dp))
+                    .widthIn(min = 240.dp),
+            ) {
+                ASSISTANT_MENU_ACTIONS.forEach { action ->
+                    DropdownMenuItem(
+                        text = { Text(action.title, color = W.ink, fontSize = 15.sp) },
+                        leadingIcon = {
+                            Icon(assistantMenuIcon(action), contentDescription = null, tint = W.ink, modifier = Modifier.size(22.dp))
+                        },
+                        onClick = {
+                            menu = false
+                            when (action) {
+                                AssistantMenuAction.PROFILE -> onProfile()
+                                AssistantMenuAction.RENAME -> (onRename ?: onProfile)()
+                                AssistantMenuAction.SEARCH -> onSearch()
+                                AssistantMenuAction.SHARE_TEMPLATE -> onShare()
+                                AssistantMenuAction.SETTINGS -> openSettings()
+                            }
+                        },
+                        modifier = Modifier.height(52.dp),
+                    )
                 }
             }
         }
@@ -193,10 +209,10 @@ private fun FlatBarButton(
 }
 
 /**
- * The spaceship: a simple flat capsule hull with two fins and a keel line,
- * robot docked in the middle at 52dp. Whole ship is one tap target that
- * opens assistant settings; the robot's own tap (playful flee) still fires
- * first via AssistantRobot's onTap, which we forward to the same action.
+ * The center: the real GLB 3D robot/spaceship floating cleanly with NO extra
+ * hull / fins / keel frame around its cradle (owner reference). One tap target
+ * that opens assistant settings; the robot's own tap still fires first via
+ * AssistantRobot's onTap, which we forward to the same action.
  */
 @Composable
 private fun AssistantSpaceship(
@@ -207,52 +223,81 @@ private fun AssistantSpaceship(
     typingState: RobotTypingState? = null,
     modifier: Modifier = Modifier,
 ) {
-    val shipShape = RoundedCornerShape(50)
     Box(
         modifier
-            .width(104.dp)
-            .height(60.dp)
+            .size(56.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription = if (Lang.en) "Assistant settings" else "إعدادات المساعد"
             },
         contentAlignment = Alignment.Center,
     ) {
-        // Fins (start/end so they mirror in RTL)
-        Box(
-            Modifier.align(Alignment.CenterStart).offset(x = 2.dp, y = 10.dp)
-                .size(width = 18.dp, height = 10.dp)
-                .clip(RoundedCornerShape(50)).background(W.card).border(1.dp, W.line, RoundedCornerShape(50)),
+        AssistantRobot(
+            variant = AssistantVariant.resolve(bot.variant, bot.color, IsDark),
+            size = 56.dp,
+            working = running,
+            typing = typing,
+            typingState = typingState,
+            fallbackKind = bot.avatar,
+            fallbackColor = bot.color,
+            fallbackSpec = bot.avatarSpec,
+            onTap = onClick,
         )
+    }
+}
+
+/**
+ * Live activity pill tucked directly under the center robot. Hidden while the
+ * assistant is idle; AnimatedVisibility + animateContentSize + AnimatedContent
+ * morph its size and crossfade/slide the 2–3 word label as the real activity
+ * changes. Tapping it opens assistant settings.
+ */
+@Composable
+private fun AssistantActivityPillView(
+    activity: AssistantActivityPill?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Keep the last label while the exit animation plays.
+    var last by remember { mutableStateOf(activity) }
+    if (activity != null) last = activity
+    AnimatedVisibility(
+        visible = activity != null,
+        modifier = modifier,
+        enter = fadeIn() + slideInVertically { -it / 2 },
+        exit = fadeOut() + slideOutVertically { -it / 2 },
+    ) {
+        val shown = last ?: return@AnimatedVisibility
+        val shape = RoundedCornerShape(50)
         Box(
-            Modifier.align(Alignment.CenterEnd).offset(x = (-2).dp, y = 10.dp)
-                .size(width = 18.dp, height = 10.dp)
-                .clip(RoundedCornerShape(50)).background(W.card).border(1.dp, W.line, RoundedCornerShape(50)),
-        )
-        // Hull
-        Box(
-            Modifier.width(84.dp).height(56.dp)
-                .clip(shipShape)
-                .background(W.elevated)
-                .border(1.dp, W.line, shipShape)
-                .clickable(role = Role.Button, onClick = onClick),
+            Modifier
+                .height(32.dp)
+                .widthIn(min = 56.dp, max = 190.dp)
+                .animateContentSize()
+                .clip(shape)
+                .background(if (IsDark) W.elevated else Color(0xFFF5F5F5))
+                .border(1.dp, W.line, shape)
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
         ) {
-            AssistantRobot(
-                variant = AssistantVariant.resolve(bot.variant, bot.color, IsDark),
-                size = 52.dp,
-                working = running,
-                typing = typing,
-                typingState = typingState,
-                fallbackKind = bot.avatar,
-                fallbackColor = bot.color,
-                fallbackSpec = bot.avatarSpec,
-                onTap = onClick,
-            )
+            AnimatedContent(
+                targetState = shown.label,
+                transitionSpec = {
+                    (fadeIn() + slideInVertically { it / 2 }) togetherWith (fadeOut() + slideOutVertically { -it / 2 })
+                },
+                label = "assistantActivityPill",
+            ) { label ->
+                Text(
+                    label,
+                    color = W.ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
-        // Keel line under the hull
-        Box(
-            Modifier.align(Alignment.BottomCenter).width(36.dp).height(3.dp)
-                .clip(RoundedCornerShape(50)).background(W.line),
-        )
     }
 }

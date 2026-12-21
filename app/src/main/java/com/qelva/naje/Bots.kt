@@ -197,6 +197,8 @@ data class Bot(
     val tasks: List<BotTask> = emptyList(),
     val routines: List<BotRoutine> = emptyList(),
     val avatarSpec: String = "",
+    /** D3 robot variant id "<body>-<accent>" (e.g. "white-gold"); "" on old bots. */
+    val variant: String = "",
 )
 
 data class BotChannelReply(val from: String, val text: String)
@@ -384,6 +386,8 @@ internal fun JSONObject.toBot() = Bot(
     color = optString("color", "#777777").ifBlank { "#777777" },
     avatarSpec = optString("avatar_spec").ifBlank { optString("avatarSpec") }
         .takeIf { NajeAvatarSpec.parse(it) != null }.orEmpty(),
+    variant = optString("variant").ifBlank { optString("avatar_variant") }
+        .takeIf { AssistantVariant.parse(it) != null }.orEmpty(),
     role = optString("role").takeUnless { it == "null" }.orEmpty(),
     machine = optJSONObject("machine")?.optString("state")?.ifBlank { "idle" } ?: "idle",
     skills = optJSONArray("skills")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
@@ -449,6 +453,7 @@ object Bots {
         title: String = "",
         instructions: String = "",
         avatarSpec: String = "",
+        variant: String = "",
     ) = Backend.call(
         "/api/bots",
         JSONObject()
@@ -457,9 +462,17 @@ object Bots {
             .put("avatar", avatar)
             .put("color", color)
             .put("avatar_spec", avatarSpec)
+            // D3: robot variant id; `color` above stays the accent hex so old
+            // clients keep working even if the server ignores `variant` yet.
+            .apply { if (variant.isNotBlank()) put("variant", variant) }
             .put("role", role)
             .put("instructions", instructions),
-    ).optJSONObject("bot")?.toBot()?.let { if (it.avatarSpec.isBlank()) it.copy(avatarSpec = avatarSpec) else it }
+    ).optJSONObject("bot")?.toBot()?.let {
+        it.copy(
+            avatarSpec = it.avatarSpec.ifBlank { avatarSpec },
+            variant = it.variant.ifBlank { variant },
+        )
+    }
 
     suspend fun update(id: String, p: JSONObject) = Backend.send("/api/bots/$id", p, "PATCH")
     suspend fun clone(id: String) = Backend.call("/api/bots/$id/clone", JSONObject()).optJSONObject("bot")?.toBot()
@@ -2559,6 +2572,12 @@ private fun BotProfile(
         av = s.shape - 1
         color = najeAvatarColor(s.color).hex(false)
     }
+    // D3: robot colour variant; picking one also writes its accent hex into
+    // `color`, so the saved bot is correct even before backend variant sync.
+    val profileDark = IsDark
+    var variant by remember(start.id) {
+        mutableStateOf(AssistantVariant.resolve(start.variant, start.color, profileDark))
+    }
 
     var tab by remember { mutableStateOf(if (preview && PreviewFlags.sub == "computer") "computer" else "info") }
     var showRules by remember { mutableStateOf(false) }
@@ -2617,7 +2636,7 @@ private fun BotProfile(
         }
     }
 
-    val cur = start.copy(name = name, title = title, role = role, avatar = av, color = color, avatarSpec = spec.code, instructions = instructions)
+    val cur = start.copy(name = name, title = title, role = role, avatar = av, color = color, avatarSpec = spec.code, variant = variant.id, instructions = instructions)
 
     fun save() {
         if (name.isBlank()) {
@@ -2634,7 +2653,7 @@ private fun BotProfile(
         scope.launch {
             runCatching {
                 if (isNew) {
-                    Bots.create(name.trim(), av, color, role.trim(), title.trim(), instructions.trim(), avatarSpec = spec.code)!!
+                    Bots.create(name.trim(), av, color, role.trim(), title.trim(), instructions.trim(), avatarSpec = spec.code, variant = variant.id)!!
                 } else {
                     val res = Bots.update(
                         start.id,
@@ -2644,10 +2663,16 @@ private fun BotProfile(
                             .put("avatar", av)
                             .put("color", color)
                             .put("avatar_spec", spec.code)
+                            .put("variant", variant.id)
                             .put("role", role.trim())
                             .put("instructions", instructions.trim()),
                     )
-                    (res.optJSONObject("bot")?.toBot() ?: cur).let { if (it.avatarSpec.isBlank()) it.copy(avatarSpec = spec.code) else it }
+                    (res.optJSONObject("bot")?.toBot() ?: cur).let {
+                        it.copy(
+                            avatarSpec = it.avatarSpec.ifBlank { spec.code },
+                            variant = it.variant.ifBlank { variant.id },
+                        )
+                    }
                 }
             }.onSuccess {
                 busy = false
@@ -2754,6 +2779,36 @@ private fun BotProfile(
             HorizontalDivider(thickness = 1.dp, color = W.line)
             Spacer(Modifier.height(14.dp))
             NajeAvatarStudio(spec, ::applySpec)
+            // D3: 20 robot colour variants (10 accents x white/black body),
+            // previewed live on the robot; saved as variant id + accent hex.
+            Text(
+                text = b("لون المساعد", "Assistant colour"),
+                color = W.muted,
+                fontSize = 11.sp,
+                letterSpacing = 1.76.sp,
+                modifier = Modifier.padding(top = 28.dp, bottom = 10.dp),
+            )
+            HorizontalDivider(thickness = 1.dp, color = W.line)
+            Spacer(Modifier.height(14.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AssistantRobot(
+                    variant = variant,
+                    size = 56.dp,
+                    fallbackKind = av,
+                    fallbackColor = color,
+                    fallbackSpec = spec.code,
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(variant.title, color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            }
+            Spacer(Modifier.height(14.dp))
+            AssistantVariantPicker(
+                selected = variant,
+                onSelect = { picked ->
+                    variant = picked
+                    color = picked.toBotColorHex()
+                },
+            )
             Text(
                 text = b("إرجاع الافتراضي", "Reset"),
                 color = W.muted,

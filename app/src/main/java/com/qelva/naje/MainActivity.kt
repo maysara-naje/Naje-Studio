@@ -376,6 +376,15 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     }
     var carry by remember { mutableStateOf(if (preview && (a.draft.startsWith("bg") || a.draft == "telegram")) "" else a.draft) }
     val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { (cid, ty) -> botOpen = null; if (cid.isBlank()) OpenStudio.id = ty else openSaved(cid, ty); DeepLinkTarget.value = null } }
+    // D4.1: «إنشاء مساعد» card in the normal chat opens the creation screen.
+    val createAssistant = AssistantCreationNav.requested
+    LaunchedEffect(createAssistant) {
+        if (createAssistant) {
+            AssistantCreationNav.requested = false
+            BotListNav.back = false
+            botOpen = null to "new"
+        }
+    }
     if (preview && a.draft == "bots") Caps.bots = true
     var notif by remember { mutableStateOf(preview && a.screen == "notifications") }
     var chatsSheet by remember { mutableStateOf(preview && a.screen == "chats") }

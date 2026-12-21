@@ -2443,6 +2443,12 @@ fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit, previ
                 )
             }
         }
+        // D4.1: inline «إنشاء مساعد» card when the user has no assistant yet
+        // (self-checking; hides silently if /api/bots is unavailable).
+        if (studio == null) {
+            Spacer(Modifier.height(20.dp))
+            CreateAssistantCard(preview = preview)
+        }
     }
 }
 

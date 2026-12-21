@@ -293,9 +293,9 @@ internal val BOT_PRESETS = listOf(
     ),
     BotPreset(
         "منسّق", "Coordinator",
-        "بسلّم الشغل لمساعدين تانية.", "Hands work to other assistants.",
-        "وزّع الشغل على المساعدين التانية ولا تنفّذه بنفسك.",
-        "Hand the work to other assistants instead of doing it yourself.",
+        "بسلّم الشغل لبوتات تانية.", "Hands work to other bots.",
+        "وزّع الشغل على البوتات التانية ولا تنفّذه بنفسك.",
+        "Hand the work to other bots instead of doing it yourself.",
     ),
     BotPreset(
         "مبيعات", "Sales",
@@ -318,8 +318,8 @@ internal val BOT_PRESETS = listOf(
     BotPreset(
         "رئيس الطاقم", "Chief of staff",
         "برتب يومك وبسلّم الشغل.", "Orders the day and hands work off.",
-        "رتّب اللي بستناني، وسلّم التنفيذ للمساعد المناسب. لا تنشر ولا تدفع.",
-        "Order what is waiting, and hand the work to the right assistant. Do not publish or pay.",
+        "رتّب اللي بستناني، وسلّم التنفيذ للبوت المناسب. لا تنشر ولا تدفع.",
+        "Order what is waiting, and hand the work to the right bot. Do not publish or pay.",
     ),
 )
 
@@ -913,7 +913,7 @@ fun BotsSection(preview: Boolean, onOpen: (Bot) -> Unit, onNew: () -> Unit) = Sy
                 .onSuccess { bots = it.bots; channels = it.channels; err = null }
                 .onFailure { e ->
                     err = if ((e as? ApiError)?.code == 503 || e.message.orEmpty().contains("bots_offline", true)) {
-                        b("خدمة المساعدين غير متصلة حالياً.", "Assistants service is currently offline.")
+                        b("خدمة البوتات غير متصلة حالياً.", "Bots service is currently offline.")
                     } else {
                         e.message
                     }
@@ -952,7 +952,7 @@ internal fun BotsSidebarContent(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = b("مساعدك", "YOUR ASSISTANT"),
+            text = b("ناجي بوت", "NAJE BOT"),
             color = W.muted,
             fontSize = 11.sp,
             letterSpacing = 1.54.sp,
@@ -1185,6 +1185,10 @@ fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose
     var showArchived by remember { mutableStateOf(false) }
     var showWorkspaceNav by remember { mutableStateOf(false) }
     var loadErr by remember { mutableStateOf<String?>(null) }
+    // D4.3: greeting shown in the chat right after creation (session-only,
+    // no server endpoint invented). Keyed by bot id so it never leaks to
+    // another assistant's thread.
+    var greetingFor by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     // Keep BotNav live so drawer reflects active bot/view
     LaunchedEffect(openBot?.id, view, channelId) {
@@ -1353,6 +1357,13 @@ fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose
                             isNew = isNewBot || target.id.isEmpty(),
                             onBack = { if (isNewBot || openBot == null) finishAndClose() else view = "page" },
                             onSaved = { saved ->
+                                if (isNewBot) {
+                                    greetingFor = saved.id to assistantGreeting(
+                                        userName = currentUserDisplayName(),
+                                        assistantName = saved.name,
+                                        en = Lang.en,
+                                    )
+                                }
                                 bots = listOf(saved) + bots.filter { it.id != saved.id }
                                 openBot = saved
                                 isNewBot = false
@@ -1411,6 +1422,11 @@ fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose
                                 bots = bots.map { if (it.id == updated.id) updated else it }
                                 openBot = updated
                             },
+                            // D5/D6 bridge: until the unified spaceship
+                            // settings screen (D6) lands, settings opens the
+                            // existing profile editor (rename/avatar/colour).
+                            onOpenSettings = { view = "profile" },
+                            greeting = greetingFor?.takeIf { it.first == cur.id }?.second,
                         )
                     }
                 }
@@ -1537,7 +1553,7 @@ internal fun roleSuggestions(bot: Bot): List<Pair<String, String>> {
             "عبّي البيانات على النموذج وتوقف قبل الإرسال للمراجعة" to "Fill out the web form and pause before submitting",
         )
         RX_ROLE_COORDINATOR.containsMatchIn(profileText) -> listOf(
-            "رتّب مهام اليوم المفتوحة ووزّعها على المساعدين المناسبة" to "Organize today’s tasks and assign them to the right assistants",
+            "رتّب مهام اليوم المفتوحة ووزّعها على البوتات المناسبة" to "Organize today’s tasks and assign them to the right bots",
             "راجع ما أنجزه الفريق حتى الآن ولخّص الخطوة التالية" to "Review team progress so far and summarize next steps",
             "أنشئ صفحة متابعة أسبوعية لحالة كل مهمة" to "Create a weekly tracking page for task status",
         )
@@ -1576,7 +1592,7 @@ internal fun BotChatEmptyStarters(
         BotMark(bot.avatar, bot.color, 64.dp, spec = bot.avatarSpec)
         Spacer(Modifier.height(12.dp))
         Text(
-            text = bot.name.ifBlank { b("مساعد", "Bot") },
+            text = bot.name.ifBlank { b("بوت", "Bot") },
             color = W.ink,
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
@@ -1665,6 +1681,8 @@ private fun BotChat(
     onStartPrimaryChat: () -> Unit,
     onNewBot: () -> Unit,
     onPinned: (Bot) -> Unit,
+    onOpenSettings: () -> Unit = onProfile,
+    greeting: String? = null,
 ) {
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -1678,6 +1696,8 @@ private fun BotChat(
     var query by remember { mutableStateOf("") }
     var more by remember { mutableStateOf(false) }
     var searchOn by remember { mutableStateOf(false) }
+    var renameOn by remember { mutableStateOf(false) }
+    var renameText by remember(bot.id) { mutableStateOf(bot.name) }
     var summaryTask by remember { mutableStateOf<BotTask?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
@@ -1828,7 +1848,60 @@ private fun BotChat(
 
     val openDrawer = LocalOpenDrawer.current
     Column(Modifier.fillMaxSize().background(W.canvas)) {
-        BotChatHeader(bot = bot, running = running, onBack = onBack, onNewChat = onStartPrimaryChat, onProfile = onProfile, onSearch = { searchOn = true }, onShare = { exportChat() })
+        // D5 flat top bar: drawer at RTL start (app drawer via
+        // LocalOpenDrawer, workspace nav as fallback), spaceship centre
+        // (tap = settings), new chat + menu at RTL end. Typing peeks.
+        BotChatHeader(
+            bot = bot,
+            running = running,
+            typing = input.isNotBlank(),
+            onBack = onBack,
+            onNewChat = onStartPrimaryChat,
+            onProfile = onProfile,
+            onSearch = { searchOn = true },
+            onShare = { exportChat() },
+            onOpenDrawer = openDrawer ?: onOpenNav,
+            onOpenSettings = onOpenSettings,
+            onRename = { renameText = bot.name; renameOn = true },
+        )
+        if (renameOn) {
+            AlertDialog(
+                onDismissRequest = { renameOn = false },
+                containerColor = W.elevated,
+                title = { Text(b("إعادة التسمية", "Rename"), color = W.ink) },
+                text = {
+                    BotUnderlineInput(
+                        value = renameText,
+                        onValueChange = { renameText = capAssistantNameInput(it) },
+                        placeholder = b("اسم المساعد", "Assistant name"),
+                        fontSize = 15.sp,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = isValidAssistantName(renameText),
+                        onClick = {
+                            val newName = normalizeAssistantName(renameText)
+                            renameOn = false
+                            if (preview) {
+                                onPinned(bot.copy(name = newName))
+                            } else {
+                                scope.launch {
+                                    runCatching { Bots.update(bot.id, JSONObject().put("name", newName)) }
+                                        .onSuccess { onPinned(bot.copy(name = newName)) }
+                                        .onFailure { err = it.message }
+                                }
+                            }
+                        },
+                    ) { Text(b("حفظ", "Save"), color = W.ink) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { renameOn = false }) {
+                        Text(b("إلغاء", "Cancel"), color = W.muted)
+                    }
+                },
+            )
+        }
 
         // In-chat search bar
         if (searchOn) {
@@ -1855,12 +1928,21 @@ private fun BotChat(
         CompositionLocalProvider(LocalActiveBubbleBar provides activeBubbleBar) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tasks.isEmpty()) {
-                // G10-017: Role-based empty state (64dp BotMark, 16sp semibold name, 12sp muted role, 3 profile-aware starter cards)
-                BotChatEmptyStarters(
+                Column(Modifier.fillMaxSize()) {
+                    // D4.3: post-creation greeting as the first message.
+                    if (greeting != null) {
+                        AssistantGreetingBubble(
+                            text = greeting,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                        )
+                    }
+                    // G10-017: Role-based empty state (64dp BotMark, 16sp semibold name, 12sp muted role, 3 profile-aware starter cards)
+                    BotChatEmptyStarters(
                     bot = bot,
                     onSelect = ::send,
-                    modifier = Modifier.fillMaxSize().padding(bottom = dockH + 12.dp),
-                )
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH + 12.dp),
+                    )
+                }
             } else {
                 LazyColumn(
                     state = listState,
@@ -2639,8 +2721,9 @@ private fun BotProfile(
     val cur = start.copy(name = name, title = title, role = role, avatar = av, color = color, avatarSpec = spec.code, variant = variant.id, instructions = instructions)
 
     fun save() {
-        if (name.isBlank()) {
-            err = b("سمّي المساعد أول.", "Name the assistant first.")
+        if (!isValidAssistantName(name)) {
+            err = if (isNew) b("سمّي مساعدك أول.", "Name your assistant first.")
+            else b("سمّي البوت أول.", "Name the bot first.")
             return
         }
         busy = true
@@ -2706,7 +2789,21 @@ private fun BotProfile(
             Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = W.ink) }
+            IconButton(onBack) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.ArrowBack,
+                    if (Lang.en) "Back" else "رجوع",
+                    tint = W.ink,
+                )
+            }
+            if (isNew) {
+                Text(
+                    text = b("مساعد جديد", "New assistant"),
+                    color = W.ink,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
             Spacer(Modifier.weight(1f))
             if (!isNew) {
                 Text(
@@ -2717,7 +2814,7 @@ private fun BotProfile(
                 )
             }
             Text(
-                text = if (busy) "…" else b("حفظ", "Save"),
+                text = if (busy) "…" else if (isNew) b("إنشاء", "Create") else b("حفظ", "Save"),
                 color = if (busy || name.isBlank()) W.muted.copy(alpha = 0.4f) else W.ink,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
@@ -2733,34 +2830,62 @@ private fun BotProfile(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 48.dp),
         ) {
-            // G10-007: 8 Preset cards for new bot
             if (isNew) {
-                HorizontalDivider(thickness = 1.dp, color = W.line)
-                BOT_PRESETS.forEach { preset ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                name = b(preset.nameAr, preset.nameEn)
-                                role = b(preset.roleAr, preset.roleEn)
-                                instructions = b(preset.instructionsAr, preset.instructionsEn)
-                            }
-                            .padding(vertical = 12.dp),
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.width(168.dp).height(104.dp)
+                            .clip(RoundedCornerShape(52.dp))
+                            .background(W.elevated)
+                            .border(1.dp, W.line, RoundedCornerShape(52.dp)),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(b(preset.nameAr, preset.nameEn), color = W.ink, fontSize = 15.sp)
-                        Text(b(preset.roleAr, preset.roleEn), color = W.muted, fontSize = 12.sp)
+                        AssistantRobot(
+                            variant = variant,
+                            size = 56.dp,
+                            fallbackKind = av,
+                            fallbackColor = color,
+                            fallbackSpec = spec.code,
+                        )
                     }
-                    HorizontalDivider(thickness = 1.dp, color = W.line)
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = name.ifBlank { b("مساعدك الجديد", "Your new assistant") },
+                        color = W.ink,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = variant.title,
+                        color = W.muted,
+                        fontSize = 12.sp,
+                    )
                 }
             }
 
             // Name & Title fields (underline style matching Field component)
             BotField(
-                label = b("الاسم", "Name"),
+                label = if (isNew) b("اسم المساعد", "Assistant name") else b("الاسم", "Name"),
                 value = name,
-                onValueChange = { name = it.take(40) },
+                onValueChange = { name = capAssistantNameInput(it) },
                 placeholder = b("يزن", "Yazan"),
             )
+            if (isNew) {
+                Text(
+                    text = b(
+                        "هيك رح يناديك مساعدك وينادى فيه. تقدر تغيّر الاسم والألوان بأي وقت من إعدادات المساعد.",
+                        "This is the name your assistant will go by. You can change the name and colours anytime in assistant settings.",
+                    ),
+                    color = W.muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             BotField(
                 label = b("العنوان (اختياري)", "Title (optional)"),
                 value = title,
@@ -2809,6 +2934,36 @@ private fun BotProfile(
                     color = picked.toBotColorHex()
                 },
             )
+            if (isNew) {
+                Text(
+                    text = b("أو ابدأ من قالب جاهز", "Or start from a ready-made template"),
+                    color = W.muted,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.76.sp,
+                    modifier = Modifier.padding(top = 28.dp, bottom = 10.dp),
+                )
+            }
+            // G10-007: 8 Preset cards for new bot
+            if (isNew) {
+                HorizontalDivider(thickness = 1.dp, color = W.line)
+                BOT_PRESETS.forEach { preset ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                name = b(preset.nameAr, preset.nameEn)
+                                role = b(preset.roleAr, preset.roleEn)
+                                instructions = b(preset.instructionsAr, preset.instructionsEn)
+                            }
+                            .padding(vertical = 12.dp),
+                    ) {
+                        Text(b(preset.nameAr, preset.nameEn), color = W.ink, fontSize = 15.sp)
+                        Text(b(preset.roleAr, preset.roleEn), color = W.muted, fontSize = 12.sp)
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = W.line)
+                }
+            }
+
             Text(
                 text = b("إرجاع الافتراضي", "Reset"),
                 color = W.muted,
@@ -3035,7 +3190,7 @@ private fun BotProfile(
                                 Text(b("المهارات", "Skills"), color = W.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                 Text(
                                     if (start.skills.isEmpty()) b("اربط مهارات من مهاراتك، أو اعمل وحدة جديدة", "Attach your skills, or make a new one")
-                                    else b("${start.skills.size} مربوطة · المساعد بيقرأها لما الشغل يناسبها", "${start.skills.size} attached · read when the task fits"),
+                                    else b("${start.skills.size} مربوطة · البوت بيقرأها لما الشغل يناسبها", "${start.skills.size} attached · read when the task fits"),
                                     color = W.muted,
                                     fontSize = 12.sp,
                                 )
@@ -3061,7 +3216,7 @@ private fun BotProfile(
                                 .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(b("حذف المساعد", "Delete assistant"), color = W.rose, fontSize = 13.sp)
+                            Text(b("حذف البوت", "Delete bot"), color = W.rose, fontSize = 13.sp)
                         }
                     }
                 }
@@ -3091,7 +3246,7 @@ private fun BotProfile(
             },
             dismissButton = { TextButton({ askDelete = false }) { Text(b("إلغاء", "Cancel")) } },
             title = { Text(b("نحذف ${start.name}؟", "Delete ${start.name}?")) },
-            text = { Text(b("بنحذف المساعد ومهامه، وبنطفى كمبيوتره وبنمسح.", "The assistant and its tasks are deleted, and its computer is shut down and wiped.")) },
+            text = { Text(b("بنحذف البوت ومهامه، وبنطفى كمبيوتره وبنمسح.", "The bot and its tasks are deleted, and its computer is shut down and wiped.")) },
         )
     }
 }
@@ -3303,7 +3458,7 @@ private fun BotLinksTab(visits: List<BotVisitRow>, screen: BotScreenSnap) {
         HorizontalDivider(thickness = 1.dp, color = W.line)
         if (rows.isEmpty()) {
             Text(
-                b("الروابط اللي بفتحها المساعد بتظهر هون.", "Pages the assistant opens show up here."),
+                b("الروابط اللي بفتحها البوت بتظهر هون.", "Pages the bot opens show up here."),
                 color = W.muted,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(vertical = 16.dp),
@@ -3352,7 +3507,7 @@ private fun BotMediaTab(tasks: List<BotTask>) {
     ) {
         if (shots.isEmpty()) {
             Box(Modifier.fillMaxWidth().background(W.canvas).padding(16.dp)) {
-                Text(b("اللقطات اللي برسلها المساعد بتظهر هون.", "Shots the assistant sends show up here."), color = W.muted, fontSize = 13.sp)
+                Text(b("اللقطات اللي برسلها البوت بتظهر هون.", "Shots the bot sends show up here."), color = W.muted, fontSize = 13.sp)
             }
         } else {
             LazyVerticalGrid(
@@ -3465,7 +3620,7 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
         LaunchedEffect(bot.id) {
             if (bot.id.isBlank()) {
                 phase = "error"
-                err = b("اختار مساعد عشان تفتح كمبيوتره.", "Pick an assistant to open its computer.")
+                err = b("اختار بوت عشان تفتح كمبيوتره.", "Pick a bot to open its computer.")
                 return@LaunchedEffect
             }
             runCatching {
@@ -3495,7 +3650,7 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                     Caps.markBotsOffline()
                     err = b("الكمبيوتر مش متاح هلأ.", "Computer isn’t available yet.")
                 } else {
-                    err = m.ifBlank { b("تعذّر الاتصال بكمبيوتر المساعد.", "Couldn't connect to the assistant's computer.") }
+                    err = m.ifBlank { b("تعذّر الاتصال بكمبيوتر البوت.", "Couldn't connect to the bot's computer.") }
                 }
             }
         }
@@ -3697,7 +3852,7 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                 ) {
                     Image(
                         bitmap = shotBitmap,
-                        contentDescription = pageUrl.ifBlank { b("شاشة كمبيوتر المساعد", "Assistant computer screen") },
+                        contentDescription = pageUrl.ifBlank { b("شاشة كمبيوتر البوت", "Bot computer screen") },
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
                     )
@@ -3907,28 +4062,26 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                     Icon(LuGlobe, b("متصفح", "Browser"), tint = if (!control) Color.White.copy(alpha = 0.35f) else if (drawer == "browser") Color.White else Color.White.copy(alpha = 0.7f), modifier = Modifier.size(19.dp))
                 }
             }
-            if (USER_DESKTOP_TAKEOVER_ENABLED) {
-                IconButton(
-                    onClick = { if (control) drawer = "keys" },
-                    enabled = control,
-                ) { Icon(Icons.Outlined.Keyboard, b("لوحة المفاتيح", "Keyboard"), tint = if (control) Color.White else Color.White.copy(alpha = 0.35f), modifier = Modifier.size(20.dp)) }
-                FilterChip(
-                    selected = control,
-                    onClick = {
-                        val next = !control
-                        if (apiDesktop && !preview) {
-                            scope.launch {
-                                runCatching { Bots.computerHold(next) }.onSuccess { control = it }
-                            }
-                        } else {
-                            control = next
-                            web?.evaluateJavascript("najeControl($next)", null)
+            IconButton(
+                onClick = { if (control) drawer = "keys" },
+                enabled = control,
+            ) { Icon(Icons.Outlined.Keyboard, b("لوحة المفاتيح", "Keyboard"), tint = if (control) Color.White else Color.White.copy(alpha = 0.35f), modifier = Modifier.size(20.dp)) }
+            FilterChip(
+                selected = control,
+                onClick = {
+                    val next = !control
+                    if (apiDesktop && !preview) {
+                        scope.launch {
+                            runCatching { Bots.computerHold(next) }.onSuccess { control = it }
                         }
-                    },
-                    label = { Text(if (control) b("إرجاع السيطرة", "Return control") else b("تولَّ السيطرة", "Take control"), fontSize = 12.sp) },
-                    leadingIcon = { Icon(if (control) Icons.Outlined.TouchApp else Icons.Outlined.Visibility, null, Modifier.size(15.dp)) },
-                )
-            }
+                    } else {
+                        control = next
+                        web?.evaluateJavascript("najeControl($next)", null)
+                    }
+                },
+                label = { Text(if (control) b("إرجاع السيطرة", "Return control") else b("تولَّ السيطرة", "Take control"), fontSize = 12.sp) },
+                leadingIcon = { Icon(if (control) Icons.Outlined.TouchApp else Icons.Outlined.Visibility, null, Modifier.size(15.dp)) },
+            )
             IconButton({
                 if (apiDesktop) {
                     scope.launch {
@@ -3988,7 +4141,7 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                 ) { Text(b("أرسل", "Send")) }
             },
             dismissButton = { TextButton({ drawer = "none" }) { Text(b("إلغاء", "Cancel")) } },
-            title = { Text(b("اكتب على جهاز المساعد", "Type on the assistant's computer")) },
+            title = { Text(b("اكتب على جهاز البوت", "Type on the bot's computer")) },
             text = { OutlinedTextField(typed, { typed = it }, Modifier.fillMaxWidth(), minLines = 2) },
         )
     }

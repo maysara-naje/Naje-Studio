@@ -77,7 +77,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private fun srcText(ar: String, en: String) = if (Lang.en) en else ar
+private fun srcText(ar: String, en: String) = Loc.pick(ar, en)
 
 // Exact Lucide icons used in NajeSource.tsx
 private val LuSourceLink2: ImageVector by lazy {
@@ -464,7 +464,7 @@ val NAJE_SOURCE_PHRASES_EN = listOf(
 @Composable
 fun rememberLiveSourcePlaceholder(enabled: Boolean = true): String {
     val still = LocalStill.current
-    val phrases = if (Lang.en) NAJE_SOURCE_PHRASES_EN else NAJE_SOURCE_PHRASES_AR
+    val phrases = if (Lang.rtl) NAJE_SOURCE_PHRASES_AR else NAJE_SOURCE_PHRASES_EN.map { Loc.en(it) }
     var idx by remember { mutableIntStateOf(0) }
     LaunchedEffect(enabled, still, phrases.size) {
         if (!enabled || still || phrases.size <= 1) return@LaunchedEffect
@@ -829,7 +829,7 @@ fun NajeSourceComposer(
 
             // Textarea (15sp, dynamic placeholder)
             Box(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 4.dp)) {
-                CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
                     BasicTextField(
                         value = value,
                         onValueChange = onValueChange,
@@ -1038,7 +1038,7 @@ val NAJE_SOURCE_STARTERS: List<SourcePromptStarter> by lazy {
         SourcePromptStarter(
             id = "summarize-sources",
             labelAr = "لخّص المصادر المرفقة...",
-            labelEn = "Summarize attached sources...",
+            labelEn = Loc.en("Summarize attached sources..."),
             shortLabelAr = "تلخيص المصادر",
             shortLabelEn = "Summarize",
             promptAr = "لخّص لي المصادر المرفقة بشكل مرتب وواضح:\n- الفكرة الرئيسية لكل مصدر\n- أهم المعلومات والأرقام المذكورة\n- الخلاصة العملية بدون أي إضافة خارجية",
@@ -1048,7 +1048,7 @@ val NAJE_SOURCE_STARTERS: List<SourcePromptStarter> by lazy {
         SourcePromptStarter(
             id = "key-points",
             labelAr = "استخرج أهم النقاط...",
-            labelEn = "Extract key points...",
+            labelEn = Loc.en("Extract key points..."),
             shortLabelAr = "أهم النقاط",
             shortLabelEn = "Key points",
             promptAr = "استخرج أهم النقاط والحقائق الأساسية من المصادر المرفقة في شكل نقاط مرقمة مع ذكر رقم المصدر أمام كل نقطة.",
@@ -1058,7 +1058,7 @@ val NAJE_SOURCE_STARTERS: List<SourcePromptStarter> by lazy {
         SourcePromptStarter(
             id = "cite-answer",
             labelAr = "أجب من المصادر مع التوثيق...",
-            labelEn = "Answer with citations...",
+            labelEn = Loc.en("Answer with citations..."),
             shortLabelAr = "إجابة موثّقة",
             shortLabelEn = "Cited answer",
             promptAr = "أجب عن سؤالي التالي حصرياً من المصادر المرفقة مع الاقتباس وذكر رقم المصدر:\nالسؤال: ",
@@ -1068,7 +1068,7 @@ val NAJE_SOURCE_STARTERS: List<SourcePromptStarter> by lazy {
         SourcePromptStarter(
             id = "compare-sources",
             labelAr = "قارن بين المصادر...",
-            labelEn = "Compare sources...",
+            labelEn = Loc.en("Compare sources..."),
             shortLabelAr = "مقارنة المصادر",
             shortLabelEn = "Compare",
             promptAr = "قارن بين المصادر المرفقة من حيث:\n- نقاط الاتفاق\n- نقاط الاختلاف أو التعارض\n- التفاصيل التي ينفرد بها كل مصدر",
@@ -1078,7 +1078,7 @@ val NAJE_SOURCE_STARTERS: List<SourcePromptStarter> by lazy {
         SourcePromptStarter(
             id = "structured-table",
             labelAr = "رتّب المعلومات في جدول...",
-            labelEn = "Organize in a table...",
+            labelEn = Loc.en("Organize in a table..."),
             shortLabelAr = "تنظيم بجدول",
             shortLabelEn = "Table",
             promptAr = "نظّم البيانات والمعلومات الموجودة في مصادري داخل جدول واضح ومقروء مع ذكر رقم المصدر المرجعي.",
@@ -2586,7 +2586,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                                             ) {
                                                 SearchFaviconStack(sources = liveSearchSources, maxCount = 4, iconSize = 18.dp)
                                                 Text(
-                                                    text = formatThinkingSearchLabel(uniqueSiteCount(liveSearchSources), isDone = false, en = Lang.en),
+                                                    text = formatThinkingSearchLabel(uniqueSiteCount(liveSearchSources), isDone = false, en = !Lang.rtl),
                                                     color = W.muted,
                                                     fontSize = 12.5.sp,
                                                     fontWeight = FontWeight.Medium,
@@ -3345,7 +3345,7 @@ fun NajeFeaturePaywallModal(
     onUpgrade: () -> Unit,
 ) {
     if (!isOpen) return
-    val en = Lang.en
+    val en = !Lang.rtl
     val isRtl = !en
     val needRank = STUDIO_MIN_TIER[featureId] ?: 1
     val requiredTierName = TIER_NAME[needRank] ?: "Naje Lite"
@@ -3604,7 +3604,7 @@ fun NajeSourceWorkspaceModal(
 ) = SystemFontTheme {
     val ctx = LocalContext.current
     val dark = IsDark
-    val en = Lang.en
+    val en = !Lang.rtl
 
     var activeTab by remember { mutableStateOf("create") } // create | drive
     var selectedTool by remember { mutableStateOf("doc") } // doc | sheet | slides | form | note
@@ -3681,7 +3681,7 @@ fun NajeSourceWorkspaceModal(
                 .padding(16.dp),
             contentAlignment = Alignment.Center,
         ) {
-            CompositionLocalProvider(LocalLayoutDirection provides if (en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+            CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
                 Column(
                     Modifier
                         .fillMaxWidth()

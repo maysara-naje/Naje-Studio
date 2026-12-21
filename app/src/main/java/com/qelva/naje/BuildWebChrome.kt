@@ -56,7 +56,7 @@ internal fun buildSiteDesignPayload(langAr: Boolean): JSONObject =
 internal fun buildSecretsPayload(rows: List<Pair<String, String>>): JSONObject =
     JSONObject().put("secrets", JSONArray(rows.map { (k, v) -> JSONObject().put("key", k).put("value", v) }))
 
-private fun L(ar: String, en: String) = if (Lang.en) en else ar
+private fun L(ar: String, en: String) = Loc.pick(ar, en)
 
 // ─── 1. WhileWorkingInk (WhileWorkingInk.tsx) ───────────────────────────────
 
@@ -74,7 +74,7 @@ private val INK_LINES_EN = listOf(
 /** Website WhileWorkingInk: types/erases invitation lines; a live activity string takes the pen. */
 @Composable fun WhileWorkingInk(activity: String?, modifier: Modifier = Modifier) {
     val live = activity?.trim().orEmpty()
-    val lines = if (Lang.en) INK_LINES_EN else INK_LINES
+    val lines = if (Lang.rtl) INK_LINES else INK_LINES_EN.map { Loc.en(it) }
     var text by remember { mutableStateOf("") }
     var resting by remember { mutableStateOf(false) }
     val still = LocalStill.current
@@ -121,7 +121,7 @@ fun buildLiveActivity(id: String? = null): String {
     val use = id?.takeIf { it.isNotBlank() }
     val f = if (use != null) WorkLive.fileOf(use) else WorkLive.file
     val n = if (use != null) WorkLive.fileNOf(use) else WorkLive.fileN
-    if (!f.isNullOrBlank()) return if (Lang.en) "Writing $f${if (n.isBlank()) "" else " ($n)"}" else "بكتب الملف $f${if (n.isBlank()) "" else " ($n)"}"
+    if (!f.isNullOrBlank()) return Loc.pick("بكتب الملف $f${if (n.isBlank()) "" else " ($n)"}", "Writing $f${if (n.isBlank()) "" else " ($n)"}")
     val last = (if (use != null) WorkLive.logOf(use) else WorkLive.log).trim().lineSequence().lastOrNull()?.trim().orEmpty()
     return last.take(80)
 }

@@ -200,7 +200,7 @@ fun QuoteSelectionArea(
                             quoteCurrent()
                         }
                         holder.onSelectAll?.let {
-                            ToolbarAction(if (Lang.en) "Select all" else "تحديد الكل") {
+                            ToolbarAction(Loc.pick("تحديد الكل", "Select all")) {
                                 it()
                                 toolbar.hide()
                             }

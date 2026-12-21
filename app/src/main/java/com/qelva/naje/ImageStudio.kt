@@ -107,8 +107,8 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
     val pins = remember { mutableStateListOf<Offset>() }
     var box by remember { mutableStateOf(IntSize.Zero) }
     var intrinsic by remember { mutableStateOf(Size.Unspecified) }
-    val en = Lang.en
-    fun t(ar: String, e: String) = if (en) e else ar
+    val en = !Lang.rtl
+    fun t(ar: String, e: String) = Loc.pick(ar, e)
     fun clearMarks() { marks.clear(); redo.clear() }
     fun nearestRatio(): String? {
         if (!intrinsic.isSpecified || intrinsic.height < 1f) return null
@@ -237,7 +237,7 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
                         }
                         else -> aspect?.let { r ->
                             Haptic.confirm(view)
-                            val label = STUDIO_RATIOS.first { it.first == r }.second.let { if (en) it.second else it.first }
+                            val label = STUDIO_RATIOS.first { it.first == r }.second.let { Loc.pick(it.first, it.second) }
                             commit(null, t("أعد تأطير الصورة بنسبة $r ($label) مع الإبقاء على الأشخاص والمحتوى المهم.", "Reframe the image to $r ($label), keeping the people and the important content."), r)
                         }
                     }
@@ -319,12 +319,12 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
     Box(modifier.pressScale(.92f).size(44.dp).clip(CircleShape).background(Color(0xFF2C2C2E)).clickable(onClick = onClick), contentAlignment = Alignment.Center) { icon() }
 
 @Composable private fun ToolRow(mod: Modifier, active: String?, pick: (String) -> Unit) {
-    val en = Lang.en
+    val en = !Lang.rtl
     Row(mod.fillMaxWidth().navigationBarsPadding().padding(bottom = 18.dp, start = 12.dp, end = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-        listOf("remove" to (Icons.Outlined.AutoFixOff to (if (en) "Remove" else "إزالة")),
-            "resize" to (Icons.Outlined.Crop to (if (en) "Resize" else "تغيير الحجم")),
-            "draw" to (Icons.Outlined.Draw to (if (en) "Draw" else "رسم")),
-            "edit" to (Icons.Outlined.AddComment to (if (en) "Edit" else "تعديل"))).forEach { (id, pair) ->
+        listOf("remove" to (Icons.Outlined.AutoFixOff to (Loc.pick("إزالة", "Remove"))),
+            "resize" to (Icons.Outlined.Crop to (Loc.pick("تغيير الحجم", "Resize"))),
+            "draw" to (Icons.Outlined.Draw to (Loc.pick("رسم", "Draw"))),
+            "edit" to (Icons.Outlined.AddComment to (Loc.pick("تعديل", "Edit")))).forEach { (id, pair) ->
             val on = active == id
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.pressScale(.94f).clickable { pick(id) }.padding(6.dp)) {
                 Box(Modifier.size(52.dp).clip(CircleShape).background(if (on) Color(0xFF3A3A3C) else Color(0xFF2C2C2E)).border(if (on) 1.5.dp else 0.dp, Color.White.copy(alpha = .8f), CircleShape), contentAlignment = Alignment.Center) { Icon(pair.first, pair.second, tint = Color.White, modifier = Modifier.size(22.dp)) }
@@ -339,7 +339,7 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
         STUDIO_RATIOS.forEach { (id, names) ->
             val on = sel == id
             Row(Modifier.fillMaxWidth().clickable { pick(id) }.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text((if (Lang.en) names.second else names.first) + "  " + id, Modifier.weight(1f), color = Color.White, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                Text((Loc.pick(names.first, names.second)) + "  " + id, Modifier.weight(1f), color = Color.White, fontSize = 16.sp, textAlign = androidx.compose.ui.text.style.TextAlign.End)
                 Spacer(Modifier.width(12.dp))
                 Box(Modifier.size(22.dp).border(1.5.dp, Color.White, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
                     if (on) Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(Color.White))
@@ -423,9 +423,9 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
         Row(Modifier.fillMaxWidth().padding(12.dp).clip(RoundedCornerShape(28.dp)).background(Color(0xFF2C2C2E)).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ dictation.toggle() }) { Icon(Icons.Outlined.Mic, null, tint = if (dictation.active) Color(0xFFEF4444) else Color.White) }
             androidx.compose.foundation.text.BasicTextField(note, onNote, Modifier.weight(1f).padding(vertical = 12.dp),
-                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp, textAlign = if (Lang.en) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.End),
+                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp, textAlign = if (!Lang.rtl) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.End),
                 cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White)) { inner ->
-                Box(Modifier.fillMaxWidth()) { if (note.isEmpty()) Text(t("صف التعديلات العامة", "Describe the overall edits"), color = Color.White.copy(alpha = .45f), fontSize = 16.sp, textAlign = if (Lang.en) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.fillMaxWidth()); inner() }
+                Box(Modifier.fillMaxWidth()) { if (note.isEmpty()) Text(t("صف التعديلات العامة", "Describe the overall edits"), color = Color.White.copy(alpha = .45f), fontSize = 16.sp, textAlign = if (!Lang.rtl) androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.fillMaxWidth()); inner() }
             }
         }
     }

@@ -254,12 +254,12 @@ object RetryOnReconnect {
         ) {
             Icon(Icons.Outlined.Schedule, null, Modifier.size(14.dp), tint = Ink)
             Text(
-                if (Lang.en) "Waiting for a connection. One retry will be sent when you're back online." else "بانتظار الاتصال. رح نعيد الإرسال مرة واحدة لما ترجع الشبكة.",
+                Loc.pick("بانتظار الاتصال. رح نعيد الإرسال مرة واحدة لما ترجع الشبكة.", "Waiting for a connection. One retry will be sent when you're back online."),
                 Modifier.weight(1f).padding(horizontal = 8.dp),
                 color = Ink, fontSize = 12.sp, lineHeight = 16.sp,
             )
             Text(
-                if (Lang.en) "Cancel" else "إلغاء",
+                Loc.pick("إلغاء", "Cancel"),
                 Modifier.clip(RoundedCornerShape(8.dp)).clickable { cancel(ctx, chatId, type) }.padding(horizontal = 8.dp, vertical = 4.dp),
                 color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
             )

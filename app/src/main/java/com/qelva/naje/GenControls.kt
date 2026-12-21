@@ -33,7 +33,7 @@ import org.json.JSONObject
  * chat/NajeVideoCardsToolbar.tsx, Chat.tsx cost estimate, hooks/usePricingConfig.ts defaults). Underlying model names
  * that the web hints carry (e.g. "(nano-banana-2)", "veo-3.1-lite") are intentionally dropped.
  */
-private fun L(ar: String, en: String) = if (Lang.en) en else ar
+private fun L(ar: String, en: String) = Loc.pick(ar, en)
 
 object UserTier { var rank by mutableStateOf(0); var known by mutableStateOf(false)
     /** users/{uid}.hasRecharged / isAdmin (Chat.tsx handleSend first-recharge gate). Trusted only after a successful read. */
@@ -424,9 +424,9 @@ object GenPricing {
         val r = Math.round(v * 1000.0) / 1000.0
         return if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
     }
-    fun fmtPer(v: Double) = fmt(v).ifBlank { null }?.let { it + if (Lang.en) "/s" else "/ث" }.orEmpty()
+    fun fmtPer(v: Double) = fmt(v).ifBlank { null }?.let { it + Loc.pick("/ث", "/s") }.orEmpty()
     fun fmt(v: Double): String { if (!live) return ""; val r = Math.round(v * 100) / 100.0; val n = if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
-        return if (Lang.en) "$n ${if (r == 1.0) "point" else "points"}" else "$n " + when { r == 1.0 -> "نقطة"; r % 1.0 == 0.0 && r in 2.0..10.0 -> "نقاط"; else -> "نقطة" } }
+        return Loc.pick("$n ", "$n ${if (r == 1.0) "point" else "points"}") + when { r == 1.0 -> "نقطة"; r % 1.0 == 0.0 && r in 2.0..10.0 -> "نقاط"; else -> "نقطة" } }
     fun costCaption(estimate: Boolean) = if (estimate) L("تقدير التكلفة:", "Estimated cost:") else L("التكلفة الفورية:", "Instant cost:")
     fun fmtVideo(v: Double, model: String): String {
         val s = fmt(v)
@@ -448,7 +448,7 @@ fun qualityMultText(model: String, q: String): String {
 private fun pts(v: Double): String {
     val r = Math.round(v * 1000.0) / 1000.0
     val n = if (r % 1.0 == 0.0) r.toLong().toString() else r.toString()
-    return if (Lang.en) "$n pt" else "$n نقطة"
+    return Loc.pick("$n نقطة", "$n pt")
 }
 
 data class GenModel(val id: String, val name: String, val desc: String, val badges: List<String>, val icon: ImageVector)
@@ -475,7 +475,7 @@ fun normalizeVideo(st: GenSettings) {
 val IMAGE_ASPECT_IDS = listOf("1:1", "16:9", "9:16", "4:3", "3:4", "21:9", "4:5", "5:4")
 /** Mirrors server VIDEO_TIER_LIMITS: Lite 10s/720p · Core 20s/1080p · Pro 30s/4K · Ultra 40s/4K */
 fun tierForVideo(sec: Int, res: String): String? = when { sec > 30 -> "Naje Ultra"; sec > 20 || res == "4k" -> "Naje Pro"; sec > 10 || res == "1080p" -> "Naje Core"; else -> null }
-fun durLabel(s: String) = if (Lang.en) "$s s" else "$s " + (if ((s.toIntOrNull() ?: 0) in 3..10) "ثوانٍ" else "ثانية")
+fun durLabel(s: String) = Loc.pick("$s ", "$s s") + (if ((s.toIntOrNull() ?: 0) in 3..10) "ثوانٍ" else "ثانية")
 
 /** Composer toolbar chips (site order): quality · model · aspect. Duration lives in the quality sheet for video. */
 fun genChips(type: String, st: GenSettings): List<Pair<String, String>> = when (type) {
@@ -489,7 +489,7 @@ fun genChips(type: String, st: GenSettings): List<Pair<String, String>> = when (
         "aspect" to st.aspect)
     "video" -> listOf(
         "aspect" to st.videoAspect,
-        "duration" to (st.videoDur + if (Lang.en) "s" else "ث"),
+        "duration" to (st.videoDur + Loc.pick("ث", "s")),
         "quality" to (if (st.videoModel == "veo") "720p" else st.videoRes),
         "model" to (VIDEO_GEN_MODELS.firstOrNull { it.id == st.videoModel }?.name ?: VIDEO_GEN_MODELS.first().name))
     "voice" -> listOf(
@@ -523,11 +523,11 @@ internal class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPosit
                         // 4K Ultra is a Spectra/Pro quality (GenPricing qualityMultiplier); Lite stays 1K-only.
                         // The (x..) suffix is the real GenPricing multiplier — Pro 2K is x1.0, not x1.5.
                         val qs = if (GenPricing.isLiteImageModel(st.imageModel)) {
-                            listOf("standard" to "Standard 1K (${qualityMultText("lite", "standard")})")
+                            listOf("standard" to Loc.en("Standard 1K (${qualityMultText(")lite", "standard")})")
                         } else listOf(
-                                "standard" to "Standard 1K (${qualityMultText(st.imageModel, "standard")})",
-                                "hd" to "HD 2K (${qualityMultText(st.imageModel, "hd")})",
-                                "ultra" to "Ultra 4K (${qualityMultText(st.imageModel, "ultra")})")
+                                "standard" to Loc.en("Standard 1K (${qualityMultText(st.imageModel, ")standard")})",
+                                "hd" to Loc.en("HD 2K (${qualityMultText(st.imageModel, ")hd")})",
+                                "ultra" to Loc.en("Ultra 4K (${qualityMultText(st.imageModel, ")ultra")})")
                         DockBox(L("الجودة", "Quality"), qs.firstOrNull { it.first == st.imageQuality }?.second ?: st.imageQuality, qs) { q -> val need = needImage(if (q == "ultra") "ultra" else if (q == "hd") "hd" else "standard"); if (locked(need)) PayGate.show = true else st.imageQuality = q }
                     }
                 }
@@ -623,7 +623,7 @@ internal val WEB_PRESET_RATIO = mapOf(
             "voice" -> L("استوديو الصوت", "Voice studio") to (if (st.voiceTier == "pro") "Pro" else "Core")
             "model" -> (if (type == "voice") L("مستوى الصوت", "Voice tier") else if (img) L("نموذج توليد الصور", "Image Model") else L("نموذج الفيديو", "Video Model")) to ""
             "quality" -> (if (img) L("دقة وجودة الصورة", "Image Quality") else L("دقة وجودة الفيديو", "Video Quality")) to (if (img) "" else if (st.videoModel == "veo") "720p" else st.videoRes)
-            "duration" -> L("مدة الفيديو", "Video Duration") to (st.videoDur + if (Lang.en) " s" else " ث")
+            "duration" -> L("مدة الفيديو", "Video Duration") to (st.videoDur + Loc.pick(" ث", " s"))
             else -> (if (img) L("أبعاد ونسب الصورة", "Image Aspect Ratio") else L("أبعاد كادر الفيديو", "Video Aspect Ratio")) to (if (img) st.aspect else st.videoAspect) }
         Row(Modifier.padding(horizontal = 2.dp).padding(bottom = 6.dp).fillMaxWidth().border(width = 0.dp, color = androidx.compose.ui.graphics.Color.Transparent), verticalAlignment = Alignment.CenterVertically) {
             val head = when (kind) {
@@ -696,7 +696,7 @@ internal val WEB_PRESET_RATIO = mapOf(
                 SiteCard(sel == "standard", { st.imageQuality = "standard"; done() }) {
                     SiteMark("1K", sel == "standard")
                     Column(Modifier.weight(1f)) {
-                        Text("Standard 1K (1024×1024)", color = if (sel == "standard") MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text(Loc.en("Standard 1K (1024×1024)"), color = if (sel == "standard") MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         Text(L("دقة قياسية سريعة وخفيفة (${stdN}x)", "Standard fast 1024px (${stdN}x)"), color = if (sel == "standard") MaterialTheme.colorScheme.background.copy(alpha = .75f) else Muted, fontSize = 11.sp)
                     }
                     if (sel == "standard") Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.background)
@@ -726,7 +726,7 @@ internal val WEB_PRESET_RATIO = mapOf(
                     SiteCard(sel == "ultra", { val need = needImage("ultra"); if (locked(need)) PayGate.show = true else { st.imageQuality = "ultra"; done() } }, Modifier.padding(top = 8.dp)) {
                         SiteMark("4K", sel == "ultra")
                         Column(Modifier.weight(1f)) {
-                            Text("Ultra 4K", color = if (sel == "ultra") MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text(Loc.en("Ultra 4K"), color = if (sel == "ultra") MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                             Text(L("أعلى دقة سينمائية فائقة (${ultraN}x)", "Maximum cinematic detail (${ultraN}x)"), color = if (sel == "ultra") MaterialTheme.colorScheme.background.copy(alpha = .75f) else Muted, fontSize = 11.sp)
                         }
                         if (sel == "ultra") Icon(Icons.Outlined.Check, null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.background)
@@ -754,7 +754,7 @@ internal val WEB_PRESET_RATIO = mapOf(
                         val on = st.videoDur == d
                         Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (on) Ink else Field).border(1.dp, if (on) Ink else Line, RoundedCornerShape(16.dp)).clickable { val sec = videoSecs(d) ?: run { PayGate.show = true; return@clickable }; val need = needVideo(sec, st.videoRes, st.videoModel); if (locked(need)) PayGate.show = true else { st.videoDur = d; done() } }.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(d, color = if (on) MaterialTheme.colorScheme.background else Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp, fontFamily = FontFamily.Monospace)
-                            Text(if (Lang.en) "seconds" else "ثوانٍ", color = if (on) MaterialTheme.colorScheme.background.copy(alpha = .8f) else Muted, fontSize = 10.sp)
+                            Text(Loc.pick("ثوانٍ", "seconds"), color = if (on) MaterialTheme.colorScheme.background.copy(alpha = .8f) else Muted, fontSize = 10.sp)
                         }
                     }
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -888,7 +888,7 @@ internal val WEB_PRESET_RATIO = mapOf(
         Text(L("ترقية إلى ", "Upgrade to ") + TIER_NAME[tier], fontSize = 10.sp, color = Muted) } }
 
 /** Rotating composer placeholders, same lines as the website chatTypeConfig. */
-fun boxPhrases(type: String): List<String> = if (Lang.en) when (type) {
+fun boxPhrases(type: String): List<String> = if (!Lang.rtl) when (type) {
     "image" -> listOf("Describe the cinematic scene, the light, and the angle…", "Design a poster, a logo, or a 3D character…", "Turn the idea into a 4K picture…", "Write the picture and the image engine will make it…")
     "video" -> listOf("Describe the camera move, the scene, and the light…", "Make a cinematic or ad clip…", "Move characters and stage the shot…", "Write the shot and the video director will make it…")
     "voice" -> listOf("Write the radio line or the podcast…", "A clean Arabic voiceover…", "Match the tone and the feeling…", "Write what you want said and I’ll voice it…")
@@ -914,10 +914,10 @@ fun boxPhrases(type: String): List<String> = if (Lang.en) when (type) {
     var err by remember { mutableStateOf(false) }
     if (!preview) LaunchedEffect(Unit) { runCatching { card = Backend.pricingCard() }.onFailure { err = true } }
     fun num(v: Double): String { val r = Math.round(v * 10000.0) / 10000.0; return if (r % 1.0 == 0.0) r.toLong().toString() else r.toBigDecimal().stripTrailingZeros().toPlainString() }
-    fun ptsTxt(v: Double, unit: String = "") = (if (Lang.en) "${num(v)} pts" else "${num(v)} نقطة") + unit
+    fun ptsTxt(v: Double, unit: String = "") = (Loc.pick("${num(v)} نقطة", "${num(v)} pts")) + unit
     fun naje(key: String) = key.split('-').joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
     fun resLabel(k: String) = if (k == "4k") "4K" else k.uppercase().replace("P", "p")
-    val sections = remember(card, Lang.en) {
+    val sections = remember(card, !Lang.rtl) {
         val c = card ?: return@remember emptyList<Pair<String, List<Pair<String, String>>>>()
         val out = mutableListOf<Pair<String, List<Pair<String, String>>>>()
         if (c.optBoolean("legacy")) {
@@ -962,7 +962,7 @@ fun boxPhrases(type: String): List<String> = if (Lang.en) when (type) {
                     rows.forEach { (l, v) -> Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                         Text(l, Modifier.weight(1f), color = Ink, fontSize = 14.sp); Text(v, color = Muted, fontSize = 14.sp) } }
                 }
-                Text(L("كل مهمة بتتحاسب حسب تكلفتها الفعلية بالتقريب لأقرب 0.01 نقطة.", card?.optString("note")?.ifBlank { null } ?: "Every job is charged from its exact measured cost, rounded up to 0.01 point."),
+                Text(L("كل مهمة بتتحاسب حسب تكلفتها الفعلية بالتقريب لأقرب 0.01 نقطة.", card?.optString("note")?.ifBlank { null } ?: Loc.en("Every job is charged from its exact measured cost, rounded up to 0.01 point.")),
                     color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp))
             }
         }

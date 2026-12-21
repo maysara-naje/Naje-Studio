@@ -102,6 +102,6 @@ object Headshot {
         } }
     if (bmp != null) Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Headshot.STYLES.forEach { s -> FilterChip(style == s, { scope.launch { busy = true; val base = original ?: bmp; val g = withContext(Dispatchers.Default) { Headshot.grade(base, s) }
-            if (original == null) original = base; commit(g, cv.optBoolean("photoEnhanced"), s); busy = false } }, { Text(WebData.t(ctx, "cv.photoStyle.$s", if (Lang.en) "Natural" else "طبيعي")) }) } }
+            if (original == null) original = base; commit(g, cv.optBoolean("photoEnhanced"), s); busy = false } }, { Text(WebData.t(ctx, "cv.photoStyle.$s", Loc.pick("طبيعي", "Natural"))) }) } }
     Text(WebData.t(ctx, "cv.photo.local"), fontSize = 11.sp, color = Muted.copy(alpha = .7f))
 }

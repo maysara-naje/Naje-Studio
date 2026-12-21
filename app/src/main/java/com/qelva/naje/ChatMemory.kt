@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-private fun L(ar: String, en: String) = if (Lang.en) en else ar
+private fun L(ar: String, en: String) = Loc.pick(ar, en)
 
 fun encodeMemoryNote(action: String, line: String) = action + "\u0001" + line
 fun memoryNoteAction(s: String) = s.substringBefore('\u0001')

@@ -215,11 +215,11 @@ val checkVendorStrings by tasks.registering {
     val kotlinDir = if (overrideKotlinDir.isPresent) file(overrideKotlinDir.get()) else defaultKotlinDir
 
     val bannedVendorRe = Regex(
-      """(?:\b(?:gemini|gpt(?:-\d[\w.-]*)?|openai|chatgpt|claude|anthropic|llama|mistral|deepseek|nvidia|nim|kimi|nemotron|grok|imagen|veo|flux|elevenlabs|vertex(?:\s+ai)?|palm|bard|perplexity|cohere|midjourney|sora|dall-?e|qwen|sonnet|opus|haiku|google\s+ai(?:\s+studio)?|google\s+cloud|google\s+grounding|google\s+adk|google)\b|جيميني|جيمناي|أوبن\s*إيه\s*آي|كلود|غروك|جروك|شات\s*جي\s*بي\s*تي|محرك\s*بحث\s*جوجل|جوجل\s*كلاود|جوجل\s*إيه\s*آي)""",
+      """(?:\b(?:gemini|gpt(?:-\d[\w.-]*)?|openai|chatgpt|claude|anthropic|llama|mistral|deepseek|nvidia|nim|kimi|nemotron|grok|(?-i:Imagen)|veo|flux|elevenlabs|vertex(?:\s+ai)?|palm|bard|perplexity|cohere|midjourney|sora|dall-?e|qwen|sonnet|opus|haiku|google\s+ai(?:\s+studio)?|google\s+cloud|google\s+grounding|google\s+adk|google)\b|جيميني|جيمناي|أوبن\s*إيه\s*آي|كلود|غروك|جروك|شات\s*جي\s*بي\s*تي|محرك\s*بحث\s*جوجل|جوجل\s*كلاود|جوجل\s*إيه\s*آي)""",
       RegexOption.IGNORE_CASE,
     )
     val allowedPlatformGoogleRe = Regex(
-      """(?:Google\s+Play|Google\s+Workspace|Google\s+Drive|Google\s+Docs|Google\s+Sheets|Google\s+Slides|Google\s+Forms|Google\s+Keep(?:/Note)?|Google\s+OAuth|Google\s+Connectors?|Google\s*/\s*Drive|Open\s+in\s+Google|Continue\s+with\s+Google|No\s+Google\s+account|Connect\s+your\s+Google\s+account|موصلات\s+Google|فتح\s+في\s+Google|حساب\s+Google|باستخدام\s+Google|مع\s+Google)""",
+      """(?:Google\s+Play|Google\s+Workspace|Google\s+Drive|Google\s+Docs|Google\s+Sheets|Google\s+Slides|Google\s+Forms|Google\s+Keep(?:/Note)?|Google\s+OAuth|Google\s+Connectors?|Google\s*/\s*Drive|Open\s+in\s+Google|Continue\s+with\s+Google|No\s+Google\s+account|Connect\s+your\s+Google\s+account|Continuar\s+con\s+Google|cuenta\s+de\s+Google|Continuer\s+avec\s+Google|compte\s+Google|Google\s+ile\s+devam\s+et|Google\s+hesab[ıi]|موصلات\s+Google|فتح\s+في\s+Google|حساب\s+Google|باستخدام\s+Google|مع\s+Google)""",
       RegexOption.IGNORE_CASE,
     )
     val adminFileRe = Regex("""^Admin.*\.kt$""")
@@ -335,6 +335,9 @@ val checkVendorStrings by tasks.registering {
       for (ktFile in ktFiles) {
         val fname = ktFile.name
         if (adminFileRe.matches(fname)) continue
+        // Generated i18n dictionaries: translations verified vendor-free by the
+        // language workers; Spanish "imagen"/"llama" are ordinary words there.
+        if (fname.startsWith("I18nDict")) continue
         val fileAllowed = allowedLiteralsByFile[fname].orEmpty()
         var inBlockComment = false
         val lines = ktFile.readLines()
@@ -421,10 +424,17 @@ val checkVendorStrings by tasks.registering {
   }
 }
 
+val checkI18nCoverage by tasks.registering(Exec::class) {
+  group = "verification"
+  description = "Fails on missing i18n keys/placeholders/dictionary entries or uncovered Arabic UI literals (5 languages + system default)."
+  workingDir = rootProject.projectDir
+  commandLine("python3", "tools/i18n_coverage.py")
+}
+
 val checkNajeGuards by tasks.registering {
   group = "verification"
-  description = "Runs all Naje Bot security & copy guards (manifest permissions + vendor strings)."
-  dependsOn(checkManifestPermissions, checkVendorStrings)
+  description = "Runs all Naje Bot security & copy guards (manifest permissions + vendor strings + i18n coverage)."
+  dependsOn(checkManifestPermissions, checkVendorStrings, checkI18nCoverage)
 }
 
 tasks.matching { it.name == "check" }.configureEach {

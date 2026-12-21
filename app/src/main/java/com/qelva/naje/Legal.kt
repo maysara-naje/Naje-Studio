@@ -33,7 +33,7 @@ import org.json.JSONObject
 /** Terms + Privacy text, generated from the website's TermsOfService/PrivacyPolicy pages and i18n packs (tools/legal.ts → assets/legal.json). */
 const val TERMS_VERSION = "2026-07-15"
 private fun legal(ctx: Context, doc: String): List<Pair<String, String>>? = runCatching {
-    val o = JSONObject(ctx.assets.open("legal.json").bufferedReader().readText()).getJSONObject(if (Lang.en) "en" else "ar").getJSONArray(doc)
+    val o = JSONObject(ctx.assets.open("legal.json").bufferedReader().readText()).let { root -> root.optJSONObject(Lang.code) ?: root.getJSONObject("en") }.getJSONArray(doc)
     (0 until o.length()).map { o.getJSONArray(it).let { a -> a.getString(0) to a.getString(1) } }
 }.getOrNull()
 
@@ -97,10 +97,10 @@ object ConsentStore {
 @Composable fun ConsentText(color: Color, onDoc: (String) -> Unit, prefix: String? = null, fontSize: Int = 13) {
     val link = SpanStyle(color = Ink, fontWeight = FontWeight.SemiBold, textDecoration = TextDecoration.Underline)
     val s = buildAnnotatedString {
-        append(prefix ?: if (Lang.en) "I agree to the " else "أوافق على ")
-        withLink(LinkAnnotation.Clickable("terms", TextLinkStyles(link)) { onDoc("terms") }) { append(if (Lang.en) "Terms of Service" else "شروط الخدمة") }
-        append(if (Lang.en) " and the " else " و")
-        withLink(LinkAnnotation.Clickable("privacy", TextLinkStyles(link)) { onDoc("privacy") }) { append(if (Lang.en) "Privacy Policy" else "سياسة الخصوصية") }
+        append(prefix ?: Loc.pick("أوافق على ", "I agree to the "))
+        withLink(LinkAnnotation.Clickable("terms", TextLinkStyles(link)) { onDoc("terms") }) { append(Loc.pick("شروط الخدمة", "Terms of Service")) }
+        append(Loc.pick(" و", " and the "))
+        withLink(LinkAnnotation.Clickable("privacy", TextLinkStyles(link)) { onDoc("privacy") }) { append(Loc.pick("سياسة الخصوصية", "Privacy Policy")) }
     }
     Text(s, color = color, fontSize = fontSize.sp, lineHeight = (fontSize + 8).sp)
 }
@@ -110,14 +110,14 @@ object ConsentStore {
     val hap = androidx.compose.ui.platform.LocalHapticFeedback.current
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).systemBarsPadding().padding(24.dp)) {
         Column(Modifier.align(Alignment.Center).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Tile).padding(24.dp)) {
-            Text(if (Lang.en) "One quick step" else "خطوة صغيرة وبنبلّش", style = MaterialTheme.typography.titleLarge, color = Ink)
+            Text(Loc.pick("خطوة صغيرة وبنبلّش", "One quick step"), style = MaterialTheme.typography.titleLarge, color = Ink)
             InkAccent(Modifier.padding(top = 6.dp).size(56.dp, 10.dp))
             Spacer(Modifier.height(12.dp))
-            ConsentText(Muted, { doc = it }, prefix = if (Lang.en) "To continue, please agree to the " else "للمتابعة، وافق على ", fontSize = 15)
+            ConsentText(Muted, { doc = it }, prefix = Loc.pick("للمتابعة، وافق على ", "To continue, please agree to the "), fontSize = 15)
             Spacer(Modifier.height(20.dp))
             Button({ hap.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onAccepted() },
                 Modifier.fillMaxWidth().height(52.dp).pressScale(), shape = RoundedCornerShape(26.dp)) {
-                Text(if (Lang.en) "Agree and continue" else "أوافق وأكمل", fontWeight = FontWeight.SemiBold) }
+                Text(Loc.pick("أوافق وأكمل", "Agree and continue"), fontWeight = FontWeight.SemiBold) }
         }
     }
     doc?.let { LegalSheet(it) { doc = null } }
@@ -126,10 +126,10 @@ object ConsentStore {
 /** Terms / Privacy in a bottom sheet (welcome screen + light consent). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun LegalSheet(doc: String, onClose: () -> Unit) {
-    val ctx = LocalContext.current; val blocks = remember(doc, Lang.en) { legal(ctx, doc) }
+    val ctx = LocalContext.current; val blocks = remember(doc, !Lang.rtl) { legal(ctx, doc) }
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Tile) {
         if (blocks == null || blocks.isEmpty()) {
-            Text(if (Lang.en) "Couldn't load the text, try again" else "تعذّر تحميل النص، جرّب من جديد",
+            Text(Loc.pick("تعذّر تحميل النص، جرّب من جديد", "Couldn't load the text, try again"),
                 color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(24.dp))
         } else {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 640.dp), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 32.dp)) { items(blocks) { (t, x) -> LegalBlock(t, x) } }
@@ -139,13 +139,13 @@ object ConsentStore {
 
 /** In-app reader for Settings → Terms / Privacy. */
 @Composable fun LegalReader(doc: String, onClose: () -> Unit) = Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
-    val ctx = LocalContext.current; val blocks = remember(doc, Lang.en) { legal(ctx, doc) }
+    val ctx = LocalContext.current; val blocks = remember(doc, !Lang.rtl) { legal(ctx, doc) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.systemBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(8.dp)) { IconButton(onClose) { Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8)) } }
             if (blocks == null || blocks.isEmpty()) {
                 Text(
-                    if (Lang.en) "Couldn't load the text, try again" else "تعذّر تحميل النص، جرّب من جديد",
+                    Loc.pick("تعذّر تحميل النص، جرّب من جديد", "Couldn't load the text, try again"),
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
                 )

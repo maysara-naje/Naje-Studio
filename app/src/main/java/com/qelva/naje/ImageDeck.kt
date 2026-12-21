@@ -216,7 +216,7 @@ internal suspend fun deckSaveToDownloads(ctx: android.content.Context, u: String
         }
         Row(Modifier.padding(top = 6.dp, start = 6.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Collections, null, Modifier.size(15.dp), tint = Muted); Spacer(Modifier.width(6.dp))
-            Text(if (Lang.en) "$n images" else "$n " + (if (n in 3..10) "صور" else "صورة"), fontSize = 12.sp, color = Muted)
+            Text(Loc.pick("$n ", "$n images") + (if (n in 3..10) "صور" else "صورة"), fontSize = 12.sp, color = Muted)
             Spacer(Modifier.width(10.dp))
             repeat(minOf(n, 8)) { i -> val on = i == top % 8
                 val w by animateDpAsState(if (on) 14.dp else 5.dp, spring(dampingRatio = .6f), label = "dot")
@@ -249,23 +249,23 @@ internal suspend fun deckSaveToDownloads(ctx: android.content.Context, u: String
                             Intent.createChooser(
                                 Intent(Intent.ACTION_SEND).setType(cached.second).putExtra(Intent.EXTRA_STREAM, uri)
                                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                                if (Lang.en) "Share" else "مشاركة",
+                                Loc.pick("مشاركة", "Share"),
                             ),
                         )
-                    }.onFailure { toast(if (Lang.en) "Couldn't share this image" else "تعذّر مشاركة الصورة") }
+                    }.onFailure { toast(Loc.pick("تعذّر مشاركة الصورة", "Couldn't share this image")) }
                 } else if (!u.startsWith("data:")) {
                     runCatching {
                         ctx.startActivity(
                             Intent.createChooser(
                                 Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, u),
-                                if (Lang.en) "Share" else "مشاركة",
+                                Loc.pick("مشاركة", "Share"),
                             ),
                         )
-                    }.onFailure { toast(if (Lang.en) "Couldn't share this image" else "تعذّر مشاركة الصورة") }
+                    }.onFailure { toast(Loc.pick("تعذّر مشاركة الصورة", "Couldn't share this image")) }
                 } else {
                     // A data: URL that can't be materialized must never be shared as raw
                     // Base64 text (useless to the recipient, risks TransactionTooLarge).
-                    toast(if (Lang.en) "Couldn't share this image" else "تعذّر مشاركة الصورة")
+                    toast(Loc.pick("تعذّر مشاركة الصورة", "Couldn't share this image"))
                 }
             } finally {
                 ioBusy = false
@@ -283,7 +283,7 @@ internal suspend fun deckSaveToDownloads(ctx: android.content.Context, u: String
         scope.launch {
             try {
                 val ok = deckSaveToDownloads(ctx, u)
-                toast(if (ok) (if (Lang.en) "Saved to Downloads" else "انحفظ بالتنزيلات") else (if (Lang.en) "Couldn't save this image" else "تعذّر حفظ الصورة"))
+                toast(if (ok) (Loc.pick("انحفظ بالتنزيلات", "Saved to Downloads")) else (Loc.pick("تعذّر حفظ الصورة", "Couldn't save this image")))
             } finally {
                 ioBusy = false
             }
@@ -292,9 +292,9 @@ internal suspend fun deckSaveToDownloads(ctx: android.content.Context, u: String
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(ps, Modifier.fillMaxSize()) { i -> AsyncImage(imageModel(cleanUrls[i], px = 1600, crossfade = false), null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
         Row(Modifier.align(Alignment.TopEnd).systemBarsPadding().padding(8.dp)) {
-            IconButton({ editing = true }) { Icon(Icons.Outlined.Edit, if (Lang.en) "Edit" else "تعديل", tint = Color.White) }
-            IconButton({ saveImage(cleanUrls[ps.currentPage]) }, enabled = !ioBusy) { Icon(Icons.Outlined.Download, if (Lang.en) "Save" else "حفظ", tint = Color.White) }
-            IconButton({ shareImage(cleanUrls[ps.currentPage]) }, enabled = !ioBusy) { Icon(Icons.Outlined.Share, if (Lang.en) "Share" else "مشاركة", tint = Color.White) }
+            IconButton({ editing = true }) { Icon(Icons.Outlined.Edit, Loc.pick("تعديل", "Edit"), tint = Color.White) }
+            IconButton({ saveImage(cleanUrls[ps.currentPage]) }, enabled = !ioBusy) { Icon(Icons.Outlined.Download, Loc.pick("حفظ", "Save"), tint = Color.White) }
+            IconButton({ shareImage(cleanUrls[ps.currentPage]) }, enabled = !ioBusy) { Icon(Icons.Outlined.Share, Loc.pick("مشاركة", "Share"), tint = Color.White) }
             IconButton(dismiss) { Icon(Icons.Outlined.Close, null, tint = Color.White) } }
         Text("${ps.currentPage + 1} / ${cleanUrls.size}", Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(16.dp), color = Color.White, fontSize = 13.sp)
     }

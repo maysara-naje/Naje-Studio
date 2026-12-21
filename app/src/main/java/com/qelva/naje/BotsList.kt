@@ -43,7 +43,7 @@ fun BotsListScreen(preview: Boolean, onClose: () -> Unit, onOpen: (Bot) -> Unit,
     }
     val bg = Color(0xFFF4F4F4)
     val shown = bots.filter { query.isBlank() || it.name.contains(query, true) }
-    val fmt = remember { SimpleDateFormat("d MMMM", Locale.getDefault()) }
+    val fmt = remember(Lang.code) { SimpleDateFormat("d MMMM", Lang.locale) }
     Column(Modifier.fillMaxSize().background(bg)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = W.ink) }
@@ -51,7 +51,7 @@ fun BotsListScreen(preview: Boolean, onClose: () -> Unit, onOpen: (Bot) -> Unit,
                 if (searching) {
                     BasicTextField(query, { query = it }, singleLine = true, textStyle = TextStyle(color = W.ink, fontSize = 17.sp, textAlign = TextAlign.Center), modifier = Modifier.fillMaxWidth())
                 } else {
-                    Text(if (Lang.en) "Your Assistant" else "مساعدك", color = W.ink, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    Text(Loc.pick("مساعدك", "Your Assistant"), color = W.ink, fontSize = 18.sp, fontWeight = FontWeight.Medium)
                 }
             }
             IconButton(onClick = { searching = !searching; if (!searching) query = "" }) { Icon(Icons.Outlined.Search, null, tint = W.ink) }
@@ -91,7 +91,7 @@ fun BotsListScreen(preview: Boolean, onClose: () -> Unit, onOpen: (Bot) -> Unit,
                     }
                     Spacer(Modifier.height(36.dp))
                     Row(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 24.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (Lang.en) "New section" else "قسم جديد", color = W.muted, fontSize = 15.sp)
+                        Text(Loc.pick("قسم جديد", "New section"), color = W.muted, fontSize = 15.sp)
                         Icon(if (open) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowUp, null, tint = W.muted, modifier = Modifier.size(20.dp))
                     }
                 }
@@ -122,7 +122,7 @@ fun BotsDrawerButton(onClick: () -> Unit) = SystemFontTheme {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.AutoAwesome, null, tint = W.ink, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
-        Text(if (Lang.en) "Your Assistant" else "مساعدك", color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(Loc.pick("مساعدك", "Your Assistant"), color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
     }
 }
 

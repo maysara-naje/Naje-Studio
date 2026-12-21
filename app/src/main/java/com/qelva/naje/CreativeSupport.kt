@@ -166,10 +166,10 @@ internal fun messageForRedeemResult(res: JSONObject, en: Boolean): String {
     }
     if (added != null) {
         val n = if (added % 1.0 == 0.0) added.toInt().toString() else added.toString()
-        return if (en) "Code accepted. $n points added." else "تم قبول الكود. انضافت $n نقطة."
+        return Loc.pick("تم قبول الكود. انضافت $n نقطة.", "Code accepted. $n points added.")
     }
     if (res.optBoolean("ok", true) || res.optBoolean("redeemed", false)) {
-        return if (en) "Code accepted." else "تم قبول الكود."
+        return Loc.pick("تم قبول الكود.", "Code accepted.")
     }
-    return if (en) "Could not redeem this code." else "ما قدرنا نستخدم هاد الكود."
+    return Loc.pick("ما قدرنا نستخدم هاد الكود.", "Could not redeem this code.")
 }

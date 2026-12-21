@@ -103,6 +103,9 @@ enum class Tab(private val k: Int) { Chat(R.string.s_4447dd0d), Studios(R.string
 class MainActivity : ComponentActivity() {
     private var skipEntry = false
     override fun attachBaseContext(base: android.content.Context) { L10n.adopt(base); super.attachBaseContext(L10n.wrap(base)) }
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig); L10n.onSystemConfigurationChanged(this)
+    }
 
     /** Every time the app comes to the front: wake the server (and refresh the sign-in token) before the first message. */
     override fun onStart() { super.onStart(); if (!BuildConfig.DEBUG || intent?.getBooleanExtra("preview", false) != true) Backend.warm() }
@@ -226,7 +229,7 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
         life.addObserver(obs)
         onDispose { life.removeObserver(obs) }
     }
-    CompositionLocalProvider(LocalLayoutDirection provides (if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl), LocalStill provides preview) {
+    CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection, LocalStill provides preview) {
         val scheme = if (dark) DarkC else LightC
         MaterialTheme(colorScheme = scheme, typography = NajeType) {
             val sysDensity = LocalDensity.current
@@ -626,7 +629,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             Text(label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (sub.isNotBlank()) Text(sub, color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
-        if (onClick != null) Icon(if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = W.muted)
+        if (onClick != null) Icon(if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = W.muted)
     }
 
 @Composable fun DrawerLine(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean = false, onClick: () -> Unit) =
@@ -661,42 +664,40 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
 }
 
 fun webSample(screen: String?, type: String): List<Msg> = when {
-    screen == "insufficient" -> listOf(Msg("user", if (Lang.en) "Make me a full brand identity for my bakery" else "اعملي هوية كاملة لمخبزي"), Insufficient(14.0, 3.5, true, false, 0.0, null, "brand", "", "").toMsg())
+    screen == "insufficient" -> listOf(Msg("user", Loc.pick("اعملي هوية كاملة لمخبزي", "Make me a full brand identity for my bakery")), Insufficient(14.0, 3.5, true, false, 0.0, null, "brand", "", "").toMsg())
     screen == "quote" || screen == "reply" || screen == "react" -> sampleChat()
     // Agent tool UI preview: one short exchange so the transcript section is visible with mocked flags.
     screen == "agent-tools" -> listOf(
-        Msg("user", if (Lang.en) "Add an Arabic menu page and check the build" else "أضف صفحة قائمة عربية وتأكد من البناء"),
-        Msg("assistant", if (Lang.en) "I read the project, edited two files, and started the build." else "قرأت المشروع، عدّلت ملفين، وبلّشت البناء."),
+        Msg("user", Loc.pick("أضف صفحة قائمة عربية وتأكد من البناء", "Add an Arabic menu page and check the build")),
+        Msg("assistant", Loc.pick("قرأت المشروع، عدّلت ملفين، وبلّشت البناء.", "I read the project, edited two files, and started the build.")),
     )
     // Debug preview (owner-notes-1120 port E2E): v7 thinking timeline + a 3D naje-stage running on the web's stageDoc runtime.
     screen == "stage" -> listOf(Msg("user", "حوّل هذا المفهوم إلى مختبر تفاعلي حي بالمعادلات والتجربة المباشرة: البندول البسيط"),
         Msg("assistant", "هاد مختبر البندول: غيّر طول الخيط وشوف الزمن الدوري كيف بيتغيّر.\n\n```naje-stage\n<!doctype html><html><head><title>مختبر البندول ثلاثي الأبعاد</title><style>body{margin:0;font-family:sans-serif}#c{height:260px}.bar{display:flex;gap:8px;padding:10px;align-items:center}button{padding:8px 14px;border-radius:12px;border:1px solid #ddd;background:#fff}</style></head><body><div id=\"c\"></div><div class=\"bar\"><button id=\"b\">طول الخيط +</button><span id=\"o\"></span><button id=\"t\">تحقق</button></div><script type=\"module\">import * as THREE from 'three';var el=document.getElementById('c');var r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setSize(el.clientWidth,260);el.appendChild(r.domElement);var s=new THREE.Scene();var cam=new THREE.PerspectiveCamera(45,el.clientWidth/260,0.1,100);cam.position.set(0,0,9);s.add(new THREE.AmbientLight(0xffffff,0.6));var dl=new THREE.DirectionalLight(0xffffff,1);dl.position.set(3,5,5);s.add(dl);var L=3;var piv=new THREE.Group();piv.position.y=2.5;s.add(piv);var rod=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,1,8),new THREE.MeshStandardMaterial({color:0x52525b}));var bob=new THREE.Mesh(new THREE.SphereGeometry(0.35,32,16),new THREE.MeshStandardMaterial({color:0xd97757}));piv.add(rod);piv.add(bob);function setL(){rod.scale.y=L;rod.position.y=-L/2;bob.position.y=-L;document.getElementById('o').textContent='L = '+L.toFixed(1)+' m · T = '+(2*Math.PI*Math.sqrt(L/9.81)).toFixed(2)+' s';}setL();document.getElementById('b').onclick=function(){L=L>=4?1:L+0.5;setL();try{naje.save('L',L)}catch(e){}};document.getElementById('t').onclick=function(){naje.toast('T = 2π√(L/g) ✓')};var t0=performance.now();function loop(t){var w=Math.sqrt(9.81/L);piv.rotation.z=0.5*Math.cos(w*(t-t0)/1000);r.render(s,cam);requestAnimationFrame(loop);}requestAnimationFrame(loop);</script></body></html>\n```\n\nكل ما طوّلت الخيط، بيبطّأ التأرجح.", thought = "### فهم الطلب\nبدّه مختبر تفاعلي للبندول البسيط مع المعادلة.\n\n**بناء المشهد**\nمشهد **ثلاثي الأبعاد** بخيط وكرة، وزر يغيّر الطول.\n\n**التحقق**\nالزمن الدوري \$T = 2\\pi\\sqrt{L/g}$ يتحدّث مع كل طول.", thinkMs = 6400))
     // Campaign previews (sample data, preview banner shown): thinking timeline, cost receipt, reaction-only reply.
-    screen == "thinking-open" || screen == "receipt-open" -> listOf(Msg("user", if (Lang.en) "Compare the three cheapest flights to Amman next Friday" else "قارنلي أرخص تلات رحلات لعمّان الجمعة الجاي"),
-        Msg("assistant", if (Lang.en) "Here are the three options, cheapest first." else "هاي الخيارات التلاتة، من الأرخص للأغلى.", thought = if (Lang.en) "Checked prices on two sources and kept the direct flights first." else "قارنت الأسعار من مصدرين وقدّمت الرحلات المباشرة.",
-            steps = listOf(Step(if (Lang.en) "Search fares" else "البحث عن الأسعار", emptyList(), "done"), Step(if (Lang.en) "Compare and sort" else "المقارنة والترتيب", emptyList(), "done")),
+    screen == "thinking-open" || screen == "receipt-open" -> listOf(Msg("user", Loc.pick("قارنلي أرخص تلات رحلات لعمّان الجمعة الجاي", "Compare the three cheapest flights to Amman next Friday")),
+        Msg("assistant", Loc.pick("هاي الخيارات التلاتة، من الأرخص للأغلى.", "Here are the three options, cheapest first."), thought = Loc.pick("قارنت الأسعار من مصدرين وقدّمت الرحلات المباشرة.", "Checked prices on two sources and kept the direct flights first."),
+            steps = listOf(Step(Loc.pick("البحث عن الأسعار", "Search fares"), emptyList(), "done"), Step(Loc.pick("المقارنة والترتيب", "Compare and sort"), emptyList(), "done")),
             thinkMs = 8200, searches = 2, cost = 3.4, tokIn = 5120, tokOut = 860, balanceAfter = 182.6))
-    screen == "clarify" -> listOf(Msg("user", if (Lang.en) "Make me a launch video for my coffee shop" else "بدي فيديو إطلاق لمحل القهوة تبعي"),
-        Msg("assistant", "", "clarify", proposal = org.json.JSONObject().put("questions", org.json.JSONArray(if (Lang.en)
-            """[{"question":"Where will it be posted?","options":["Instagram Reels","TikTok","YouTube"],"multi":true,"defaultOption":"Instagram Reels"},{"question":"How long?","options":["15 seconds","30 seconds"],"defaultOption":"15 seconds"},{"question":"What mood?","options":["Calm and warm","Fast and energetic"],"defaultOption":"Calm and warm"}]"""
-            else """[{"question":"وين رح تنشره؟","options":["ريلز إنستغرام","تيك توك","يوتيوب"],"multi":true,"defaultOption":"ريلز إنستغرام"},{"question":"قديش طوله؟","options":["15 ثانية","30 ثانية"],"defaultOption":"15 ثانية"},{"question":"شو الجو العام؟","options":["هادي ودافي","سريع وحماسي"],"defaultOption":"هادي ودافي"}]"""))))
+    screen == "clarify" -> listOf(Msg("user", Loc.pick("بدي فيديو إطلاق لمحل القهوة تبعي", "Make me a launch video for my coffee shop")),
+        Msg("assistant", "", "clarify", proposal = org.json.JSONObject().put("questions", org.json.JSONArray(Loc.pick("""[{"question":"وين رح تنشره؟","options":["ريلز إنستغرام","تيك توك","يوتيوب"],"multi":true,"defaultOption":"ريلز إنستغرام"},{"question":"قديش طوله؟","options":["15 ثانية","30 ثانية"],"defaultOption":"15 ثانية"},{"question":"شو الجو العام؟","options":["هادي ودافي","سريع وحماسي"],"defaultOption":"هادي ودافي"}]""", """[{"question":"Where will it be posted?","options":["Instagram Reels","TikTok","YouTube"],"multi":true,"defaultOption":"Instagram Reels"},{"question":"How long?","options":["15 seconds","30 seconds"],"defaultOption":"15 seconds"},{"question":"What mood?","options":["Calm and warm","Fast and energetic"],"defaultOption":"Calm and warm"}]""")))))
     screen == "proposal" -> { if (Billing.wallet.value == null) Billing.wallet.value = previewWallet(); sampleChat().take(2) }
-    screen == "react-only" -> sampleChat().take(2) + Msg("user", if (Lang.en) "Okay, take your time" else "تمام براحتك")
+    screen == "react-only" -> sampleChat().take(2) + Msg("user", Loc.pick("تمام براحتك", "Okay, take your time"))
     screen == "steer" -> sampleChat().let { it.mapIndexed { i, m -> if (i == 2 && m.role == "user") m.copy(quote = it[1].text.take(140), quoteId = it[1].id) else m } }
-    screen == "deck" -> listOf(Msg("user", if (Lang.en) "Four product shots of the perfume bottle, different moods" else "أربع لقطات لزجاجة العطر بأجواء مختلفة"), Msg("assistant", if (Lang.en) "Here are four takes. Swipe the stack to flip through them." else "هاي أربع لقطات. اسحب الكومة لتقلّب بينهم.", media = listOf("file:///android_asset/templates/botanical_illustration.webp", "file:///android_asset/templates/cyberpunk_avatar.webp", "file:///android_asset/templates/monstera_l_2x.webp", "file:///android_asset/templates/desert_western.webp")))
-    screen == "deck-user" -> listOf(Msg("user", if (Lang.en) "Merge these three into one cohesive campaign look" else "ادمج هالتلات صور بهوية حملة وحدة", media = listOf("file:///android_asset/templates/80s_music_video.webp", "file:///android_asset/templates/8bit_adventure_2.webp", "file:///android_asset/templates/360_photo_booth.webp")), Msg("assistant", if (Lang.en) "On it. I'll keep the lighting of the second shot." else "تمام، رح أعتمد إضاءة الصورة التانية."))
+    screen == "deck" -> listOf(Msg("user", Loc.pick("أربع لقطات لزجاجة العطر بأجواء مختلفة", "Four product shots of the perfume bottle, different moods")), Msg("assistant", Loc.pick("هاي أربع لقطات. اسحب الكومة لتقلّب بينهم.", "Here are four takes. Swipe the stack to flip through them."), media = listOf("file:///android_asset/templates/botanical_illustration.webp", "file:///android_asset/templates/cyberpunk_avatar.webp", "file:///android_asset/templates/monstera_l_2x.webp", "file:///android_asset/templates/desert_western.webp")))
+    screen == "deck-user" -> listOf(Msg("user", Loc.pick("ادمج هالتلات صور بهوية حملة وحدة", "Merge these three into one cohesive campaign look"), media = listOf("file:///android_asset/templates/80s_music_video.webp", "file:///android_asset/templates/8bit_adventure_2.webp", "file:///android_asset/templates/360_photo_booth.webp")), Msg("assistant", Loc.pick("تمام، رح أعتمد إضاءة الصورة التانية.", "On it. I'll keep the lighting of the second shot.")))
     screen == "inpaint" || screen == "imageedit" -> listOf(Msg("user", tr(R.string.s_7b958545)), Msg("assistant", tr(R.string.s_a45eaff2), media = listOf("https://example.com/sample.png")))
-    screen == "uipreview" -> listOf(Msg("user", tr(R.string.s_c1b854af)), Msg("assistant", if (Lang.en) "Sample: here is the page.\n```html\n<html><body style=\"font-family:sans-serif;padding:24px;background:#fafafa\"><h1>Hara Coffee</h1><p>Specialty roastery in Nablus</p><button style=\"padding:12px 20px;border-radius:12px;background:#09090b;color:#fff;border:0\">Order now</button></body></html>\n```" else "عيّنة: هاي الواجهة.\n```html\n<html dir=rtl><body style=\"font-family:sans-serif;padding:24px;background:#fafafa\"><h1>قهوة الحارة</h1><p>محمصة مختصة بنابلس</p><button style=\"padding:12px 20px;border-radius:12px;background:#09090b;color:#fff;border:0\">اطلب الآن</button></body></html>\n```", thought = tr(R.string.s_6c828226)))
+    screen == "uipreview" -> listOf(Msg("user", tr(R.string.s_c1b854af)), Msg("assistant", Loc.pick("عيّنة: هاي الواجهة.\n```html\n<html dir=rtl><body style=\"font-family:sans-serif;padding:24px;background:#fafafa\"><h1>قهوة الحارة</h1><p>محمصة مختصة بنابلس</p><button style=\"padding:12px 20px;border-radius:12px;background:#09090b;color:#fff;border:0\">اطلب الآن</button></body></html>\n```", "Sample: here is the page.\n```html\n<html><body style=\"font-family:sans-serif;padding:24px;background:#fafafa\"><h1>Hara Coffee</h1><p>Specialty roastery in Nablus</p><button style=\"padding:12px 20px;border-radius:12px;background:#09090b;color:#fff;border:0\">Order now</button></body></html>\n```"), thought = tr(R.string.s_6c828226)))
     // Real model output (captured from Vertex with the server's own system prompt; debug assets only) to judge reply rendering.
-    screen == "rich" -> { val l = if (Lang.en) "en" else "ar"; val md = runCatching { L10n.res.assets.open("preview/rich_$l.md").bufferedReader().readText() }.getOrDefault("")
-        listOf(Msg("user", if (Lang.en) "Briefly compare React Native and Flutter for a small shop app in a 4-row table, then give a short Kotlin snippet for an add-to-cart button" else "قارن باختصار بين React Native و Flutter لمتجر صغير في جدول من 4 صفوف، ثم أعطني مثال كود Kotlin قصير لزر إضافة للسلة"), Msg("assistant", md.lines().filterNot { it.startsWith("The user provided project") }.joinToString("\n").trim())) }
+    screen == "rich" -> { val l = Lang.serverCode; val md = runCatching { L10n.res.assets.open("preview/rich_$l.md").bufferedReader().readText() }.getOrDefault("")
+        listOf(Msg("user", Loc.pick("قارن باختصار بين React Native و Flutter لمتجر صغير في جدول من 4 صفوف، ثم أعطني مثال كود Kotlin قصير لزر إضافة للسلة", "Briefly compare React Native and Flutter for a small shop app in a 4-row table, then give a short Kotlin snippet for an add-to-cart button")), Msg("assistant", md.lines().filterNot { it.startsWith("The user provided project") }.joinToString("\n").trim())) }
     screen == "trace" -> listOf(Msg("user", tr(R.string.tr_q)), Msg("assistant", "", steps = listOf(Step(tr(R.string.tr_s1), listOf("decide · text.max"), "done"),
         Step(tr(R.string.tr_s2), listOf("generate · stream"), "done", tr(R.string.tr_s2o)), Step(tr(R.string.ct_continue, 2), emptyList(), "done"), Step(tr(R.string.ct_sandbox), listOf("ui/sandbox-validate"), "running"), Step(tr(R.string.tr_s5), emptyList(), "pending"))))
     screen == "thinking" -> listOf(Msg("user", tr(R.string.s_6c849365)))
     screen == "routed" -> listOf(Msg("user", tr(R.string.s_1d3d4e69)), Msg("assistant", tr(R.string.s_81eea76a), steps = listOf(Step("ناجي اختار: صورة · ${IMAGE_MODELS.firstOrNull { it.id == "spectra" }?.label ?: "Naje Imagine"} · HD · 4:5", emptyList(), "done"))))
     screen == "videoredirect" -> listOf(Msg("user", tr(R.string.s_d5d38cce)), Msg("assistant", tr(R.string.s_5e5a6b25), videoPrompt = tr(R.string.s_d5d38cce)))
-    (screen == "msgmenu" || screen == "msgcost" || screen == "convsheet") && type == "text" -> listOf(Msg("user", if (Lang.en) "Hi" else "هلا"),
-        Msg("assistant", if (Lang.en) "Hi! I'm \"Naje\", here to help with any engineering, creative or technical idea you have.\n\nHow can I help you today?" else "أهلاً بك! أنا \"ناجي\"، معك هنا لمساعدتك في أي فكرة هندسية، إبداعية، أو تقنية تخطر ببالك.\n\nكيف يمكنني أن أخدمك اليوم؟", remoteId = "preview-1"))
+    (screen == "msgmenu" || screen == "msgcost" || screen == "convsheet") && type == "text" -> listOf(Msg("user", Loc.pick("هلا", "Hi")),
+        Msg("assistant", Loc.pick("أهلاً بك! أنا \"ناجي\"، معك هنا لمساعدتك في أي فكرة هندسية، إبداعية، أو تقنية تخطر ببالك.\n\nكيف يمكنني أن أخدمك اليوم؟", "Hi! I'm \"Naje\", here to help with any engineering, creative or technical idea you have.\n\nHow can I help you today?"), remoteId = "preview-1"))
     screen == "chatreply" && type == "text" -> listOf(Msg("user", tr(R.string.s_6c849365)),
         Msg("assistant", tr(R.string.s_da73a703), steps = listOf(Step(tr(R.string.s_f56daecb), emptyList(), "done"))))
     screen == "chatreply" -> listOf(Msg("user", TYPE_STARTERS[type]?.first()?.prompt ?: ""), Msg("assistant", tr(R.string.s_a45eaff2), steps = listOf(Step(tr(R.string.s_e54198b0), emptyList(), "done"))))
@@ -716,6 +717,22 @@ fun Modifier.ghostIsland(shape: androidx.compose.ui.graphics.Shape, dark: Boolea
         .clip(shape)
         .background(if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
         .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), shape)
+
+/** T-116: unified floating circular header button (Assistant «مساعدك» style): 48dp flat circle,
+ *  dark #212121 fill + #3A3A3A border, light #FFFFFF + hairline border. No shadow, glass or gradient. */
+@Composable
+fun Modifier.floatingCircle(): Modifier = this
+    .size(48.dp)
+    .clip(CircleShape)
+    .background(if (IsDark) Color(0xFF212121) else Color.White)
+    .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), CircleShape)
+
+/** T-116: flat floating pill for compact selectors in headers (same surfaces as the circles). */
+@Composable
+fun Modifier.floatingPill(shape: androidx.compose.ui.graphics.Shape = CircleShape): Modifier = this
+    .clip(shape)
+    .background(if (IsDark) Color(0xFF212121) else Color.White)
+    .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), shape)
 
 @Composable
 fun StudioHeader(
@@ -773,16 +790,16 @@ fun StudioHeader(
                 if (onToggleSidebar != null) {
                     // Ghost header: the toggle is a floating round island (zinc-100 / zinc-900, hairline border, soft shadow).
                     val toggleMod = when {
-                        transparent -> Modifier.ghostIsland(CircleShape, dark)
+                        transparent -> Modifier.floatingCircle()
                         dark -> Modifier.clip(CircleShape).background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), CircleShape)
                         else -> Modifier
                     }
                     Box(toggleMod, contentAlignment = Alignment.Center) {
                         WIconBtn(
-                            icon = if (Lang.en) LuPanelLeft else LuPanelRight,
+                            icon = if (!Lang.rtl) LuPanelLeft else LuPanelRight,
                             desc = tr(R.string.s_426510a4),
-                            size = if (transparent) 38.dp else 36.dp,
-                            glyph = if (transparent) 18.dp else 20.dp,
+                            size = if (transparent) 48.dp else 36.dp,
+                            glyph = if (transparent) 22.dp else 20.dp,
                             tint = toggleTint,
                             onClick = onToggleSidebar,
                         )
@@ -794,7 +811,7 @@ fun StudioHeader(
                     IconButton(onBack, Modifier.size(36.dp).clip(CircleShape)
                         .background(if (dark) Color(0xFF2F2F2F) else Color.Transparent)
                         .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color.Transparent, CircleShape)) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (Lang.en) "Back" else "رجوع", Modifier.size(20.dp), tint = toggleTint)
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, Loc.pick("رجوع", "Back"), Modifier.size(20.dp), tint = toggleTint)
                     }
                 }
 
@@ -866,15 +883,15 @@ fun StudioHeader(
 
             // End: custom actions + notifications (balance lives ONLY in the drawer per standing rule)
             Row(
-                (if (transparent && actionsCapsule) Modifier.ghostIsland(CircleShape, dark).padding(4.dp) else Modifier),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (transparent && actionsCapsule) 2.dp else 4.dp),
+                (if (transparent && actionsCapsule) Modifier else Modifier),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (transparent) 8.dp else 4.dp),
             ) {
                 actions?.invoke(this)
                 if (showNotifications && onNotifications != null) {
                     Box(if (dark) Modifier.clip(CircleShape).background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), CircleShape) else Modifier, contentAlignment = Alignment.Center) {
                         WIconBtn(
                             icon = LuBell,
-                            desc = if (Lang.en) "Notifications" else "الإشعارات",
+                            desc = Loc.pick("الإشعارات", "Notifications"),
                             size = 36.dp,
                             glyph = 18.dp,
                             tint = toggleTint,
@@ -915,9 +932,9 @@ fun TopBar(
             else -> LuMessageSquare
         }
         val tabSub = when (tab) {
-            Tab.Studios -> if (Lang.en) "All creative & build studios" else "كل استوديوهات التصميم والبناء"
-            Tab.Files -> if (Lang.en) "Your generated media & files" else "ملفاتك وصورك وفيديوهاتك"
-            Tab.Account -> if (Lang.en) "Profile, plan & preferences" else "حسابك وإعداداتك"
+            Tab.Studios -> Loc.pick("كل استوديوهات التصميم والبناء", "All creative & build studios")
+            Tab.Files -> Loc.pick("ملفاتك وصورك وفيديوهاتك", "Your generated media & files")
+            Tab.Account -> Loc.pick("حسابك وإعداداتك", "Profile, plan & preferences")
             else -> null
         }
         StudioHeader(
@@ -939,8 +956,8 @@ fun TopBar(
         val showMediaBadge = false  // ANDROID-UI-1206 (#11): the header never shows the chat title or a studio chip; same as the website.
         val mediaTitle = CurrentChat.title.takeIf {
             it.isNotBlank() && it !in listOf("دردشة جديدة", "New Chat", "توليد صور", "توليد فيديو")
-        } ?: if (currentType == "image") (if (Lang.en) "Image Studio" else "توليد صور")
-        else (if (Lang.en) "Video Studio" else "توليد فيديو")
+        } ?: if (currentType == "image") (Loc.pick("توليد صور", "Image Studio"))
+        else (Loc.pick("توليد فيديو", "Video Studio"))
 
         StudioHeader(
             title = if (showMediaBadge) mediaTitle else "",
@@ -960,7 +977,7 @@ fun TopBar(
             runsDot = RunsDot.has,
             center = if (temp) ({
                 Text(
-                    if (Lang.en) "Incognito chat" else "دردشة مؤقتة",
+                    Loc.pick("دردشة مؤقتة", "Incognito chat"),
                     color = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF52525B),
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
@@ -977,13 +994,13 @@ fun TopBar(
                 BgHeaderIcon()
                 if (isImageOrVideo) {
                     // Image & Video chats: no temp-chat button; show new chat + ⋮ menu instead.
-                    val mediaBtnMod = if (IsDark) Modifier.clip(CircleShape).background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), CircleShape) else Modifier
+                    val mediaBtnMod = Modifier.floatingCircle()
                     val mediaTint = if (IsDark) Color.White else W.zinc700
                     Box(mediaBtnMod, contentAlignment = Alignment.Center) {
-                        WIconBtn(LuNewChat, if (Lang.en) "New chat" else "دردشة جديدة", size = 36.dp, glyph = 20.dp, tint = mediaTint) { onNewChat?.invoke(currentType) ?: onNew() }
+                        WIconBtn(LuNewChat, Loc.pick("دردشة جديدة", "New chat"), size = 48.dp, glyph = 22.dp, tint = mediaTint) { onNewChat?.invoke(currentType) ?: onNew() }
                     }
                     Box(mediaBtnMod, contentAlignment = Alignment.Center) {
-                        WIconBtn(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", size = 36.dp, glyph = 20.dp, tint = mediaTint, active = sheet) { sheet = true }
+                        WIconBtn(LuEllipsisVertical, Loc.pick("خيارات المحادثة", "Chat options"), size = 48.dp, glyph = 22.dp, tint = mediaTint, active = sheet) { sheet = true }
                     }
                     if (sheet) ConversationSheet(
                         preview = preview,
@@ -998,14 +1015,15 @@ fun TopBar(
                     // ghost (no messages, not temp) | X (temp) | new chat (has messages) | ⋮ (always).
                     // Each button w-8 h-8 rounded-full, icon 18px stroke 1.9, text-zinc-800 / dark zinc-200; ghost 19px.
                     val webTint = if (IsDark) Color.White else Color(0xFF27272A)
-                    if (temp && onTemp != null) WIconBtn(LuX, if (Lang.en) "Exit incognito chat" else "إنهاء وضع الدردشة المؤقتة", size = 32.dp, glyph = 18.dp, tint = webTint) {
+                    if (temp && onTemp != null) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuX, Loc.pick("إنهاء وضع الدردشة المؤقتة", "Exit incognito chat"), size = 48.dp, glyph = 22.dp, tint = webTint) {
                         if (inChat) TempLeave.ask(ChatBusy.msgCount) { onTemp.invoke() } else onTemp.invoke()
                     }
-                    if (!temp && onTemp != null && !inChat) WIconBtn(NajeGhost, if (Lang.en) "Temporary chat" else "دردشة مؤقتة", size = 32.dp, glyph = 19.dp, tint = webTint) { onTemp.invoke() }
-                    if (inChat) WIconBtn(LuNewChat, if (Lang.en) "New chat" else "إنشاء دردشة جديدة", size = 32.dp, glyph = 18.dp, tint = webTint) { NewSpace.open = true }
+                    }
+                    if (!temp && onTemp != null && !inChat) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(NajeGhost, Loc.pick("دردشة مؤقتة", "Temporary chat"), size = 48.dp, glyph = 22.dp, tint = webTint) { onTemp.invoke() } }
+                    if (inChat) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuNewChat, Loc.pick("إنشاء دردشة جديدة", "New chat"), size = 48.dp, glyph = 22.dp, tint = webTint) { NewSpace.open = true } }
                     if (temp) TempOverflowMenu(hasMessages = inChat, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
                     else {
-                        WIconBtn(LuEllipsisVertical, if (Lang.en) "More options" else "المزيد من الخيارات", size = 32.dp, glyph = 18.dp, tint = webTint, active = sheet) { sheet = true }
+                        Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuEllipsisVertical, Loc.pick("المزيد من الخيارات", "More options"), size = 48.dp, glyph = 22.dp, tint = webTint, active = sheet) { sheet = true } }
                         if (sheet) ConversationSheet(
                             preview = preview,
                             onNew = onNew,
@@ -1052,7 +1070,7 @@ fun EmailLogin(onBack: () -> Unit, onDone: () -> Unit) {
         Field(email, { email = it }, tr(R.string.s_2436aacc), kb = KeyboardType.Email)
         val emailOk = android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() && email.trim().substringAfterLast('.').length >= 2
         // fixed-height slot: the error appearing/disappearing must not shift the fields while typing
-        Box(Modifier.fillMaxWidth().height(22.dp).padding(top = 4.dp)) { if (email.isNotBlank() && !emailOk) Text(if (Lang.en) "Enter a valid email, like name@gmail.com" else "اكتب بريد صحيح، مثل name@gmail.com", color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
+        Box(Modifier.fillMaxWidth().height(22.dp).padding(top = 4.dp)) { if (email.isNotBlank() && !emailOk) Text(Loc.pick("اكتب بريد صحيح، مثل name@gmail.com", "Enter a valid email, like name@gmail.com"), color = MaterialTheme.colorScheme.error, fontSize = 12.sp) }
         Spacer(Modifier.height(4.dp))
         OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text(tr(R.string.s_bcb75ee3)) }, singleLine = true, shape = RoundedCornerShape(12.dp),
             visualTransformation = if (show) VisualTransformation.None else PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
@@ -1087,7 +1105,7 @@ fun sampleChat() = listOf(
     Msg("assistant", tr(R.string.s_65030291), "proposal",
         proposal = org.json.JSONObject("""{"missionTitle":"تقرير مبيعات الربع الثالث","totalEstimatedPoints":12,"steps":[{"title":"تحليل البيانات","description":"تنظيف الأعمدة وحساب المجاميع الشهرية","tools":[{"name":"analyze","estimatedPoints":4}]},{"title":"الرسوم البيانية","description":"رسم أعمدة للمبيعات وخط للنمو","tools":[{"name":"chart","estimatedPoints":5}]},{"title":"إخراج PDF","description":"صفحتين بخط عربي واضح","tools":[{"name":"pdf","estimatedPoints":3}]}]}""")))
 
-fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283), Locale.getDefault()).format(Date(ms)))
+fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283), Lang.locale).format(Date(ms)))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun HistoryScreen(preview: Boolean, inline: Boolean = false, reload: Any? = null, onDeleted: (String) -> Unit = {}, open: (String, String) -> Unit) {
@@ -1151,7 +1169,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         list == null -> SkeletonList(if (inline) 4 else 6, (if (inline) Modifier.fillMaxWidth() else Modifier.fillMaxSize()).padding(top = 8.dp))
         list!!.isEmpty() -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(Icons.Outlined.History, null, Modifier.size(28.dp), tint = W.zinc300)
-            Text(if (Lang.en) "No previous chats." else "لا توجد محادثات مسبقة.", Modifier.padding(top = 6.dp), color = androidx.compose.ui.graphics.Color(0xFFA1A1AA), fontSize = 11.sp) }
+            Text(Loc.pick("لا توجد محادثات مسبقة.", "No previous chats."), Modifier.padding(top = 6.dp), color = androidx.compose.ui.graphics.Color(0xFFA1A1AA), fontSize = 11.sp) }
         else -> Column { if (offline) ErrorRetry(tr(R.string.s_993f22e5), onRetry = { refresh++ })
             var pr by remember { mutableStateOf(false) }; LaunchedEffect(list) { pr = false }
             val rows = ChatArchive.recents(ctx, list!!).filterNot { PendingChatDelete.isHidden(it.first) }.distinctBy { it.first }.sortedByDescending { it.first in pinned }
@@ -1182,14 +1200,14 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         Field(code, { raw -> code = normalizeRedeemCode(raw) }, tr(R.string.s_1f41be38), modifier = Modifier.weight(1f)); Spacer(Modifier.width(10.dp))
         OutlinedButton({ busy = true; scope.launch {
             msg = if (preview) {
-                gained = 50.0; true to (if (Lang.en) "Redeemed" else "تم الاستبدال")
+                gained = 50.0; true to (Loc.pick("تم الاستبدال", "Redeemed"))
             } else runCatching { Backend.redeem(code.trim()) }.fold({
                 val pts = it.optDouble("points", it.optDouble("amount", it.optDouble("credited", 0.0)))
                 gained = pts.takeIf { p -> p > 0 }
                 ChargeFlash.pulse()
                 code = ""
                 onRedeemed()
-                true to (if (Lang.en) "Redeemed" else "تم الاستبدال")
+                true to (Loc.pick("تم الاستبدال", "Redeemed"))
             }, { false to humanError(it, tr(R.string.s_bdab407c), tr(R.string.s_bdab407c)) })
             busy = false
         } }, Modifier.height(56.dp), enabled = code.isNotBlank() && !busy, shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_42df41a8)) }
@@ -1199,7 +1217,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         if (ok) Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             DrawnCheck(true, Ink, 22.dp); Spacer(Modifier.width(10.dp))
             Column { Text(t, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                gained?.let { g -> AnimatedPoints(g, androidx.compose.ui.text.TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold), Ink) { n -> if (Lang.en) "+$n pts" else "+$n نقطة" } } }
+                gained?.let { g -> AnimatedPoints(g, androidx.compose.ui.text.TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold), Ink) { n -> Loc.pick("+$n نقطة", "+$n pts") } } }
         } else Text(t, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }
@@ -1247,10 +1265,9 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             ) {
                 SetCard {
                     SetRow(
-                        if (Lang.en) "Assistant channels" else "قنوات المساعد",
+                        Loc.pick("قنوات المساعد", "Assistant channels"),
                         Icons.Outlined.Send,
-                        if (Lang.en) "Telegram linking moved to your assistant's channels"
-                        else "ربط تيليجرام صار داخل قنوات مساعدك",
+                        Loc.pick("ربط تيليجرام صار داخل قنوات مساعدك", "Telegram linking moved to your assistant's channels"),
                     ) { botChannelsOpen = true }
                 }
             }
@@ -1262,80 +1279,76 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                     AnimatedPoints(b, androidx.compose.ui.text.TextStyle(fontFamily = Cairo, fontSize = 36.sp, fontWeight = FontWeight.Bold), Ink) { tr(R.string.s_b2b7a3a0, it) }
                 } ?: Text(if (err) tr(R.string.s_7a60c078) else "…", color = Muted, fontSize = 15.sp) }
             Text(tr(R.string.s_fd82889c), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-            if (lowBal) Text(if (Lang.en) "Under 10 points. Top up when you want." else "نقاطك تحت 10. اشحن وقت ما بدك.",
+            if (lowBal) Text(Loc.pick("نقاطك تحت 10. اشحن وقت ما بدك.", "Under 10 points. Top up when you want."),
                 color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp).clip(CircleShape).background(W.zinc100).padding(10.dp, 4.dp))
             Prefs.lastPurchase(ctx)?.let { (_, pts, at) ->
                 val whenStr = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(at))
-                Text(if (Lang.en) "Last purchase · $pts pts · $whenStr" else "آخر شراء · $pts نقطة · $whenStr", color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+                Text(Loc.pick("آخر شراء · $pts نقطة · $whenStr", "Last purchase · $pts pts · $whenStr"), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
         }
         Spacer(Modifier.height(10.dp)); PlansSettingsRow()
         // nov30-30a: Settings → الاستخدام only when the server reports meteredBilling=true.
         if (UserFlags.metered) {
-            SetLabel(if (Lang.en) "Usage" else "الاستخدام")
+            SetLabel(Loc.pick("الاستخدام", "Usage"))
             SetCard { UsageSettingsSection { usageOpen = true } }
         }
-        SetLabel(if (Lang.en) "Spending" else "الصرف")
+        SetLabel(Loc.pick("الصرف", "Spending"))
         SetCard(Modifier.padding(16.dp)) { SpendSettings(preview) }
-        SetLabel(if (Lang.en) "Gift code" else "كود هدية")
+        SetLabel(Loc.pick("كود هدية", "Gift code"))
         SetCard(Modifier.padding(16.dp)) { RedeemBox(preview) { balScope.launch { refreshBal() } } }
         // Admin only (server /api/me/flags; the endpoint re-checks): charge a plan or points to a user by their in-app email.
         if (UserFlags.admin && !focusCredits && !focusStore) {
-            SetLabel(if (Lang.en) "Admin" else "الإدارة")
-            SetCard { SetRow(if (Lang.en) "Charge a plan to a user" else "شحن باقة لمستخدم", Icons.Outlined.CardGiftcard, if (Lang.en) "By their Naje account email" else "بإيميل حسابه بالتطبيق") { adminGrant = true } } }
+            SetLabel(Loc.pick("الإدارة", "Admin"))
+            SetCard { SetRow(Loc.pick("شحن باقة لمستخدم", "Charge a plan to a user"), Icons.Outlined.CardGiftcard, Loc.pick("بإيميل حسابه بالتطبيق", "By their Naje account email")) { adminGrant = true } } }
         // «مساعدك» settings: memory, skills, routines, connectors, vault, approvals, channels and usage stay reachable here
         // (they hold user data). Hidden unless the server enables at least one NAJE_BOT_* flag for this user.
         if (BotFeatureFlags.anyBotFlagEnabled && !focusCredits && !focusStore) {
-            SetLabel(if (Lang.en) "Your Assistant" else "مساعدك")
+            SetLabel(Loc.pick("مساعدك", "Your Assistant"))
             SetCard {
-                SetRow(if (Lang.en) "Live tasks (Beta)" else "المهام المباشرة (تجريبي)", Icons.Outlined.AutoAwesome, if (Lang.en) "Live tasks and event stream" else "المهام المباشرة وبث الأحداث") { botBetaOpen = true }
+                SetRow(Loc.pick("المهام المباشرة (تجريبي)", "Live tasks (Beta)"), Icons.Outlined.AutoAwesome, Loc.pick("المهام المباشرة وبث الأحداث", "Live tasks and event stream")) { botBetaOpen = true }
                 if (BotFeatureFlags.memoryEnabled) {
                     SetDivider()
-                    SetRow(if (Lang.en) "What you know about me" else "شو بتعرف عني", Icons.Outlined.Psychology, if (Lang.en) "Typed memory, edit, delete & export" else "الذاكرة المصنّفة، التعديل، الحذف والتصدير") { botMemoryOpen = true }
+                    SetRow(Loc.pick("شو بتعرف عني", "What you know about me"), Icons.Outlined.Psychology, Loc.pick("الذاكرة المصنّفة، التعديل، الحذف والتصدير", "Typed memory, edit, delete & export")) { botMemoryOpen = true }
                 }
                 if (BotFeatureFlags.tasksScreenEnabled) {
                     SetDivider()
-                    SetRow(if (Lang.en) "Tasks & queues" else "المهام والطوابير", Icons.Outlined.PlaylistPlay, if (Lang.en) "Running, waiting & failed tasks with resume" else "الجارية والمعلقة والفاشلة مع استئناف") { botTasksOpen = true }
+                    SetRow(Loc.pick("المهام والطوابير", "Tasks & queues"), Icons.Outlined.PlaylistPlay, Loc.pick("الجارية والمعلقة والفاشلة مع استئناف", "Running, waiting & failed tasks with resume")) { botTasksOpen = true }
                 }
                 if (BotFeatureFlags.skillsEnabled) {
                     SetDivider()
-                    SetRow(if (Lang.en) "Skills catalog" else "كتالوج المهارات", Icons.Outlined.AutoAwesome, if (Lang.en) "Official & user skills with enable/disable" else "المهارات الرسمية ومهاراتك مع التفعيل والتعطيل") { botSkillsOpen = true }
+                    SetRow(Loc.pick("كتالوج المهارات", "Skills catalog"), Icons.Outlined.AutoAwesome, Loc.pick("المهارات الرسمية ومهاراتك مع التفعيل والتعطيل", "Official & user skills with enable/disable")) { botSkillsOpen = true }
                 }
                 if (BotFeatureFlags.routinesEnabled) {
                     SetDivider()
-                    SetRow(if (Lang.en) "Routines & triggers" else "الروتينات والمحفّزات", Icons.Outlined.Schedule, if (Lang.en) "Schedules, run history, budgets & webhooks" else "الجدولة الطبيعية، سجل التشغيلات، الميزانية وWebhook") { botRoutinesOpen = true }
+                    SetRow(Loc.pick("الروتينات والمحفّزات", "Routines & triggers"), Icons.Outlined.Schedule, Loc.pick("الجدولة الطبيعية، سجل التشغيلات، الميزانية وWebhook", "Schedules, run history, budgets & webhooks")) { botRoutinesOpen = true }
                 }
                 if (BotFeatureFlags.connectorsEnabled) {
                     SetDivider()
-                    SetRow(if (Lang.en) "Connectors" else "الموصّلات", Icons.Outlined.Hub, if (BotConnectorHealth.attentionCount > 0) (if (Lang.en) "${BotConnectorHealth.attentionCount} need reconnecting" else "${BotConnectorHealth.attentionCount} بده إعادة ربط") else (if (Lang.en) "Accounts as tools, per-tool permissions" else "حساباتك كأدوات مع صلاحية لكل أداة")) { botConnectorsOpen = true }
+                    SetRow(Loc.pick("الموصّلات", "Connectors"), Icons.Outlined.Hub, if (BotConnectorHealth.attentionCount > 0) (Loc.pick("${BotConnectorHealth.attentionCount} بده إعادة ربط", "${BotConnectorHealth.attentionCount} need reconnecting")) else (Loc.pick("حساباتك كأدوات مع صلاحية لكل أداة", "Accounts as tools, per-tool permissions"))) { botConnectorsOpen = true }
                 }
                 if (BotFeatureFlags.vaultEnabled) {
                     SetDivider()
-                    SetRow(if (Lang.en) "Naje Vault" else "خزنة ناجي", Icons.Outlined.EnhancedEncryption, if (Lang.en) "Encrypted logins & cards behind biometric lock" else "تسجيلات الدخول والبطاقات المشفّرة بالبصمة") { botVaultOpen = true }
+                    SetRow(Loc.pick("خزنة ناجي", "Naje Vault"), Icons.Outlined.EnhancedEncryption, Loc.pick("تسجيلات الدخول والبطاقات المشفّرة بالبصمة", "Encrypted logins & cards behind biometric lock")) { botVaultOpen = true }
                 }
                 if (BotFeatureFlags.approvalsEnabled) {
                     SetDivider()
-                    SetRow(if (Lang.en) "Approvals & drafts" else "الموافقات والمسودات", Icons.Outlined.FactCheck, if (BotApprovalBadge.pendingCount > 0) (if (Lang.en) "${BotApprovalBadge.pendingCount} pending review" else "${BotApprovalBadge.pendingCount} بانتظار موافقتك") else (if (Lang.en) "Approve external actions & edit drafts" else "موافقة الإجراءات الخارجية وتعديل المسودات")) { botApprovalsOpen = true }
+                    SetRow(Loc.pick("الموافقات والمسودات", "Approvals & drafts"), Icons.Outlined.FactCheck, if (BotApprovalBadge.pendingCount > 0) (Loc.pick("${BotApprovalBadge.pendingCount} بانتظار موافقتك", "${BotApprovalBadge.pendingCount} pending review")) else (Loc.pick("موافقة الإجراءات الخارجية وتعديل المسودات", "Approve external actions & edit drafts"))) { botApprovalsOpen = true }
                 }
                 if (BotFeatureFlags.channelsHubEnabled) {
                     SetDivider()
-                    SetRow(if (Lang.en) "Channels, quiet hours & voice" else "القنوات وساعات الهدوء والصوت", Icons.Outlined.Send, if (Lang.en) "Link Telegram, notification categories & voice memo" else "ربط تيليجرام، فئات الإشعارات، ومذكرة صوتية للمساعد") { botChannelsOpen = true }
+                    SetRow(Loc.pick("القنوات وساعات الهدوء والصوت", "Channels, quiet hours & voice"), Icons.Outlined.Send, Loc.pick("ربط تيليجرام، فئات الإشعارات، ومذكرة صوتية للمساعد", "Link Telegram, notification categories & voice memo")) { botChannelsOpen = true }
                 }
                 if (BotFeatureFlags.pagesHubEnabled) {
                     SetDivider()
-                    SetRow(if (Lang.en) "Pages & Artifacts" else "الصفحات والـ Artifacts", Icons.Outlined.AutoStories, if (Lang.en) "Interactive pages with share/revoke & sandboxed previews" else "صفحات منظّمة مع مشاركة وإلغاء ومعاينة معزولة") { botPagesOpen = true }
+                    SetRow(Loc.pick("الصفحات والـ Artifacts", "Pages & Artifacts"), Icons.Outlined.AutoStories, Loc.pick("صفحات منظّمة مع مشاركة وإلغاء ومعاينة معزولة", "Interactive pages with share/revoke & sandboxed previews")) { botPagesOpen = true }
                 }
                 if (BotFeatureFlags.billingHubEnabled) {
                     SetDivider()
                     SetRow(
-                        if (Lang.en) "Assistant usage & plan limits" else "استخدام المساعد والحدود",
+                        Loc.pick("استخدام المساعد والحدود", "Assistant usage & plan limits"),
                         Icons.Outlined.Analytics,
                         if (BotUsageAlertBadge.softStopped || BotUsageAlertBadge.activeLevel != BotBudgetAlertLevel.OK) {
-                            BotUsageAlertBadge.activeLevel.label(Lang.en)
-                        } else if (Lang.en) {
-                            "Per day, assistant & feature + budget alerts"
-                        } else {
-                            "حسب اليوم والمساعد والميزة + تنبيهات الميزانية"
-                        },
+                            BotUsageAlertBadge.activeLevel.label(!Lang.rtl)
+                        } else Loc.pick("حسب اليوم والمساعد والميزة + تنبيهات الميزانية", "Per day, assistant & feature + budget alerts"),
                     ) { botUsageOpen = true }
                 }
             }
@@ -1344,41 +1357,47 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         SetLabel(tr(R.string.s_e9c893dd))
         SetCard(Modifier.padding(16.dp)) { ProfileEdit(preview) }
         Spacer(Modifier.height(10.dp)); SetCard { ProfileExtras(preview, onOut) }
-        SetLabel(if (Lang.en) "Appearance" else "الشكل واللغة")
+        SetLabel(Loc.pick("الشكل واللغة", "Appearance"))
         SetCard {
             SetRow(tr(R.string.s_98b5984f), Icons.Outlined.DarkMode, when (theme) { "dark" -> tr(R.string.s_31546428); "light" -> tr(R.string.s_f9d987e7); else -> tr(R.string.s_f3d8cfb6) })
             WSeg(listOf("system" to tr(R.string.s_f3d8cfb6), "light" to tr(R.string.s_f9d987e7), "dark" to tr(R.string.s_31546428)), theme, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { setTheme(it) }
             SetDivider()
-            SetRow(tr(R.string.lang_title), Icons.Outlined.Language, if (Lang.en) tr(R.string.lang_en) else tr(R.string.lang_ar))
-            WSeg(listOf("ar" to tr(R.string.lang_ar), "en" to tr(R.string.lang_en)), if (Lang.en) "en" else "ar", Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { k -> if ((k == "en") != Lang.en) L10n.set(ctx, k) }
+            SetRow(tr(R.string.lang_title), Icons.Outlined.Language, when (Lang.pref) {
+                "ar" -> "العربية"; "en" -> "English"; "fr" -> "Français"; "es" -> "Español"; "tr" -> "Türkçe"
+                else -> Loc.pick("لغة النظام", "System default") + " · " + when (Lang.code) {
+                    "ar" -> "العربية"; "fr" -> "Français"; "es" -> "Español"; "tr" -> "Türkçe"; else -> "English"
+                }
+            })
+            WSeg(listOf("system" to Loc.pick("لغة النظام", "System default"), "ar" to "العربية", "en" to "English"), Lang.pref, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
+            WSeg(listOf("fr" to "Français", "es" to "Español", "tr" to "Türkçe"), Lang.pref, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
             AppearanceSettingsRow(theme, setTheme, preview)
             SetDivider()
             FirstRunTipsSettingsRow()
         }
-        SetLabel(if (Lang.en) "Feel" else "الإحساس")
+        SetLabel(Loc.pick("الإحساس", "Feel"))
         SetCard {
             var rm by remember { mutableStateOf(Prefs.reduceMotion(ctx)) }
             var hap by remember { mutableStateOf(Prefs.haptics(ctx)) }
-            SetToggle(if (Lang.en) "Reduce motion" else "تقليل الحركة", Icons.Outlined.Animation, rm) { rm = it; Prefs.setReduceMotion(ctx, it); Prefs.reduceMotionOn = it }
+            SetToggle(Loc.pick("تقليل الحركة", "Reduce motion"), Icons.Outlined.Animation, rm) { rm = it; Prefs.setReduceMotion(ctx, it); Prefs.reduceMotionOn = it }
             SetDivider()
-            SetToggle(if (Lang.en) "Haptics" else "الاهتزاز عند اللمس", Icons.Outlined.Vibration, hap) { hap = it; Prefs.setHaptics(ctx, it); Prefs.hapticsOn = it }
+            SetToggle(Loc.pick("الاهتزاز عند اللمس", "Haptics"), Icons.Outlined.Vibration, hap) { hap = it; Prefs.setHaptics(ctx, it); Prefs.hapticsOn = it }
             SystemEntry.AssistantSettingsRow()
         }
-        SetLabel(if (Lang.en) "About Naje" else "عن ناجي")
+        SetLabel(Loc.pick("عن ناجي", "About Naje"))
         SetCard {
             SetRow(tr(R.string.s_c7a00bae), Icons.Outlined.Lock) { legalDoc = "privacy" }
             SetDivider()
             SetRow(tr(R.string.s_0abee586), Icons.Outlined.Description) { legalDoc = "terms" }
             SetDivider()
-            SetRow(if (Lang.en) "Report a problem" else "بلّغ عن مشكلة", Icons.Outlined.Campaign) { report = true }
+            SetRow(Loc.pick("بلّغ عن مشكلة", "Report a problem"), Icons.Outlined.Campaign) { report = true }
         }
         Spacer(Modifier.height(22.dp)); SetCard {
             Row(Modifier.fillMaxWidth().clickable { confirmOut = true }.heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
                 Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
-        Text("ناجي ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})", Modifier.fillMaxWidth().padding(top = 14.dp).pointerInput(Unit) { detectTapGestures(onLongPress = {
+        Text(Loc.ar("ناجي ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"), Modifier.fillMaxWidth().padding(top = 14.dp).pointerInput(Unit) { detectTapGestures(onLongPress = {
             (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Naje", "Naje ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
-            android.widget.Toast.makeText(ctx, if (Lang.en) "Version copied" else "انتسخ رقم الإصدار", android.widget.Toast.LENGTH_SHORT).show() }) },
+            android.widget.Toast.makeText(ctx, Loc.pick("انتسخ رقم الإصدار", "Version copied"), android.widget.Toast.LENGTH_SHORT).show() }) },
             color = W.muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
     if (report) ReportProblemSheet { report = false }
@@ -1400,10 +1419,10 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     if (confirmOut) {
         val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
         AlertDialog({ confirmOut = false },
-            title = { Text(if (Lang.en) "Sign out?" else "تسجيل الخروج؟") },
-            text = { Text(if (Lang.en) "Sign out of $email" else "رح تطلع من $email") },
+            title = { Text(Loc.pick("تسجيل الخروج؟", "Sign out?")) },
+            text = { Text(Loc.pick("رح تطلع من $email", "Sign out of $email")) },
             confirmButton = { TextButton({ confirmOut = false; onOut() }) { Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error) } },
-            dismissButton = { TextButton({ confirmOut = false }) { Text(if (Lang.en) "Cancel" else "إلغاء", color = Ink) } })
+            dismissButton = { TextButton({ confirmOut = false }) { Text(Loc.pick("إلغاء", "Cancel"), color = Ink) } })
     }
 }
 
@@ -1450,19 +1469,19 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 Text(p.name, style = MaterialTheme.typography.titleMedium, color = Ink)
                 Text(listOfNotNull(p.tagline, p.badge).joinToString(" · "), color = Muted, fontSize = 13.sp) }
                 Column(horizontalAlignment = Alignment.End) {
-                Text((Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usdFallback}") + (if (Lang.en) " / month" else " · شهري"), style = MaterialTheme.typography.titleMedium, color = Ink)
+                Text((Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usdFallback}") + (Loc.pick(" · شهري", " / month")), style = MaterialTheme.typography.titleMedium, color = Ink)
                 Text(PlanCatalog.pointsLine.t.replace("{points}", p.points.toString()), color = Muted, fontSize = 12.sp)
             } }
             val sub = activeSub(p.id)
-            if (sub != null) Text(sub.optLong("renewsAt", 0L).takeIf { it > 0 }?.let { if (Lang.en) "Subscribed · renews on ${walletDate(it)}" else "مشترك · بيتجدد بتاريخ ${walletDate(it)}" }
-                ?: (if (Lang.en) "Subscribed · renewal is off" else "مشترك · التجديد موقّف"), color = Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            if (sub != null) Text(sub.optLong("renewsAt", 0L).takeIf { it > 0 }?.let { Loc.pick("مشترك · بيتجدد بتاريخ ${walletDate(it)}", "Subscribed · renews on ${walletDate(it)}") }
+                ?: (Loc.pick("مشترك · التجديد موقّف", "Subscribed · renewal is off")), color = Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             if (open) { Spacer(Modifier.height(10.dp)); PlanCatalog.plan(p.id)?.let { PlanProductList(it) } ?: p.features.forEach { f -> Text(f, color = Ink, fontSize = 14.sp, lineHeight = 22.sp, modifier = Modifier.padding(vertical = 3.dp)) }
                 Text(subscriptionTerms(p.points), color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
                 if (sub != null) ManageSubscriptionButton(Billing.PRODUCT_OF[p.id]) else Button({ (ctx as? android.app.Activity)?.let { Billing.buy(it, p.id) } }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(12.dp), enabled = Billing.busy.value == null) {
                     if (Billing.busy.value == p.id) Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                        Spacer(Modifier.width(10.dp)); Text(if (Lang.en) "Waiting for Google Play" else "بانتظار Google Play", color = MaterialTheme.colorScheme.onPrimary, fontSize = 13.sp)
-                    } else Text(if (Lang.en) "Subscribe with Google Play" else "اشترك عبر Google Play") }
+                        Spacer(Modifier.width(10.dp)); Text(Loc.pick("بانتظار Google Play", "Waiting for Google Play"), color = MaterialTheme.colorScheme.onPrimary, fontSize = 13.sp)
+                    } else Text(Loc.pick("اشترك عبر Google Play", "Subscribe with Google Play")) }
                 Billing.status.value?.let { Text(it, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) } }
         } }
 
@@ -1505,7 +1524,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 items = items?.let { markAllNotifRead(it) }
                 // Explicit user action only: one patch per unread row, nothing auto-marked on open.
                 unread.forEach { patchRead(it.id) }
-            }) { Text(if (Lang.en) "Mark all" else "تعليم الكل") }
+            }) { Text(Loc.pick("تعليم الكل", "Mark all")) }
         }
         when { err != null -> Text(tr(R.string.s_7bd1de9d), color = Muted, modifier = Modifier.padding(top = 16.dp))
             items == null -> CircularProgressIndicator(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
@@ -1572,13 +1591,13 @@ object PreviewFlags {
 /** DETAILS #223 — three real one-tap tries, not a carousel. */
 @Composable fun FirstTrySheet(done: () -> Unit) {
     val tries = listOf(
-        Triple(Icons.Outlined.ChatBubbleOutline, if (Lang.en) "Ask Naje anything" else "اسأل ناجي أي شي", "chat"),
-        Triple(Icons.Outlined.Image, if (Lang.en) "Make an image" else "اعمل صورة", "image"),
-        Triple(LuHammer, if (Lang.en) "Open Naje Build" else "افتح ناجي بيلد", "build"),
+        Triple(Icons.Outlined.ChatBubbleOutline, Loc.pick("اسأل ناجي أي شي", "Ask Naje anything"), "chat"),
+        Triple(Icons.Outlined.Image, Loc.pick("اعمل صورة", "Make an image"), "image"),
+        Triple(LuHammer, Loc.pick("افتح ناجي بيلد", "Open Naje Build"), "build"),
     )
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(24.dp)) {
-        Text(if (Lang.en) "Try one" else "جرّب واحد", style = MaterialTheme.typography.headlineSmall, color = Ink)
-        Text(if (Lang.en) "One tap. No tour." else "ضغطة وحدة. بلا جولة.", color = Muted, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
+        Text(Loc.pick("جرّب واحد", "Try one"), style = MaterialTheme.typography.headlineSmall, color = Ink)
+        Text(Loc.pick("ضغطة وحدة. بلا جولة.", "One tap. No tour."), color = Muted, modifier = Modifier.padding(top = 8.dp, bottom = 20.dp))
         tries.forEach { (ic, label, id) ->
             Row(Modifier.fillMaxWidth().padding(vertical = 6.dp).tile(16.dp).clickable {
                 when (id) {
@@ -1595,7 +1614,7 @@ object PreviewFlags {
             }
         }
         Spacer(Modifier.weight(1f))
-        TextButton(done, Modifier.align(Alignment.CenterHorizontally)) { Text(if (Lang.en) "Skip for now" else "تخطّى الآن", color = Muted) }
+        TextButton(done, Modifier.align(Alignment.CenterHorizontally)) { Text(Loc.pick("تخطّى الآن", "Skip for now"), color = Muted) }
     }
 }
 
@@ -1603,10 +1622,10 @@ object PreviewFlags {
 @Composable fun WelcomeGiftSheet(done: () -> Unit) {
     Column(Modifier.fillMaxSize().systemBarsPadding().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         DrawnCheck(true, Ink, 48.dp)
-        Text(if (Lang.en) "Welcome points are in" else "نقاط الترحيب وصلت", color = Ink, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(top = 20.dp))
-        Text(if (Lang.en) "A small gift so you can try Naje right away." else "هدية صغيرة عشان تجرب ناجي فوراً.", color = Muted, modifier = Modifier.padding(top = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(Loc.pick("نقاط الترحيب وصلت", "Welcome points are in"), color = Ink, fontWeight = FontWeight.Bold, fontSize = 22.sp, modifier = Modifier.padding(top = 20.dp))
+        Text(Loc.pick("هدية صغيرة عشان تجرب ناجي فوراً.", "A small gift so you can try Naje right away."), color = Muted, modifier = Modifier.padding(top = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Button(done, Modifier.padding(top = 28.dp).fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
-            Text(if (Lang.en) "Start" else "يلا") }
+            Text(Loc.pick("يلا", "Start")) }
     }
 }
 
@@ -1620,14 +1639,14 @@ object PreviewFlags {
     var err by remember { mutableStateOf<String?>(null) }
     val ageOk = isOnboardingAgeValid(ageN)
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
-        Text(if (Lang.en) "What should Naje call you?" else "الاسم الذي تحب أن يناديك ناجي به", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
+        Text(Loc.pick("الاسم الذي تحب أن يناديك ناجي به", "What should Naje call you?"), color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp)
         Spacer(Modifier.height(18.dp))
-        Field(name, { name = it.take(40) }, if (Lang.en) "Name" else "الاسم")
+        Field(name, { name = it.take(40) }, Loc.pick("الاسم", "Name"))
         Spacer(Modifier.height(14.dp))
-        Text(if (Lang.en) "Age" else "العمر", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(Loc.pick("العمر", "Age"), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        Field(age, { age = it.filter { ch -> ch.isDigit() }.take(3) }, if (Lang.en) "Age" else "العمر", kb = KeyboardType.Number)
-        if (age.isNotBlank() && !ageOk) Text(if (Lang.en) "You must be 13 or older" else "لازم يكون عمرك 13 أو أكثر",
+        Field(age, { age = it.filter { ch -> ch.isDigit() }.take(3) }, Loc.pick("العمر", "Age"), kb = KeyboardType.Number)
+        if (age.isNotBlank() && !ageOk) Text(Loc.pick("لازم يكون عمرك 13 أو أكثر", "You must be 13 or older"),
             color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
         err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
         Spacer(Modifier.height(22.dp))
@@ -1646,7 +1665,7 @@ object PreviewFlags {
             }
         }, Modifier.fillMaxWidth().height(52.dp), enabled = name.isNotBlank() && ageOk && !busy, shape = RoundedCornerShape(14.dp)) {
             if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-            else Text(if (Lang.en) "Enter the chat" else "ادخل الدردشة")
+            else Text(Loc.pick("ادخل الدردشة", "Enter the chat"))
         }
     }
 }
@@ -1655,7 +1674,7 @@ object PreviewFlags {
 @Composable fun ProfileEdit(preview: Boolean) {
     val u = Backend.auth?.currentUser; val scope = rememberCoroutineScope(); val ctx = LocalContext.current
     var name by remember { mutableStateOf(if (preview) tr(R.string.s_6ff29903) else u?.displayName.orEmpty()) }; var saving by remember { mutableStateOf(false) }
-    Text(if (Lang.en) "Display name" else "الاسم اللي بيظهر", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+    Text(Loc.pick("الاسم اللي بيظهر", "Display name"), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Field(name, { name = it }, tr(R.string.s_2e8b171b), modifier = Modifier.weight(1f)); Spacer(Modifier.width(8.dp))
         Button({ if (preview || u == null) return@Button; saving = true; scope.launch {
@@ -1685,12 +1704,11 @@ object PreviewFlags {
 /** §G3 report-a-problem sheet. Sends to the server like the message-menu reports do. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun ReportProblemSheet(dismiss: () -> Unit) {
-    var cat by remember { mutableStateOf(if (Lang.en) "General feedback" else "ملاحظة عامة") }
+    var cat by remember { mutableStateOf(Loc.pick("ملاحظة عامة", "General feedback")) }
     var body by remember { mutableStateOf("") }; var contact by remember { mutableStateOf(true) }; var openCat by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var shotUri by remember { mutableStateOf<android.net.Uri?>(null) }
-    val cats = if (Lang.en) listOf("General feedback", "Bug", "Rate a reply", "Harmful content", "Scam", "Privacy", "Copyright")
-        else listOf("ملاحظة عامة", "خلل", "تقييم رد", "محتوى مؤذي", "احتيال", "خصوصية", "حقوق نشر")
+    val cats = listOf(Loc.pick("ملاحظة عامة", "General feedback"), Loc.pick("خلل", "Bug"), Loc.pick("تقييم رد", "Rate a reply"), Loc.pick("محتوى مؤذي", "Harmful content"), Loc.pick("احتيال", "Scam"), Loc.pick("خصوصية", "Privacy"), Loc.pick("حقوق نشر", "Copyright"))
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val pickShot = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -1723,32 +1741,32 @@ object PreviewFlags {
     }
     ModalBottomSheet(dismiss, containerColor = Bar) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
-            Text(if (Lang.en) "Report a problem" else "بلّغ عن مشكلة", style = MaterialTheme.typography.titleMedium, color = Ink)
-            Text(if (Lang.en) "Category" else "التصنيف", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp))
+            Text(Loc.pick("بلّغ عن مشكلة", "Report a problem"), style = MaterialTheme.typography.titleMedium, color = Ink)
+            Text(Loc.pick("التصنيف", "Category"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp))
             Box { Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Group).clickable { openCat = true }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(cat, Modifier.weight(1f), color = Ink); Icon(Icons.Outlined.ExpandMore, null, tint = Muted) }
                 DropdownMenu(openCat, { openCat = false }) { cats.forEach { c -> DropdownMenuItem(text = { Text(c) }, onClick = { cat = c; openCat = false }) } } }
             OutlinedTextField(body, { body = it.take(2000) }, Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 120.dp),
-                placeholder = { Text(if (Lang.en) "What happened?" else "شو صار؟") }, shape = RoundedCornerShape(14.dp))
+                placeholder = { Text(Loc.pick("شو صار؟", "What happened?")) }, shape = RoundedCornerShape(14.dp))
             if (shotUri == null) {
                 Row(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(Field).clickable {
                     pickShot.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Image, null, Modifier.size(18.dp), tint = Muted); Spacer(Modifier.width(8.dp))
-                    Text(if (Lang.en) "Attach screenshot" else "أرفق لقطة شاشة", color = Ink, fontSize = 14.sp) }
+                    Text(Loc.pick("أرفق لقطة شاشة", "Attach screenshot"), color = Ink, fontSize = 14.sp) }
             } else {
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(Field).padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Check, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(8.dp))
-                    Text(if (Lang.en) "Screenshot attached" else "مرفقة لقطة شاشة", Modifier.weight(1f), color = Ink, fontSize = 14.sp)
-                    IconButton({ shotUri = null }) { Icon(Icons.Outlined.Close, if (Lang.en) "Remove" else "إزالة", Modifier.size(18.dp), tint = Muted) } }
+                    Text(Loc.pick("مرفقة لقطة شاشة", "Screenshot attached"), Modifier.weight(1f), color = Ink, fontSize = 14.sp)
+                    IconButton({ shotUri = null }) { Icon(Icons.Outlined.Close, Loc.pick("إزالة", "Remove"), Modifier.size(18.dp), tint = Muted) } }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (Lang.en) "Contact me back" else "تواصل معي", Modifier.weight(1f), color = Ink)
+                Text(Loc.pick("تواصل معي", "Contact me back"), Modifier.weight(1f), color = Ink)
                 Switch(contact, { contact = it }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) }
             Button({ submit() }, Modifier.fillMaxWidth().padding(top = 16.dp).height(48.dp),
                 enabled = body.isNotBlank() && !busy, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Paper)
-                else Text(if (Lang.en) "Send" else "إرسال") }
+                else Text(Loc.pick("إرسال", "Send")) }
         }
     }
 }

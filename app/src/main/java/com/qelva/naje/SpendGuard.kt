@@ -25,13 +25,12 @@ object SpendGuard {
     fun clear() { cap = 0; autoAllow = true; mode = "auto" }
     fun save(ctx: Context) { ctx.getSharedPreferences(key(), 0).edit().putBoolean("auto", autoAllow).putInt("cap", cap).apply() }
     /** Short label for cost hints. */
-    fun hint() = if (autoAllow) (if (Lang.en) "Auto-approved" else "موافقة تلقائية") + (if (cap > 0) " ≤ $cap" else "") else null
+    fun hint() = if (autoAllow) (Loc.pick("موافقة تلقائية", "Auto-approved")) + (if (cap > 0) " ≤ $cap" else "") else null
 }
 
 @Composable fun SpendSettings(preview: Boolean) {
     Text(
-        if (Lang.en) "Naje charges the real usage cost and doesn't ask before every task. If your balance runs short it tells you in the chat."
-        else "ناجي بيحسب التكلفة الفعلية حسب الاستخدام الفعلي، وما بيسألك قبل كل مهمة. إذا رصيدك ما كفى بيحكيلك بالدردشة.",
+        Loc.pick("ناجي بيحسب التكلفة الفعلية حسب الاستخدام الفعلي، وما بيسألك قبل كل مهمة. إذا رصيدك ما كفى بيحكيلك بالدردشة.", "Naje charges the real usage cost and doesn't ask before every task. If your balance runs short it tells you in the chat."),
         color = Muted,
         fontSize = 13.sp,
         lineHeight = 19.sp

@@ -66,7 +66,7 @@ data class ReplyCostLine(
     val points: Double = 0.0,
     val usd: Double? = null,
 ) {
-    fun label(): String = if (Lang.en) labelEn else labelAr
+    fun label(): String = Loc.pick(labelAr, labelEn)
 }
 
 data class ReplyCost(
@@ -273,21 +273,21 @@ fun safeCostLabel(raw: String?): String? {
 fun costTierLabel(tier: String?): String? {
     val t = tier?.trim()?.lowercase(Locale.ROOT) ?: return null
     return when {
-        t == "lite" || t == "text_lite" -> if (Lang.en) "Naje Lite" else "ناجي لايت"
-        t == "core" || t == "text_core" -> if (Lang.en) "Naje Core" else "ناجي كور"
-        t == "pro" || t == "text_pro" -> if (Lang.en) "Naje Pro" else "ناجي برو"
-        t == "max" || t == "text_max" -> if (Lang.en) "Naje Max" else "ناجي ماكس"
-        t == "ultra" || t == "text_ultra" -> if (Lang.en) "Naje Ultra" else "ناجي ألترا"
-        t == "image_lite" -> if (Lang.en) "Naje Image Lite" else "ناجي صورة لايت"
-        t == "image" -> if (Lang.en) "Naje Image" else "ناجي صورة"
-        t == "image_pro" -> if (Lang.en) "Naje Image Pro" else "ناجي صورة برو"
-        t == "video_lite" -> if (Lang.en) "Naje Video Lite" else "ناجي فيديو لايت"
-        t == "video_core" || t == "video" -> if (Lang.en) "Naje Video" else "ناجي فيديو"
-        t == "video_pro" -> if (Lang.en) "Naje Video Pro" else "ناجي فيديو برو"
-        t == "voice_core" -> if (Lang.en) "Naje Voice" else "ناجي صوت"
-        t == "voice_pro" -> if (Lang.en) "Naje Voice Pro" else "ناجي صوت برو"
-        t == "live" -> if (Lang.en) "Naje Live" else "ناجي لايف"
-        t == "computer" -> if (Lang.en) "Naje Computer" else "ناجي كمبيوتر"
+        t == "lite" || t == "text_lite" -> Loc.pick("ناجي لايت", "Naje Lite")
+        t == "core" || t == "text_core" -> Loc.pick("ناجي كور", "Naje Core")
+        t == "pro" || t == "text_pro" -> Loc.pick("ناجي برو", "Naje Pro")
+        t == "max" || t == "text_max" -> Loc.pick("ناجي ماكس", "Naje Max")
+        t == "ultra" || t == "text_ultra" -> Loc.pick("ناجي ألترا", "Naje Ultra")
+        t == "image_lite" -> Loc.pick("ناجي صورة لايت", "Naje Image Lite")
+        t == "image" -> Loc.pick("ناجي صورة", "Naje Image")
+        t == "image_pro" -> Loc.pick("ناجي صورة برو", "Naje Image Pro")
+        t == "video_lite" -> Loc.pick("ناجي فيديو لايت", "Naje Video Lite")
+        t == "video_core" || t == "video" -> Loc.pick("ناجي فيديو", "Naje Video")
+        t == "video_pro" -> Loc.pick("ناجي فيديو برو", "Naje Video Pro")
+        t == "voice_core" -> Loc.pick("ناجي صوت", "Naje Voice")
+        t == "voice_pro" -> Loc.pick("ناجي صوت برو", "Naje Voice Pro")
+        t == "live" -> Loc.pick("ناجي لايف", "Naje Live")
+        t == "computer" -> Loc.pick("ناجي كمبيوتر", "Naje Computer")
         else -> null
     }
 }
@@ -326,7 +326,7 @@ private fun isMediaLine(line: ReplyCostLine): Boolean =
 
 private fun unitNoun(line: ReplyCostLine): String {
     val media = isMediaLine(line)
-    if (Lang.en) return when {
+    if (!Lang.rtl) return when {
         media -> when {
             line.key.contains("image") || line.unit == "image" -> "images"
             line.key.contains("video") || line.unit == "video" -> "video"
@@ -360,19 +360,19 @@ private fun unitNoun(line: ReplyCostLine): String {
 fun costUnitPrice(line: ReplyCostLine): String? {
     val noun = unitNoun(line)
     line.pointsPer1m?.let { p ->
-        return if (Lang.en) "${fmtCostPoints(p)} pts / 1M" else "${fmtCostPoints(p)} نقطة/مليون"
+        return Loc.pick("${fmtCostPoints(p)} نقطة/مليون", "${fmtCostPoints(p)} pts / 1M")
     }
     line.usdPer1m?.let { u ->
-        return if (Lang.en) "${fmtCostUsd(u)} / 1M" else "${fmtCostUsd(u)}/مليون"
+        return Loc.pick("${fmtCostUsd(u)}/مليون", "${fmtCostUsd(u)} / 1M")
     }
     line.pointsPerSecond?.let { p ->
-        return if (Lang.en) "${fmtCostPoints(p)} pts/s" else "${fmtCostPoints(p)} نقطة/ث"
+        return Loc.pick("${fmtCostPoints(p)} نقطة/ث", "${fmtCostPoints(p)} pts/s")
     }
     line.usdPerSecond?.let { u ->
-        return if (Lang.en) "${fmtCostUsd(u)}/s" else "${fmtCostUsd(u)}/ث"
+        return Loc.pick("${fmtCostUsd(u)}/ث", "${fmtCostUsd(u)}/s")
     }
     line.pointsPerUnit?.let { p ->
-        return "${fmtCostPoints(p)}" + if (noun.isBlank()) "" else (if (Lang.en) " / $noun" else " / $noun")
+        return "${fmtCostPoints(p)}" + if (noun.isBlank()) "" else (Loc.pick(" / $noun", " / $noun"))
     }
     line.usdPerUnit?.let { u ->
         return "${fmtCostUsd(u)}" + if (noun.isBlank()) "" else " / $noun"
@@ -405,7 +405,7 @@ fun ReplyCostAffordance(m: Msg, streaming: Boolean) {
     if (m.role != "assistant" || m.kind in setOf("error", "insufficient", "note", "progress", "pending")) return
     val cost = m.costInfo ?: return
     var open by remember(m.id) { mutableStateOf(false) }
-    val label = if (Lang.en) "${fmtCostPoints(cost.points)} pts · Details" else "${fmtCostPoints(cost.points)} نقطة · التفاصيل"
+    val label = Loc.pick("${fmtCostPoints(cost.points)} نقطة · التفاصيل", "${fmtCostPoints(cost.points)} pts · Details")
     Row(
         Modifier
             .padding(top = 6.dp)
@@ -426,7 +426,7 @@ fun ReplyCostAffordance(m: Msg, streaming: Boolean) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReplyCostSheet(cost: ReplyCost, onDismiss: () -> Unit) {
-    val dir = if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl
+    val dir = Lang.layoutDirection
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Tile, dragHandle = { NajeGrabber() }) {
         CompositionLocalProvider(LocalLayoutDirection provides dir) {
             Column(
@@ -438,18 +438,18 @@ fun ReplyCostSheet(cost: ReplyCost, onDismiss: () -> Unit) {
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (Lang.en) "Cost details" else "تفاصيل التكلفة",
+                        Loc.pick("تفاصيل التكلفة", "Cost details"),
                         Modifier.weight(1f),
                         color = Ink,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                     )
-                    if (cost.estimated) CostBadge(if (Lang.en) "Estimate" else "تقدير")
+                    if (cost.estimated) CostBadge(Loc.pick("تقدير", "Estimate"))
                 }
                 Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.Bottom) {
                     Text(fmtCostPoints(cost.points), color = Ink, fontSize = 34.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(5.dp))
-                    Text(if (Lang.en) "points" else "نقطة", Modifier.padding(bottom = 6.dp), color = W.muted, fontSize = 13.sp)
+                    Text(Loc.pick("نقطة", "points"), Modifier.padding(bottom = 6.dp), color = W.muted, fontSize = 13.sp)
                     cost.usd?.takeIf { it > 0 && (UserFlags.admin || UserTier.isAdmin) }?.let { u ->
                         Spacer(Modifier.width(10.dp))
                         Text("≈ ${fmtCostUsd(u)}", Modifier.padding(bottom = 6.dp), color = W.muted, fontSize = 13.sp)
@@ -461,7 +461,7 @@ fun ReplyCostSheet(cost: ReplyCost, onDismiss: () -> Unit) {
                 if (meta.isNotBlank()) Text(meta, color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
                 if (cost.estimated) {
                     Text(
-                        if (Lang.en) "Estimated — finalised after settlement." else "تقدير — الرقم النهائي بعد التسوية.",
+                        Loc.pick("تقدير — الرقم النهائي بعد التسوية.", "Estimated — finalised after settlement."),
                         color = W.muted,
                         fontSize = 11.sp,
                         modifier = Modifier.padding(top = 6.dp),
@@ -472,18 +472,18 @@ fun ReplyCostSheet(cost: ReplyCost, onDismiss: () -> Unit) {
                 // OWNER-EDITS-1206 #21: the itemised input/output/cache split is admin only; everyone else sees the whole-reply cost.
                 if (cost.lines.isNotEmpty() && (UserFlags.admin || UserTier.isAdmin)) {
                     Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (Lang.en) "Item" else "البند", Modifier.weight(1.25f), color = W.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text(if (Lang.en) "Unit price" else "سعر الوحدة", Modifier.weight(1.05f), color = W.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                        Text(if (Lang.en) "Qty" else "الكمية", Modifier.weight(0.8f), color = W.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End)
-                        Text(if (Lang.en) "Amount" else "المبلغ", Modifier.weight(0.8f), color = W.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End)
+                        Text(Loc.pick("البند", "Item"), Modifier.weight(1.25f), color = W.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(Loc.pick("سعر الوحدة", "Unit price"), Modifier.weight(1.05f), color = W.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(Loc.pick("الكمية", "Qty"), Modifier.weight(0.8f), color = W.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End)
+                        Text(Loc.pick("المبلغ", "Amount"), Modifier.weight(0.8f), color = W.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End)
                     }
                     cost.lines.forEach { line -> CostLineRow(line) }
                     HorizontalDivider(color = W.line, modifier = Modifier.padding(top = 4.dp))
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (Lang.en) "Total" else "المجموع", Modifier.weight(1f), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(Loc.pick("المجموع", "Total"), Modifier.weight(1f), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        if (Lang.en) "${fmtCostPoints(cost.points)} pts" else "${fmtCostPoints(cost.points)} نقطة",
+                        Loc.pick("${fmtCostPoints(cost.points)} نقطة", "${fmtCostPoints(cost.points)} pts"),
                         color = Ink,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
@@ -530,7 +530,7 @@ private fun CostLineRow(line: ReplyCostLine) {
             Text(
                 // No hard-coded price: only the server's own amount, or a dash when it sent none.
                 if (line.points > 0.0) {
-                    if (Lang.en) "${fmtCostPoints(line.points)} pts" else "${fmtCostPoints(line.points)} نقطة"
+                    Loc.pick("${fmtCostPoints(line.points)} نقطة", "${fmtCostPoints(line.points)} pts")
                 } else {
                     "—"
                 },

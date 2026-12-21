@@ -97,7 +97,7 @@ object ContentSearch {
     private fun localTitle(ctx: Context, id: String): String =
         ChatCache.index(ctx).firstOrNull { it.id == id }?.title?.takeIf { it.isNotBlank() } ?: fallbackTitle()
 
-    private fun fallbackTitle() = if (Lang.en) "Chat" else "محادثة"
+    private fun fallbackTitle() = Loc.pick("محادثة", "Chat")
 }
 
 @Composable private fun highlighted(snippet: String, query: String): AnnotatedString {
@@ -118,7 +118,7 @@ object ContentSearch {
 /** A content hit row under «في المحتوى». */
 @Composable fun ChatSearchHitRow(hit: ContentHit, query: String, onOpen: () -> Unit) {
     Column(Modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = 54.dp).padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Text(hit.title.ifBlank { if (Lang.en) "Chat" else "محادثة" }, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(hit.title.ifBlank { Loc.pick("محادثة", "Chat") }, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (hit.snippet.isNotBlank()) Text(highlighted(hit.snippet, query), color = Muted, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
     }
 }

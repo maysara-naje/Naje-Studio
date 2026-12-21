@@ -27,7 +27,7 @@ import org.json.JSONObject
  * publish/domain/access (existing sheets), SEO, versions, analytics, AI default + project rules. The balance is never shown here.
  * Each section lives in its own file (BuildSettings*.kt) and is `@Composable internal fun Bs<Name>(pid: String?, preview: Boolean)`.
  */
-private fun L(ar: String, en: String) = if (Lang.en) en else ar
+private fun L(ar: String, en: String) = Loc.pick(ar, en)
 
 internal fun bsToast(ctx: android.content.Context, msg: String) = Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
 internal fun bsColor(hex: String): Color? = runCatching { Color(android.graphics.Color.parseColor(if (hex.startsWith("#")) hex else "#$hex")) }.getOrNull()

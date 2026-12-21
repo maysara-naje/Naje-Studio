@@ -40,11 +40,11 @@ import java.util.Locale
  * and components/najeBot/Panels.tsx (SkillsPanel, MemoryPanel, AuditPanel, TeamRoom).
  */
 
-private fun b(ar: String, en: String) = if (Lang.en) en else ar
+private fun b(ar: String, en: String) = Loc.pick(ar, en)
 
 private fun fmtDate(at: Long): String {
     if (at <= 0L) return ""
-    val loc = if (Lang.en) Locale.US else Locale("ar")
+    val loc = Lang.locale
     return SimpleDateFormat("MMM d, HH:mm", loc).format(Date(at))
 }
 
@@ -1017,7 +1017,13 @@ private fun SkillsDeskPanel(
     var rDays by remember { mutableStateOf<List<Int>>(emptyList()) }
     var err by remember { mutableStateOf<String?>(null) }
 
-    val dayMarks = if (Lang.en) listOf("S", "M", "T", "W", "T", "F", "S") else listOf("ح", "ن", "ث", "ر", "خ", "ج", "س")
+    val dayMarks = when (Lang.code) {
+        "ar" -> listOf("ح", "ن", "ث", "ر", "خ", "ج", "س")
+        "fr" -> listOf("D", "L", "M", "M", "J", "V", "S")
+        "es" -> listOf("D", "L", "M", "X", "J", "V", "S")
+        "tr" -> listOf("P", "P", "S", "Ç", "P", "C", "C")
+        else -> listOf("S", "M", "T", "W", "T", "F", "S")
+    }
 
     LaunchedEffect(preview) {
         if (!preview) {

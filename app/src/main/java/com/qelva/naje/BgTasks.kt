@@ -177,7 +177,7 @@ object WorkLive {
         s.fileN = if (total > 0) "$done/$total" else ""
         if (focusId == id) { file = s.file; fileN = s.fileN }
         lineOn(id, note?.trim().takeUnless { it.isNullOrBlank() }
-            ?: ((if (Lang.en) "Writing $path" else "بكتب الملف $path") + if (s.fileN.isNotBlank()) " (${s.fileN})" else ""))
+            ?: ((Loc.pick("بكتب الملف $path", "Writing $path")) + if (s.fileN.isNotBlank()) " (${s.fileN})" else ""))
     }
 
     /** One event from a generate / tool / developer stream, written onto this job only. */
@@ -197,13 +197,13 @@ object WorkLive {
             val msg = ev.optString("statusMessage").ifBlank { prog?.optString("statusMessage").orEmpty() }
             if (msg.isNotBlank()) lineOn(key, msg)
         }
-        ev.optJSONArray("applied")?.let { a -> for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotBlank() }?.let { lineOn(key, if (Lang.en) "Saved $it" else "انحفظ $it") } }
+        ev.optJSONArray("applied")?.let { a -> for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotBlank() }?.let { lineOn(key, Loc.pick("انحفظ $it", "Saved $it")) } }
     }
 
     fun forId(id: String?): String {
         if (id.isNullOrBlank()) return ""
         val s = slots[id] ?: return ""
-        val now = s.file?.let { p -> (if (Lang.en) "Currently writing: $p" else "الآن يكتب الملف: $p") + (if (s.fileN.isNotBlank()) " (${s.fileN})" else "") + "\n" }.orEmpty()
+        val now = s.file?.let { p -> (Loc.pick("الآن يكتب الملف: $p", "Currently writing: $p")) + (if (s.fileN.isNotBlank()) " (${s.fileN})" else "") + "\n" }.orEmpty()
         return (now + s.log.takeLast(1600)).trim().take(1800)
     }
 
@@ -212,8 +212,7 @@ object WorkLive {
     fun chatHint(): String {
         val seen = forModel()
         if (seen.isBlank()) return ""
-        return if (Lang.en) "\nLive worker log. If they ask where it is or which file is being written, answer only from this log. Do not invent files or steps.\n$seen\n"
-        else "\nسجل الشغل الحي. إذا سأل وين وصل أو أي ملف عم ينكتب، جاوب من هذا السجل فقط ولا تخترع ملفات أو خطوات.\n$seen\n"
+        return Loc.pick("\nسجل الشغل الحي. إذا سأل وين وصل أو أي ملف عم ينكتب، جاوب من هذا السجل فقط ولا تخترع ملفات أو خطوات.\n$seen\n", "\nLive worker log. If they ask where it is or which file is being written, answer only from this log. Do not invent files or steps.\n$seen\n")
     }
 }
 
@@ -228,7 +227,7 @@ fun BgTasks.eyes(id: String? = null): String {
         if (age >= 20_000) {
             val sec = (age / 1000).toInt()
             b.append(" · ")
-            b.append(if (sec < 60) (if (Lang.en) "${sec}s" else "$sec ث") else (if (Lang.en) "${sec / 60}m" else "${sec / 60} د"))
+            b.append(if (sec < 60) (Loc.pick("$sec ث", "${sec}s")) else (Loc.pick("${sec / 60} د", "${sec / 60}m")))
         }
         val p = t.progress
         if (p != null && p >= 0.02f && p < 1f) b.append(" · ").append((p * 100).toInt().coerceIn(2, 99)).append('%')
@@ -236,7 +235,7 @@ fun BgTasks.eyes(id: String? = null): String {
     }
     val f = WorkLive.fileOf(id)
     if (!f.isNullOrBlank()) {
-        b.append(if (Lang.en) "Writing $f" else "يكتب $f")
+        b.append(Loc.pick("يكتب $f", "Writing $f"))
         val n = WorkLive.fileNOf(id)
         if (n.isNotBlank()) b.append(' ').append(n)
         b.append('\n')
@@ -453,14 +452,14 @@ fun BgTasks.eyes(id: String? = null): String {
                     NajeAgentMark(section, 28.dp, status = if (running) NajeAvatarStatus.THINKING else null)
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        if (Lang.en) "Agent thinking" else "تفكير الوكيل",
+                        Loc.pick("تفكير الوكيل", "Agent thinking"),
                         color = W.ink,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = { showThinking = false; openSteps() }) {
-                        Text(if (Lang.en) "Steps" else "الخطوات", color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(Loc.pick("الخطوات", "Steps"), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                     IconButton({ showThinking = false }) { Icon(Icons.Outlined.Close, null, tint = W.muted) }
                 }
@@ -469,8 +468,8 @@ fun BgTasks.eyes(id: String? = null): String {
                 Column(Modifier.weight(1f, fill = false).verticalScroll(scroll)) {
                     if (logText.isBlank()) {
                         Text(
-                            if (running) (if (Lang.en) "Working on it…" else "عم يشتغل ويفكّر بالتنفيذ…")
-                            else (if (Lang.en) "No thinking log recorded for this reply." else "لا يوجد سجل تفكير لهذه الرسالة."),
+                            if (running) (Loc.pick("عم يشتغل ويفكّر بالتنفيذ…", "Working on it…"))
+                            else (Loc.pick("لا يوجد سجل تفكير لهذه الرسالة.", "No thinking log recorded for this reply.")),
                             color = W.muted,
                             fontSize = 13.sp,
                             lineHeight = 20.sp,
@@ -502,14 +501,14 @@ fun BgTasks.eyes(id: String? = null): String {
                     NajeAgentMark(section, 28.dp, status = if (running) NajeAvatarStatus.THINKING else null)
                     Spacer(Modifier.width(10.dp))
                     Text(
-                        if (Lang.en) "Execution steps" else "خطوات التنفيذ",
+                        Loc.pick("خطوات التنفيذ", "Execution steps"),
                         color = W.ink,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = { showSteps = false; showThinking = true }) {
-                        Text(if (Lang.en) "Thinking" else "التفكير", color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(Loc.pick("التفكير", "Thinking"), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                     IconButton({ showSteps = false }) { Icon(Icons.Outlined.Close, null, tint = W.muted) }
                 }
@@ -543,8 +542,8 @@ fun BgTasks.eyes(id: String? = null): String {
                         }
                         else -> {
                             Text(
-                                if (running) (if (Lang.en) "Preparing steps…" else "جارٍ تجهيز الخطوات…")
-                                else (if (Lang.en) "No steps recorded for this reply." else "لا توجد خطوات مسجّلة لهذه الرسالة."),
+                                if (running) (Loc.pick("جارٍ تجهيز الخطوات…", "Preparing steps…"))
+                                else (Loc.pick("لا توجد خطوات مسجّلة لهذه الرسالة.", "No steps recorded for this reply.")),
                                 color = W.muted,
                                 fontSize = 13.sp,
                                 lineHeight = 20.sp,
@@ -622,10 +621,10 @@ fun BgTasks.eyes(id: String? = null): String {
             val body = WorkLive.log.trim().ifBlank { b("لسا ما في تفصيل. أول ما يبلّش يفكر أو يكتب ملف، بيظهر هون مباشرة.", "Nothing detailed yet. As soon as it thinks or writes a file, it shows here live.") }
             Text(body, Modifier.heightIn(max = 460.dp).verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 16.dp), color = W.ink, fontSize = 15.sp, lineHeight = 24.sp)
             WorkLive.file?.let { f ->
-                Text((if (Lang.en) "Writing $f" else "يكتب $f") + WorkLive.fileN.let { if (it.isBlank()) "" else "  $it" },
+                Text((Loc.pick("يكتب $f", "Writing $f")) + WorkLive.fileN.let { if (it.isBlank()) "" else "  $it" },
                     Modifier.padding(horizontal = 20.dp, vertical = 4.dp), color = W.muted, fontSize = 12.sp)
             }
         }
     }
 }
-private fun b(ar: String, en: String) = if (Lang.en) en else ar
+private fun b(ar: String, en: String) = Loc.pick(ar, en)

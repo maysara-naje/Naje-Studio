@@ -3,7 +3,7 @@ package com.qelva.naje
 // GENERATED from owner-notes/dec5-release-e2e/plans/catalog.json by gen.py — the same file generates the web catalog
 // (src/lib/plansCatalog.ts), so app and website plans always match. Do not edit by hand.
 
-data class PlanText(val ar: String, val en: String) { val t: String get() = if (Lang.en) en else ar }
+data class PlanText(val ar: String, val en: String) { val t: String get() = Loc.pick(ar, en) }
 data class PlanProduct(val id: String, val name: PlanText, val line: PlanText, val info: PlanText)
 data class PlanEntry(val product: PlanProduct, val detail: PlanText?)
 data class PlanSpecUi(val id: String, val group: String, val name: PlanText, val tagline: PlanText, val usd: Int, val points: Int, val bonus: Int, val badge: PlanText?, val entries: List<PlanEntry>, val extras: List<PlanText>)

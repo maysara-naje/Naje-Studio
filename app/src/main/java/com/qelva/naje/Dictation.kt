@@ -96,7 +96,7 @@ fun parseSttServerFrame(rawJson: String): SttServerFrame? {
         type == "error" -> SttServerFrame.Error(
             code = j.optString("code").ifBlank { "server_error" },
             messageAr = scrubSttVendorNames(j.optString("message").ifBlank { "تعذّر الإملاء الصوتي، حاول مجدداً." }),
-            messageEn = scrubSttVendorNames(j.optString("message_en").ifBlank { j.optString("message").ifBlank { "Voice dictation failed. Please try again." } }),
+            messageEn = scrubSttVendorNames(j.optString("message_en").ifBlank { j.optString("message").ifBlank { Loc.en("Voice dictation failed. Please try again.") } }),
         )
         type == "closed" -> SttServerFrame.Closed(
             reason = j.optString("reason"),
@@ -166,21 +166,21 @@ fun formatSttErrorMessage(
     val cleanEn = serverEn?.let { scrubSttVendorNames(it) }?.takeIf { it.isNotBlank() }
     return when {
         code == "insufficient_balance" || httpCode == 402 ->
-            if (en) (cleanEn ?: "Not enough points for voice dictation.") else (cleanAr ?: "رصيدك غير كافٍ للإملاء الصوتي.")
+            Loc.pick(cleanAr ?: "رصيدك غير كافٍ للإملاء الصوتي.", cleanEn ?: "Not enough points for voice dictation.")
         code == "unauthenticated" || httpCode == 401 ->
-            if (en) (cleanEn ?: "Please sign in to use voice dictation.") else (cleanAr ?: "يرجى تسجيل الدخول لاستخدام الإملاء الصوتي.")
+            Loc.pick(cleanAr ?: "يرجى تسجيل الدخول لاستخدام الإملاء الصوتي.", cleanEn ?: "Please sign in to use voice dictation.")
         code == "account_blocked" || code == "scope_denied" || httpCode == 403 ->
-            if (en) (cleanEn ?: "Voice dictation is not available on this account.") else (cleanAr ?: "الإملاء الصوتي غير متاح لهذا الحساب.")
+            Loc.pick(cleanAr ?: "الإملاء الصوتي غير متاح لهذا الحساب.", cleanEn ?: "Voice dictation is not available on this account.")
         code == "rate_limited" || code == "concurrent_limit" || httpCode == 429 ->
-            if (en) (cleanEn ?: "Too many requests. Please try again in a moment.") else (cleanAr ?: "تجاوزت الحد المسموح، حاول مجدداً بعد لحظات.")
+            Loc.pick(cleanAr ?: "تجاوزت الحد المسموح، حاول مجدداً بعد لحظات.", cleanEn ?: "Too many requests. Please try again in a moment.")
         code == "max_duration" ->
-            if (en) (cleanEn ?: "Reached maximum dictation length.") else (cleanAr ?: "تم الوصول للحد الأقصى لمدة الإملاء الصوتي.")
+            Loc.pick(cleanAr ?: "تم الوصول للحد الأقصى لمدة الإملاء الصوتي.", cleanEn ?: "Reached maximum dictation length.")
         code == "service_unavailable" || code == "unavailable" || httpCode == 404 || httpCode == 503 ->
-            if (en) (cleanEn ?: "Voice dictation is temporarily unavailable.") else (cleanAr ?: "خدمة الإملاء الصوتي غير متاحة حالياً.")
+            Loc.pick(cleanAr ?: "خدمة الإملاء الصوتي غير متاحة حالياً.", cleanEn ?: "Voice dictation is temporarily unavailable.")
         throwable is UnknownHostException || throwable is ConnectException || throwable is SocketTimeoutException || throwable is IOException ->
-            if (en) "No internet connection. Check your network and try again." else "لا يوجد اتصال بالإنترنت، تأكد من الشبكة وحاول مجدداً."
+            Loc.pick("لا يوجد اتصال بالإنترنت، تأكد من الشبكة وحاول مجدداً.", "No internet connection. Check your network and try again.")
         else ->
-            if (en) (cleanEn ?: "Voice dictation failed. Please try again.") else (cleanAr ?: "تعذّر الإملاء الصوتي، حاول مجدداً.")
+            Loc.pick(cleanAr ?: "تعذّر الإملاء الصوتي، حاول مجدداً.", cleanEn ?: "Voice dictation failed. Please try again.")
     }
 }
 
@@ -226,13 +226,13 @@ class NajeSttStreamClient(
     val isActive: Boolean get() = running.get()
 
     @SuppressLint("MissingPermission")
-    fun start(language: String = if (Lang.en) "en-US" else "ar-PS") {
+    fun start(language: String = Lang.locale.toLanguageTag()) {
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            onError(if (Lang.en) "Allow microphone permission from Settings." else "لازم تسمح للميكروفون من الإعدادات.", "")
+            onError(Loc.pick("لازم تسمح للميكروفون من الإعدادات.", "Allow microphone permission from Settings."), "")
             return
         }
         if (!Net.online) {
-            onError(if (Lang.en) "No internet connection." else "لا يوجد اتصال بالإنترنت.", "")
+            onError(Loc.pick("لا يوجد اتصال بالإنترنت.", "No internet connection."), "")
             return
         }
         if (!running.compareAndSet(false, true)) return
@@ -294,7 +294,7 @@ class NajeSttStreamClient(
                                     serverAr = frame.messageAr,
                                     serverEn = frame.messageEn,
                                     throwable = null,
-                                    en = Lang.en,
+                                    en = !Lang.rtl,
                                 )
                                 // On max_duration, keep pending interim if any; on hard error, clear interim only (keep typed text).
                                 finalizeAndClose(promoteInterim = isLimit, errorToast = msg)
@@ -332,7 +332,7 @@ class NajeSttStreamClient(
                             serverAr = errObj?.optString("message")?.takeIf { it.isNotBlank() },
                             serverEn = errObj?.optString("message_en")?.takeIf { it.isNotBlank() },
                             throwable = t,
-                            en = Lang.en,
+                            en = !Lang.rtl,
                         )
                         finalizeAndClose(promoteInterim = false, errorToast = msg)
                     }
@@ -346,7 +346,7 @@ class NajeSttStreamClient(
                     serverAr = apiErr?.message,
                     serverEn = apiErr?.message,
                     throwable = e,
-                    en = Lang.en,
+                    en = !Lang.rtl,
                 )
                 finalizeAndClose(promoteInterim = false, errorToast = msg)
             }
@@ -364,7 +364,7 @@ class NajeSttStreamClient(
         if (minBuf <= 0) {
             finalizeAndClose(
                 promoteInterim = false,
-                errorToast = if (Lang.en) "Microphone unavailable on this device." else "الميكروفون غير متاح على هذا الجهاز.",
+                errorToast = Loc.pick("الميكروفون غير متاح على هذا الجهاز.", "Microphone unavailable on this device."),
             )
             return
         }
@@ -394,7 +394,7 @@ class NajeSttStreamClient(
             runCatching { rec?.release() }
             finalizeAndClose(
                 promoteInterim = false,
-                errorToast = if (Lang.en) "Couldn't open the microphone." else "ما قدرنا نفتح الميكروفون.",
+                errorToast = Loc.pick("ما قدرنا نفتح الميكروفون.", "Couldn't open the microphone."),
             )
             return
         }
@@ -409,7 +409,7 @@ class NajeSttStreamClient(
             releaseAudio()
             finalizeAndClose(
                 promoteInterim = false,
-                errorToast = if (Lang.en) "Couldn't start recording." else "ما قدرنا نبدأ التسجيل.",
+                errorToast = Loc.pick("ما قدرنا نبدأ التسجيل.", "Couldn't start recording."),
             )
             return
         }
@@ -572,7 +572,7 @@ class NajeDictationState(
         private set
     var interimText by mutableStateOf("")
         private set
-    var lang by mutableStateOf(if (Lang.en) "en-US" else "ar-PS")
+    var lang by mutableStateOf(Lang.locale.toLanguageTag())
         private set
     /** Localized dictation failure, already scrubbed of provider names. */
     var error by mutableStateOf<String?>(null)
@@ -606,7 +606,7 @@ class NajeDictationState(
         if (!Net.online) {
             Toast.makeText(
                 ctx,
-                if (Lang.en) "No internet connection." else "لا يوجد اتصال بالإنترنت.",
+                Loc.pick("لا يوجد اتصال بالإنترنت.", "No internet connection."),
                 Toast.LENGTH_SHORT,
             ).show()
             return
@@ -645,7 +645,7 @@ class NajeDictationState(
                 if (!hadTranscript && !gotErrorInSession) {
                     Toast.makeText(
                         ctx,
-                        if (Lang.en) "No speech detected." else "لم يُلتقط صوت.",
+                        Loc.pick("لم يُلتقط صوت.", "No speech detected."),
                         Toast.LENGTH_SHORT,
                     ).show()
                 }
@@ -728,7 +728,7 @@ class NajeDictationState(
         val isAr = lang.startsWith("ar", ignoreCase = true)
         Toast.makeText(
             ctx,
-            if (Lang.en) "Dictation: ${if (isAr) "Arabic" else "English"}" else "الإملاء: ${if (isAr) "عربي" else "إنجليزي"}",
+            Loc.pick("الإملاء: ${if (isAr) "عربي" else "إنجليزي"}", "Dictation: ${if (isAr) "Arabic" else "English"}"),
             Toast.LENGTH_SHORT,
         ).show()
     }
@@ -751,7 +751,7 @@ fun rememberNajeDictation(
         } else {
             Toast.makeText(
                 ctx,
-                if (Lang.en) "Allow microphone permission from Settings." else "لازم تسمح للميكروفون من الإعدادات.",
+                Loc.pick("لازم تسمح للميكروفون من الإعدادات.", "Allow microphone permission from Settings."),
                 Toast.LENGTH_SHORT,
             ).show()
         }

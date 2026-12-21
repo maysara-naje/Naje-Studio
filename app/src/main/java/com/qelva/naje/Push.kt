@@ -31,7 +31,7 @@ object Push {
     fun channel(ctx: Context) {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         fun mk(id: String, ar: String, en: String, importance: Int = NotificationManager.IMPORTANCE_DEFAULT) {
-            nm.createNotificationChannel(NotificationChannel(id, if (Lang.en) en else ar, importance))
+            nm.createNotificationChannel(NotificationChannel(id, Loc.pick(ar, en), importance))
         }
         mk(CHANNEL, "يعمل في الخلفية", "Running in background")
         mk(CH_RUNS, "تشغيلات جاهزة", "Runs finished")
@@ -149,7 +149,7 @@ object Push {
             else -> prefs.getBoolean("pref_notify_realtime", true)
         }
         if (!allowed) return
-        val safeTitle = sanitizeBotCopy(title).ifBlank { if (Lang.en) "NAJE" else "ناجي" }
+        val safeTitle = sanitizeBotCopy(title).ifBlank { Loc.pick("ناجي", "NAJE") }
         val safeBody = sanitizeBotCopy(body)
         val quietNow = inQuietHours(ctx, urgent = isUrgent)
         if (quietNow && botCategory != null && !isUrgent && botSettings.quietHours.deferNonUrgent) {
@@ -168,12 +168,12 @@ object Push {
             .setContentIntent(pi)
         if (isApproval || isUrgent) b.setPriority(NotificationCompat.PRIORITY_HIGH)
         if (ch == CH_RUNS) {
-            b.addAction(0, if (Lang.en) "Open" else "فتح", pi)
+            b.addAction(0, Loc.pick("فتح", "Open"), pi)
             if (safeBody.isNotBlank()) {
                 ctx.getSharedPreferences("naje_push_actions", 0).edit().putString(notifKey, safeBody).apply()
                 val copyIntent = Intent(ctx, PushActionReceiver::class.java).setAction(ACTION_COPY_REPLY).putExtra(EXTRA_NOTIFICATION_KEY, notifKey)
                 val copyPi = PendingIntent.getBroadcast(ctx, notifKey.hashCode() xor 0x51f15e, copyIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-                b.addAction(0, if (Lang.en) "Copy reply" else "نسخ الرد", copyPi)
+                b.addAction(0, Loc.pick("نسخ الرد", "Copy reply"), copyPi)
             }
         }
         if (botCategory != null && botSettings.groupSimilar) b.setGroup("com.qelva.naje.bot.$ch")
@@ -191,7 +191,7 @@ class PushActionReceiver : android.content.BroadcastReceiver() {
         val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Naje", reply))
         prefs.edit().remove(key).apply()
-        android.widget.Toast.makeText(ctx, if (Lang.en) "Reply copied" else "تم نسخ الرد", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(ctx, Loc.pick("تم نسخ الرد", "Reply copied"), android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 

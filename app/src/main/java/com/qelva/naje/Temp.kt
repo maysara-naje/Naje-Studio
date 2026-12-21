@@ -82,22 +82,22 @@ object TempChat {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton({ open = true }, Modifier.size(44.dp)) {
-            Icon(Icons.Outlined.MoreVert, if (Lang.en) "Temporary chat options" else "خيارات المحادثة المؤقتة", tint = Ink, modifier = Modifier.size(22.dp))
+            Icon(Icons.Outlined.MoreVert, Loc.pick("خيارات المحادثة المؤقتة", "Temporary chat options"), tint = Ink, modifier = Modifier.size(22.dp))
         }
         DropdownMenu(open, { open = false }, containerColor = Pop, shape = RoundedCornerShape(16.dp)) {
             DropdownMenuItem(
-                { Text(if (Lang.en) "Share" else "مشاركة") },
+                { Text(Loc.pick("مشاركة", "Share")) },
                 {
                     open = false
-                    val body = transcript.ifBlank { if (Lang.en) "(empty temporary chat)" else "(محادثة مؤقتة فارغة)" }
+                    val body = transcript.ifBlank { Loc.pick("(محادثة مؤقتة فارغة)", "(empty temporary chat)") }
                     ctx.startActivity(android.content.Intent.createChooser(
                         android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, body),
-                        if (Lang.en) "Share" else "مشاركة"))
+                        Loc.pick("مشاركة", "Share")))
                 },
                 leadingIcon = { Icon(Icons.Outlined.Share, null, Modifier.size(18.dp)) },
             )
             DropdownMenuItem(
-                { Text(if (Lang.en) "End temporary chat" else "إنهاء المحادثة المؤقتة") },
+                { Text(Loc.pick("إنهاء المحادثة المؤقتة", "End temporary chat")) },
                 { open = false; onEnd() },
                 leadingIcon = { Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error) },
             )
@@ -105,7 +105,7 @@ object TempChat {
     }
 }
 
-private fun L(ar: String, en: String) = if (Lang.en) en else ar
+private fun L(ar: String, en: String) = Loc.pick(ar, en)
 
 /** DETAILS §238: leaving a temporary chat with messages asks once. */
 object TempLeave {
@@ -121,14 +121,14 @@ object TempLeave {
     val go = TempLeave.pending ?: return
     AlertDialog(
         onDismissRequest = { TempLeave.pending = null },
-        title = { Text(if (Lang.en) "Leave temporary chat?" else "مغادرة المحادثة المؤقتة؟") },
-        text = { Text(if (Lang.en) "This chat will be deleted." else "ستُحذف هذه المحادثة.") },
+        title = { Text(Loc.pick("مغادرة المحادثة المؤقتة؟", "Leave temporary chat?")) },
+        text = { Text(Loc.pick("ستُحذف هذه المحادثة.", "This chat will be deleted.")) },
         confirmButton = {
             TextButton({ TempLeave.pending = null; TempChat.on = false; go() }) {
-                Text(if (Lang.en) "Leave" else "غادر", color = MaterialTheme.colorScheme.error)
+                Text(Loc.pick("غادر", "Leave"), color = MaterialTheme.colorScheme.error)
             }
         },
         dismissButton = {
-            TextButton({ TempLeave.pending = null }) { Text(if (Lang.en) "Stay" else "ابقَ") }
+            TextButton({ TempLeave.pending = null }) { Text(Loc.pick("ابقَ", "Stay")) }
         })
 }

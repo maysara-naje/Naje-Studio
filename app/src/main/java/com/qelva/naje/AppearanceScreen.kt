@@ -61,9 +61,9 @@ fun AppearanceSettingsRow(theme: String, setTheme: (String) -> Unit, preview: Bo
     val pct = AppScale.percent()
     SetDivider()
     SetRow(
-        if (Lang.en) "Appearance" else "المظهر",
+        Loc.pick("المظهر", "Appearance"),
         Icons.Outlined.Palette,
-        if (Lang.en) "Text $pct%" else "حجم النص $pct%",
+        Loc.pick("حجم النص $pct%", "Text $pct%"),
     ) { open = true }
     if (open) {
         Dialog(
@@ -97,10 +97,10 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ onDismiss() }, Modifier.size(48.dp).testTag("appearance_back")) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (Lang.en) "Back" else "رجوع", tint = Ink)
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, Loc.pick("رجوع", "Back"), tint = Ink)
             }
             Text(
-                if (Lang.en) "Appearance" else "المظهر",
+                Loc.pick("المظهر", "Appearance"),
                 color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
@@ -111,11 +111,11 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
             ) {
                 Icon(Icons.Outlined.RestartAlt, null, Modifier.size(18.dp), tint = Ink)
                 Spacer(Modifier.width(4.dp))
-                Text(if (Lang.en) "Reset" else "إعادة ضبط", color = Ink, fontWeight = FontWeight.SemiBold)
+                Text(Loc.pick("إعادة ضبط", "Reset"), color = Ink, fontWeight = FontWeight.SemiBold)
             }
         }
 
-        SetLabel(if (Lang.en) "Theme" else "الثيم")
+        SetLabel(Loc.pick("الثيم", "Theme"))
         SetCard(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
             AppearanceSeg(
                 listOf(
@@ -127,15 +127,15 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
             ) { setTheme(it) }
         }
 
-        SetLabel(if (Lang.en) "Text size" else "حجم النص")
+        SetLabel(Loc.pick("حجم النص", "Text size"))
         SetCard(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.FormatSize, null, Modifier.size(18.dp), tint = Muted)
                 Spacer(Modifier.width(8.dp))
-                Text(if (Lang.en) "Text size" else "حجم النص", Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Medium)
+                Text(Loc.pick("حجم النص", "Text size"), Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Medium)
                 Text("${AppScale.percent()}%", color = Muted, fontSize = 13.sp)
             }
-            val sample = if (Lang.en) "A" else "أ"
+            val sample = Loc.pick("أ", "A")
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(sample, color = Muted, fontSize = 12.sp)
                 Slider(
@@ -149,20 +149,20 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
             }
         }
 
-        SetLabel(if (Lang.en) "Preview" else "معاينة")
+        SetLabel(Loc.pick("معاينة", "Preview"))
         SetCard(Modifier.padding(14.dp).heightIn(min = 160.dp)) {
-            Text(if (Lang.en) "Preview" else "معاينة", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(Loc.pick("معاينة", "Preview"), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             PreviewBubble(user = true, "لخّصلي الاجتماع باختصار")
             PreviewBubble(user = false, "الاجتماع غطّى ثلاث نقاط: الميزانية، الموعد، والخطوة الجاية.")
             PreviewBubble(user = true, "Summarize the meeting in a few lines.")
             PreviewBubble(user = false, "The meeting covered budget, timing, and the next step.")
         }
 
-        SetLabel(if (Lang.en) "Reading" else "القراءة")
+        SetLabel(Loc.pick("القراءة", "Reading"))
         SetCard {
             AppearanceToggle(
-                if (Lang.en) "Wrap code lines" else "التفاف أسطر الكود",
-                if (Lang.en) "Long code lines wrap instead of scrolling sideways" else "الأسطر الطويلة تلتف بدل التمرير جانبياً",
+                Loc.pick("التفاف أسطر الكود", "Wrap code lines"),
+                Loc.pick("الأسطر الطويلة تلتف بدل التمرير جانبياً", "Long code lines wrap instead of scrolling sideways"),
                 Icons.Outlined.WrapText,
                 AppScale.codeWrap,
                 "code_wrap_toggle",

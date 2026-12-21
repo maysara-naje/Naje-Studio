@@ -130,7 +130,7 @@ data class ClarificationFlowSpec(
     val questions: List<ClarificationQuestion>,
 )
 
-fun defaultGithubClarificationSpec(en: Boolean = Lang.en): ClarificationFlowSpec =
+fun defaultGithubClarificationSpec(en: Boolean = !Lang.rtl): ClarificationFlowSpec =
     if (en) {
         ClarificationFlowSpec(
             heading = "Let me pin down the right implementation",
@@ -209,7 +209,7 @@ fun defaultGithubClarificationSpec(en: Boolean = Lang.en): ClarificationFlowSpec
         )
     }
 
-fun projectArchitectureClarificationSpec(en: Boolean = Lang.en): ClarificationFlowSpec =
+fun projectArchitectureClarificationSpec(en: Boolean = !Lang.rtl): ClarificationFlowSpec =
     if (en) {
         ClarificationFlowSpec(
             heading = "Let me pin down the right implementation",
@@ -298,7 +298,7 @@ fun ActiveClarificationThreadCard(
     onSubmitPlan: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
     val spec = remember(kind, en) {
         when (kind) {
@@ -327,7 +327,7 @@ fun ActiveClarificationThreadCard(
                 .clickable(onClick = onClose)
                 .semantics {
                     role = Role.Button
-                    contentDescription = if (en) "Close planning card" else "إغلاق بطاقة التخطيط"
+                    contentDescription = Loc.pick("إغلاق بطاقة التخطيط", "Close planning card")
                 },
             contentAlignment = Alignment.Center,
         ) {
@@ -343,7 +343,7 @@ fun NajeClarificationCard(
     disabled: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
     val still = LocalStill.current
     val selections = remember(spec) {
@@ -372,11 +372,7 @@ fun NajeClarificationCard(
             val q1 = spec.questions.getOrNull(0)?.let { q -> q.options.firstOrNull { it.id == snapshot[q.id] }?.label }.orEmpty()
             val q2 = spec.questions.getOrNull(1)?.let { q -> q.options.firstOrNull { it.id == snapshot[q.id] }?.label }.orEmpty()
             val q3 = spec.questions.getOrNull(2)?.let { q -> q.options.firstOrNull { it.id == snapshot[q.id] }?.label }.orEmpty()
-            val compiledGitHubPrompt = if (en) {
-                "Prepare an engineering execution plan to integrate GitHub with the current NAJE AI project, after inspecting the existing codebase without rebuilding the app. Capability level: $q1. Users: $q2. Change policy: $q3. Inspect the project structure, backend, and current authentication, define required APIs, permissions, secure storage, and tests, and do not assume unavailable keys or services."
-            } else {
-                "جهّز خطة تنفيذ هندسية لربط GitHub بمشروع NAJE AI الحالي، بعد فحص الكود الموجود وعدم إعادة بناء التطبيق. مستوى القدرة: $q1. المستخدمون: $q2. سياسة التغييرات: $q3. افحص بنية المشروع والـ Backend والمصادقة الحالية، وحدد واجهات API والصلاحيات والتخزين الآمن والاختبارات المطلوبة، ولا تفترض وجود مفاتيح أو خدمات غير متوفرة."
-            }
+            val compiledGitHubPrompt = Loc.pick("جهّز خطة تنفيذ هندسية لربط GitHub بمشروع NAJE AI الحالي، بعد فحص الكود الموجود وعدم إعادة بناء التطبيق. مستوى القدرة: $q1. المستخدمون: $q2. سياسة التغييرات: $q3. افحص بنية المشروع والـ Backend والمصادقة الحالية، وحدد واجهات API والصلاحيات والتخزين الآمن والاختبارات المطلوبة، ولا تفترض وجود مفاتيح أو خدمات غير متوفرة.", "Prepare an engineering execution plan to integrate GitHub with the current NAJE AI project, after inspecting the existing codebase without rebuilding the app. Capability level: $q1. Users: $q2. Change policy: $q3. Inspect the project structure, backend, and current authentication, define required APIs, permissions, secure storage, and tests, and do not assume unavailable keys or services.")
             onSubmitPlan(compiledGitHubPrompt, snapshot)
             return
         }
@@ -552,9 +548,9 @@ fun NajeClarificationCard(
             ) {
                 Text(
                     if (submitted) {
-                        if (en) "Plan prepared & sent to Naje ✓" else "تم تجهيز وإرسال الخطة لناجي ✓"
+                        Loc.pick("تم تجهيز وإرسال الخطة لناجي ✓", "Plan prepared & sent to Naje ✓")
                     } else {
-                        spec.ctaLabel ?: (if (en) "Prepare Naje's execution plan" else "جهّز خطة التنفيذ لناجي")
+                        spec.ctaLabel ?: (Loc.pick("جهّز خطة التنفيذ لناجي", "Prepare Naje's execution plan"))
                     },
                     color = if (dark) Color(0xFF09090B) else Color.White,
                     fontFamily = FontFamily.Default,
@@ -715,7 +711,7 @@ fun NajeMicroDetailsModal(
     onInsertPlanningCard: ((ClarificationKind) -> Unit)? = null,
 ) {
     if (!isOpen) return
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
     val still = LocalStill.current
 
@@ -805,7 +801,7 @@ fun NajeMicroDetailsModal(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    if (en) "Design & UX Guidelines ($totalCount)" else "معايير التصميم والتجربة ($totalCount)",
+                                    Loc.pick("معايير التصميم والتجربة ($totalCount)", "Design & UX Guidelines ($totalCount)"),
                                     Modifier.weight(1f, fill = false),
                                     color = titleColor,
                                     fontFamily = FontFamily.Default,
@@ -816,8 +812,7 @@ fun NajeMicroDetailsModal(
                                 )
                             }
                             Text(
-                                if (en) "Editorial design, live thinking timeline, and interactive planning cards"
-                                else "تصميم تحريري أصيل، خط زمني حي للتفكير، وبطاقات تخطيط تفاعلية",
+                                Loc.pick("تصميم تحريري أصيل، خط زمني حي للتفكير، وبطاقات تخطيط تفاعلية", "Editorial design, live thinking timeline, and interactive planning cards"),
                                 Modifier.padding(top = 2.dp),
                                 color = subColor,
                                 fontFamily = FontFamily.Default,
@@ -836,7 +831,7 @@ fun NajeMicroDetailsModal(
                             .clickable(onClick = onClose)
                             .semantics {
                                 role = Role.Button
-                                contentDescription = if (en) "Close" else "إغلاق"
+                                contentDescription = Loc.pick("إغلاق", "Close")
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -860,7 +855,7 @@ fun NajeMicroDetailsModal(
                         ) {
                             Icon(LuSlidersHoriz, null, Modifier.size(14.dp), tint = if (dark) Color(0xFFE4E4E7) else Color(0xFF3F3F46))
                             Text(
-                                if (en) "Try interactive cards directly in chat:" else "جرّب البطاقات التفاعلية مباشرة بالمحادثة:",
+                                Loc.pick("جرّب البطاقات التفاعلية مباشرة بالمحادثة:", "Try interactive cards directly in chat:"),
                                 color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
                                 fontFamily = FontFamily.Default,
                                 fontSize = 12.sp,
@@ -883,7 +878,7 @@ fun NajeMicroDetailsModal(
                                     .padding(horizontal = 12.dp, vertical = 7.dp),
                             ) {
                                 Text(
-                                    if (en) "Naje GitHub planning card" else "بطاقة تخطيط GitHub لناجي",
+                                    Loc.pick("بطاقة تخطيط GitHub لناجي", "Naje GitHub planning card"),
                                     color = invFg,
                                     fontFamily = FontFamily.Default,
                                     fontSize = 12.sp,
@@ -903,7 +898,7 @@ fun NajeMicroDetailsModal(
                                     .padding(horizontal = 12.dp, vertical = 7.dp),
                             ) {
                                 Text(
-                                    if (en) "Engineering execution card" else "بطاقة تحديد التنفيذ الهندسي",
+                                    Loc.pick("بطاقة تحديد التنفيذ الهندسي", "Engineering execution card"),
                                     color = titleColor,
                                     fontFamily = FontFamily.Default,
                                     fontSize = 12.sp,
@@ -936,8 +931,7 @@ fun NajeMicroDetailsModal(
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                             if (searchQuery.isEmpty()) {
                                 Text(
-                                    if (en) "Search $totalCount design guidelines (thinking, GitHub, typography...)"
-                                    else "ابحث في $totalCount معيار تصميم (مثل: التفكير، GitHub، الخطوط، الحاسوب...)",
+                                    Loc.pick("ابحث في $totalCount معيار تصميم (مثل: التفكير، GitHub، الخطوط، الحاسوب...)", "Search $totalCount design guidelines (thinking, GitHub, typography...)"),
                                     color = subColor,
                                     fontFamily = FontFamily.Default,
                                     fontSize = 12.sp,
@@ -985,7 +979,7 @@ fun NajeMicroDetailsModal(
                                 .padding(horizontal = 12.dp, vertical = 5.dp),
                         ) {
                             Text(
-                                if (en) "All ($totalCount)" else "الكل ($totalCount)",
+                                Loc.pick("الكل ($totalCount)", "All ($totalCount)"),
                                 color = if (allSelected) invFg else subColor,
                                 fontFamily = FontFamily.Default,
                                 fontSize = 12.sp,
@@ -1003,7 +997,7 @@ fun NajeMicroDetailsModal(
                                     .padding(horizontal = 12.dp, vertical = 5.dp),
                             ) {
                                 Text(
-                                    if (en) "${cat.titleEn} (${cat.items.size})" else "${cat.titleAr} (${cat.items.size})",
+                                    Loc.pick("${cat.titleAr} (${cat.items.size})", "${cat.titleEn} (${cat.items.size})"),
                                     color = if (isSel) invFg else subColor,
                                     fontFamily = FontFamily.Default,
                                     fontSize = 12.sp,
@@ -1020,7 +1014,7 @@ fun NajeMicroDetailsModal(
                 if (filteredItems.isEmpty()) {
                     Box(Modifier.weight(1f).fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            if (en) "No matching details found" else "ما في نتائج مطابقة لبحثك",
+                            Loc.pick("ما في نتائج مطابقة لبحثك", "No matching details found"),
                             color = subColor,
                             fontFamily = FontFamily.Default,
                             fontSize = 13.sp,
@@ -1092,7 +1086,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "typography_bidi",
         titleAr = "1. الإيقاع التيبوغرافي ودمج العربية والإنجليزية (Bidi & Typography)",
-        titleEn = "1. Typography Rhythm & Arabic-English Bidi",
+        titleEn = Loc.en("1. Typography Rhythm & Arabic-English Bidi"),
         subtitleAr = "25 تفصيلة دقيقة لضبط قراءة النصوص العربية والمختلطة",
         items = listOf(
             "ارتفاع السطر العربي المريح في الرسائل الطويلة" to "ارتفاع سطر مريح للنصوص العربية لمنع تداخل التشكيل والحروف الهابطة",
@@ -1125,7 +1119,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "surface_hairlines",
         titleAr = "2. هندسة الأسطح والحدود الشعرية (Surface & Hairline Architecture)",
-        titleEn = "2. Surface & Hairline Architecture",
+        titleEn = Loc.en("2. Surface & Hairline Architecture"),
         subtitleAr = "25 تفصيلة للألوان الدافئة والأسطح النظيفة بدون بهرجة",
         items = listOf(
             "لوحة الحبر والورق الدافئ Warm Alabaster & Ink" to "اعتماد أسطح تحريرية نظيفة و #141413 للحبر الأساسي",
@@ -1158,7 +1152,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "thinking_summary",
         titleAr = "3. شريط التفكير الحي وملخص الخطوات (Inline Thinking & Summary Sheet)",
-        titleEn = "3. Live Thinking Bar & Steps Summary",
+        titleEn = Loc.en("3. Live Thinking Bar & Steps Summary"),
         subtitleAr = "25 تفصيلة مستوحاة من تجربة Summary الاحترافية والخط الزمني",
         items = listOf(
             "سطر التفكير المدمج Inline Ticker" to "عرض أحدث خطوة تفكير في سطر واحد نظيف مع سهم قابل للنقر",
@@ -1191,7 +1185,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "clarification_cards",
         titleAr = "4. بطاقات تحديد التنفيذ والخيارات التفاعلية (Interactive Clarification Cards)",
-        titleEn = "4. Clarification Cards & Interactive Options",
+        titleEn = Loc.en("4. Clarification Cards & Interactive Options"),
         subtitleAr = "25 تفصيلة لبطاقات الأسئلة المتعددة وأزرار الاختيار الدائرية",
         items = listOf(
             "عنوان التمهيد الذكي أعلى البطاقة" to "عرض «خليني أحدد لك التنفيذ المناسب» بخط عريض واضح ومباشر",
@@ -1224,7 +1218,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "living_characters",
         titleAr = "5. الشخصيات الحية والرسوم التفاعلية (Playful Living Characters)",
-        titleEn = "5. Living Characters & Playful Illustrations",
+        titleEn = Loc.en("5. Living Characters & Playful Illustrations"),
         subtitleAr = "25 تفصيلة لإعطاء حياة وحركة مرحة لأشكال ناجي الهندسية",
         items = listOf(
             "رمش العيون الطبيعي" to "رمش تلقائي بمدة إغلاق 140ms تحاكي الحركة الحية",
@@ -1257,7 +1251,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "composer_ergonomics",
         titleAr = "6. هندسة حقل الإدخال وتجربة اللمس والصوت (Composer & Touch Ergonomics)",
-        titleEn = "6. Composer & Touch/Voice Ergonomics",
+        titleEn = Loc.en("6. Composer & Touch/Voice Ergonomics"),
         subtitleAr = "25 تفصيلة لحقل الكتابة، المايكروفون، والإرسال السريع",
         items = listOf(
             "تموضع زر المايكروفون بجانب زر الإرسال مباشرة" to "وضع زر الإملاء الصوتي بجوار زر الإرسال على اليسار لسهولة الوصول بالإبهام",
@@ -1290,7 +1284,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "computer_use_privacy",
         titleAr = "7. حاسوب ناجي الذكي وسرية البنية التحتية (Smart Computer & Infrastructure Privacy)",
-        titleEn = "7. Smart Computer & Infra Privacy",
+        titleEn = Loc.en("7. Smart Computer & Infra Privacy"),
         subtitleAr = "25 تفصيلة لتشغيل الحاسوب، لقطات الشاشة، وإخفاء تفاصيل البنية التحتية",
         items = listOf(
             "هوية موحدة لحاسوب ناجي الذكي" to "عرض جميع الشارات والتلميحات باسم «حاسوب ناجي الذكي» فقط",
@@ -1323,7 +1317,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "code_artifacts",
         titleAr = "8. عرض الأكواد والملفات والمخرجات (Code & File Artifacts)",
-        titleEn = "8. Code & File Artifacts",
+        titleEn = Loc.en("8. Code & File Artifacts"),
         subtitleAr = "25 تفصيلة لصناديق الكود، المعاينات، والمستندات",
         items = listOf(
             "رأس صندوق الكود النظيف" to "عرض لغة البرمجة وزر النسخ مع علامة الصح عند النسخ",
@@ -1356,7 +1350,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "motion_physics",
         titleAr = "9. فيزياء الحركة والانتقالات الدقيقة (Motion & Spring Physics)",
-        titleEn = "9. Motion & Spring Physics",
+        titleEn = Loc.en("9. Motion & Spring Physics"),
         subtitleAr = "25 تفصيلة لحركة سلسة بـ 60 إطاراً في الثانية",
         items = listOf(
             "تدفق النص الحرفي السلس Streaming Ink" to "كشف تدريجي للنص المتدفق بسرعة متكيفة مع طول الرد",
@@ -1389,7 +1383,7 @@ val NAJE_MICRO_DETAIL_CATEGORIES: List<MicroDetailCategory> = listOf(
     MicroDetailCategory(
         id = "anti_slop_restraint",
         titleAr = "10. الانضباط البصري والابتعاد عن النمطية (Anti-Slop & Editorial Restraint)",
-        titleEn = "10. Visual Discipline & Anti-Slop",
+        titleEn = Loc.en("10. Visual Discipline & Anti-Slop"),
         subtitleAr = "25 تفصيلة تضمن أصالة التصميم وخلوه من كليشيهات الذكاء الاصطناعي",
         items = listOf(
             "منع تام للألوان النيونية والبنفسجي التقليدي" to "الالتزام الصارم بهوية الحبر الدافئ والتراكوتا والحجر الطبيعي",

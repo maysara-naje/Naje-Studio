@@ -46,7 +46,7 @@ import java.util.Locale
  * Naje Bot Memory, Save Suggestions, Todos Panel & Filtered Tasks Screen
  * (P04-04 «شو بتعرف عني», P04-05 save suggestions, P04-08 todos panel, P04-09 tasks screen).
  *
- * - Glass style (`Modifier.najeGlass`), Arabic-first RTL, English toggle (`Lang.en`).
+ * - Glass style (`Modifier.najeGlass`), Arabic-first RTL, English toggle (`!Lang.rtl`).
  * - Hidden unless `NAJE_BOT_*` feature flags are enabled by the server; shows Arabic «قريباً»
  *   whenever any server endpoint is missing or not enabled.
  * - Never displays model or vendor names (all dynamic copy passes through [sanitizeBotCopy]).
@@ -54,7 +54,7 @@ import java.util.Locale
  *   before sending and guides the user to Naje Vault («الخزنة»).
  */
 
-private fun bm(ar: String, en: String): String = if (Lang.en) en else ar
+private fun bm(ar: String, en: String): String = Loc.pick(ar, en)
 
 // ── Memory Types & Data Models (P04-01, P04-04) ──────────────────────────────
 
@@ -68,34 +68,34 @@ enum class BotMemoryType(
     PROFILE(
         wire = "profile",
         labelAr = "عني",
-        labelEn = "Profile",
+        labelEn = Loc.en("Profile"),
         descAr = "معلومات وتفضيلات شخصية",
-        descEn = "Personal facts & preferences",
+        descEn = Loc.en("Personal facts & preferences"),
     ),
     BEHAVIOR(
         wire = "behavior",
         labelAr = "أسلوبي",
-        labelEn = "Behavior",
+        labelEn = Loc.en("Behavior"),
         descAr = "كيف يرد ناجي ويتصرف",
-        descEn = "How Naje responds & behaves",
+        descEn = Loc.en("How Naje responds & behaves"),
     ),
     WORKSTREAM(
         wire = "workstream",
         labelAr = "شغلي",
-        labelEn = "Workstream",
+        labelEn = Loc.en("Workstream"),
         descAr = "مشاريع ومهام جارية",
-        descEn = "Active projects & workstreams",
+        descEn = Loc.en("Active projects & workstreams"),
     ),
     WORLD(
         wire = "world",
         labelAr = "حقائق",
-        labelEn = "World",
+        labelEn = Loc.en("World"),
         descAr = "حقائق عامة ومراجع",
-        descEn = "General facts & context",
+        descEn = Loc.en("General facts & context"),
     );
 
-    fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
-    fun desc(en: Boolean = Lang.en): String = if (en) descEn else descAr
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
+    fun desc(en: Boolean = !Lang.rtl): String = Loc.pick(descAr, descEn)
 
     fun icon(): ImageVector = when (this) {
         PROFILE -> Icons.Outlined.Person
@@ -133,14 +133,14 @@ data class BotMemoryItem(
     val scopeBotId: String? = null,
     val scopeProjectId: String? = null,
 ) {
-    fun localizedSource(en: Boolean = Lang.en): String = when (source.trim().lowercase()) {
-        "manual", "user" -> if (en) "Added by you" else "أضفتها بنفسك"
-        "extracted", "suggestion", "auto" -> if (en) "From conversation" else "من محادثة"
-        "conversation", "chat" -> if (en) "Chat" else "محادثة"
-        "brand_dna", "brand" -> if (en) "Brand DNA" else "هوية العلامة"
-        "agent_memory", "lesson", "lessons" -> if (en) "Agent lessons" else "دروس سابقة"
-        "bot", "memory_save", "save_memory" -> if (en) "Saved by Assistant" else "حفظها مساعدك"
-        else -> sanitizeBotCopy(source).ifBlank { if (en) "Memory" else "الذاكرة" }
+    fun localizedSource(en: Boolean = !Lang.rtl): String = when (source.trim().lowercase()) {
+        "manual", "user" -> Loc.pick("أضفتها بنفسك", "Added by you")
+        "extracted", "suggestion", "auto" -> Loc.pick("من محادثة", "From conversation")
+        "conversation", "chat" -> Loc.pick("محادثة", "Chat")
+        "brand_dna", "brand" -> Loc.pick("هوية العلامة", "Brand DNA")
+        "agent_memory", "lesson", "lessons" -> Loc.pick("دروس سابقة", "Agent lessons")
+        "bot", "memory_save", "save_memory" -> Loc.pick("حفظها مساعدك", "Saved by Assistant")
+        else -> sanitizeBotCopy(source).ifBlank { Loc.pick("الذاكرة", "Memory") }
     }
 
     fun toExportJson(): JSONObject = JSONObject().apply {
@@ -175,7 +175,7 @@ data class BotSecretCheckResult(
         code = "secret_detected",
         messageAr = reasonAr.ifBlank { "لا يمكن حفظ كلمات السر أو أرقام البطاقات أو الأكواد في الذاكرة." },
         nextStepAr = "احفظ البيانات الحساسة في «الخزنة» الآمنة بدلاً من الذاكرة.",
-        messageEn = reasonEn.ifBlank { "Passwords, card numbers, OTP codes, and secret keys cannot be saved in memory." },
+        messageEn = reasonEn.ifBlank { Loc.en("Passwords, card numbers, OTP codes, and secret keys cannot be saved in memory.") },
         nextStepEn = "Store sensitive credentials in Naje Vault instead of memory.",
         retryable = false,
     )
@@ -381,7 +381,7 @@ internal fun shareOrCopyMemoryExport(
         cm?.setPrimaryClip(ClipData.newPlainText("Naje Memory Export", pretty))
         Toast.makeText(
             ctx,
-            if (Lang.en) "Memory JSON copied" else "تم نسخ ملف الذاكرة (JSON)",
+            Loc.pick("تم نسخ ملف الذاكرة (JSON)", "Memory JSON copied"),
             Toast.LENGTH_SHORT,
         ).show()
         return true
@@ -394,9 +394,9 @@ internal fun shareOrCopyMemoryExport(
         val send = Intent(Intent.ACTION_SEND)
             .setType("application/json")
             .putExtra(Intent.EXTRA_STREAM, uri)
-            .putExtra(Intent.EXTRA_SUBJECT, if (Lang.en) "Naje Memory Export" else "تصدير ذاكرة ناجي")
+            .putExtra(Intent.EXTRA_SUBJECT, Loc.pick("تصدير ذاكرة ناجي", "Naje Memory Export"))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        ctx.startActivity(Intent.createChooser(send, if (Lang.en) "Export memory JSON" else "تصدير الذاكرة (JSON)"))
+        ctx.startActivity(Intent.createChooser(send, Loc.pick("تصدير الذاكرة (JSON)", "Export memory JSON")))
         true
     }.getOrElse {
         // Fallback to clipboard if share sheet is unavailable
@@ -406,8 +406,8 @@ internal fun shareOrCopyMemoryExport(
 
 private fun formatMemoryTimestamp(tsMs: Long, en: Boolean): String {
     if (tsMs <= 0L) return ""
-    val pattern = if (en) "MMM d, yyyy" else "d MMM yyyy"
-    val locale = if (en) Locale.ENGLISH else Locale("ar")
+    val pattern = Loc.pick("d MMM yyyy", "MMM d, yyyy")
+    val locale = Lang.locale
     return runCatching { SimpleDateFormat(pattern, locale).format(Date(tsMs)) }.getOrDefault("")
 }
 
@@ -811,7 +811,7 @@ fun BotMemoryScreenContent(
     onDismissNotice: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val counts = remember(items) { countBotMemoriesByType(items) }
     val filtered = remember(items, selectedType, searchQuery) {
         filterBotMemories(items, selectedType, searchQuery)
@@ -957,7 +957,7 @@ fun BotMemoryScreenContent(
             comingSoon -> {
                 BotComingSoonCard(
                     messageAr = comingSoonMsg?.first ?: "شاشة «شو بتعرف عني» والذاكرة المصنّفة قريباً على حسابك.",
-                    messageEn = comingSoonMsg?.second ?: "Structured Assistant Memory is coming soon to your account.",
+                    messageEn = comingSoonMsg?.second ?: Loc.en("Structured Assistant Memory is coming soon to your account."),
                 )
             }
             !loading && filtered.isEmpty() -> {
@@ -1017,7 +1017,7 @@ private fun BotMemoryItemCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val accent = item.type.accentColor()
     val dateLabel = remember(item.updatedAt, item.createdAt, en) {
         formatMemoryTimestamp(maxOf(item.updatedAt, item.createdAt), en)
@@ -1121,7 +1121,7 @@ private fun BotMemoryEditorDialog(
     onDismiss: () -> Unit,
     onSave: (BotMemoryType, String) -> Unit,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     var selectedType by remember(initialItem, defaultType) { mutableStateOf(initialItem?.type ?: defaultType) }
     var text by remember(initialItem) { mutableStateOf(initialItem?.text.orEmpty()) }
     val liveSecret = remember(text) { BotMemorySecretFilter.check(text) }
@@ -1261,9 +1261,9 @@ internal fun BotInlineErrorBanner(
         Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = W.rose, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Column(modifier = Modifier.weight(1f)) {
-            Text(error.message(Lang.en), color = Ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp)
-            if (error.nextStep(Lang.en).isNotBlank()) {
-                Text(error.nextStep(Lang.en), color = W.muted, fontSize = 11.5.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
+            Text(error.message(!Lang.rtl), color = Ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp)
+            if (error.nextStep(!Lang.rtl).isNotBlank()) {
+                Text(error.nextStep(!Lang.rtl), color = W.muted, fontSize = 11.5.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
             }
         }
     }
@@ -1366,7 +1366,7 @@ fun BotMemorySuggestionBar(
     error: BotArabicError? = null,
     savedNotice: String? = null,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val pending = remember(suggestions) {
         suggestions.filter { it.status == BotMemorySuggestionStatus.PENDING || it.status == BotMemorySuggestionStatus.SAVING }
     }
@@ -1633,11 +1633,11 @@ enum class BotTodoStatus(val wire: String) {
     COMPLETED("completed"),
     CANCELLED("cancelled");
 
-    fun label(en: Boolean = Lang.en): String = when (this) {
-        PENDING -> if (en) "Pending" else "معلّقة"
-        IN_PROGRESS -> if (en) "In progress" else "قيد التنفيذ"
-        COMPLETED -> if (en) "Completed" else "مكتملة"
-        CANCELLED -> if (en) "Cancelled" else "ملغاة"
+    fun label(en: Boolean = !Lang.rtl): String = when (this) {
+        PENDING -> Loc.pick("معلّقة", "Pending")
+        IN_PROGRESS -> Loc.pick("قيد التنفيذ", "In progress")
+        COMPLETED -> Loc.pick("مكتملة", "Completed")
+        CANCELLED -> Loc.pick("ملغاة", "Cancelled")
     }
 
     companion object {
@@ -1755,12 +1755,12 @@ fun BotTodosPanel(
     todos: List<BotTodoItem>,
     modifier: Modifier = Modifier,
     titleAr: String = "قائمة مهام المساعد",
-    titleEn: String = "Assistant task checklist",
+    titleEn: String = Loc.en("Assistant task checklist"),
     collapsible: Boolean = true,
     initiallyExpanded: Boolean = true,
 ) {
     if (todos.isEmpty()) return
-    val en = Lang.en
+    val en = !Lang.rtl
     var expanded by remember { mutableStateOf(initiallyExpanded) }
 
     val activeTotal = remember(todos) { todos.count { it.status != BotTodoStatus.CANCELLED }.coerceAtLeast(1) }
@@ -1800,7 +1800,7 @@ fun BotTodosPanel(
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = if (en) titleEn else titleAr,
+                    text = Loc.pick(titleAr, titleEn),
                     color = Ink,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1930,7 +1930,7 @@ enum class BotTaskFilter(
     WAITING("waiting", "بانتظار موافقة", "Waiting"),
     FAILED("failed", "فاشلة", "Failed");
 
-    fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
 
     @Composable
     fun accentColor(): Color = when (this) {
@@ -2347,7 +2347,7 @@ fun BotTasksScreenContent(
     onResume: (BotUnifiedTask) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val counts = remember(tasks) { countBotTasksByFilter(tasks) }
     val filtered = remember(tasks, selectedFilter) { filterBotTasks(tasks, selectedFilter) }
 
@@ -2432,7 +2432,7 @@ fun BotTasksScreenContent(
             comingSoon -> {
                 BotComingSoonCard(
                     messageAr = comingSoonMsg?.first ?: "شاشة المهام والطوابير قريباً على حسابك.",
-                    messageEn = comingSoonMsg?.second ?: "Assistant Tasks & Queues screen is coming soon.",
+                    messageEn = comingSoonMsg?.second ?: Loc.en("Assistant Tasks & Queues screen is coming soon."),
                 )
             }
             !loading && filtered.isEmpty() -> {

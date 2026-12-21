@@ -44,7 +44,7 @@ private fun moArr(ctx: Context, fn: String, vararg a: Any) = runCatching { CvJs.
 private fun moStr(ctx: Context, fn: String, vararg a: Any) = runCatching { CvJs.str(ctx, "MOTION.$fn", *a) }.getOrDefault("")
 private fun moConst(ctx: Context, n: String) = runCatching { JSONArray(CvJs.const(ctx, "MOTION.$n")) }.getOrDefault(JSONArray())
 private fun JSONArray.objs() = (0 until length()).map { getJSONObject(it) }
-private fun JSONObject.nm() = if (Lang.en) optString("en", optString("nameEn", optString("ar", optString("name")))) else optString("ar", optString("name"))
+private fun JSONObject.nm() = if (!Lang.rtl) optString("en", optString("nameEn", optString("ar", optString("name")))) else optString("ar", optString("name"))
 private fun hex(s: String) = runCatching { Color(android.graphics.Color.parseColor(s)) }.getOrDefault(Color.Gray)
 
 /** Logo file in the app sandbox (never inside SharedPreferences). Pure helpers below are unit-tested. */
@@ -105,7 +105,7 @@ internal fun identDurations(): List<Int> {
 @Composable fun IdentStudio(preview: Boolean) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope(); val prefs = remember { ctx.getSharedPreferences("naje", 0) }
     var d by remember { mutableStateOf(runCatching { if (!preview) prefs.getString("naje-motion-draft-v1", null)?.let { JSONObject(it) } else null }.getOrNull()
-        ?: mo(ctx, "emptyDraft").apply { if (preview) put("brandName", if (Lang.en) "Ward Café" else "مقهى ورد").put("tagline", if (Lang.en) "Coffee with a rose" else "قهوة بعطر الورد").put("industry", "restaurant") }) }
+        ?: mo(ctx, "emptyDraft").apply { if (preview) put("brandName", Loc.pick("مقهى ورد", "Ward Café")).put("tagline", Loc.pick("قهوة بعطر الورد", "Coffee with a rose")).put("industry", "restaurant") }) }
     // DETAILS #128 — apply seed from Creatively "Use as Ident"
     LaunchedEffect(IdentSeed.url, IdentSeed.name) {
         val n = IdentSeed.name.trim(); val u = IdentSeed.url
@@ -202,8 +202,8 @@ internal fun identDurations(): List<Int> {
     Column(Modifier.fillMaxSize().verticalScroll(sc).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // 1. What are we making
         Label(tr(R.string.id_kind))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { moConst(ctx, "KIND_OPTIONS").objs().forEach { k -> FilterChip(d.optString("kind") == k.optString("id"), { set(mo(ctx, "applyHeroPreset", d, k.optString("id"))) }, { Text(if (Lang.en) k.optString("en") else k.optString("ar")) }) }
-            moConst(ctx, "HERO_PRESETS").objs().forEach { h -> AssistChip({ set(mo(ctx, "applyHeroPreset", d, h.optString("id"))) }, { Text(if (Lang.en) h.optString("en") else h.optString("ar")) }, leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(16.dp)) }) } }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { moConst(ctx, "KIND_OPTIONS").objs().forEach { k -> FilterChip(d.optString("kind") == k.optString("id"), { set(mo(ctx, "applyHeroPreset", d, k.optString("id"))) }, { Text(Loc.pick(k.optString("ar"), k.optString("en"))) }) }
+            moConst(ctx, "HERO_PRESETS").objs().forEach { h -> AssistChip({ set(mo(ctx, "applyHeroPreset", d, h.optString("id"))) }, { Text(Loc.pick(h.optString("ar"), h.optString("en"))) }, leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(16.dp)) }) } }
         // 2. Brand
         Label(tr(R.string.id_brand))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -244,7 +244,7 @@ internal fun identDurations(): List<Int> {
                     val need = needVideo(identDurationSec(d), r)
                     if (locked(need)) PayGate.show = true else put("resolution", r)
                 }, { Text(r) }) }
-            identDurs.forEach { s -> FilterChip(identDurationSec(d) == s, { put("duration", s) }, { Text(if (Lang.en) "${s}s" else "$s ث") }) }
+            identDurs.forEach { s -> FilterChip(identDurationSec(d) == s, { put("duration", s) }, { Text(Loc.pick("$s ث", "${s}s")) }) }
             AssistChip({ set(mo(ctx, "surpriseDirection", d)) }, { Text(tr(R.string.id_surprise)) }, leadingIcon = { Icon(Icons.Outlined.Shuffle, null, Modifier.size(16.dp)) }) }
         // 4. What Naje understood + the beat sheet
         if (understood.isNotBlank()) Text(understood, color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Raised).padding(14.dp))
@@ -254,7 +254,7 @@ internal fun identDurations(): List<Int> {
                 Text("%.1f–%.1fs".format(b.optDouble("from"), b.optDouble("to")), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace, modifier = Modifier.width(78.dp))
                 Column { Text(b.optString("title"), fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 14.sp); Text(b.optString("body"), color = Muted, fontSize = 12.sp, lineHeight = 17.sp) } } } }
         hints.forEach { h -> Row(verticalAlignment = Alignment.Top) { Icon(if (h.optString("level") == "warn") Icons.Outlined.ErrorOutline else Icons.Outlined.Info, null, Modifier.size(16.dp).padding(top = 2.dp), tint = Muted)
-            Text(if (Lang.en) h.optString("en").ifBlank { h.optString("ar") } else h.optString("ar"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp)) } }
+            Text(if (!Lang.rtl) h.optString("en").ifBlank { h.optString("ar") } else h.optString("ar"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp)) } }
         // 5. Make it
         err?.let { Row(verticalAlignment = Alignment.CenterVertically) { Text(it, Modifier.weight(1f), color = MaterialTheme.colorScheme.error, fontSize = 13.sp); TextButton({ err = null; generate() }, enabled = !busy) { Text(tr(R.string.id_retry)) } } }
         Button({ generate() }, Modifier.fillMaxWidth().height(52.dp), enabled = !busy, shape = RoundedCornerShape(16.dp)) { if (busy) NajeThinking(20.dp) else Text(tr(R.string.id_make), fontWeight = FontWeight.SemiBold) }
@@ -264,7 +264,7 @@ internal fun identDurations(): List<Int> {
         }
         status?.let { Text(it, color = Muted, fontSize = 13.sp) }
         if (!busy) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            moConst(ctx, "VARIATIONS").objs().forEach { v -> OutlinedButton({ val n = mo(ctx, "applyVariation", d, v.optString("id")); set(n); generate(n) }, shape = RoundedCornerShape(12.dp)) { Text(if (Lang.en) v.optString("en") else v.optString("ar")) } } }
+            moConst(ctx, "VARIATIONS").objs().forEach { v -> OutlinedButton({ val n = mo(ctx, "applyVariation", d, v.optString("id")); set(n); generate(n) }, shape = RoundedCornerShape(12.dp)) { Text(Loc.pick(v.optString("ar"), v.optString("en"))) } } }
         var safe by remember { mutableStateOf(false) }
         if (result.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
             FilterChip(safe, { safe = !safe }, { Text(tr(R.string.id_safe)) }); Spacer(Modifier.width(8.dp))

@@ -123,7 +123,7 @@ object CvJs {
     private fun frag(x: String, m: Map<String, String>): String { if (!AR.containsMatchIn(x)) return x
         val ks = fragKeys ?: m.entries.sortedByDescending { it.key.length }.map { Regex("(?<![\\u0600-\\u06FF])" + Regex.escape(it.key) + "(?![\\u0600-\\u06FF])") to it.value }.also { fragKeys = it }
         var r = x; for ((re, v) in ks) { if (!AR.containsMatchIn(r)) break; r = re.replace(r, Regex.escapeReplacement(v)) }; return r }
-    private fun wantsEn(ctx: Context, fn: String) = (fn.startsWith("MOTION.") || fn == "demoCv") && Lang.en
+    private fun wantsEn(ctx: Context, fn: String) = (fn.startsWith("MOTION.") || fn == "demoCv") && !Lang.rtl
     private fun en(ctx: Context, fn: String, json: String): String { if (!wantsEn(ctx, fn)) return json; val m = enMap(ctx)
         fun w(x: Any?): Any? = when (x) { is JSONObject -> JSONObject().also { o -> x.keys().forEach { k -> o.put(k, w(x.get(k))) } }; is JSONArray -> JSONArray().also { a -> for (i in 0 until x.length()) a.put(w(x.get(i))) }; is String -> m[x] ?: if ('\n' in x) x.split('\n').joinToString("\n") { l -> m[l] ?: m[l.trim()] ?: frag(l, m) } else frag(x, m); else -> x }
         return runCatching { val t = json.trim(); when { t.startsWith("{") -> w(JSONObject(t)).toString(); t.startsWith("[") -> w(JSONArray(t)).toString(); else -> m[t] ?: frag(json, m) } }.getOrDefault(json) }
@@ -225,19 +225,19 @@ private fun absorbCvFact(ctx: Context, cv: JSONObject, raw: String): Pair<JSONOb
     val email = Regex("[\\w.+-]+@[\\w.-]+\\.\\w+").find(text)
     if (email != null) {
         next.put("email", email.value)
-        return next to (if (Lang.en) "Email" else "الإيميل")
+        return next to (Loc.pick("الإيميل", "Email"))
     }
 
     val phone = Regex("(?:\\+|00)?\\d[\\d\\s-]{7,}\\d").find(text)
     if (phone != null && !Regex("[a-zA-Z\\u0600-\\u06FF]{3,}").containsMatchIn(text.replace(phone.value, ""))) {
         next.put("phone", phone.value.replace(Regex("\\s+"), " "))
-        return next to (if (Lang.en) "Phone" else "الجوال")
+        return next to (Loc.pick("الجوال", "Phone"))
     }
 
     val name = Regex("(?:اسمي|أنا|انا|الاسم)\\s+[:：]?\\s*(.{2,48})").find(text)
     if (name != null) {
         next.put("fullName", name.groupValues[1].replace(Regex("\\..*$"), "").trim())
-        return next to (if (Lang.en) "Name" else "الاسم")
+        return next to (Loc.pick("الاسم", "Name"))
     }
 
     val role = Regex("(?:مسمى|وظيفتي|أشتغل|اشتغل|أعمل|اعمل|منصب)\\s+[:：]?\\s*(.{2,80})").find(text)
@@ -245,13 +245,13 @@ private fun absorbCvFact(ctx: Context, cv: JSONObject, raw: String): Pair<JSONOb
         val v = role.groupValues[1].trim()
         next.put("headline", v)
         next.put("targetRole", v)
-        return next to (if (Lang.en) "Title" else "المسمى")
+        return next to (Loc.pick("المسمى", "Title"))
     }
 
     val city = Regex("(?:أسكن|اسكن|المدينة|من مدينة)\\s+[:：]?\\s*(.{2,40})").find(text)
     if (city != null) {
         next.put("city", city.groupValues[1].trim())
-        return next to (if (Lang.en) "City" else "المدينة")
+        return next to (Loc.pick("المدينة", "City"))
     }
 
     val cert = Regex("(?:شهادة|حاصل على|حصلت على)\\s+[:：]?\\s*(.{2,90})").find(text)
@@ -263,7 +263,7 @@ private fun absorbCvFact(ctx: Context, cv: JSONObject, raw: String): Pair<JSONOb
         ensureArray("certificates").objs().filter { it.optString("name").isNotBlank() }.forEach { kept.put(it) }
         kept.put(row)
         next.put("certificates", kept)
-        return next to (if (Lang.en) "Certificate" else "شهادة")
+        return next to (Loc.pick("شهادة", "Certificate"))
     }
 
     val exp = Regex("(?:خبرة|عملت|اشتغلت)\\s+[:：]?\\s*(.{2,40}?)\\s+(?:في|عند|لدى)\\s+(.{2,40})").find(text)
@@ -275,7 +275,7 @@ private fun absorbCvFact(ctx: Context, cv: JSONObject, raw: String): Pair<JSONOb
         ensureArray("experiences").objs().filter { it.optString("title").isNotBlank() || it.optString("company").isNotBlank() }.forEach { kept.put(it) }
         kept.put(row)
         next.put("experiences", kept)
-        return next to (if (Lang.en) "Experience" else "خبرة")
+        return next to (Loc.pick("خبرة", "Experience"))
     }
 
     val edu = Regex("(?:تخرجت|درست|تعليم)\\s+[:：]?\\s*(.{2,80})").find(text)
@@ -287,7 +287,7 @@ private fun absorbCvFact(ctx: Context, cv: JSONObject, raw: String): Pair<JSONOb
         ensureArray("education").objs().filter { it.optString("school").isNotBlank() }.forEach { kept.put(it) }
         kept.put(row)
         next.put("education", kept)
-        return next to (if (Lang.en) "Education" else "تعليم")
+        return next to (Loc.pick("تعليم", "Education"))
     }
 
     val lang = Regex("(?:لغة|أتحدث|اتحدث)\\s+[:：]?\\s*(.{2,40})").find(text)
@@ -299,7 +299,7 @@ private fun absorbCvFact(ctx: Context, cv: JSONObject, raw: String): Pair<JSONOb
         ensureArray("languages").objs().filter { it.optString("name").isNotBlank() }.forEach { kept.put(it) }
         kept.put(row)
         next.put("languages", kept)
-        return next to (if (Lang.en) "Language" else "لغة")
+        return next to (Loc.pick("لغة", "Language"))
     }
 
     val project = Regex("(?:مشروع)\\s+[:：]?\\s*(.{2,80})").find(text)
@@ -311,12 +311,12 @@ private fun absorbCvFact(ctx: Context, cv: JSONObject, raw: String): Pair<JSONOb
         ensureArray("projects").objs().filter { it.optString("name").isNotBlank() }.forEach { kept.put(it) }
         kept.put(row)
         next.put("projects", kept)
-        return next to (if (Lang.en) "Project" else "مشروع")
+        return next to (Loc.pick("مشروع", "Project"))
     }
 
     val prevSummary = next.optString("summary")
     next.put("summary", if (prevSummary.isNotBlank()) "$prevSummary\n$text" else text)
-    return next to (if (Lang.en) "Summary" else "النبذة")
+    return next to (Loc.pick("النبذة", "Summary"))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -325,7 +325,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val prefs = remember { ctx.getSharedPreferences("naje", Context.MODE_PRIVATE) }
     var cv by remember { mutableStateOf(runCatching {
-        if (preview) CvJs.obj(ctx, "demoCv").apply { if (Lang.en) put("lang", "en"); if (gate) put("wizardDone", false); if (PreviewFlags.sub == "photo") put("market", "gulf").put("atsMode", false).apply { runCatching { put("photo", "data:image/jpeg;base64," + android.util.Base64.encodeToString(ctx.assets.open("preview/headshot.jpg").readBytes(), android.util.Base64.NO_WRAP)) } } }
+        if (preview) CvJs.obj(ctx, "demoCv").apply { if (!Lang.rtl) put("lang", "en"); if (gate) put("wizardDone", false); if (PreviewFlags.sub == "photo") put("market", "gulf").put("atsMode", false).apply { runCatching { put("photo", "data:image/jpeg;base64," + android.util.Base64.encodeToString(ctx.assets.open("preview/headshot.jpg").readBytes(), android.util.Base64.NO_WRAP)) } } }
         else CvJs.obj(ctx, "hydrateCv", JSONObject()) }.getOrDefault(JSONObject())) }
     val undo = remember { ArrayDeque<String>() }
     var isDirty by remember { mutableStateOf(false) }
@@ -451,7 +451,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
     LaunchedEffect(thinking) {
         ChatBusy.generating = thinking
         if (thinking) {
-            val lbl = if (Lang.en) "Drafting CV & updating PDF" else "يصيغ السيرة ويحدّث الـ PDF"
+            val lbl = Loc.pick("يصيغ السيرة ويحدّث الـ PDF", "Drafting CV & updating PDF")
             BgTasks.start(liveWorkId, "cv", lbl)
             BgTasks.update(liveWorkId, listOf(lbl))
         } else {
@@ -562,8 +562,8 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
             turns.takeLast(30).forEach { t -> put(t.toSanitizedFirestoreJson()) }
         }
         val firstUserText = turns.firstOrNull { it.role == "user" }?.text?.trim().orEmpty()
-        val derivedTitle = cv.optString("fullName").trim().takeIf { it.isNotEmpty() }?.let { if (Lang.en) "CV: $it" else "سيرة: $it" }
-            ?: cv.optString("headline").trim().takeIf { it.isNotEmpty() }?.let { if (Lang.en) "CV: $it" else "سيرة: $it" }
+        val derivedTitle = cv.optString("fullName").trim().takeIf { it.isNotEmpty() }?.let { Loc.pick("سيرة: $it", "CV: $it") }
+            ?: cv.optString("headline").trim().takeIf { it.isNotEmpty() }?.let { Loc.pick("سيرة: $it", "CV: $it") }
             ?: firstUserText.takeIf { it.isNotEmpty() }?.take(42)
             ?: "Naje CV"
 
@@ -625,20 +625,20 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                 if (ok) {
                     Toast.makeText(
                         ctx,
-                        if (Lang.en) "CV PDF ready for download" else "تم تنزيل ملف السيرة الذاتية PDF بنجاح",
+                        Loc.pick("تم تنزيل ملف السيرة الذاتية PDF بنجاح", "CV PDF ready for download"),
                         Toast.LENGTH_SHORT,
                     ).show()
                 } else {
                     Toast.makeText(
                         ctx,
-                        if (Lang.en) "Could not prepare PDF, please try again" else "ما قدرنا نجهّز ملف الـ PDF، جرّب مرة تانية",
+                        Loc.pick("ما قدرنا نجهّز ملف الـ PDF، جرّب مرة تانية", "Could not prepare PDF, please try again"),
                         Toast.LENGTH_SHORT,
                     ).show()
                 }
             } catch (err: Throwable) {
                 Toast.makeText(
                     ctx,
-                    (if (Lang.en) "PDF export failed: " else "حدث خطأ أثناء تحميل الـ PDF: ") + (err.message.orEmpty()),
+                    (Loc.pick("حدث خطأ أثناء تحميل الـ PDF: ", "PDF export failed: ")) + (err.message.orEmpty()),
                     Toast.LENGTH_SHORT,
                 ).show()
             } finally {
@@ -656,20 +656,20 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                 if (ok) {
                     Toast.makeText(
                         ctx,
-                        if (Lang.en) "CV exported as Word successfully" else "تم تصدير السيرة بصيغة Word بنجاح",
+                        Loc.pick("تم تصدير السيرة بصيغة Word بنجاح", "CV exported as Word successfully"),
                         Toast.LENGTH_SHORT,
                     ).show()
                 } else {
                     Toast.makeText(
                         ctx,
-                        if (Lang.en) "Could not export Word file" else "ما قدرنا نصدّر ملف Word، جرّب مرة تانية",
+                        Loc.pick("ما قدرنا نصدّر ملف Word، جرّب مرة تانية", "Could not export Word file"),
                         Toast.LENGTH_SHORT,
                     ).show()
                 }
             } catch (err: Throwable) {
                 Toast.makeText(
                     ctx,
-                    (if (Lang.en) "Word export failed: " else "حدث خطأ أثناء تصدير Word: ") + (err.message.orEmpty()),
+                    (Loc.pick("حدث خطأ أثناء تصدير Word: ", "Word export failed: ")) + (err.message.orEmpty()),
                     Toast.LENGTH_SHORT,
                 ).show()
             } finally {
@@ -728,8 +728,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
             try {
                 if (Backend.uid.isNullOrBlank()) {
                     throw ApiError(
-                        if (Lang.en) "Please sign in to use the smart CV engine."
-                        else "سجّل دخولك عشان تستخدم محرك السيرة الذاتية الذكي.",
+                        Loc.pick("سجّل دخولك عشان تستخدم محرك السيرة الذاتية الذكي.", "Please sign in to use the smart CV engine."),
                         401,
                     )
                 }
@@ -749,8 +748,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                     if (e.code == 402 || e.insufficient != null) {
                         thinking = false
                         val msg = e.message?.takeIf { it.isNotBlank() }
-                            ?: if (Lang.en) "Your balance is not enough to complete this request."
-                            else "رصيدك الحالي ما بيكفي لتنفيذ هالطلب."
+                            ?: Loc.pick("رصيدك الحالي ما بيكفي لتنفيذ هالطلب.", "Your balance is not enough to complete this request.")
                         Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
                         turns.add(
                             CvTurn(
@@ -794,8 +792,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                     val shouldAutoDownload = agentRes.optBoolean("autoDownloadPdf") ||
                         CV_DOWNLOAD_TRIGGER_RE.containsMatchIn(text)
                     val shown = brand(agentRes.optString("reply").trim()).ifBlank {
-                        if (Lang.en) "Updated your CV and refreshed the live preview."
-                        else "تم تحديث السيرة الذاتية وتجهيز المعاينة الحية."
+                        Loc.pick("تم تحديث السيرة الذاتية وتجهيز المعاينة الحية.", "Updated your CV and refreshed the live preview.")
                     }
 
                     thinking = false
@@ -868,7 +865,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                             !updatedFact.isNullOrBlank() ||
                             CV_PDF_TRIGGER_RE.containsMatchIn(text)
                         val shown = brand(raw.replace(fence?.value.orEmpty(), "").trim()).ifBlank {
-                            if (ctrl != null) (if (Lang.en) "Updated your CV and refreshed the live preview." else "تم تحديث السيرة الذاتية وتجهيز المعاينة الحية.")
+                            if (ctrl != null) (Loc.pick("تم تحديث السيرة الذاتية وتجهيز المعاينة الحية.", "Updated your CV and refreshed the live preview."))
                             else raw
                         }
                         thinking = false
@@ -891,17 +888,15 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                         // Exact AI Studio error fallback (NajeCvChat.tsx:1167-1191)
                         thinking = false
                         val errMsg = brand(agentErr?.message.orEmpty()).ifBlank {
-                            if (Lang.en) "Connection error" else "حدث خطأ في الاتصال"
+                            Loc.pick("حدث خطأ في الاتصال", "Connection error")
                         }
                         if (localWrote.isEmpty()) {
                             Toast.makeText(ctx, errMsg, Toast.LENGTH_SHORT).show()
                         }
                         val fallbackText = if (localWrote.isNotEmpty()) {
-                            if (Lang.en) "Updated **$localWrote** in your CV and refreshed the PDF viewer."
-                            else "تم تحديث **$localWrote** بسيرتك الذاتية وتحديث عارض الـ PDF مباشرة."
+                            Loc.pick("تم تحديث **$localWrote** بسيرتك الذاتية وتحديث عارض الـ PDF مباشرة.", "Updated **$localWrote** in your CV and refreshed the PDF viewer.")
                         } else {
-                            if (Lang.en) "Could not complete the request via the smart agent right now ($errMsg). You can try again or edit via **Details (+)**."
-                            else "ما قدرنا نكمّل الطلب عبر الوكيل الذكي هلّق ($errMsg). بتقدر تجرّب مرة تانية أو تعدّل من **التفاصيل (+)**."
+                            Loc.pick("ما قدرنا نكمّل الطلب عبر الوكيل الذكي هلّق ($errMsg). بتقدر تجرّب مرة تانية أو تعدّل من **التفاصيل (+)**.", "Could not complete the request via the smart agent right now ($errMsg). You can try again or edit via **Details (+)**.")
                         }
                         val pdfAtt = compilePdfAttachmentFor(workingCv)
                         turns.add(
@@ -919,17 +914,15 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
             } catch (err: Throwable) {
                 thinking = false
                 val errMsg = brand(err.message.orEmpty()).ifBlank {
-                    if (Lang.en) "Connection error" else "حدث خطأ بالاتصال"
+                    Loc.pick("حدث خطأ بالاتصال", "Connection error")
                 }
                 if (localWrote.isEmpty()) {
                     Toast.makeText(ctx, errMsg, Toast.LENGTH_SHORT).show()
                 }
                 val fallbackText = if (localWrote.isNotEmpty()) {
-                    if (Lang.en) "Updated **$localWrote** in your CV and refreshed the PDF viewer."
-                    else "تم تحديث **$localWrote** بسيرتك الذاتية وتحديث عارض الـ PDF مباشرة."
+                    Loc.pick("تم تحديث **$localWrote** بسيرتك الذاتية وتحديث عارض الـ PDF مباشرة.", "Updated **$localWrote** in your CV and refreshed the PDF viewer.")
                 } else {
-                    if (Lang.en) "Could not complete the request via the smart agent right now ($errMsg). You can try again or edit via **Details (+)**."
-                    else "ما قدرنا نكمّل الطلب عبر الوكيل الذكي هلّق ($errMsg). بتقدر تجرّب مرة تانية أو تعدّل من **التفاصيل (+)**."
+                    Loc.pick("ما قدرنا نكمّل الطلب عبر الوكيل الذكي هلّق ($errMsg). بتقدر تجرّب مرة تانية أو تعدّل من **التفاصيل (+)**.", "Could not complete the request via the smart agent right now ($errMsg). You can try again or edit via **Details (+)**.")
                 }
                 val pdfAtt = compilePdfAttachmentFor(workingCv)
                 turns.add(
@@ -982,7 +975,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                         onBackToChat = { pane = "chat"; coach = false },
                     )
                     Text(
-                        if (Lang.en) "Coach" else "المدرّب",
+                        Loc.pick("المدرّب", "Coach"),
                         Modifier
                             .align(Alignment.BottomEnd)
                             .padding(16.dp)
@@ -1062,7 +1055,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                                             copiedMsgId = turn.id
                                             Toast.makeText(
                                                 ctx,
-                                                if (Lang.en) "Text copied" else "تم نسخ النص",
+                                                Loc.pick("تم نسخ النص", "Text copied"),
                                                 Toast.LENGTH_SHORT,
                                             ).show()
                                         },
@@ -1102,8 +1095,7 @@ fun CvStudio(preview: Boolean, startTab: Int = 0, gate: Boolean = false) {
                                         "workspace_action" -> {
                                             Toast.makeText(
                                                 ctx,
-                                                if (Lang.en) "Google Connectors are available in settings"
-                                                else "موصلات Google متاحة من الإعدادات",
+                                                Loc.pick("موصلات Google متاحة من الإعدادات", "Google Connectors are available in settings"),
                                                 Toast.LENGTH_SHORT,
                                             ).show()
                                         }
@@ -1260,7 +1252,7 @@ private val CV_SUGGESTED_PROMPTS = listOf(
         id = "build-cv",
         labelAr = "اعمل لي سيرة ذاتية...",
         shortLabelAr = "سيرة ذاتية جديدة",
-        labelEn = "Build me a CV...",
+        labelEn = Loc.en("Build me a CV..."),
         shortLabelEn = "New CV",
         promptAr = "اعمل لي سيرة ذاتية احترافية بهذه البيانات:\nالاسم: \nالمسمى الوظيفي: \nرقم الجوال: \nالبريد الإلكتروني: \nالمدينة: \nالمؤهل والخبرات: \nأبرز المهارات: ",
         promptEn = "Build me a professional CV with these details:\nName: \nJob Title: \nPhone: \nEmail: \nCity: \nEducation & Experience: \nKey Skills: ",
@@ -1270,7 +1262,7 @@ private val CV_SUGGESTED_PROMPTS = listOf(
         id = "custom-template",
         labelAr = "ابتكر لي قالباً مخصصاً...",
         shortLabelAr = "ابتكار قالب خاص",
-        labelEn = "Create a custom template...",
+        labelEn = Loc.en("Create a custom template..."),
         shortLabelEn = "Custom template",
         promptAr = "ابتكر لي قالباً وتصميماً ذكياً مخصصاً للسيرة الذاتية:\nالتخصص / المجال: \nالأسلوب والألوان المفضلة: \nالاسم والمسمى: \nرقم الجوال والبريد: \nأهم المشاريع والخبرات: ",
         promptEn = "Create a custom CV design and layout:\nField / Specialty: \nPreferred Style & Colors: \nName & Title: \nPhone & Email: \nKey Projects & Experience: ",
@@ -1280,7 +1272,7 @@ private val CV_SUGGESTED_PROMPTS = listOf(
         id = "add-experience",
         labelAr = "أضف خبرة ومؤهلات...",
         shortLabelAr = "إضافة خبرة عمل",
-        labelEn = "Add experience & education...",
+        labelEn = Loc.en("Add experience & education..."),
         shortLabelEn = "Add experience",
         promptAr = "أضف هذه الخبرة والمؤهلات إلى سيرتي الذاتية:\nالمسمى الوظيفي: \nاسم الشركة: \nالفترة (من - إلى): \nأبرز الإنجازات: \nالشهادة أو التخصص الجامعي: ",
         promptEn = "Add this experience and education to my CV:\nJob Title: \nCompany: \nPeriod (From - To): \nKey Achievements: \nDegree / Major: ",
@@ -1290,7 +1282,7 @@ private val CV_SUGGESTED_PROMPTS = listOf(
         id = "upgrade-pdf",
         labelAr = "طوّر سيرتي وجهّز PDF...",
         shortLabelAr = "تطوير وتنسيق PDF",
-        labelEn = "Upgrade CV & prep PDF...",
+        labelEn = Loc.en("Upgrade CV & prep PDF..."),
         shortLabelEn = "Upgrade & PDF",
         promptAr = "طوّر صياغة سيرتي الذاتية وجهزها بصيغة PDF احترافية:\nالاسم: \nالوظيفة المستهدفة: \nنبذة مختصرة عني: \nاللغات والدورات: ",
         promptEn = "Polish my CV wording and prepare a professional PDF:\nName: \nTarget Role: \nBrief Summary: \nLanguages & Courses: ",
@@ -1315,7 +1307,7 @@ private data class CvPdfAttachment(
             if (fn.isEmpty()) return null
             return CvPdfAttachment(
                 filename = fn,
-                templateName = o.optString("templateName").ifBlank { if (Lang.en) "Gulf Official" else "الخليجي الرسمي" },
+                templateName = o.optString("templateName").ifBlank { Loc.pick("الخليجي الرسمي", "Gulf Official") },
                 generatedAt = o.optLong("generatedAt", System.currentTimeMillis()),
             )
         }
@@ -1402,7 +1394,7 @@ private fun templateDisplayLabel(cv: JSONObject): String {
         val customName = cv.optJSONObject("customTemplate")?.optString("name")?.trim()
         if (!customName.isNullOrBlank()) return customName
     }
-    return if (Lang.en) {
+    return if (!Lang.rtl) {
         when (tpl) {
             "gulf" -> "Gulf Official"
             "naje" -> "Naje ATS"
@@ -1431,14 +1423,14 @@ private fun formatCvRelativeDate(timestamp: Long): String {
     if (timestamp <= 0L) return ""
     val diffMs = (System.currentTimeMillis() - timestamp).coerceAtLeast(0L)
     val mins = diffMs / 60_000L
-    if (mins < 1) return if (Lang.en) "Now" else "الآن"
-    if (mins < 60) return if (Lang.en) "${mins}m ago" else "منذ $mins د"
+    if (mins < 1) return Loc.pick("الآن", "Now")
+    if (mins < 60) return Loc.pick("منذ $mins د", "${mins}m ago")
     val hours = mins / 60
-    if (hours < 24) return if (Lang.en) "${hours}h ago" else "منذ $hours س"
+    if (hours < 24) return Loc.pick("منذ $hours س", "${hours}h ago")
     val days = hours / 24
-    if (days < 7) return if (Lang.en) "${days}d ago" else "منذ $days ي"
+    if (days < 7) return Loc.pick("منذ $days ي", "${days}d ago")
     return runCatching {
-        SimpleDateFormat("d MMM", if (Lang.en) Locale.ENGLISH else Locale("ar")).format(Date(timestamp))
+        SimpleDateFormat("d MMM", Lang.locale).format(Date(timestamp))
     }.getOrDefault("")
 }
 
@@ -1451,7 +1443,7 @@ private fun buildCvPdfAttachment(ctx: Context, cv: JSONObject): CvPdfAttachment 
     )
 }
 
-private fun cvFieldLabel(key: String): String = if (Lang.en) {
+private fun cvFieldLabel(key: String): String = if (!Lang.rtl) {
     when (key) {
         "fullName" -> "Full name"
         "headline" -> "Headline"
@@ -1535,9 +1527,9 @@ private fun parsePreviousCvs(docs: List<JSONObject>): List<PreviousCvItem> {
         val fullName = rawCv.optString("fullName").trim()
         val cleanTitle = data.optString("title").trim().ifEmpty {
             when {
-                fullName.isNotEmpty() -> if (Lang.en) "CV: $fullName" else "سيرة: $fullName"
+                fullName.isNotEmpty() -> Loc.pick("سيرة: $fullName", "CV: $fullName")
                 firstUserPrompt.isNotEmpty() -> firstUserPrompt.take(40)
-                else -> if (Lang.en) "CV" else "سيرة ذاتية"
+                else -> Loc.pick("سيرة ذاتية", "CV")
             }
         }
         out.add(
@@ -1656,18 +1648,15 @@ private fun CvWebHeader(
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(if (dark) Color(0xFF18181B) else Color(0xFFF4F4F5))
-                    .border(1.dp, clusterBorder, CircleShape)
+                    .floatingCircle()
                     .clickable(onClick = onToggleSidebar)
-                    .semantics { contentDescription = if (Lang.en) "Toggle sidebar" else "القائمة الجانبية" },
+                    .semantics { contentDescription = Loc.pick("القائمة الجانبية", "Toggle sidebar") },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(LuPanelRight, null, Modifier.size(18.dp), tint = toggleIconTint)
+                Icon(LuPanelRight, null, Modifier.size(22.dp), tint = W.ink)
             }
             Text(
-                text = name.trim().ifBlank { if (Lang.en) "CV" else "السيرة الذاتية" },
+                text = name.trim().ifBlank { Loc.pick("السيرة الذاتية", "CV") },
                 modifier = if (name.isBlank()) Modifier else Modifier
                     .clip(CircleShape)
                     .background(if (dark) Color(0xFF18181B) else Color(0xFFF4F4F5))
@@ -1711,7 +1700,7 @@ private fun CvWebHeader(
                         .clip(btnShape)
                         .background(if (chatOn) activeBg else Color.Transparent)
                         .clickable { onPane("chat") }
-                        .semantics { contentDescription = if (Lang.en) "Chat" else "الدردشة" },
+                        .semantics { contentDescription = Loc.pick("الدردشة", "Chat") },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(LuMessageSquare, null, Modifier.size(15.dp), tint = if (chatOn) emerald else inactiveIcon)
@@ -1727,7 +1716,7 @@ private fun CvWebHeader(
                         .clip(btnShape)
                         .background(if (detailsOn) activeBg else Color.Transparent)
                         .clickable { onPane("details") }
-                        .semantics { contentDescription = if (Lang.en) "Details" else "التفاصيل" },
+                        .semantics { contentDescription = Loc.pick("التفاصيل", "Details") },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(LuPlusBoldCv, null, Modifier.size(15.dp), tint = if (detailsOn) emerald else inactiveIcon)
@@ -1754,7 +1743,7 @@ private fun CvWebHeader(
                                 else Color.Transparent,
                             )
                             .clickable { showHeaderMenu = !showHeaderMenu }
-                            .semantics { contentDescription = if (Lang.en) "CV options" else "خيارات السيرة الذاتية" },
+                            .semantics { contentDescription = Loc.pick("خيارات السيرة الذاتية", "CV options") },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
@@ -1803,33 +1792,33 @@ private fun CvWebHeader(
                         MenuRow(
                             icon = LuMessageSquarePlusCv,
                             iconTint = zincIcon,
-                            label = if (Lang.en) "Start New Chat" else "بدء دردشة جديدة",
+                            label = Loc.pick("بدء دردشة جديدة", "Start New Chat"),
                             onClick = onNewGeneralChat,
                         )
                         MenuRow(
                             icon = LuNewChat,
                             iconTint = emerald,
-                            label = if (Lang.en) "New CV" else "سيرة ذاتية جديدة",
+                            label = Loc.pick("سيرة ذاتية جديدة", "New CV"),
                             onClick = onNewCv,
                         )
                         HorizontalDivider(Modifier.padding(vertical = 4.dp, horizontal = 8.dp), thickness = 1.dp, color = sepColor)
                         MenuRow(
                             icon = LuMaximize2Cv,
                             iconTint = mutedIcon,
-                            label = if (Lang.en) "Preview PDF" else "معاينة ملف PDF",
+                            label = Loc.pick("معاينة ملف PDF", "Preview PDF"),
                             onClick = { onPane("preview") },
                         )
                         HorizontalDivider(Modifier.padding(vertical = 4.dp, horizontal = 8.dp), thickness = 1.dp, color = sepColor)
                         MenuRow(
                             icon = LuDownload,
                             iconTint = emerald,
-                            label = if (Lang.en) "Download PDF" else "تحميل PDF",
+                            label = Loc.pick("تحميل PDF", "Download PDF"),
                             onClick = onPdf,
                         )
                         MenuRow(
                             icon = LuFileText,
                             iconTint = blue,
-                            label = if (Lang.en) "Export Word" else "تصدير Word",
+                            label = Loc.pick("تصدير Word", "Export Word"),
                             onClick = onWord,
                         )
                     }
@@ -1862,7 +1851,7 @@ private fun CvEmptyState(bottomPadding: androidx.compose.ui.unit.Dp, onSelectPro
     ) {
         // Standing rule: system default font (no serif override)
         Text(
-            text = if (Lang.en) "Your CV" else "سيرتك الذاتية",
+            text = Loc.pick("سيرتك الذاتية", "Your CV"),
             color = titleColor,
             fontSize = 20.sp, // web h2 text-xl
             lineHeight = 28.sp,
@@ -1870,7 +1859,7 @@ private fun CvEmptyState(bottomPadding: androidx.compose.ui.unit.Dp, onSelectPro
             textAlign = TextAlign.Center,
         )
         Text(
-            text = if (Lang.en) "Pick a starting point to fill your details, or type your request directly" else "اختار نقطة بداية لتعبّي بياناتك جوا الصندوق، أو اكتب طلبك مباشرة",
+            text = Loc.pick("اختار نقطة بداية لتعبّي بياناتك جوا الصندوق، أو اكتب طلبك مباشرة", "Pick a starting point to fill your details, or type your request directly"),
             color = subColor,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
@@ -1885,7 +1874,7 @@ private fun CvEmptyState(bottomPadding: androidx.compose.ui.unit.Dp, onSelectPro
                 modifier = modifier
                     .pressScale(.97f)
                     .webStarterCard()
-                    .clickable { onSelectPrompt(if (Lang.en) item.promptEn else item.promptAr) }
+                    .clickable { onSelectPrompt(Loc.pick(item.promptAr, item.promptEn)) }
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1901,7 +1890,7 @@ private fun CvEmptyState(bottomPadding: androidx.compose.ui.unit.Dp, onSelectPro
                     Icon(item.icon, null, Modifier.size(12.dp), tint = iconTint)
                 }
                 Text(
-                    text = if (Lang.en) item.shortLabelEn else item.shortLabelAr,
+                    text = Loc.pick(item.shortLabelAr, item.shortLabelEn),
                     color = labelColor,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
@@ -1954,7 +1943,7 @@ private fun CvPreviousStrip(items: List<PreviousCvItem>, onOpen: (PreviousCvItem
             .padding(start = 10.dp, end = 10.dp, bottom = 6.dp),
     ) {
         Text(
-            text = if (Lang.en) "Your previous CVs · ${items.size}" else "سيرك السابقة · ${items.size}",
+            text = Loc.pick("سيرك السابقة · ${items.size}", "Your previous CVs · ${items.size}"),
             color = headerColor,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
@@ -2129,7 +2118,7 @@ private fun CvAssistantTurn(
             ) {
                 Icon(LuCheck, null, Modifier.size(14.dp), tint = emerald600)
                 Text(
-                    text = if (Lang.en) "Updated: ${turn.updatedFact}" else "تم تحديث: ${turn.updatedFact}",
+                    text = Loc.pick("تم تحديث: ${turn.updatedFact}", "Updated: ${turn.updatedFact}"),
                     color = emerald600,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -2185,7 +2174,7 @@ private fun CvAssistantTurn(
                             )
                         }
                         Text(
-                            text = if (Lang.en) "PDF ready · ${att.templateName}" else "ملف PDF جاهز · ${att.templateName}",
+                            text = Loc.pick("ملف PDF جاهز · ${att.templateName}", "PDF ready · ${att.templateName}"),
                             color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
                             fontSize = 10.sp,
                             maxLines = 1,
@@ -2212,7 +2201,7 @@ private fun CvAssistantTurn(
                     ) {
                         Icon(LuEye, null, Modifier.size(14.dp), tint = previewFg)
                         Text(
-                            if (Lang.en) "Preview" else "معاينة",
+                            Loc.pick("معاينة", "Preview"),
                             color = previewFg,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -2232,7 +2221,7 @@ private fun CvAssistantTurn(
                     ) {
                         Icon(LuDownload, null, Modifier.size(14.dp), tint = dlFg)
                         Text(
-                            if (Lang.en) "Download PDF" else "تحميل PDF",
+                            Loc.pick("تحميل PDF", "Download PDF"),
                             color = dlFg,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -2330,7 +2319,7 @@ private fun CvModeSwitcherPills(
                     tint = fg.copy(alpha = if (isActive) 1f else 0.85f),
                 )
                 Text(
-                    text = if (Lang.en) chip.labelEn else chip.labelAr,
+                    text = Loc.pick(chip.labelAr, chip.labelEn),
                     color = fg,
                     fontSize = 11.sp,
                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
@@ -2386,7 +2375,7 @@ private fun CvComposerDock(
     }
 
     // G8-026: Live rotating placeholder matching useLivePlaceholder(CV_PHRASES, interval = 4500)
-    val phrases = if (Lang.en) CV_PHRASES_EN else CV_PHRASES_AR
+    val phrases = if (Lang.rtl) CV_PHRASES_AR else CV_PHRASES_EN.map { Loc.en(it) }
     var phraseIdx by remember { mutableIntStateOf(0) }
     LaunchedEffect(draft.isEmpty(), thinking) {
         if (!draft.isEmpty() || thinking) return@LaunchedEffect
@@ -2396,7 +2385,7 @@ private fun CvComposerDock(
         }
     }
     val placeholderText = if (thinking) {
-        if (Lang.en) "NAJE is drafting your CV & preparing PDF…" else "ناجي يصيغ السيرة الذاتية ويجهز ملف الـ PDF…"
+        Loc.pick("ناجي يصيغ السيرة الذاتية ويجهز ملف الـ PDF…", "NAJE is drafting your CV & preparing PDF…")
     } else {
         phrases[phraseIdx % phrases.size]
     }
@@ -2486,7 +2475,7 @@ private fun CvComposerDock(
                                     else (if (dark) Color(0xFF2F2F2F) else Color(0xFFE5E7EB)),
                                 )
                                 .clickable(enabled = canSend, onClick = onSend)
-                                .semantics { contentDescription = if (Lang.en) "Send" else "إرسال" },
+                                .semantics { contentDescription = Loc.pick("إرسال", "Send") },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -2515,9 +2504,9 @@ private fun CvComposerDock(
                                 .clickable(enabled = !thinking, onClick = onMic)
                                 .semantics {
                                     contentDescription = if (isListening) {
-                                        if (Lang.en) "Stop voice input" else "إيقاف التسجيل الصوتي"
+                                        Loc.pick("إيقاف التسجيل الصوتي", "Stop voice input")
                                     } else {
-                                        if (Lang.en) "Voice input" else "تسجيل صوتي"
+                                        Loc.pick("تسجيل صوتي", "Voice input")
                                     }
                                 },
                             contentAlignment = Alignment.Center,
@@ -2583,7 +2572,7 @@ private fun CvComposerDock(
                                 containerColor = if (dark) Color(0xFF09090B) else Color.White,
                                 shadowElevation = 12.dp,
                             ) {
-                                CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                                CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
                                     Column(
                                         modifier = Modifier.padding(8.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -2595,7 +2584,7 @@ private fun CvComposerDock(
                                         ) {
                                             Icon(LuCpuCv, null, Modifier.size(13.dp), tint = Muted)
                                             Text(
-                                                if (Lang.en) "Naje CV Model" else "النموذج",
+                                                Loc.pick("النموذج", "Naje CV Model"),
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Muted,
@@ -2603,8 +2592,8 @@ private fun CvComposerDock(
                                         }
                                         HorizontalDivider(color = chipBorder.copy(alpha = 0.7f))
                                         listOf(
-                                            Triple("core", "Naje Core", if (Lang.en) "Balanced" else "متوازن"),
-                                            Triple("max", "Naje Max", if (Lang.en) "Pro" else "احترافي"),
+                                            Triple("core", "Naje Core", Loc.pick("متوازن", "Balanced")),
+                                            Triple("max", "Naje Max", Loc.pick("احترافي", "Pro")),
                                         ).forEach { (id, title, badge) ->
                                             val on = modelTier == id
                                             Row(
@@ -2632,7 +2621,7 @@ private fun CvComposerDock(
 
                                         HorizontalDivider(color = chipBorder.copy(alpha = 0.7f))
                                         Text(
-                                            text = if (Lang.en) "Thinking Strength" else "قوة التفكير",
+                                            text = Loc.pick("قوة التفكير", "Thinking Strength"),
                                             color = Muted,
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
@@ -2643,10 +2632,10 @@ private fun CvComposerDock(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
                                             listOf(
-                                                Triple("low", "Low", if (Lang.en) "Fast" else "سريع"),
-                                                Triple("medium", "Med", if (Lang.en) "Balanced" else "متوازن"),
-                                                Triple("high", "High", if (Lang.en) "Deep" else "عميق"),
-                                                Triple("xhigh", "Max", if (Lang.en) "Max" else "أقصى"),
+                                                Triple("low", "Low", Loc.pick("سريع", "Fast")),
+                                                Triple("medium", "Med", Loc.pick("متوازن", "Balanced")),
+                                                Triple("high", "High", Loc.pick("عميق", "Deep")),
+                                                Triple("xhigh", "Max", Loc.pick("أقصى", "Max")),
                                             ).forEach { (depthId, shortLbl, arLbl) ->
                                                 val active = thinkingLevel == depthId
                                                 Column(
@@ -2695,7 +2684,7 @@ private fun CvComposerDock(
                                 .background(chipBg)
                                 .border(1.dp, chipBorder, RoundedCornerShape(12.dp))
                                 .clickable(onClick = onOpenDetails)
-                                .semantics { contentDescription = if (Lang.en) "Edit CV details" else "التفاصيل" },
+                                .semantics { contentDescription = Loc.pick("التفاصيل", "Edit CV details") },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(LuPlusBoldCv, null, Modifier.size(16.dp), tint = emerald500)
@@ -2819,7 +2808,7 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
                 val tpls0 = remember { JSONArray(CvJs.const(ctx, "TEMPLATES")).objs() }; val tpls = tpls0.filter { tq.isBlank() || it.toString().contains(tq, true) }
                 tpls.forEach { t -> val on = cv.optString("template") == t.optString("id")
                     Row(Modifier.fillMaxWidth().clickable { upd { it.put("template", t.optString("id")) } }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(on, null); Column(Modifier.padding(start = 8.dp).weight(1f)) { Text(if (Lang.en) t.optString("en") else t.optString("ar"), color = Ink, fontWeight = FontWeight.SemiBold); Text(t.optString("hint"), color = Muted, fontSize = 12.sp) }
+                        RadioButton(on, null); Column(Modifier.padding(start = 8.dp).weight(1f)) { Text(Loc.pick(t.optString("ar"), t.optString("en")), color = Ink, fontWeight = FontWeight.SemiBold); Text(t.optString("hint"), color = Muted, fontSize = 12.sp) }
                         if (t.optBoolean("ats")) Text("ATS", color = Ink, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.border(1.dp, Ink, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) } }
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) { Text(w(ctx, "cv.studio.modeAts"), color = Ink, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                     Switch(cv.optBoolean("atsMode"), { on -> upd { c -> CvJs.obj(ctx, "applyAtsMode", c, on).let { n -> n.keys().forEach { k -> c.put(k, n.get(k)) } } } }) }
@@ -2919,12 +2908,12 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
             Column(Modifier.padding(vertical = 8.dp)) { Text(t.optString("title"), color = Ink, fontWeight = FontWeight.Bold); Text(t.optString("body"), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
             NajeDivider() } } }
         // REQUESTS_AUDIT #85 — AskForm wired to /v1/cv/ask-form + /apply
-        item { Sec("", if (Lang.en) "Fill the gaps" else "كمّل الناقص", if (Lang.en) "Only the fields still missing — applied into your CV." else "بس الحقول الناقصة، بتنضاف على سيرتك.") {
+        item { Sec("", Loc.pick("كمّل الناقص", "Fill the gaps"), Loc.pick("بس الحقول الناقصة، بتنضاف على سيرتك.", "Only the fields still missing — applied into your CV.")) {
             formErr?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)) }
             when {
                 formBusy -> Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Ink); Spacer(Modifier.width(10.dp))
-                    Text(if (Lang.en) "Checking what's missing…" else "عم نشوف شو ناقص…", color = Muted, fontSize = 13.sp) }
+                    Text(Loc.pick("عم نشوف شو ناقص…", "Checking what's missing…"), color = Muted, fontSize = 13.sp) }
                 form != null -> AskForm(form!!) { answers ->
                     formBusy = true; formErr = null
                     scope.launch {
@@ -2937,7 +2926,7 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
                                 }
                                 form = null
                             } else {
-                                formErr = if (Lang.en) "Couldn't apply the answers. Please try again." else "تعذّر تطبيق الإجابات، حاول مرة ثانية."
+                                formErr = Loc.pick("تعذّر تطبيق الإجابات، حاول مرة ثانية.", "Couldn't apply the answers. Please try again.")
                             }
                         }.onFailure { formErr = it.message }
                         formBusy = false
@@ -2950,16 +2939,16 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
                             .onSuccess { j ->
                                 val f = j.optJSONObject("form")
                                 if (f == null) {
-                                    formErr = if (Lang.en) "Couldn't load the questions. Please try again." else "تعذّر تحميل الأسئلة، حاول مرة ثانية."
+                                    formErr = Loc.pick("تعذّر تحميل الأسئلة، حاول مرة ثانية.", "Couldn't load the questions. Please try again.")
                                 } else if (f.optJSONArray("fields") == null || f.optJSONArray("fields")!!.length() == 0) {
-                                    formErr = if (Lang.en) "Looks complete — nothing to ask." else "يبدو مكتمل — ما في شي نسأل عنه."
+                                    formErr = Loc.pick("يبدو مكتمل — ما في شي نسأل عنه.", "Looks complete — nothing to ask.")
                                     form = null
                                 } else form = f
                             }.onFailure { formErr = it.message }
                         formBusy = false
                     }
                 }, colors = ButtonDefaults.buttonColors(Ink, Paper), shape = RoundedCornerShape(12.dp)) {
-                    Text(if (Lang.en) "Ask me what's missing" else "اسألني شو ناقص")
+                    Text(Loc.pick("اسألني شو ناقص", "Ask me what's missing"))
                 }
             }
         } }
@@ -2994,14 +2983,14 @@ private val CV_DETAIL_CATEGORIES = listOf(
     CvDetailCategorySpec(
         id = "identity",
         labelAr = "الاسم والمسمى",
-        labelEn = "Name & Title",
+        labelEn = Loc.en("Name & Title"),
         hintAr = "الاسم الكامل، المسمى الوظيفي المستهدف، والمدينة",
-        hintEn = "Full name, target job title, and city",
+        hintEn = Loc.en("Full name, target job title, and city"),
         icon = LuUserRoundCv,
         tone = Color(0xFF10B981), // emerald-500
         countKey = { cv ->
             val first = cv.optString("fullName").trim().split(Regex("\\s+")).firstOrNull().orEmpty()
-            first.ifEmpty { if (Lang.en) "Empty" else "فارغ" }
+            first.ifEmpty { Loc.pick("فارغ", "Empty") }
         },
     ),
     CvDetailCategorySpec(
@@ -3009,26 +2998,26 @@ private val CV_DETAIL_CATEGORIES = listOf(
         labelAr = "الصورة الشخصية",
         labelEn = "Profile Photo",
         hintAr = "صورة رسمية بخلفية نظيفة أعلى السيرة",
-        hintEn = "Formal headshot with clean background",
+        hintEn = Loc.en("Formal headshot with clean background"),
         icon = LuImagePlusCv,
         tone = Color(0xFFF59E0B), // amber-500
         countKey = { cv ->
-            if (cv.optString("photo").isNotBlank()) (if (Lang.en) "✓ Set" else "✓ محددة")
-            else (if (Lang.en) "Empty" else "فارغ")
+            if (cv.optString("photo").isNotBlank()) (Loc.pick("✓ محددة", "✓ Set"))
+            else (Loc.pick("فارغ", "Empty"))
         },
     ),
     CvDetailCategorySpec(
         id = "contact",
         labelAr = "التواصل والروابط",
-        labelEn = "Contact & Links",
+        labelEn = Loc.en("Contact & Links"),
         hintAr = "الهاتف، البريد، لينكدإن، ومعرض الأعمال",
-        hintEn = "Phone, email, LinkedIn, and portfolio",
+        hintEn = Loc.en("Phone, email, LinkedIn, and portfolio"),
         icon = LuPhoneCv,
         tone = Color(0xFF0EA5E9), // sky-500
         countKey = { cv ->
             if (cv.optString("phone").isNotBlank() || cv.optString("email").isNotBlank())
-                (if (Lang.en) "✓ Added" else "✓ مدخلة")
-            else (if (Lang.en) "Empty" else "فارغ")
+                (Loc.pick("✓ مدخلة", "✓ Added"))
+            else (Loc.pick("فارغ", "Empty"))
         },
     ),
     CvDetailCategorySpec(
@@ -3036,12 +3025,12 @@ private val CV_DETAIL_CATEGORIES = listOf(
         labelAr = "النبذة التنفيذية",
         labelEn = "Executive Summary",
         hintAr = "ملخص احترافي يعكس مسيرتك وقيمتك المضافة",
-        hintEn = "Focused overview of your career and value",
+        hintEn = Loc.en("Focused overview of your career and value"),
         icon = LuFileText,
         tone = Color(0xFF14B8A6), // teal-500
         countKey = { cv ->
-            if (cv.optString("summary").isNotBlank()) (if (Lang.en) "✓ Written" else "✓ مكتوبة")
-            else (if (Lang.en) "Empty" else "فارغ")
+            if (cv.optString("summary").isNotBlank()) (Loc.pick("✓ مكتوبة", "✓ Written"))
+            else (Loc.pick("فارغ", "Empty"))
         },
     ),
     CvDetailCategorySpec(
@@ -3049,7 +3038,7 @@ private val CV_DETAIL_CATEGORIES = listOf(
         labelAr = "الخبرات الوظيفية",
         labelEn = "Work Experience",
         hintAr = "الوظائف السابقة مع إبراز المهام والإنجازات",
-        hintEn = "Past roles highlighting impact and achievements",
+        hintEn = Loc.en("Past roles highlighting impact and achievements"),
         icon = LuBriefcaseCv,
         tone = Color(0xFF6366F1), // indigo-500
         countKey = { cv ->
@@ -3063,7 +3052,7 @@ private val CV_DETAIL_CATEGORIES = listOf(
         labelAr = "المؤهلات التعليمية",
         labelEn = "Education",
         hintAr = "الجامعة، الكلية، التخصص، وسنة التخرج",
-        hintEn = "University, degree, major, and graduation year",
+        hintEn = Loc.en("University, degree, major, and graduation year"),
         icon = LuGraduationCapCv,
         tone = Color(0xFFA855F7), // purple-500
         countKey = { cv ->
@@ -3075,9 +3064,9 @@ private val CV_DETAIL_CATEGORIES = listOf(
     CvDetailCategorySpec(
         id = "certificate",
         labelAr = "الشهادات المهنية",
-        labelEn = "Certifications",
+        labelEn = Loc.en("Certifications"),
         hintAr = "الشهادات الدولية والرخص المعتمدة (PMP, AWS...)",
-        hintEn = "Accredited certifications and licenses",
+        hintEn = Loc.en("Accredited certifications and licenses"),
         icon = LuAwardCv,
         tone = Color(0xFFF43F5E), // rose-500
         countKey = { cv ->
@@ -3091,7 +3080,7 @@ private val CV_DETAIL_CATEGORIES = listOf(
         labelAr = "المهارات والكلمات",
         labelEn = "Skills & Keywords",
         hintAr = "المهارات التقنية والشخصية المتوافقة مع ATS",
-        hintEn = "Technical and soft skills for ATS",
+        hintEn = Loc.en("Technical and soft skills for ATS"),
         icon = LuSparkles,
         tone = Color(0xFFF59E0B), // amber-500
         countKey = { cv ->
@@ -3102,9 +3091,9 @@ private val CV_DETAIL_CATEGORIES = listOf(
     CvDetailCategorySpec(
         id = "languages",
         labelAr = "اللغات",
-        labelEn = "Languages",
+        labelEn = Loc.en("Languages"),
         hintAr = "اللغات مع تحديد مستوى الطلاقة",
-        hintEn = "Languages and fluency levels",
+        hintEn = Loc.en("Languages and fluency levels"),
         icon = LuLanguagesCv,
         tone = Color(0xFF06B6D4), // cyan-500
         countKey = { cv ->
@@ -3118,7 +3107,7 @@ private val CV_DETAIL_CATEGORIES = listOf(
         labelAr = "المشاريع البارزة",
         labelEn = "Key Projects",
         hintAr = "الأعمال والمنصات التي تثبت إنجازك العملي",
-        hintEn = "Projects and platforms showcasing your impact",
+        hintEn = Loc.en("Projects and platforms showcasing your impact"),
         icon = LuFolderKanbanCv,
         tone = Color(0xFF3B82F6), // blue-500
         countKey = { cv ->
@@ -3219,7 +3208,7 @@ private fun CvDetailsPane(
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = if (Lang.en) "CV Details & Sections" else "تفاصيل وأقسام السيرة",
+                        text = Loc.pick("تفاصيل وأقسام السيرة", "CV Details & Sections"),
                         color = if (dark) Color.White else Color(0xFF111827),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
@@ -3227,7 +3216,7 @@ private fun CvDetailsPane(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = if (Lang.en) "Every edit reflects live in the real PDF viewer" else "كل تعديل ينعكس فوراً في عارض ملف الـ PDF الحقيقي",
+                        text = Loc.pick("كل تعديل ينعكس فوراً في عارض ملف الـ PDF الحقيقي", "Every edit reflects live in the real PDF viewer"),
                         color = Color(0xFF6B7280),
                         fontSize = 10.sp,
                         maxLines = 1,
@@ -3250,7 +3239,7 @@ private fun CvDetailsPane(
                 ) {
                     Icon(LuEye, null, Modifier.size(14.dp), tint = emerald600)
                     Text(
-                        text = if (Lang.en) "PDF Viewer" else "عارض الـ PDF",
+                        text = Loc.pick("عارض الـ PDF", "PDF Viewer"),
                         color = emerald600,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -3264,7 +3253,7 @@ private fun CvDetailsPane(
                         .clickable(onClick = onBackToChat),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(LuX, if (Lang.en) "Back to chat" else "العودة للدردشة", Modifier.size(16.dp), tint = Color(0xFF9CA3AF))
+                    Icon(LuX, Loc.pick("العودة للدردشة", "Back to chat"), Modifier.size(16.dp), tint = Color(0xFF9CA3AF))
                 }
             }
         }
@@ -3299,7 +3288,7 @@ private fun CvDetailsPane(
                             tint = if (active) Color.White else cat.tone,
                         )
                         Text(
-                            text = if (Lang.en) cat.labelEn else cat.labelAr,
+                            text = Loc.pick(cat.labelAr, cat.labelEn),
                             color = if (active) Color.White else (if (dark) Color(0xFFD1D5DB) else Color(0xFF374151)),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -3479,7 +3468,7 @@ private fun CvDetailDeleteButton(onClick: () -> Unit) {
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(LuTrash2, if (Lang.en) "Delete" else "حذف", Modifier.size(14.dp), tint = Color(0xFFF43F5E))
+        Icon(LuTrash2, Loc.pick("حذف", "Delete"), Modifier.size(14.dp), tint = Color(0xFFF43F5E))
     }
 }
 
@@ -3544,7 +3533,7 @@ private fun CvDetailFormPane(
                     if (!encoded.isNullOrBlank()) {
                         mutate { it.put("photo", encoded).put("showPhoto", true) }
                     } else {
-                        photoErr = if (Lang.en) "Couldn't read that photo. Try a smaller JPG or PNG." else "تعذّر قراءة الصورة. جرّب صورة JPG أو PNG أصغر."
+                        photoErr = Loc.pick("تعذّر قراءة الصورة. جرّب صورة JPG أو PNG أصغر.", "Couldn't read that photo. Try a smaller JPG or PNG.")
                     }
                     photoBusy = false
                 }
@@ -3552,10 +3541,9 @@ private fun CvDetailFormPane(
 
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Column {
-                    Text(if (Lang.en) "Profile Photo" else "الصورة الشخصية", color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(Loc.pick("الصورة الشخصية", "Profile Photo"), color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        if (Lang.en) "Choose a clean headshot to display in Gulf, Modern, or Gold templates"
-                        else "اختر صورة رسمية بخلفية نظيفة لتظهر في القالب الخليجي أو العصري أو الذهبي",
+                        Loc.pick("اختر صورة رسمية بخلفية نظيفة لتظهر في القالب الخليجي أو العصري أو الذهبي", "Choose a clean headshot to display in Gulf, Modern, or Gold templates"),
                         color = subColor,
                         fontSize = 11.sp,
                         modifier = Modifier.padding(top = 2.dp),
@@ -3582,7 +3570,7 @@ private fun CvDetailFormPane(
                         ) {
                             Image(
                                 bitmap = currentBmp.asImageBitmap(),
-                                contentDescription = if (Lang.en) "Profile photo" else "الصورة الشخصية",
+                                contentDescription = Loc.pick("الصورة الشخصية", "Profile photo"),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .size(96.dp)
@@ -3606,7 +3594,7 @@ private fun CvDetailFormPane(
                                 ) {
                                     Icon(LuTrash2, null, Modifier.size(14.dp), tint = Color(0xFFE11D48))
                                     Text(
-                                        if (Lang.en) "Delete photo" else "حذف الصورة",
+                                        Loc.pick("حذف الصورة", "Delete photo"),
                                         color = Color(0xFFE11D48),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
@@ -3621,8 +3609,8 @@ private fun CvDetailFormPane(
                                         .padding(horizontal = 12.dp, vertical = 7.dp),
                                 ) {
                                     Text(
-                                        if (showPhoto) (if (Lang.en) "Hide from CV" else "إخفاء من السيرة")
-                                        else (if (Lang.en) "Show in CV" else "إظهار في السيرة"),
+                                        if (showPhoto) (Loc.pick("إخفاء من السيرة", "Hide from CV"))
+                                        else (Loc.pick("إظهار في السيرة", "Show in CV")),
                                         color = titleColor,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
@@ -3645,13 +3633,13 @@ private fun CvDetailFormPane(
                                 Icon(LuImagePlusCv, null, Modifier.size(24.dp), tint = Color(0xFF059669))
                             }
                             Text(
-                                if (Lang.en) "Tap to select a photo from your device" else "اضغط لتختار صورة من جهازك",
+                                Loc.pick("اضغط لتختار صورة من جهازك", "Tap to select a photo from your device"),
                                 color = titleColor,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                if (Lang.en) "Supports high-resolution PNG and JPEG" else "تدعم صيغ PNG وJPEG بدقة عالية",
+                                Loc.pick("تدعم صيغ PNG وJPEG بدقة عالية", "Supports high-resolution PNG and JPEG"),
                                 color = Color(0xFF9CA3AF),
                                 fontSize = 11.sp,
                             )
@@ -3666,44 +3654,44 @@ private fun CvDetailFormPane(
 
         "identity" -> {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (Lang.en) "Name & Professional Title" else "الاسم والمسمى المهني", color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(Loc.pick("الاسم والمسمى المهني", "Name & Professional Title"), color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (Lang.en) "Main heading displayed at the top of your PDF" else "العنوان الرئيسي الذي يظهر في أعلى ملف الـ PDF",
+                    Loc.pick("العنوان الرئيسي الذي يظهر في أعلى ملف الـ PDF", "Main heading displayed at the top of your PDF"),
                     color = subColor,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(bottom = 10.dp),
                 )
                 CvDetailInput(
-                    label = if (Lang.en) "Full name:" else "الاسم الكامل:",
+                    label = Loc.pick("الاسم الكامل:", "Full name:"),
                     value = cv.optString("fullName"),
-                    placeholder = if (Lang.en) "e.g. Ahmad Abdullah Al-Mohammad" else "مثال: أحمد عبد الله المحمد",
+                    placeholder = Loc.pick("مثال: أحمد عبد الله المحمد", "e.g. Ahmad Abdullah Al-Mohammad"),
                     onValueChange = { v -> mutate { it.put("fullName", v) } },
                 )
                 CvDetailInput(
-                    label = if (Lang.en) "Target Job Title:" else "المسمى الوظيفي المستهدف:",
+                    label = Loc.pick("المسمى الوظيفي المستهدف:", "Target Job Title:"),
                     value = cv.optString("headline"),
-                    placeholder = if (Lang.en) "e.g. Senior Software Engineer • Cloud Architect" else "مثال: مهندس برمجيات سينيور • أخصائي حلول سحابية",
+                    placeholder = Loc.pick("مثال: مهندس برمجيات سينيور • أخصائي حلول سحابية", "e.g. Senior Software Engineer • Cloud Architect"),
                     onValueChange = { v -> mutate { it.put("headline", v).put("targetRole", v) } },
                 )
                 // G8-054: Exact headline polish button ("حسّن المسمّى") matching NajeCv.tsx
                 AiLink(
-                    label = w(ctx, "cv.field.improveHeadline", if (Lang.en) "Tighten the title" else "حسّن المسمّى"),
+                    label = w(ctx, "cv.field.improveHeadline", Loc.pick("حسّن المسمّى", "Tighten the title")),
                     busy = busy == "headline",
                 ) {
                     onPolish("headline", null)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     CvDetailInput(
-                        label = if (Lang.en) "City:" else "المدينة:",
+                        label = Loc.pick("المدينة:", "City:"),
                         value = cv.optString("city"),
-                        placeholder = if (Lang.en) "e.g. Riyadh" else "مثال: الرياض",
+                        placeholder = Loc.pick("مثال: الرياض", "e.g. Riyadh"),
                         onValueChange = { v -> mutate { it.put("city", v) } },
                         modifier = Modifier.weight(1f),
                     )
                     CvDetailInput(
-                        label = if (Lang.en) "Country:" else "الدولة:",
+                        label = Loc.pick("الدولة:", "Country:"),
                         value = cv.optString("country"),
-                        placeholder = if (Lang.en) "e.g. Saudi Arabia" else "مثال: السعودية",
+                        placeholder = Loc.pick("مثال: السعودية", "e.g. Saudi Arabia"),
                         onValueChange = { v -> mutate { it.put("country", v) } },
                         modifier = Modifier.weight(1f),
                     )
@@ -3713,38 +3701,38 @@ private fun CvDetailFormPane(
 
         "contact" -> {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(if (Lang.en) "Contact Details & Links" else "بيانات التواصل والروابط", color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(Loc.pick("بيانات التواصل والروابط", "Contact Details & Links"), color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (Lang.en) "Displayed neatly in the PDF header" else "تظهر بشكل منسق في ترويسة ملف الـ PDF",
+                    Loc.pick("تظهر بشكل منسق في ترويسة ملف الـ PDF", "Displayed neatly in the PDF header"),
                     color = subColor,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(bottom = 10.dp),
                 )
                 CvDetailInput(
-                    label = if (Lang.en) "Phone:" else "رقم الهاتف:",
+                    label = Loc.pick("رقم الهاتف:", "Phone:"),
                     value = cv.optString("phone"),
                     placeholder = "+966 50 123 4567",
                     onValueChange = { v -> mutate { it.put("phone", v) } },
                     ltr = true,
                 )
                 CvDetailInput(
-                    label = if (Lang.en) "Email:" else "البريد الإلكتروني:",
+                    label = Loc.pick("البريد الإلكتروني:", "Email:"),
                     value = cv.optString("email"),
                     placeholder = "name@example.com",
                     onValueChange = { v -> mutate { it.put("email", v) } },
                     ltr = true,
                 )
                 CvDetailInput(
-                    label = if (Lang.en) "LinkedIn URL:" else "رابط LinkedIn:",
+                    label = Loc.pick("رابط LinkedIn:", "LinkedIn URL:"),
                     value = cv.optString("linkedin"),
                     placeholder = "linkedin.com/in/username",
                     onValueChange = { v -> mutate { it.put("linkedin", v) } },
                     ltr = true,
                 )
                 CvDetailInput(
-                    label = if (Lang.en) "Portfolio URL:" else "رابط المعرض:",
+                    label = Loc.pick("رابط المعرض:", "Portfolio URL:"),
                     value = cv.optString("portfolio"),
-                    placeholder = if (Lang.en) "portfolio.com/username" else "portfolio.com/username",
+                    placeholder = Loc.pick("portfolio.com/username", "portfolio.com/username"),
                     onValueChange = { v -> mutate { it.put("portfolio", v) } },
                     ltr = true,
                 )
@@ -3760,10 +3748,9 @@ private fun CvDetailFormPane(
 
         "summary" -> {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(if (Lang.en) "Executive Summary" else "النبذة المهنية التنفيذية", color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(Loc.pick("النبذة المهنية التنفيذية", "Executive Summary"), color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (Lang.en) "A focused paragraph summarizing years of experience, impact, and strengths"
-                    else "فقرة مركزة توجز سنوات الخبرة، أبرز الإنجازات، والقيمة التنافسية",
+                    Loc.pick("فقرة مركزة توجز سنوات الخبرة، أبرز الإنجازات، والقيمة التنافسية", "A focused paragraph summarizing years of experience, impact, and strengths"),
                     color = subColor,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(bottom = 6.dp),
@@ -3771,16 +3758,16 @@ private fun CvDetailFormPane(
                 CvDetailInput(
                     label = "",
                     value = cv.optString("summary"),
-                    placeholder = if (Lang.en) "Write a professional summary highlighting your field and expertise..." else "اكتب نبذة مهنية توضح مجالك وخبرتك...",
+                    placeholder = Loc.pick("اكتب نبذة مهنية توضح مجالك وخبرتك...", "Write a professional summary highlighting your field and expertise..."),
                     onValueChange = { v -> mutate { it.put("summary", v) } },
                     minHeight = 120.dp,
                     singleLine = false,
                 )
-                AiLink(w(ctx, "cv.field.polishSummary", if (Lang.en) "Naje drafts the summary" else "صياغة النبذة"), busy == "summary") {
+                AiLink(w(ctx, "cv.field.polishSummary", Loc.pick("صياغة النبذة", "Naje drafts the summary")), busy == "summary") {
                     onPolish("summary", null)
                 }
                 Text(
-                    text = if (Lang.en) "Ready-to-use summary templates (tap to insert):" else "قوالب صياغة جاهزة للنقر:",
+                    text = Loc.pick("قوالب صياغة جاهزة للنقر:", "Ready-to-use summary templates (tap to insert):"),
                     color = Color(0xFF9CA3AF),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -3815,14 +3802,14 @@ private fun CvDetailFormPane(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(if (Lang.en) "Work Experience" else "الخبرات المهنية", color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(Loc.pick("الخبرات المهنية", "Work Experience"), color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            if (Lang.en) "Previous roles with measurable achievements" else "الوظائف السابقة مع إبراز المهام بالأرقام والإنجازات",
+                            Loc.pick("الوظائف السابقة مع إبراز المهام بالأرقام والإنجازات", "Previous roles with measurable achievements"),
                             color = subColor,
                             fontSize = 11.sp,
                         )
                     }
-                    CvDetailAddButton(if (Lang.en) "New Role" else "وظيفة جديدة") {
+                    CvDetailAddButton(Loc.pick("وظيفة جديدة", "New Role")) {
                         mutate { c ->
                             val arr = c.optJSONArray("experiences") ?: JSONArray().also { c.put("experiences", it) }
                             arr.put(runCatching { CvJs.obj(ctx, "emptyExperience") }.getOrElse {
@@ -3844,8 +3831,7 @@ private fun CvDetailFormPane(
                     ) {
                         Icon(LuBriefcaseCv, null, Modifier.size(30.dp), tint = Color(0xFF9CA3AF))
                         Text(
-                            if (Lang.en) "No experience added yet. Tap the button above to add a role."
-                            else "ما في خبرات مضافة لسا. اضغط ع الزر فوق لإضافة وظيفة.",
+                            Loc.pick("ما في خبرات مضافة لسا. اضغط ع الزر فوق لإضافة وظيفة.", "No experience added yet. Tap the button above to add a role."),
                             color = subColor,
                             fontSize = 12.sp,
                             textAlign = TextAlign.Center,
@@ -3870,7 +3856,7 @@ private fun CvDetailFormPane(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    text = if (Lang.en) {
+                                    text = if (!Lang.rtl) {
                                         "Role ${idx + 1}: ${title.ifBlank { "Untitled" }}${if (company.isNotBlank()) " ($company)" else ""}"
                                     } else {
                                         "وظيفة ${idx + 1}: ${title.ifBlank { "بدون مسمى" }}${if (company.isNotBlank()) " ($company)" else ""}"
@@ -3892,42 +3878,42 @@ private fun CvDetailFormPane(
                             }
                             HorizontalDivider(Modifier.padding(bottom = 10.dp), thickness = 1.dp, color = sepColor)
                             CvDetailInput(
-                                label = if (Lang.en) "Job Title:" else "المسمى الوظيفي:",
+                                label = Loc.pick("المسمى الوظيفي:", "Job Title:"),
                                 value = title,
-                                placeholder = if (Lang.en) "e.g. Senior Software Developer" else "مثال: مطور برمجيات سينيور",
+                                placeholder = Loc.pick("مثال: مطور برمجيات سينيور", "e.g. Senior Software Developer"),
                                 onValueChange = { v -> mutate { c -> updateArrayItem(c, "experiences", idx, "title", v) } },
                             )
                             CvDetailInput(
-                                label = if (Lang.en) "Company:" else "اسم الشركة:",
+                                label = Loc.pick("اسم الشركة:", "Company:"),
                                 value = company,
-                                placeholder = if (Lang.en) "e.g. Elm Company" else "مثال: شركة علم",
+                                placeholder = Loc.pick("مثال: شركة علم", "e.g. Elm Company"),
                                 onValueChange = { v -> mutate { c -> updateArrayItem(c, "experiences", idx, "company", v) } },
                             )
                             CvDetailInput(
-                                label = if (Lang.en) "City:" else "المدينة:",
+                                label = Loc.pick("المدينة:", "City:"),
                                 value = exp.optString("city"),
-                                placeholder = if (Lang.en) "e.g. Riyadh" else "مثال: الرياض",
+                                placeholder = Loc.pick("مثال: الرياض", "e.g. Riyadh"),
                                 onValueChange = { v -> mutate { c -> updateArrayItem(c, "experiences", idx, "city", v) } },
                             )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 CvDetailInput(
-                                    label = if (Lang.en) "Start Year:" else "سنة البدء:",
+                                    label = Loc.pick("سنة البدء:", "Start Year:"),
                                     value = exp.optString("start"),
-                                    placeholder = if (Lang.en) "e.g. 2021" else "مثال: 2021",
+                                    placeholder = Loc.pick("مثال: 2021", "e.g. 2021"),
                                     onValueChange = { v -> mutate { c -> updateArrayItem(c, "experiences", idx, "start", v) } },
                                     modifier = Modifier.weight(1f),
                                 )
                                 CvDetailInput(
-                                    label = if (Lang.en) "End Year:" else "سنة الانتهاء:",
+                                    label = Loc.pick("سنة الانتهاء:", "End Year:"),
                                     value = exp.optString("end"),
-                                    placeholder = if (Lang.en) "e.g. 2024 or Present" else "مثال: 2024 أو حتى الآن",
+                                    placeholder = Loc.pick("مثال: 2024 أو حتى الآن", "e.g. 2024 or Present"),
                                     onValueChange = { v -> mutate { c -> updateArrayItem(c, "experiences", idx, "end", v) } },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    if (Lang.en) "I currently work here" else "أعمل هنا حالياً",
+                                    Loc.pick("أعمل هنا حالياً", "I currently work here"),
                                     color = titleColor,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -3939,15 +3925,15 @@ private fun CvDetailFormPane(
                                 )
                             }
                             CvDetailInput(
-                                label = if (Lang.en) "Achievements & Tasks (one per line):" else "الإنجازات والمهام (سطر لكل نقطة):",
+                                label = Loc.pick("الإنجازات والمهام (سطر لكل نقطة):", "Achievements & Tasks (one per line):"),
                                 value = exp.optString("bullets"),
-                                placeholder = if (Lang.en) "Led a team of 5 engineers to ship v2.\nImproved system efficiency by 25%." else "قيادة فريق من 5 مهندسين وإطلاق النسخة الجديدة بنجاح.\nزيادة كفاءة النظام بنسبة 25% وخفض التكاليف التشغيلية.",
+                                placeholder = Loc.pick("قيادة فريق من 5 مهندسين وإطلاق النسخة الجديدة بنجاح.\nزيادة كفاءة النظام بنسبة 25% وخفض التكاليف التشغيلية.", "Led a team of 5 engineers to ship v2.\nImproved system efficiency by 25%."),
                                 onValueChange = { v -> mutate { c -> updateArrayItem(c, "experiences", idx, "bullets", v) } },
                                 minHeight = 76.dp,
                                 singleLine = false,
                             )
                             val expKey = exp.optString("id").ifBlank { "idx:$idx" }
-                            AiLink(w(ctx, "cv.exp.polish", if (Lang.en) "Naje drafts the points" else "ناجي يصوغ النقاط"), busy == "exp$expKey") {
+                            AiLink(w(ctx, "cv.exp.polish", Loc.pick("ناجي يصوغ النقاط", "Naje drafts the points")), busy == "exp$expKey") {
                                 onPolish("exp", expKey)
                             }
                         }
@@ -3966,14 +3952,14 @@ private fun CvDetailFormPane(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(if (Lang.en) "Education" else "المؤهلات التعليمية", color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(Loc.pick("المؤهلات التعليمية", "Education"), color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            if (Lang.en) "University degrees and academic diplomas" else "الشهادات الجامعية والدبلومات الأكاديمية",
+                            Loc.pick("الشهادات الجامعية والدبلومات الأكاديمية", "University degrees and academic diplomas"),
                             color = subColor,
                             fontSize = 11.sp,
                         )
                     }
-                    CvDetailAddButton(if (Lang.en) "New Degree" else "مؤهل جديد") {
+                    CvDetailAddButton(Loc.pick("مؤهل جديد", "New Degree")) {
                         mutate { c ->
                             val arr = c.optJSONArray("education") ?: JSONArray().also { c.put("education", it) }
                             arr.put(runCatching { CvJs.obj(ctx, "emptyEducation") }.getOrElse {
@@ -3999,7 +3985,7 @@ private fun CvDetailFormPane(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = if (Lang.en) "Degree ${idx + 1}: ${school.ifBlank { "University" }}" else "مؤهل ${idx + 1}: ${school.ifBlank { "اسم الجامعة" }}",
+                                text = Loc.pick("مؤهل ${idx + 1}: ${school.ifBlank { "اسم الجامعة" }}", "Degree ${idx + 1}: ${school.ifBlank { "University" }}"),
                                 color = if (dark) Color(0xFFD1D5DB) else Color(0xFF374151),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -4017,27 +4003,27 @@ private fun CvDetailFormPane(
                         }
                         HorizontalDivider(Modifier.padding(bottom = 10.dp), thickness = 1.dp, color = sepColor)
                         CvDetailInput(
-                            label = if (Lang.en) "University or Institute:" else "الجامعة أو المعهد:",
+                            label = Loc.pick("الجامعة أو المعهد:", "University or Institute:"),
                             value = school,
-                            placeholder = if (Lang.en) "e.g. King Saud University" else "مثال: جامعة الملك سعود",
+                            placeholder = Loc.pick("مثال: جامعة الملك سعود", "e.g. King Saud University"),
                             onValueChange = { v -> mutate { c -> updateArrayItem(c, "education", idx, "school", v) } },
                         )
                         CvDetailInput(
-                            label = if (Lang.en) "Major:" else "التخصص:",
+                            label = Loc.pick("التخصص:", "Major:"),
                             value = edu.optString("field"),
-                            placeholder = if (Lang.en) "e.g. Computer Science" else "مثال: علوم الحاسب",
+                            placeholder = Loc.pick("مثال: علوم الحاسب", "e.g. Computer Science"),
                             onValueChange = { v -> mutate { c -> updateArrayItem(c, "education", idx, "field", v) } },
                         )
                         var degMenuOpen by remember { mutableStateOf(false) }
                         val degOpts = listOf("high_school", "diploma", "bachelor", "master", "phd", "board", "other")
                         val degLbl = mapOf(
-                            "high_school" to (if (Lang.en) "High School" else "ثانوية عامة"),
-                            "diploma" to (if (Lang.en) "Diploma" else "دبلوم"),
-                            "bachelor" to (if (Lang.en) "Bachelor" else "بكالوريوس"),
-                            "master" to (if (Lang.en) "Master" else "ماجستير"),
-                            "phd" to (if (Lang.en) "PhD" else "دكتوراه"),
-                            "board" to (if (Lang.en) "Board / Fellowship" else "بورد / زمالة"),
-                            "other" to (if (Lang.en) "Other" else "أخرى"),
+                            "high_school" to (Loc.pick("ثانوية عامة", "High School")),
+                            "diploma" to (Loc.pick("دبلوم", "Diploma")),
+                            "bachelor" to (Loc.pick("بكالوريوس", "Bachelor")),
+                            "master" to (Loc.pick("ماجستير", "Master")),
+                            "phd" to (Loc.pick("دكتوراه", "PhD")),
+                            "board" to (Loc.pick("بورد / زمالة", "Board / Fellowship")),
+                            "other" to (Loc.pick("أخرى", "Other")),
                         )
                         Box {
                             Row(
@@ -4052,7 +4038,7 @@ private fun CvDetailFormPane(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    degLbl[edu.optString("degreeLevel")] ?: (if (Lang.en) "Degree level…" else "الدرجة العلمية…"),
+                                    degLbl[edu.optString("degreeLevel")] ?: (Loc.pick("الدرجة العلمية…", "Degree level…")),
                                     color = titleColor,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
@@ -4077,14 +4063,14 @@ private fun CvDetailFormPane(
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             CvDetailInput(
-                                label = if (Lang.en) "Graduation Year:" else "سنة التخرج:",
+                                label = Loc.pick("سنة التخرج:", "Graduation Year:"),
                                 value = edu.optString("year"),
-                                placeholder = if (Lang.en) "e.g. 2021" else "مثال: 2021",
+                                placeholder = Loc.pick("مثال: 2021", "e.g. 2021"),
                                 onValueChange = { v -> mutate { c -> updateArrayItem(c, "education", idx, "year", v) } },
                                 modifier = Modifier.weight(1f),
                             )
                             CvDetailInput(
-                                label = if (Lang.en) "GPA:" else "المعدل:",
+                                label = Loc.pick("المعدل:", "GPA:"),
                                 value = edu.optString("gpa"),
                                 placeholder = "3.8",
                                 onValueChange = { v -> mutate { c -> updateArrayItem(c, "education", idx, "gpa", v) } },
@@ -4092,9 +4078,9 @@ private fun CvDetailFormPane(
                             )
                         }
                         CvDetailInput(
-                            label = if (Lang.en) "Honors:" else "مرتبة الشرف:",
+                            label = Loc.pick("مرتبة الشرف:", "Honors:"),
                             value = edu.optString("honors"),
-                            placeholder = if (Lang.en) "e.g. First Class Honors" else "مثال: مرتبة الشرف الأولى",
+                            placeholder = Loc.pick("مثال: مرتبة الشرف الأولى", "e.g. First Class Honors"),
                             onValueChange = { v -> mutate { c -> updateArrayItem(c, "education", idx, "honors", v) } },
                         )
                     }
@@ -4112,14 +4098,14 @@ private fun CvDetailFormPane(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(if (Lang.en) "Accredited Certificates" else "الشهادات المهنية المعتمدة", color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(Loc.pick("الشهادات المهنية المعتمدة", "Accredited Certificates"), color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            if (Lang.en) "International certificates and licenses proving your expertise" else "الشهادات الدولية والرخص التي تؤكد كفاءتك",
+                            Loc.pick("الشهادات الدولية والرخص التي تؤكد كفاءتك", "International certificates and licenses proving your expertise"),
                             color = subColor,
                             fontSize = 11.sp,
                         )
                     }
-                    CvDetailAddButton(if (Lang.en) "New Certificate" else "شهادة جديدة") {
+                    CvDetailAddButton(Loc.pick("شهادة جديدة", "New Certificate")) {
                         mutate { c ->
                             val arr = c.optJSONArray("certificates") ?: JSONArray().also { c.put("certificates", it) }
                             arr.put(runCatching { CvJs.obj(ctx, "emptyCertificate") }.getOrElse {
@@ -4145,7 +4131,7 @@ private fun CvDetailFormPane(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = if (Lang.en) "Certificate ${idx + 1}: ${cname.ifBlank { "Certificate Name" }}" else "شهادة ${idx + 1}: ${cname.ifBlank { "اسم الشهادة" }}",
+                                text = Loc.pick("شهادة ${idx + 1}: ${cname.ifBlank { "اسم الشهادة" }}", "Certificate ${idx + 1}: ${cname.ifBlank { "Certificate Name" }}"),
                                 color = if (dark) Color(0xFFD1D5DB) else Color(0xFF374151),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -4163,33 +4149,33 @@ private fun CvDetailFormPane(
                         }
                         HorizontalDivider(Modifier.padding(bottom = 10.dp), thickness = 1.dp, color = sepColor)
                         CvDetailInput(
-                            label = if (Lang.en) "Certificate Name:" else "اسم الشهادة:",
+                            label = Loc.pick("اسم الشهادة:", "Certificate Name:"),
                             value = cname,
-                            placeholder = if (Lang.en) "e.g. AWS Certified Solutions Architect" else "مثال: AWS Certified Solutions Architect",
+                            placeholder = Loc.pick("مثال: AWS Certified Solutions Architect", "e.g. AWS Certified Solutions Architect"),
                             onValueChange = { v -> mutate { c -> updateArrayItem(c, "certificates", idx, "name", v) } },
                         )
                         CvDetailInput(
-                            label = if (Lang.en) "Issuing Organization:" else "الجهة المانحة:",
+                            label = Loc.pick("الجهة المانحة:", "Issuing Organization:"),
                             value = cert.optString("issuer"),
                             placeholder = "Amazon Web Services",
                             onValueChange = { v -> mutate { c -> updateArrayItem(c, "certificates", idx, "issuer", v) } },
                         )
                         CvDetailInput(
-                            label = if (Lang.en) "Year Earned:" else "سنة الحصول:",
+                            label = Loc.pick("سنة الحصول:", "Year Earned:"),
                             value = cert.optString("year"),
                             placeholder = "2023",
                             onValueChange = { v -> mutate { c -> updateArrayItem(c, "certificates", idx, "year", v) } },
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             CvDetailInput(
-                                label = if (Lang.en) "Certificate ID:" else "رقم الشهادة:",
+                                label = Loc.pick("رقم الشهادة:", "Certificate ID:"),
                                 value = cert.optString("idNumber"),
                                 placeholder = "ID-12345",
                                 onValueChange = { v -> mutate { c -> updateArrayItem(c, "certificates", idx, "idNumber", v) } },
                                 modifier = Modifier.weight(1f),
                             )
                             CvDetailInput(
-                                label = if (Lang.en) "Expires:" else "تنتهي في:",
+                                label = Loc.pick("تنتهي في:", "Expires:"),
                                 value = cert.optString("expires"),
                                 placeholder = "2027",
                                 onValueChange = { v -> mutate { c -> updateArrayItem(c, "certificates", idx, "expires", v) } },
@@ -4220,9 +4206,9 @@ private fun CvDetailFormPane(
 
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column {
-                    Text(if (Lang.en) "Skills & Keywords" else "المهارات والكلمات المفتاحية", color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(Loc.pick("المهارات والكلمات المفتاحية", "Skills & Keywords"), color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text(
-                        if (Lang.en) "Key factor for passing ATS screening and recruiter search" else "العامل الأساسي لتجاوز فحص ATS وظهور السيرة في عمليات البحث",
+                        Loc.pick("العامل الأساسي لتجاوز فحص ATS وظهور السيرة في عمليات البحث", "Key factor for passing ATS screening and recruiter search"),
                         color = subColor,
                         fontSize = 11.sp,
                         modifier = Modifier.padding(top = 2.dp),
@@ -4241,7 +4227,7 @@ private fun CvDetailFormPane(
                 ) {
                     if (skillsList.isEmpty()) {
                         Text(
-                            if (Lang.en) "No skills added yet. Pick from below or type your skills." else "لم تضف مهارات بعد. اختر من القائمة أو اكتب مهاراتك أدناه.",
+                            Loc.pick("لم تضف مهارات بعد. اختر من القائمة أو اكتب مهاراتك أدناه.", "No skills added yet. Pick from below or type your skills."),
                             color = Color(0xFF9CA3AF),
                             fontSize = 12.sp,
                         )
@@ -4268,7 +4254,7 @@ private fun CvDetailFormPane(
                                     )
                                     Icon(
                                         LuX,
-                                        if (Lang.en) "Remove skill" else "حذف المهارة",
+                                        Loc.pick("حذف المهارة", "Remove skill"),
                                         Modifier.size(12.dp).clickable { removeSkill(sk) },
                                         tint = if (dark) Color(0xFF6EE7B7) else Color(0xFF047857),
                                     )
@@ -4279,9 +4265,9 @@ private fun CvDetailFormPane(
                 }
 
                 CvDetailInput(
-                    label = if (Lang.en) "Or type skills separated by commas:" else "أو اكتب المهارات مفصولة بفواصل (،):",
+                    label = Loc.pick("أو اكتب المهارات مفصولة بفواصل (،):", "Or type skills separated by commas:"),
                     value = rawSkills,
-                    placeholder = if (Lang.en) "e.g. React, TypeScript, Node.js, Project Management..." else "مثال: React, TypeScript, Node.js, إدارة المشاريع, حل المشكلات...",
+                    placeholder = Loc.pick("مثال: React, TypeScript, Node.js, إدارة المشاريع, حل المشكلات...", "e.g. React, TypeScript, Node.js, Project Management..."),
                     onValueChange = { v -> mutate { it.put("skills", v) } },
                     minHeight = 64.dp,
                     singleLine = false,
@@ -4289,7 +4275,7 @@ private fun CvDetailFormPane(
 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        if (Lang.en) "Popular ATS skills (tap to add):" else "مهارات شائعة ومطلوبة بـ ATS (اضغط للإضافة):",
+                        Loc.pick("مهارات شائعة ومطلوبة بـ ATS (اضغط للإضافة):", "Popular ATS skills (tap to add):"),
                         color = Color(0xFF9CA3AF),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -4341,14 +4327,14 @@ private fun CvDetailFormPane(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(if (Lang.en) "Languages & Fluency" else "اللغات ومستوى الإتقان", color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(Loc.pick("اللغات ومستوى الإتقان", "Languages & Fluency"), color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            if (Lang.en) "Specify languages you speak and your proficiency" else "حدد اللغات التي تجيدها مع درجة الطلاقة",
+                            Loc.pick("حدد اللغات التي تجيدها مع درجة الطلاقة", "Specify languages you speak and your proficiency"),
                             color = subColor,
                             fontSize = 11.sp,
                         )
                     }
-                    CvDetailAddButton(if (Lang.en) "New Language" else "لغة جديدة") {
+                    CvDetailAddButton(Loc.pick("لغة جديدة", "New Language")) {
                         mutate { c ->
                             val arr = c.optJSONArray("languages") ?: JSONArray().also { c.put("languages", it) }
                             arr.put(runCatching { CvJs.obj(ctx, "emptyLanguage") }.getOrElse {
@@ -4375,7 +4361,7 @@ private fun CvDetailFormPane(
                         CvDetailInput(
                             label = "",
                             value = lang.optString("name"),
-                            placeholder = if (Lang.en) "Language name (e.g. English)" else "اسم اللغة (مثال: الإنجليزية)",
+                            placeholder = Loc.pick("اسم اللغة (مثال: الإنجليزية)", "Language name (e.g. English)"),
                             onValueChange = { v -> mutate { c -> updateArrayItem(c, "languages", idx, "name", v) } },
                         )
                         Row(
@@ -4439,14 +4425,14 @@ private fun CvDetailFormPane(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(if (Lang.en) "Key Projects" else "المشاريع البارزة", color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(Loc.pick("المشاريع البارزة", "Key Projects"), color = titleColor, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            if (Lang.en) "Work and platforms demonstrating practical impact" else "المشاريع والمنصات التي تثبت إنجازك العملي",
+                            Loc.pick("المشاريع والمنصات التي تثبت إنجازك العملي", "Work and platforms demonstrating practical impact"),
                             color = subColor,
                             fontSize = 11.sp,
                         )
                     }
-                    CvDetailAddButton(if (Lang.en) "New Project" else "مشروع جديد") {
+                    CvDetailAddButton(Loc.pick("مشروع جديد", "New Project")) {
                         mutate { c ->
                             val arr = c.optJSONArray("projects") ?: JSONArray().also { c.put("projects", it) }
                             arr.put(runCatching { CvJs.obj(ctx, "emptyProject") }.getOrElse {
@@ -4472,7 +4458,7 @@ private fun CvDetailFormPane(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                text = if (Lang.en) "Project ${idx + 1}: ${pname.ifBlank { "Project Name" }}" else "مشروع ${idx + 1}: ${pname.ifBlank { "اسم المشروع" }}",
+                                text = Loc.pick("مشروع ${idx + 1}: ${pname.ifBlank { "اسم المشروع" }}", "Project ${idx + 1}: ${pname.ifBlank { "Project Name" }}"),
                                 color = if (dark) Color(0xFFD1D5DB) else Color(0xFF374151),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -4490,35 +4476,35 @@ private fun CvDetailFormPane(
                         }
                         HorizontalDivider(Modifier.padding(bottom = 10.dp), thickness = 1.dp, color = sepColor)
                         CvDetailInput(
-                            label = if (Lang.en) "Project Name:" else "اسم المشروع:",
+                            label = Loc.pick("اسم المشروع:", "Project Name:"),
                             value = pname,
-                            placeholder = if (Lang.en) "e.g. Smart Commerce App" else "مثال: تطبيق التجارة الذكية",
+                            placeholder = Loc.pick("مثال: تطبيق التجارة الذكية", "e.g. Smart Commerce App"),
                             onValueChange = { v -> mutate { c -> updateArrayItem(c, "projects", idx, "name", v) } },
                         )
                         CvDetailInput(
-                            label = if (Lang.en) "Your Role:" else "دورك في المشروع:",
+                            label = Loc.pick("دورك في المشروع:", "Your Role:"),
                             value = proj.optString("role"),
-                            placeholder = if (Lang.en) "e.g. Project Lead & Principal Developer" else "مثال: مدير المشروع والمطور الرئيسي",
+                            placeholder = Loc.pick("مثال: مدير المشروع والمطور الرئيسي", "e.g. Project Lead & Principal Developer"),
                             onValueChange = { v -> mutate { c -> updateArrayItem(c, "projects", idx, "role", v) } },
                         )
                         CvDetailInput(
-                            label = if (Lang.en) "Impact & Tech Stack:" else "تفاصيل الأثر والتقنيات:",
+                            label = Loc.pick("تفاصيل الأثر والتقنيات:", "Impact & Tech Stack:"),
                             value = proj.optString("detail"),
-                            placeholder = if (Lang.en) "Built an end-to-end payment system reducing transaction time by 35%..." else "بناء نظام دفع إلكتروني متكامل وتخفيض زمن المعاملات بنسبة 35%...",
+                            placeholder = Loc.pick("بناء نظام دفع إلكتروني متكامل وتخفيض زمن المعاملات بنسبة 35%...", "Built an end-to-end payment system reducing transaction time by 35%..."),
                             onValueChange = { v -> mutate { c -> updateArrayItem(c, "projects", idx, "detail", v) } },
                             minHeight = 68.dp,
                             singleLine = false,
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             CvDetailInput(
-                                label = if (Lang.en) "Year:" else "السنة:",
+                                label = Loc.pick("السنة:", "Year:"),
                                 value = proj.optString("year"),
                                 placeholder = "2024",
                                 onValueChange = { v -> mutate { c -> updateArrayItem(c, "projects", idx, "year", v) } },
                                 modifier = Modifier.weight(1f),
                             )
                             CvDetailInput(
-                                label = if (Lang.en) "Link:" else "الرابط:",
+                                label = Loc.pick("الرابط:", "Link:"),
                                 value = proj.optString("link"),
                                 placeholder = "github.com/u/repo",
                                 onValueChange = { v -> mutate { c -> updateArrayItem(c, "projects", idx, "link", v) } },
@@ -4967,7 +4953,7 @@ private fun buildCvPreviewHtml(ctx: Context, cv: JSONObject, sheetId: String = "
             val items = cv.optJSONArray("customSections")?.objs().orEmpty().filter { it.optString("title").isNotBlank() || it.optString("body").isNotBlank() }
             if (items.isNotEmpty()) {
                 nodes["custom"] = items.joinToString("") { s ->
-                    val title = s.optString("title").trim().ifEmpty { if (ar) "قسم إضافي" else "Additional" }
+                    val title = s.optString("title").trim().ifEmpty { if (ar) "قسم إضافي" else Loc.en("Additional") }
                     sectionWrap(title, tone, "<p style=\"margin:0;white-space:pre-wrap;font-size:9px;line-height:1.4;color:#1e293b\">${esc(s.optString("body"))}</p>", customSectionStyle, primary, cAccent, surfaceBg, compact)
                 }
             }
@@ -5422,7 +5408,7 @@ private fun RealPdfViewerPane(
                 ) {
                     Icon(LuSparkles, null, Modifier.size(12.dp), tint = emeraldText)
                     Text(
-                        text = if (Lang.en) "Smart Design" else "تصميم ذكي",
+                        text = Loc.pick("تصميم ذكي", "Smart Design"),
                         color = emeraldText,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -5446,7 +5432,7 @@ private fun RealPdfViewerPane(
                             .size(22.dp)
                             .clip(RoundedCornerShape(6.dp))
                             .clickable { zoomFactor = (zoomFactor - 0.15f).coerceAtLeast(0.6f) }
-                            .semantics { contentDescription = if (Lang.en) "Zoom out" else "تصغير" },
+                            .semantics { contentDescription = Loc.pick("تصغير", "Zoom out") },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(LuZoomOutCv, null, Modifier.size(13.dp), tint = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B))
@@ -5464,7 +5450,7 @@ private fun RealPdfViewerPane(
                             .size(22.dp)
                             .clip(RoundedCornerShape(6.dp))
                             .clickable { zoomFactor = (zoomFactor + 0.15f).coerceAtMost(1.6f) }
-                            .semantics { contentDescription = if (Lang.en) "Zoom in" else "تكبير" },
+                            .semantics { contentDescription = Loc.pick("تكبير", "Zoom in") },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(LuZoomInCv, null, Modifier.size(13.dp), tint = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B))
@@ -5475,7 +5461,7 @@ private fun RealPdfViewerPane(
                                 .size(22.dp)
                                 .clip(RoundedCornerShape(6.dp))
                                 .clickable { zoomFactor = 1f }
-                                .semantics { contentDescription = if (Lang.en) "Fit to page" else "ملائمة الصفحة" },
+                                .semantics { contentDescription = Loc.pick("ملائمة الصفحة", "Fit to page") },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(LuMaximize2Cv, null, Modifier.size(12.dp), tint = emerald)
@@ -5534,8 +5520,8 @@ private fun RealPdfViewerPane(
                         Icon(LuDownload, null, Modifier.size(13.dp), tint = Color.White)
                     }
                     Text(
-                        text = if (isGeneratingPdf) (if (Lang.en) "Working…" else "جاري…")
-                        else (if (Lang.en) "Download PDF" else "تحميل PDF"),
+                        text = if (isGeneratingPdf) (Loc.pick("جاري…", "Working…"))
+                        else (Loc.pick("تحميل PDF", "Download PDF")),
                         color = Color.White,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -5608,7 +5594,7 @@ private fun RealPdfViewerPane(
                     ) {
                         CircularProgressIndicator(Modifier.size(13.dp), color = emerald, strokeWidth = 1.8.dp)
                         Text(
-                            text = if (Lang.en) "Rendering print-ready A4 PDF…" else "جاري تصيير ملف الـ PDF بدقة طباعة A4…",
+                            text = Loc.pick("جاري تصيير ملف الـ PDF بدقة طباعة A4…", "Rendering print-ready A4 PDF…"),
                             color = emeraldText,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -5706,7 +5692,7 @@ private fun RealPdfViewerPane(
                         fontSize = 11.sp,
                     )
                     Text(
-                        text = if (Lang.en) "Edit fields (+)" else "تعديل الحقول (+)",
+                        text = Loc.pick("تعديل الحقول (+)", "Edit fields (+)"),
                         color = emerald,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -5783,7 +5769,7 @@ private fun RealPdfViewerPane(
                 if (ed.isNotEmpty()) { h(if (ar) "التعليم" else "Education")(); ed.forEach { e -> Text("${e.optString("field")} — ${e.optString("school")}  ${e.optString("year")}", color = ink, fontSize = 8.5.sp, modifier = Modifier.padding(top = 4.dp)) } }
                 if (cv.optString("skills").isNotBlank()) { h(if (ar) "المهارات" else "Skills")(); Text(cv.optString("skills"), color = ink, fontSize = 8.5.sp, modifier = Modifier.padding(top = 4.dp)) }
                 val lg = cv.optJSONArray("languages")?.objs().orEmpty().filter { it.optString("name").isNotBlank() }
-                if (lg.isNotEmpty()) { h(if (ar) "اللغات" else "Languages")(); Text(lg.joinToString("  ·  ") { it.optString("name") + " " + it.optString("level").uppercase() }, color = ink, fontSize = 8.5.sp, modifier = Modifier.padding(top = 4.dp)) }
+                if (lg.isNotEmpty()) { h(if (ar) "اللغات" else Loc.en("Languages"))(); Text(lg.joinToString("  ·  ") { it.optString("name") + " " + it.optString("level").uppercase() }, color = ink, fontSize = 8.5.sp, modifier = Modifier.padding(top = 4.dp)) }
             }
         }
     }
@@ -5905,7 +5891,7 @@ private fun exportPdfWithResult(
         runCatching {
             android.widget.Toast.makeText(
                 appCtx,
-                if (Lang.en) "Could not prepare PDF, please try again" else "ما قدرنا نجهّز ملف الـ PDF، جرّب مرة تانية",
+                Loc.pick("ما قدرنا نجهّز ملف الـ PDF، جرّب مرة تانية", "Could not prepare PDF, please try again"),
                 android.widget.Toast.LENGTH_SHORT,
             ).show()
         }
@@ -6230,7 +6216,7 @@ internal fun buildCvDocxXml(ctx: Context, cv: JSONObject): String {
         it.optString("title").isNotBlank() || it.optString("body").isNotBlank()
     }
     customSecs.forEach { s ->
-        p(s.optString("title").trim().ifEmpty { if (ar) "قسم إضافي" else "Additional" }, bold = true, size = 24)
+        p(s.optString("title").trim().ifEmpty { if (ar) "قسم إضافي" else Loc.en("Additional") }, bold = true, size = 24)
         s.optString("body").trim().takeIf { it.isNotEmpty() }?.let { p(it) }
     }
 
@@ -6323,7 +6309,7 @@ fun exportDocx(ctx: Context, cv: JSONObject) {
             Button({ if (busy) return@Button; if (raw.trim().length < 20) { err = w(ctx, "cv.import.errShort"); return@Button }; busy = true; err = null
                 scope.launch {
                     try {
-                        val ui = if (Lang.en) "English" else "Arabic"
+                        val ui = Loc.pick("Arabic", "English")
                         val res = cvLite("${CvJs.const(ctx, "NAJE_CV_TRUTH")}\n\nحوّل نص السيرة التالي إلى JSON:\n{\"patch\":{...},\"confirm\":\"one-sentence summary in $ui of what was written, not invented\"}\n${CvJs.const(ctx, "CV_PATCH_SCHEMA")}\nExtract only what is written. Do not invent jobs, GPAs, or numbers. Leave missing fields out.\nThe confirm sentence must be in $ui. Field values stay in the user's own words.\n\nالنص:\n${raw.trim().take(12000)}")
                         val body = Regex("```(?:json)?\\s*([\\s\\S]*?)```").find(res)?.groupValues?.get(1) ?: res
                         val start = body.indexOf('{'); val end = body.lastIndexOf('}')
@@ -6372,7 +6358,7 @@ private data class CvReviewStep(val title: String, val done: Boolean)
     fun hasEdu() = cv.optJSONArray("education")?.let { a -> (0 until a.length()).any { a.optJSONObject(it)?.let { e -> e.optString("school").isNotBlank() || e.optString("field").isNotBlank() } == true } } == true
     fun hasSkills() = cv.optString("skills").isNotBlank() ||
         cv.optJSONArray("skillsList")?.let { a -> (0 until a.length()).any { a.optJSONObject(it)?.optString("name")?.isNotBlank() == true } } == true
-    val steps = if (Lang.en) listOf(
+    val steps = if (!Lang.rtl) listOf(
         CvReviewStep("Role & level", cv.optString("fullName").isNotBlank() && cv.optString("headline").isNotBlank()),
         CvReviewStep("Experience", hasExp()),
         CvReviewStep("Education", hasEdu()),
@@ -6386,7 +6372,7 @@ private data class CvReviewStep(val title: String, val done: Boolean)
         CvReviewStep("القالب", cv.optString("template").isNotBlank()),
     )
     Column(Modifier.fillMaxWidth().tile(20.dp).padding(16.dp)) {
-        Text(if (Lang.en) "Review" else "راجِع", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        Text(Loc.pick("راجِع", "Review"), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         steps.forEachIndexed { i, s ->
             Row(
                 Modifier.padding(top = 12.dp).fillMaxWidth()
@@ -6407,15 +6393,15 @@ private data class CvReviewStep(val title: String, val done: Boolean)
                 Spacer(Modifier.width(10.dp))
                 Text(s.title, color = Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 if (!s.done) Text(
-                    if (Lang.en) "Missing — tap to edit" else "ناقص — اضغط للتعديل",
+                    Loc.pick("ناقص — اضغط للتعديل", "Missing — tap to edit"),
                     color = MaterialTheme.colorScheme.error, fontSize = 12.sp,
                 )
             }
         }
         Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(dismiss, Modifier.weight(1f)) { Text(if (Lang.en) "Back" else "رجوع") }
+            TextButton(dismiss, Modifier.weight(1f)) { Text(Loc.pick("رجوع", "Back")) }
             Button(onExport, Modifier.weight(1f), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
-                Text(if (Lang.en) "Export" else "صدّر") } }
+                Text(Loc.pick("صدّر", "Export")) } }
     }
 }
 

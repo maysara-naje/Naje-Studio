@@ -7,64 +7,182 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.os.Build
 import android.os.LocaleList
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.LayoutDirection
 import java.util.Locale
 
-/** App-wide language: "ar" (default, RTL) or "en" (LTR). Strings live in res/values (ar) and res/values-en. */
+/**
+ * Current app language. [code] is always one of ar/en/fr/es/tr (resolved);
+ * [pref] is the user's choice: "system" (default) or one of the five.
+ * Arabic is the only RTL language.
+ */
+object Lang {
+    var code by mutableStateOf("en")
+    var pref by mutableStateOf("system")
+    val en: Boolean get() = code == "en"
+    val ar: Boolean get() = code == "ar"
+    val rtl: Boolean get() = code == "ar"
+    val locale: Locale get() = Locale(code)
+    val layoutDirection: LayoutDirection get() = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+    /** Language sent to the backend: real ar/en, English for fr/es/tr until the backend accepts them. */
+    val serverCode: String get() = if (code == "ar") "ar" else "en"
+}
+
+/**
+ * Picks the user-visible string for the current language from an Arabic/English
+ * pair (the codebase's inline bilingual form). French/Spanish/Turkish come from
+ * the generated [I18nDict] tables keyed by the English (or Arabic) source text,
+ * with English fallback so those languages never show Arabic. An empty side is
+ * filled from the dictionaries keyed by the other side.
+ */
+object Loc {
+    fun pick(ar: String, en: String): String = when (Lang.code) {
+        "ar" -> ar.ifBlank { I18nDict.fromEn(en, "ar").ifBlank { en } }
+        "en" -> en.ifBlank { I18nDict.fromAr(ar, "en").ifBlank { ar } }
+        else -> I18nDict.fromEn(en, Lang.code)
+            .ifBlank { I18nDict.fromAr(ar, Lang.code) }
+            .ifBlank { I18nDict.fromEn(I18nDict.fromAr(ar, "en"), Lang.code) }
+            .ifBlank { en.ifBlank { I18nDict.fromAr(ar, "en") } }
+            .ifBlank { ar }
+    }
+    /** Arabic-only source text, translated for every other language. */
+    fun ar(s: String): String = pick(s, "")
+    /** English-only source text, translated for every other language. */
+    fun en(s: String): String = pick("", s)
+}
+
+/**
+ * App-wide language: preference "system" (default) + ar/en/fr/es/tr.
+ * Resources: values/ = English (default fallback), values-ar/fr/es/tr.
+ * System mode picks the first supported device language, else English.
+ */
 object L10n {
+    val SUPPORTED = listOf("ar", "en", "fr", "es", "tr")
+    const val SYSTEM = "system"
     private var res0: Resources? = null
     val res: Resources get() = res0 ?: Resources.getSystem()
-    fun code(ctx: Context) = ctx.getSharedPreferences("naje", Context.MODE_PRIVATE).getString("lang", "ar") ?: "ar"
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("naje", Context.MODE_PRIVATE)
+
+    /**
+     * Stored preference. Migration: a legacy stored "en" was an explicit choice and
+     * is kept; a legacy "ar" cannot be distinguished from the old Arabic default,
+     * so it becomes "system" (documented in the PR).
+     */
+    fun preference(ctx: Context): String {
+        val p = prefs(ctx)
+        p.getString("lang_pref", null)?.let { return AppLocale.normalizePref(it) }
+        return if (p.getString("lang", null) == "en") "en" else SYSTEM
+    }
+
+    fun systemLanguages(): List<String> {
+        val locales = Resources.getSystem().configuration.locales
+        return (0 until locales.size()).map { locales.get(it).toLanguageTag() }
+    }
+
+    /** Resolved language code (one of the five) for the current preference. */
+    fun code(ctx: Context): String = AppLocale.resolve(preference(ctx), systemLanguages())
+
     fun wrap(base: Context, code: String = code(base)): Context {
-        val loc = Locale(code); Locale.setDefault(loc)
-        val cfg = Configuration(base.resources.configuration); cfg.setLocale(loc); cfg.setLayoutDirection(loc)
+        val safe = AppLocale.normalize(code)
+        val loc = Locale(safe); Locale.setDefault(loc)
+        val cfg = Configuration(base.resources.configuration)
+        cfg.setLocale(loc); cfg.setLocales(LocaleList(loc)); cfg.setLayoutDirection(loc)
         return base.createConfigurationContext(cfg)
     }
-    fun apply(ctx: Context, code: String = code(ctx)) { res0 = wrap(ctx, code).resources; Lang.en = code == "en" }
-    fun set(ctx: Context, code: String) {
+
+    fun apply(ctx: Context, code: String = code(ctx)) {
         val safe = AppLocale.normalize(code)
-        ctx.getSharedPreferences("naje", Context.MODE_PRIVATE).edit().putString("lang", safe).commit()
-        apply(ctx.applicationContext, safe)
-        AppLocale.push(ctx.applicationContext, safe)
+        res0 = wrap(ctx, safe).resources
+        Lang.code = safe
+        Lang.pref = preference(ctx)
+    }
+
+    /** Save a preference ("system" or a language), apply it now, sync per-app locale. */
+    fun set(ctx: Context, pref: String) {
+        val safePref = AppLocale.normalizePref(pref)
+        val resolved = AppLocale.resolve(safePref, systemLanguages())
+        prefs(ctx).edit().putString("lang_pref", safePref).putString("lang", resolved).commit()
+        Lang.pref = safePref
+        apply(ctx.applicationContext, resolved)
+        Lang.pref = safePref
+        AppLocale.push(ctx.applicationContext, safePref)
     }
 
     /**
-     * Cold start: follow an explicit per-app language from the system (API 33+),
-     * otherwise keep the in-app choice and publish it so system settings show it.
+     * Cold start: adopt an explicit per-app language from system Settings (API 33+),
+     * otherwise keep the in-app preference and publish it so system Settings show it.
      * Screenshot runs skip the system write — they call [apply] with an explicit code.
      */
     fun boot(ctx: Context) {
         if (Build.FINGERPRINT == "robolectric") { apply(ctx); return }
         adopt(ctx)
-        AppLocale.push(ctx, code(ctx))
+        AppLocale.push(ctx, preference(ctx))
     }
 
-    /** Read the system per-app choice into the in-app toggle. Does not write back. */
+    /** Reconcile with the system per-app choice. Does not write back to the system. */
     fun adopt(ctx: Context) {
-        val stored = code(ctx)
+        val pref = preference(ctx)
         val sys = AppLocale.readSystem(ctx)
-        val resolved = if (sys == null) AppLocale.normalize(stored) else AppLocale.resolve(sys, stored)
-        if (resolved != stored) ctx.getSharedPreferences("naje", Context.MODE_PRIVATE).edit().putString("lang", resolved).commit()
+        val p = prefs(ctx)
+        when {
+            sys != null && AppLocale.normalize(sys) == sys.lowercase().substringBefore('-').substringBefore('_') && sys.lowercase().substringBefore('-') in SUPPORTED -> {
+                if (pref != sys.lowercase().substringBefore('-')) {
+                    p.edit().putString("lang_pref", sys.lowercase().substringBefore('-')).putBoolean("lang_pushed", true).commit()
+                }
+            }
+            sys == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && pref != SYSTEM && p.getBoolean("lang_pushed", false) -> {
+                // We had published an explicit language and the system list is now
+                // empty: the user chose "System default" in system Settings.
+                p.edit().putString("lang_pref", SYSTEM).putBoolean("lang_pushed", false).commit()
+            }
+        }
+        val resolved = code(ctx)
+        p.edit().putString("lang", resolved).commit()
         apply(ctx, resolved)
+    }
+
+    /** System language changed while running: re-resolve in system mode. */
+    fun onSystemConfigurationChanged(ctx: Context) {
+        if (preference(ctx) == SYSTEM) apply(ctx)
     }
 }
 
 /**
- * Android 13+ per-app language. Empty system list means "no explicit choice yet"
- * and the stored in-app value stays. "ar" / "en" from the system win over the stored value.
+ * Language resolution + Android 13+ per-app language.
+ * Empty system list means "System default". On API 26-32 the preference lives
+ * only in SharedPreferences (persisted by [L10n.set]).
  */
 object AppLocale {
     fun normalize(code: String?): String {
         val c = code?.lowercase()?.substringBefore('-')?.substringBefore('_').orEmpty()
-        return if (c == "en") "en" else "ar"
+        return if (c in L10n.SUPPORTED) c else "en"
     }
 
-    fun resolve(systemLanguage: String?, stored: String): String {
-        val sys = systemLanguage?.lowercase()?.substringBefore('-')?.substringBefore('_')?.takeIf { it.isNotBlank() }
-        return when (sys) {
-            "en", "ar" -> sys
-            else -> normalize(stored)
-        }
+    fun normalizePref(pref: String?): String {
+        val c = pref?.lowercase()?.substringBefore('-')?.substringBefore('_').orEmpty()
+        return if (c in L10n.SUPPORTED) c else L10n.SYSTEM
     }
+
+    /**
+     * Resolve a preference against the device language list (priority order).
+     * Explicit language wins; system mode picks the first supported device
+     * language (regional tags normalized); unsupported everywhere -> English.
+     */
+    fun resolve(pref: String?, systemLanguages: List<String>): String {
+        val p = normalizePref(pref)
+        if (p != L10n.SYSTEM) return p
+        for (tag in systemLanguages) {
+            val c = tag.lowercase().substringBefore('-').substringBefore('_')
+            if (c in L10n.SUPPORTED) return c
+        }
+        return "en"
+    }
+
+    /** Direction for a resolved code: RTL only for Arabic. */
+    fun isRtl(code: String?): Boolean = normalize(code) == "ar"
 
     fun readSystem(ctx: Context): String? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
@@ -76,16 +194,20 @@ object AppLocale {
         }.getOrNull()
     }
 
-    fun push(ctx: Context, code: String) {
+    /** Publish the preference: explicit language, or empty list for system default. */
+    fun push(ctx: Context, pref: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
         if (Build.FINGERPRINT == "robolectric") return
-        val want = normalize(code)
+        val safePref = normalizePref(pref)
         runCatching {
             val lm = ctx.getSystemService(LocaleManager::class.java) ?: return
             val cur = lm.applicationLocales
             val have = if (cur.isEmpty) null else cur.get(0).language
+            val want = if (safePref == L10n.SYSTEM) null else safePref
             if (have == want) return
-            lm.applicationLocales = LocaleList.forLanguageTags(want)
+            lm.applicationLocales = if (want == null) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(want)
+            ctx.getSharedPreferences("naje", Context.MODE_PRIVATE).edit()
+                .putBoolean("lang_pushed", want != null).commit()
         }
     }
 }
@@ -95,6 +217,9 @@ fun tr(id: Int, vararg a: Any?): String = runCatching { L10n.res.getString(id, *
 
 class NajeApp : Application(), coil.ImageLoaderFactory {
     override fun onCreate() { super.onCreate(); L10n.boot(this); Net.ensure(this) }
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig); L10n.onSystemConfigurationChanged(this)
+    }
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
         .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.25).build() }
         .diskCache { coil.disk.DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizePercent(0.02).build() }
@@ -124,8 +249,8 @@ fun brand(s: String): String = if (s.isEmpty()) s else BRAND.fold(s) { acc, (r, 
 private val BRAND_VENDOR_ERR = Regex("gemini|vertex|nvidia|nim|kimi|deepseek|grok|openai|gpt|xai|claude|anthropic|veo|imagen|nemotron|mistral|exception|traceback|http[^0-9a-z]{0,3}\\d{3}|status[^0-9a-z]{0,3}\\d{3}", RegexOption.IGNORE_CASE)
 internal fun safeBrandError(raw: String?): String {
     val clean = raw?.takeIf { it.isNotBlank() && !it.equals("null", true) }
-        ?: return if (Lang.en) "The design stopped before finishing." else "توقّف التصميم قبل ما يكتمل."
+        ?: return Loc.pick("توقّف التصميم قبل ما يكتمل.", "The design stopped before finishing.")
     return if (BRAND_VENDOR_ERR.containsMatchIn(clean))
-        if (Lang.en) "The design stopped due to a temporary issue. Please try again." else "توقّف التصميم بسبب مشكلة مؤقتة. جرّب مرة ثانية."
+        Loc.pick("توقّف التصميم بسبب مشكلة مؤقتة. جرّب مرة ثانية.", "The design stopped due to a temporary issue. Please try again.")
     else clean
 }

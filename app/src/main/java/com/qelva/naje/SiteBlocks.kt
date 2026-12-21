@@ -30,7 +30,7 @@ import org.json.JSONObject
 val SITE_FENCES = setOf("naje-assessment", "assessment", "interactive-assessment", "naje-poll", "poll", "naje-choice",
     "naje-steps", "visual-steps", "naje-architecture", "architecture", "naje-decisions", "decisions", "naje-clarify", "clarification", "naje-canvas", "prompt-doc") + MORE_FENCES
 
-private fun L(ar: String, en: String) = if (Lang.en) en else ar
+private fun L(ar: String, en: String) = Loc.pick(ar, en)
 
 /** Returns true when [lang] is one of the site's fences and it was drawn. */
 @Composable fun SiteBlock(lang: String, body: String): Boolean {
@@ -207,8 +207,7 @@ internal fun parseClarify(raw: String): List<ClarifyQ> {
             if (idx < qs.lastIndex) Button({ idx++ }, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) { Text(L("التالي", "Next")) }
             else Button({ sent = true
                 val body = qs.mapIndexed { i, x -> "### [${L("السؤال", "Question")} ${x.optString("number", "${i + 1}")} | ${x.optString("title")}]\n${L("السؤال", "Question")}: ${x.optString("scenario")}\n${L("الإجابة", "Answer")}: ${answers[i]?.trim().orEmpty().ifBlank { L("— (لم يقم بالإجابة)", "— (no answer)") }}\n" }.joinToString("\n")
-                reply(if (Lang.en) "I answered the «$title» test (${qs.size} questions). My answers for the analysis:\n\n$body\nAnalyse my personality in depth: hidden drivers, reactions under pressure, and the silent contradictions between my answers. Be candid."
-                    else "لقد أجبت على اختبار «$title» (${qs.size} سؤالًا). إليك إجاباتي للتحليل النفسي والسلوكي:\n\n$body\nالمطلوب:\nحلّل شخصيتي بعمق ودقة عالية، واكشف المحركات الخفية، وردود الفعل تحت الضغط، والتناقضات الصامتة بين إجاباتي، وقدّم لي رؤية صريحة تجعلني أرى نفسي من زاوية لم أنتبه لها من قبل.") },
+                reply(Loc.pick("لقد أجبت على اختبار «$title» (${qs.size} سؤالًا). إليك إجاباتي للتحليل النفسي والسلوكي:\n\n$body\nالمطلوب:\nحلّل شخصيتي بعمق ودقة عالية، واكشف المحركات الخفية، وردود الفعل تحت الضغط، والتناقضات الصامتة بين إجاباتي، وقدّم لي رؤية صريحة تجعلني أرى نفسي من زاوية لم أنتبه لها من قبل.", "I answered the «$title» test (${qs.size} questions). My answers for the analysis:\n\n$body\nAnalyse my personality in depth: hidden drivers, reactions under pressure, and the silent contradictions between my answers. Be candid.")) },
                 enabled = answers.count { it.value.isNotBlank() } > 0, colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) { Text(L("حلّل شخصيتي", "Analyse me")) }
         }
     }

@@ -108,9 +108,9 @@ internal fun BotChatHeader(
         FlatBarButton(
             modifier = Modifier.align(Alignment.TopStart).offset(y = 2.dp),
             description = if (onOpenDrawer != null) {
-                if (Lang.en) "Open sidebar" else "فتح القائمة الجانبية"
+                Loc.pick("فتح القائمة الجانبية", "Open sidebar")
             } else {
-                if (Lang.en) "Back" else "رجوع"
+                Loc.pick("رجوع", "Back")
             },
             onClick = onOpenDrawer ?: onBack,
         ) {
@@ -143,7 +143,7 @@ internal fun BotChatHeader(
         // RTL end: ONE floating circular ⋮ button (symmetrical with the start button).
         Box(Modifier.align(Alignment.TopEnd).offset(y = 2.dp)) {
             FlatBarButton(
-                description = if (Lang.en) "More options" else "خيارات إضافية",
+                description = Loc.pick("خيارات إضافية", "More options"),
                 onClick = { menu = true },
             ) {
                 Icon(Icons.Outlined.MoreVert, contentDescription = null, tint = W.ink, modifier = Modifier.size(24.dp))
@@ -229,7 +229,7 @@ private fun AssistantSpaceship(
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
-                contentDescription = if (Lang.en) "Assistant settings" else "إعدادات المساعد"
+                contentDescription = Loc.pick("إعدادات المساعد", "Assistant settings")
             },
         contentAlignment = Alignment.Center,
     ) {

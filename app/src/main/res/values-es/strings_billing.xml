@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="bill_login">Inicia sesión primero.</string>
+  <string name="bill_unavailable">No se pudo conectar con Google Play ahora. Inténtalo de nuevo en un momento.</string>
+  <string name="bill_no_play">Google Play no está disponible en este dispositivo o cuenta. Abre Play Store, comprueba que hayas iniciado sesión y que esté actualizada.</string>
+  <string name="bill_not_from_play">Las compras solo funcionan cuando la app se instala desde Google Play. Instálala desde la tienda e inténtalo de nuevo.</string>
+  <string name="bill_not_found">Este plan aún no está activo en Google Play. No se te cobró; inténtalo más tarde.</string>
+  <string name="bill_network">Problema de conexión. Revisa tu internet e inténtalo de nuevo.</string>
+  <string name="bill_code">No se pudo iniciar la compra (código %1$d). No se te cobró; inténtalo de nuevo.</string>
+  <string name="bill_failed">La compra no se completó. No se te cobró.</string>
+  <string name="bill_pending">El pago está pendiente; los puntos llegarán cuando se complete.</string>
+  <string name="bill_done">%1$d puntos añadidos ✓</string>
+  <string name="bill_retry">Pago recibido; estamos terminando de añadir tus puntos automáticamente.</string>
+  <string name="bill_no_billing">Google Play no acepta pagos en esta cuenta. Normalmente, el país de la cuenta de Play no admite compras dentro de la app o no hay un método de pago configurado. Abre Play → Cuenta → Pagos y suscripciones y revisa el país y el método de pago.</string>
+  <string name="bill_dev_error">Hay un error de configuración con este plan de nuestro lado. No se te cobró; lo estamos corrigiendo.</string>
+  <string name="bill_old_play">Tu Play Store es demasiado antigua para esta compra. Actualiza Play Store e inténtalo de nuevo.</string>
+  <string name="bill_play_error">Google Play devolvió un error. No se te cobró; inténtalo de nuevo en un momento.</string>
+  <string name="bill_detail">Código de Play: %1$d</string>
+  <string name="bill_no_sheet">La ventana de pago de Google Play no se abrió. No se te cobró. Abre Play Store, comprueba que hayas iniciado sesión y vuelve a intentarlo.</string>
+  <string name="bill_no_activity">No se pudo iniciar el pago desde esta pantalla. Cierra Planes, vuelve a abrirlo e inténtalo de nuevo.</string>
+</resources>

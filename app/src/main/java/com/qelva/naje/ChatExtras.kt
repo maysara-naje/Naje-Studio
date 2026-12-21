@@ -343,7 +343,7 @@ object NajeSpeechReader {
                     current = null
                     Toast.makeText(
                         ctx.applicationContext,
-                        if (Lang.en) "Speech synthesis is not supported" else "القراءة الصوتية مش مدعومة على هالجهاز",
+                        Loc.pick("القراءة الصوتية مش مدعومة على هالجهاز", "Speech synthesis is not supported"),
                         Toast.LENGTH_SHORT,
                     ).show()
                     finishPendingDone(id)
@@ -428,9 +428,9 @@ private fun saveComputerScreenshot(ctx: Context, screenshot: String, cleanDomain
         val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Naje").apply { mkdirs() }
         val out = File(dir, filename)
         out.writeBytes(bytes)
-        Toast.makeText(ctx, if (Lang.en) "Saved $filename" else "انحفظت اللقطة: $filename", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, Loc.pick("انحفظت اللقطة: $filename", "Saved $filename"), Toast.LENGTH_SHORT).show()
     }.onFailure {
-        Toast.makeText(ctx, if (Lang.en) "Couldn't save screenshot" else "ما قدرنا نحفظ اللقطة", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, Loc.pick("ما قدرنا نحفظ اللقطة", "Couldn't save screenshot"), Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -438,7 +438,7 @@ private fun saveComputerScreenshot(ctx: Context, screenshot: String, cleanDomain
 @Composable
 fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier, fallbackSessionId: String? = null) {
     val ctx = LocalContext.current
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
     var showSteps by remember { mutableStateOf(false) }
     var zoomSrc by remember { mutableStateOf<String?>(null) }
@@ -496,7 +496,7 @@ fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier, fa
                 ) {
                     Icon(LuMonitor, null, Modifier.size(12.dp), tint = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B))
                     Text(
-                        if (en) "Naje Browser" else "متصفح ناجي",
+                        Loc.pick("متصفح ناجي", "Naje Browser"),
                         color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
@@ -510,8 +510,8 @@ fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier, fa
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(LuCheckCircle2, null, Modifier.size(12.dp), tint = if (hasLiveBrowser) emeraldText else W.muted)
                     Text(
-                        if (hasLiveBrowser) (if (en) "Real browser" else "تصفح حقيقي")
-                        else (if (en) "Browser snapshot" else "لقطة متصفح"),
+                        if (hasLiveBrowser) (Loc.pick("تصفح حقيقي", "Real browser"))
+                        else (Loc.pick("لقطة متصفح", "Browser snapshot")),
                         color = if (hasLiveBrowser) emeraldText else W.muted,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
@@ -525,7 +525,7 @@ fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier, fa
                             .padding(6.dp)
                             .semantics {
                                 role = Role.Button
-                                contentDescription = if (en) "Download screenshot" else "تنزيل لقطة الشاشة"
+                                contentDescription = Loc.pick("تنزيل لقطة الشاشة", "Download screenshot")
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -564,7 +564,7 @@ fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier, fa
                     .padding(4.dp)
                     .semantics {
                         role = Role.Button
-                        contentDescription = if (en) "Open link" else "فتح الرابط"
+                        contentDescription = Loc.pick("فتح الرابط", "Open link")
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -595,9 +595,9 @@ fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier, fa
                     )
                     Text(
                         if (!data.pageTitle.isNullOrBlank()) {
-                            if (en) "Page: ${data.pageTitle}" else "صفحة: ${data.pageTitle}"
+                            Loc.pick("صفحة: ${data.pageTitle}", "Page: ${data.pageTitle}")
                         } else {
-                            if (en) "Page interacted & documented" else "تم التفاعل وتوثيق الصفحة بنجاح"
+                            Loc.pick("تم التفاعل وتوثيق الصفحة بنجاح", "Page interacted & documented")
                         },
                         color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A),
                         fontSize = 12.sp,
@@ -616,7 +616,7 @@ fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier, fa
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             Icon(LuClock, null, Modifier.size(12.dp), tint = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A))
                             Text(
-                                if (en) "${durationSec}s" else "$durationSec ثانية",
+                                Loc.pick("$durationSec ثانية", "${durationSec}s"),
                                 color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
                                 fontSize = 11.sp,
                             )
@@ -634,7 +634,7 @@ fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier, fa
                         ) {
                             Icon(LuLayers, null, Modifier.size(12.dp), tint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46))
                             Text(
-                                if (en) "$stepsCount steps" else "$stepsCount خطوات تفاعلية",
+                                Loc.pick("$stepsCount خطوات تفاعلية", "$stepsCount steps"),
                                 color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
@@ -689,7 +689,7 @@ fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier, fa
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Icon(LuTerminal, null, Modifier.size(14.dp), tint = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B))
                         Text(
-                            if (en) "Smart browser action sequence:" else "تسلسل إجراءات التصفح الذكي:",
+                            Loc.pick("تسلسل إجراءات التصفح الذكي:", "Smart browser action sequence:"),
                             color = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
@@ -751,7 +751,7 @@ fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier, fa
                 ) {
                     AsyncImage(
                         model = imageModel(screenshot),
-                        contentDescription = data.pageTitle ?: if (en) "Naje computer screenshot" else "لقطة شاشة حاسوب ناجي",
+                        contentDescription = data.pageTitle ?: Loc.pick("لقطة شاشة حاسوب ناجي", "Naje computer screenshot"),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 420.dp),
                         contentScale = ContentScale.Fit,
                     )
@@ -767,7 +767,7 @@ fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier, fa
                     ) {
                         Icon(LuMaximize, null, Modifier.size(12.dp), tint = Color.White)
                         Text(
-                            if (en) "Zoom screenshot" else "تكبير لقطة الشاشة",
+                            Loc.pick("تكبير لقطة الشاشة", "Zoom screenshot"),
                             color = Color.White,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
@@ -791,7 +791,7 @@ fun NajeComputerUseCard(data: ComputerUseData, modifier: Modifier = Modifier, fa
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        if (en) "Commands executed successfully without returning a visual screenshot." else "اتنفّذت الأوامر بنجاح بدون ما ترجع لقطة شاشة.",
+                        Loc.pick("اتنفّذت الأوامر بنجاح بدون ما ترجع لقطة شاشة.", "Commands executed successfully without returning a visual screenshot."),
                         color = Color(0xFFA1A1AA),
                         fontSize = 12.sp,
                         textAlign = TextAlign.Center,
@@ -850,7 +850,7 @@ private fun InteractiveMediaImage(
     onFav: () -> Unit,
     expectedAspect: Float? = null,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val normUrl = remember(url) { normalizeMediaUrl(url) }
     if (normUrl.isBlank()) return
     var zoom by remember { mutableStateOf(false) }
@@ -902,9 +902,9 @@ private fun InteractiveMediaImage(
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Outlined.Refresh, if (en) "Retry" else "أعد المحاولة", tint = Muted, modifier = Modifier.size(28.dp))
+                    Icon(Icons.Outlined.Refresh, Loc.pick("أعد المحاولة", "Retry"), tint = Muted, modifier = Modifier.size(28.dp))
                     Text(
-                        if (en) "Couldn't load — tap to retry" else "ما تحمّلت — اضغط لإعادة المحاولة",
+                        Loc.pick("ما تحمّلت — اضغط لإعادة المحاولة", "Couldn't load — tap to retry"),
                         color = Muted,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(top = 8.dp),
@@ -950,9 +950,9 @@ private fun InteractiveMediaImage(
                     if (selectedCoord != null) {
                         val px = (selectedCoord.x * 100).roundToInt()
                         val py = (selectedCoord.y * 100).roundToInt()
-                        if (en) "Point selected ($px%, $py%)" else "تحدّدت النقطة ($px%, $py%)"
+                        Loc.pick("تحدّدت النقطة ($px%, $py%)", "Point selected ($px%, $py%)")
                     } else {
-                        if (en) "Tap image to pick edit point" else "اضغط عالصورة لتحديد مكان التعديل"
+                        Loc.pick("اضغط عالصورة لتحديد مكان التعديل", "Tap image to pick edit point")
                     },
                     color = Color.White,
                     fontSize = 10.sp,
@@ -1009,7 +1009,7 @@ fun WebChatMessageBubble(
     tapped: Boolean = false,
 ) {
     val ctx = LocalContext.current
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
     val clip = LocalClipboardManager.current
     val topReq = remember { BringIntoViewRequester() }
@@ -1063,7 +1063,7 @@ fun WebChatMessageBubble(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Icon(Icons.Outlined.Schedule, null, Modifier.size(12.dp), tint = Muted)
-                    Text(if (en) "Pending…" else "بانتظار الإرسال…", color = Muted, fontSize = 11.sp)
+                    Text(Loc.pick("بانتظار الإرسال…", "Pending…"), color = Muted, fontSize = 11.sp)
                 }
                 QueuedMessageInline(m.text)
             }
@@ -1091,12 +1091,10 @@ fun WebChatMessageBubble(
     ) {
         if (m.kind == "error") {
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.errorContainer.copy(alpha = .35f)).padding(12.dp),
+                Modifier.fillMaxWidth().padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(m.text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(najeShortErrorReplyText(m.text, m.text), color = if (IsDark) Color(0xFFF87171) else Color(0xFFEF4444), style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (onRegenerate != null && !busy) TextButton(onRegenerate) { Text(tr(R.string.ct_retry_btn)) }
             }
         } else if (m.kind == "insufficient") {
@@ -1183,7 +1181,7 @@ fun WebChatMessageBubble(
 
         if (m.text.length > 900) {
             TextButton({ scopeTop.launch { topReq.bringIntoView() } }, Modifier.padding(top = 4.dp)) {
-                Text(if (en) "Back to top of this reply" else "ارجع لأعلى الرد", fontSize = 12.sp, color = Muted)
+                Text(Loc.pick("ارجع لأعلى الرد", "Back to top of this reply"), fontSize = 12.sp, color = Muted)
             }
         }
 
@@ -1228,7 +1226,7 @@ fun WebChatMessageBubble(
                         ) {
                             Icon(LuWandSparkles, null, Modifier.size(16.dp), tint = if (isEditingThis) Color.White else W.icon)
                             Text(
-                                if (en) "Edit" else "تعديل",
+                                Loc.pick("تعديل", "Edit"),
                                 color = if (isEditingThis) Color.White else W.icon,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1247,7 +1245,7 @@ fun WebChatMessageBubble(
                         ) {
                             Icon(LuPaintbrush, null, Modifier.size(16.dp), tint = W.icon)
                             Text(
-                                if (en) "Brush" else "الفرشاة",
+                                Loc.pick("الفرشاة", "Brush"),
                                 color = W.icon,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1260,7 +1258,7 @@ fun WebChatMessageBubble(
                         val targetUrl = m.media.first()
                         WIconBtn(
                             LuDownload,
-                            if (en) "Download" else "تحميل",
+                            Loc.pick("تحميل", "Download"),
                         ) { download(ctx, targetUrl) }
                     }
 
@@ -1269,7 +1267,7 @@ fun WebChatMessageBubble(
                     LaunchedEffect(copied) { if (copied) { delay(2000); copied = false } }
                     WIconBtn(
                         if (copied) LuCheck else LuCopy,
-                        if (copied) (if (en) "Copied" else "تم النسخ") else tr(R.string.s_eb32f766),
+                        if (copied) (Loc.pick("تم النسخ", "Copied")) else tr(R.string.s_eb32f766),
                         tint = if (copied) W.ink else W.icon,
                     ) {
                         clip.setText(AnnotatedString(m.text))
@@ -1279,7 +1277,7 @@ fun WebChatMessageBubble(
                     // 2. Thumbs Up
                     WIconBtn(
                         LuThumbsUp,
-                        if (en) "Helpful" else "مفيد",
+                        Loc.pick("مفيد", "Helpful"),
                         active = voted == "up",
                         tint = if (voted == "up") W.ink else W.icon,
                     ) { onVote("up") }
@@ -1287,7 +1285,7 @@ fun WebChatMessageBubble(
                     // 3. Thumbs Down
                     WIconBtn(
                         LuThumbsDown,
-                        if (en) "Not helpful" else "غير مفيد",
+                        Loc.pick("غير مفيد", "Not helpful"),
                         active = voted == "down",
                         tint = if (voted == "down") W.ink else W.icon,
                     ) { onVote("down") }
@@ -1310,9 +1308,9 @@ fun WebChatMessageBubble(
                             .semantics {
                                 role = Role.Button
                                 contentDescription = if (speaking) {
-                                    if (en) "Stop reading" else "إيقاف القراءة الصوتية"
+                                    Loc.pick("إيقاف القراءة الصوتية", "Stop reading")
                                 } else {
-                                    if (en) "Read aloud" else "قراءة الرسالة صوتياً"
+                                    Loc.pick("قراءة الرسالة صوتياً", "Read aloud")
                                 }
                             },
                         contentAlignment = Alignment.Center,
@@ -1328,7 +1326,7 @@ fun WebChatMessageBubble(
                     }
 
                     // 5. Share
-                    WIconBtn(LuShare2, if (en) "Share message" else "مشاركة الرسالة") {
+                    WIconBtn(LuShare2, Loc.pick("مشاركة الرسالة", "Share message")) {
                         ctx.startActivity(
                             Intent.createChooser(
                                 Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text),
@@ -1338,7 +1336,7 @@ fun WebChatMessageBubble(
                     }
 
                     // 6. More Options (G2-016)
-                    WIconBtn(LuEllipsisVertical, if (en) "More options" else "المزيد من الخيارات", active = more) { more = true }
+                    WIconBtn(LuEllipsisVertical, Loc.pick("المزيد من الخيارات", "More options"), active = more) { more = true }
                 }
 
                 MsgMoreMenu(
@@ -1376,7 +1374,7 @@ fun WebChatMessageBubble(
                     ) {
                         if (hasMaskReady) {
                             Text(
-                                if (en) "Brush mask ready" else "قناع الفرشاة جاهز",
+                                Loc.pick("قناع الفرشاة جاهز", "Brush mask ready"),
                                 Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(Color(0x2010B981))
@@ -1426,7 +1424,7 @@ fun WebChatMessageBubble(
                     ) {
                         if (editInstruction.isEmpty()) {
                             Text(
-                                if (en) "Write your edit here…" else "اكتب تعديلك هون...",
+                                Loc.pick("اكتب تعديلك هون...", "Write your edit here…"),
                                 color = W.muted,
                                 fontSize = 14.sp,
                                 maxLines = 1,
@@ -1465,7 +1463,7 @@ fun WebChatMessageBubble(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            if (en) "Apply" else "تطبيق",
+                            Loc.pick("تطبيق", "Apply"),
                             color = if (dark) Color(0xFF18181B) else Color.White,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
@@ -1482,7 +1480,7 @@ fun WebChatMessageBubble(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            if (en) "Cancel" else "إلغاء",
+                            Loc.pick("إلغاء", "Cancel"),
                             color = if (dark) Color(0xFFD4D4D8) else Color(0xFF52525B),
                             fontSize = 14.sp,
                         )

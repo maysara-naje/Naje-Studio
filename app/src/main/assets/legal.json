@@ -314,5 +314,479 @@
     "Back to Home"
    ]
   ]
+ },
+ "fr": {
+  "privacy": [
+   [
+    "h1",
+    "Politique de confidentialité"
+   ],
+   [
+    "p",
+    "Dernière mise à jour : 15 juillet 2026"
+   ],
+   [
+    "h2",
+    "1. Données que nous collectons"
+   ],
+   [
+    "p",
+    "Chez Naje AI, nous respectons votre vie privée. Lors de votre inscription, nous collectons des données de base telles que votre adresse e-mail, votre nom d'utilisateur et votre photo de profil. Les textes des conversations et les prompts sont également collectés afin d'améliorer l'expérience et de fournir les résultats de l'IA."
+   ],
+   [
+    "h2",
+    "2. Comment nous utilisons vos données"
+   ],
+   [
+    "p",
+    "Vos données sont utilisées pour gérer votre compte et fournir les services de génération de contenu. Nous pouvons utiliser des données opérationnelles pour analyser les performances de la plateforme et améliorer nos modèles. Nous ne vendons vos données personnelles à aucun tiers."
+   ],
+   [
+    "h2",
+    "3. Tiers"
+   ],
+   [
+    "p",
+    "Nous nous appuyons sur des prestataires de confiance pour héberger les données, authentifier les utilisateurs et fournir les services essentiels des modèles d'IA. Les données partagées avec ces parties sont soumises à leurs propres politiques de confidentialité."
+   ],
+   [
+    "h2",
+    "4. Sécurité des données"
+   ],
+   [
+    "p",
+    "Nous appliquons des mesures de sécurité strictes et un chiffrement avancé pour protéger vos données contre tout accès, modification ou destruction non autorisés. Toutefois, aucune transmission sur Internet n'est sûre à 100 %."
+   ],
+   [
+    "h2",
+    "5. Vos droits et la suppression de vos données"
+   ],
+   [
+    "p",
+    "Vous avez pleinement le droit de demander l'accès à vos données personnelles, leur rectification, ou la suppression définitive de votre compte et de toutes les données associées de nos serveurs et bases de données."
+   ],
+   [
+    "h3",
+    "Lien de demande de suppression du compte et des données :"
+   ],
+   [
+    "p",
+    "Vous pouvez soumettre une demande immédiate de suppression de votre compte et de destruction définitive de vos données via le lien dédié :"
+   ],
+   [
+    "p",
+    "Page de demande de suppression du compte"
+   ],
+   [
+    "h2",
+    "6. Accès administratif au contenu"
+   ],
+   [
+    "p",
+    "Les membres autorisés de l'équipe Naje AI (« personnel autorisé ») peuvent consulter le contenu des conversations et les éléments liés à un compte utilisateur, uniquement aux fins suivantes :"
+   ],
+   [
+    "li",
+    "Fournir une assistance technique lorsque l'utilisateur demande expressément de l'aide concernant une conversation ou un résultat de génération précis."
+   ],
+   [
+    "li",
+    "Examiner les signalements de violation des règles d'utilisation acceptable ou d'usage abusif de la plateforme."
+   ],
+   [
+    "li",
+    "Diagnostiquer les défaillances techniques et garantir la qualité du service."
+   ],
+   [
+    "li",
+    "Se conformer à toute obligation légale applicable."
+   ],
+   [
+    "p",
+    "Cet accès est limité au personnel autorisé, dans le cadre de ses fonctions. Le contenu n'est pas utilisé à des fins marketing et n'est partagé avec aucun tiers au-delà de ce que prévoit la présente politique. Naje AI conserve un journal interne des accès administratifs aux conversations à des fins de traçabilité."
+   ],
+   [
+    "span",
+    "Retour à l'accueil"
+   ]
+  ],
+  "terms": [
+   [
+    "h1",
+    "Conditions d'utilisation"
+   ],
+   [
+    "p",
+    "Dernière mise à jour : 15 juillet 2026"
+   ],
+   [
+    "h2",
+    "1. Introduction"
+   ],
+   [
+    "p",
+    "Bienvenue sur NAJE Studio (Naje AI). En utilisant notre plateforme et notre application, vous acceptez expressément de respecter les présentes conditions générales. Si vous n'acceptez pas une partie de ces conditions, veuillez vous abstenir d'utiliser nos services."
+   ],
+   [
+    "h2",
+    "2. Utilisation des services"
+   ],
+   [
+    "p",
+    "Naje AI vous donne accès à des outils basés sur l'IA pour créer du contenu textuel, visuel et administratif. Ces services doivent être utilisés uniquement à des fins licites et légitimes. Il est interdit d'utiliser la plateforme pour générer du contenu abusif ou illégal, ou du contenu portant atteinte aux droits de propriété intellectuelle d'autrui."
+   ],
+   [
+    "h2",
+    "3. Comptes et sécurité"
+   ],
+   [
+    "p",
+    "Vous êtes entièrement responsable de la confidentialité des informations de votre compte et de toute activité effectuée sous celui-ci. Nous nous réservons le droit de suspendre ou de résilier les comptes qui enfreignent les conditions d'utilisation ou qui font un usage abusif du système."
+   ],
+   [
+    "h2",
+    "4. Propriété intellectuelle"
+   ],
+   [
+    "p",
+    "Tous les droits d'auteur, marques et droits de propriété intellectuelle associés à la plateforme Naje AI (y compris la conception et les logiciels) appartiennent à Naje AI. Le contenu que vous générez via la plateforme vous appartient, sous réserve des licences des modèles utilisés, et Naje AI n'assume aucune responsabilité légale quant à l'usage que vous en faites."
+   ],
+   [
+    "h2",
+    "5. Modifications du service"
+   ],
+   [
+    "p",
+    "Nous nous réservons le droit de modifier, de suspendre ou d'interrompre le service (ou toute partie de celui-ci) à tout moment et sans préavis. Nous pouvons également mettre à jour ces conditions, et la poursuite de votre utilisation du service vaut acceptation des conditions révisées."
+   ],
+   [
+    "h2",
+    "6. Limitation de responsabilité"
+   ],
+   [
+    "p",
+    "En aucun cas Naje AI ne pourra être tenue responsable de tout dommage direct ou indirect résultant de l'utilisation ou de l'impossibilité d'utiliser les services fournis."
+   ],
+   [
+    "span",
+    "Retour à l'accueil"
+   ]
+  ]
+ },
+ "es": {
+  "privacy": [
+   [
+    "h1",
+    "Política de privacidad"
+   ],
+   [
+    "p",
+    "Última actualización: 15 de julio de 2026"
+   ],
+   [
+    "h2",
+    "1. Datos que recopilamos"
+   ],
+   [
+    "p",
+    "En Naje AI respetamos tu privacidad. Al registrarte recopilamos datos básicos como tu correo electrónico, nombre de usuario y foto de perfil. También se recopilan el texto de las conversaciones y los prompts para mejorar la experiencia y entregar los resultados de la IA."
+   ],
+   [
+    "h2",
+    "2. Cómo usamos tus datos"
+   ],
+   [
+    "p",
+    "Tus datos se usan para gestionar tu cuenta y prestar los servicios de generación de contenido. Podemos usar datos operativos para analizar el rendimiento de la plataforma y mejorar nuestros modelos. No vendemos tus datos personales a ningún tercero."
+   ],
+   [
+    "h2",
+    "3. Terceros"
+   ],
+   [
+    "p",
+    "Recurrimos a proveedores de confianza (como Google Cloud y Firebase) para alojar datos, autenticar usuarios y prestar los servicios principales de modelos de IA. Los datos compartidos con estas partes están sujetos a sus propias políticas de privacidad."
+   ],
+   [
+    "h2",
+    "4. Seguridad de los datos"
+   ],
+   [
+    "p",
+    "Aplicamos medidas de seguridad estrictas y cifrado avanzado para proteger tus datos frente a accesos no autorizados, alteración o destrucción. No obstante, ninguna transmisión por internet es 100% segura."
+   ],
+   [
+    "h2",
+    "5. Tus derechos y eliminación de datos"
+   ],
+   [
+    "p",
+    "Tienes pleno derecho a solicitar acceso a tus datos personales, a corregirlos o a solicitar la eliminación permanente de tu cuenta y de todos los datos asociados de nuestros servidores y bases de datos."
+   ],
+   [
+    "h3",
+    "Enlace de solicitud de eliminación de cuenta y datos:"
+   ],
+   [
+    "p",
+    "Puedes enviar una solicitud inmediata para eliminar tu cuenta y destruir permanentemente tus datos mediante el enlace dedicado:"
+   ],
+   [
+    "p",
+    "Página de solicitud de eliminación de cuenta"
+   ],
+   [
+    "h2",
+    "6. Acceso administrativo al contenido"
+   ],
+   [
+    "p",
+    "Los miembros autorizados del equipo de Naje AI («personal autorizado») pueden revisar el contenido de las conversaciones y los materiales vinculados a una cuenta de usuario, únicamente con los siguientes fines:"
+   ],
+   [
+    "li",
+    "Prestar soporte técnico cuando el usuario pide expresamente ayuda con una conversación o resultado de generación específico."
+   ],
+   [
+    "li",
+    "Revisar informes de infracciones de uso aceptable o uso indebido de la plataforma."
+   ],
+   [
+    "li",
+    "Diagnosticar fallos técnicos y garantizar la calidad del servicio."
+   ],
+   [
+    "li",
+    "Cumplir cualquier obligación legal aplicable."
+   ],
+   [
+    "p",
+    "Este acceso está limitado al personal autorizado dentro del ámbito de sus funciones. El contenido no se usa con fines de marketing ni se comparte con ningún tercero más allá de lo que establece esta política. Naje AI mantiene un registro interno del acceso administrativo a las conversaciones a efectos de rendición de cuentas."
+   ],
+   [
+    "span",
+    "Volver al inicio"
+   ]
+  ],
+  "terms": [
+   [
+    "h1",
+    "Términos del servicio"
+   ],
+   [
+    "p",
+    "Última actualización: 15 de julio de 2026"
+   ],
+   [
+    "h2",
+    "1. Introducción"
+   ],
+   [
+    "p",
+    "Bienvenido a NAJE Studio (Naje AI). Al usar nuestra plataforma y aplicación, aceptas expresamente cumplir estos términos y condiciones. Si no estás de acuerdo con alguna parte de estos términos, abstente de usar nuestros servicios."
+   ],
+   [
+    "h2",
+    "2. Uso de los servicios"
+   ],
+   [
+    "p",
+    "Naje AI te da acceso a herramientas basadas en IA para crear contenido textual, visual y administrativo. Estos servicios deben usarse solo con fines lícitos y legítimos. Está prohibido usar la plataforma para generar contenido abusivo o ilegal, o contenido que infrinja los derechos de propiedad intelectual de otros."
+   ],
+   [
+    "h2",
+    "3. Cuentas y seguridad"
+   ],
+   [
+    "p",
+    "Eres totalmente responsable de mantener la confidencialidad de la información de tu cuenta y de cualquier actividad realizada en ella. Nos reservamos el derecho de suspender o cancelar las cuentas que infrinjan los términos del servicio o hagan un uso indebido del sistema."
+   ],
+   [
+    "h2",
+    "4. Propiedad intelectual"
+   ],
+   [
+    "p",
+    "Todos los derechos de autor, marcas comerciales y propiedad intelectual asociados a la plataforma Naje AI (incluidos el diseño y el software) pertenecen a Naje AI. El contenido que generes a través de la plataforma te pertenece conforme a las licencias de los modelos utilizados, y Naje AI no asume ninguna responsabilidad legal por el uso que hagas de él."
+   ],
+   [
+    "h2",
+    "5. Cambios en el servicio"
+   ],
+   [
+    "p",
+    "Nos reservamos el derecho de modificar, suspender o discontinuar el servicio (o cualquier parte de él) en cualquier momento sin aviso previo. También podemos actualizar estos términos, y tu uso continuado del servicio constituye la aceptación de los términos revisados."
+   ],
+   [
+    "h2",
+    "6. Limitación de responsabilidad"
+   ],
+   [
+    "p",
+    "En ningún caso Naje AI será responsable de ningún daño directo o indirecto derivado del uso, o de la imposibilidad de uso, de los servicios prestados."
+   ],
+   [
+    "span",
+    "Volver al inicio"
+   ]
+  ]
+ },
+ "tr": {
+  "privacy": [
+   [
+    "h1",
+    "Gizlilik Politikası"
+   ],
+   [
+    "p",
+    "Son Güncelleme: 15 Temmuz 2026"
+   ],
+   [
+    "h2",
+    "1. Topladığımız veriler"
+   ],
+   [
+    "p",
+    "Naje AI'de gizliliğinize saygı duyuyoruz. Kaydolduğunuzda e-postanız, kullanıcı adınız ve profil fotoğrafınız gibi temel verileri toplarız. Görüşme metinleri ve istemler de deneyimi iyileştirmek ve yapay zekâ çıktıları sunmak için toplanır."
+   ],
+   [
+    "h2",
+    "2. Verilerinizi nasıl kullanırız"
+   ],
+   [
+    "p",
+    "Verileriniz, hesabınızı yönetmek ve içerik üretim hizmetleri sağlamak için kullanılır. Platform performansını analiz etmek ve modellerimizi iyileştirmek için işletim verilerini kullanabiliriz. Kişisel verilerinizi hiçbir üçüncü tarafa satmayız."
+   ],
+   [
+    "h2",
+    "3. Üçüncü taraflar"
+   ],
+   [
+    "p",
+    "Verileri barındırmak, kullanıcıların kimliğini doğrulamak ve temel yapay zekâ modeli hizmetlerini sağlamak için güvenilir sağlayıcılara (barındırma ve kimlik doğrulama sağlayıcıları gibi) güveniriz. Bu taraflarla paylaşılan veriler, onların kendi gizlilik politikalarına tabidir."
+   ],
+   [
+    "h2",
+    "4. Veri güvenliği"
+   ],
+   [
+    "p",
+    "Verilerinizi yetkisiz erişime, değiştirmeye veya yok etmeye karşı korumak için katı güvenlik önlemleri ve gelişmiş şifreleme uygularız. Bununla birlikte, internet üzerinden hiçbir iletim %100 güvenli değildir."
+   ],
+   [
+    "h2",
+    "5. Haklarınız ve veri silme"
+   ],
+   [
+    "p",
+    "Kişisel verilerinize erişim talep etme, onları düzeltme veya hesabınızın ve ilişkili tüm verilerin sunucularımızdan ve veritabanlarımızdan kalıcı olarak silinmesini talep etme hakkına tam olarak sahipsiniz."
+   ],
+   [
+    "h3",
+    "Hesap ve veri silme talep bağlantısı:"
+   ],
+   [
+    "p",
+    "Hesabınızı silmek ve verilerinizi kalıcı olarak yok etmek için özel bağlantı üzerinden anında talep gönderebilirsiniz:"
+   ],
+   [
+    "p",
+    "Hesap silme talep sayfası"
+   ],
+   [
+    "h2",
+    "6. İçeriğe idari erişim"
+   ],
+   [
+    "p",
+    "Naje AI ekibinin yetkili üyeleri (“yetkili personel”), bir kullanıcı hesabına bağlı görüşme içeriğini ve materyalleri yalnızca aşağıdaki amaçlarla inceleyebilir:"
+   ],
+   [
+    "li",
+    "Kullanıcı belirli bir görüşme veya üretim sonucu hakkında açıkça yardım istediğinde teknik destek sağlamak."
+   ],
+   [
+    "li",
+    "Kabul edilebilir kullanım ihlalleri veya platformun kötüye kullanımına ilişkin raporları incelemek."
+   ],
+   [
+    "li",
+    "Teknik arızaları teşhis etmek ve hizmet kalitesini sağlamak."
+   ],
+   [
+    "li",
+    "Geçerli herhangi bir yasal yükümlülüğe uymak."
+   ],
+   [
+    "p",
+    "Bu erişim, görevlerinin kapsamı içinde yetkili personelle sınırlıdır. İçerik pazarlama için kullanılmaz ve bu politikanın belirttiğinin ötesinde hiçbir üçüncü tarafla paylaşılmaz. Naje AI, hesap verebilirlik için görüşmelere idari erişimin dahili kaydını tutar."
+   ],
+   [
+    "span",
+    "Ana Sayfaya Dön"
+   ]
+  ],
+  "terms": [
+   [
+    "h1",
+    "Hizmet Şartları"
+   ],
+   [
+    "p",
+    "Son Güncelleme: 15 Temmuz 2026"
+   ],
+   [
+    "h2",
+    "1. Giriş"
+   ],
+   [
+    "p",
+    "NAJE Studio'ya (Naje AI) hoş geldiniz. Platformumuzu ve uygulamamızı kullanarak bu şartlara ve koşullara uymayı açıkça kabul etmiş olursunuz. Bu şartların herhangi bir bölümünü kabul etmiyorsanız lütfen hizmetlerimizi kullanmaktan kaçının."
+   ],
+   [
+    "h2",
+    "2. Hizmetlerin kullanımı"
+   ],
+   [
+    "p",
+    "Naje AI, metin, görsel ve idari içerik oluşturmak için yapay zekâ tabanlı araçlara erişim sağlar. Bu hizmetler yalnızca yasal ve meşru amaçlarla kullanılmalıdır. Platformun, kötüye kullanım niteliğinde veya yasa dışı içerik ya da başkalarının fikri mülkiyet haklarını ihlal eden içerik üretmek için kullanılması yasaktır."
+   ],
+   [
+    "h2",
+    "3. Hesaplar ve güvenlik"
+   ],
+   [
+    "p",
+    "Hesap bilgilerinizin gizliliğini korumaktan ve hesabınız altında gerçekleşen her türlü etkinlikten tamamen siz sorumlusunuz. Hizmet şartlarını ihlal eden veya sistemi kötüye kullanan hesapları askıya alma veya sonlandırma hakkını saklı tutarız."
+   ],
+   [
+    "h2",
+    "4. Fikri mülkiyet"
+   ],
+   [
+    "p",
+    "Naje AI platformuyla ilişkili tüm telif hakları, ticari markalar ve fikri mülkiyet (tasarım ve yazılım dahil) Naje AI'ye aittir. Platform aracılığıyla ürettiğiniz içerik, kullanılan modellerin lisansları kapsamında size aittir ve Naje AI, onu nasıl kullandığınızdan doğan hiçbir hukuki sorumluluğu kabul etmez."
+   ],
+   [
+    "h2",
+    "5. Hizmette değişiklikler"
+   ],
+   [
+    "p",
+    "Hizmeti (veya herhangi bir bölümünü) önceden bildirimde bulunmaksızın herhangi bir zamanda değiştirme, askıya alma veya durdurma hakkını saklı tutarız. Bu şartları da güncelleyebiliriz; hizmeti kullanmaya devam etmeniz, gözden geçirilmiş şartları kabul ettiğiniz anlamına gelir."
+   ],
+   [
+    "h2",
+    "6. Sorumluluğun sınırlandırılması"
+   ],
+   [
+    "p",
+    "Naje AI, sağlanan hizmetlerin kullanımından veya kullanılamamasından doğan doğrudan veya dolaylı hiçbir zarardan hiçbir koşulda sorumlu olmayacaktır."
+   ],
+   [
+    "span",
+    "Ana Sayfaya Dön"
+   ]
+  ]
  }
 }

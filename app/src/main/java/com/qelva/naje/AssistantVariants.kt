@@ -52,7 +52,7 @@ enum class AssistantBody(val id: String, val ar: String, val en: String, val hex
     WHITE("white", "أبيض", "White", "#FFFFFF"),
     BLACK("black", "أسود", "Black", "#171717");
 
-    val title: String get() = if (Lang.en) en else ar
+    val title: String get() = Loc.pick(ar, en)
 
     companion object {
         fun of(id: String?): AssistantBody? = values().firstOrNull { it.id == id?.trim()?.lowercase() }
@@ -61,7 +61,7 @@ enum class AssistantBody(val id: String, val ar: String, val en: String, val hex
 
 /** One accent colour. [hex] is what is stored in the legacy bot `color` field. */
 data class AssistantAccent(val id: String, val ar: String, val en: String, val hex: String) {
-    val title: String get() = if (Lang.en) en else ar
+    val title: String get() = Loc.pick(ar, en)
 }
 
 /** The 10 accents, in picker order (gold first — the web default). */
@@ -86,7 +86,7 @@ data class AssistantVariant(val body: AssistantBody, val accent: AssistantAccent
     val id: String get() = "${body.id}-${accent.id}"
     val titleAr: String get() = "${accent.ar} · ${body.ar}"
     val titleEn: String get() = "${accent.en} · ${body.en}"
-    val title: String get() = if (Lang.en) titleEn else titleAr
+    val title: String get() = Loc.pick(titleAr, titleEn)
 
     /** Legacy `color` value for this variant (accent hex; body needs [id]). */
     fun toBotColorHex(): String = accent.hex
@@ -212,7 +212,7 @@ fun AssistantVariantPicker(
     Column(modifier) {
         AssistantBody.values().forEach { body ->
             Text(
-                text = if (Lang.en) "${body.en} body" else "جسم ${body.ar}",
+                text = Loc.pick("جسم ${body.ar}", "${body.en} body"),
                 color = W.muted,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
@@ -268,7 +268,7 @@ fun AssistantVariantPicker(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = if (Lang.en) "Selected: ${selected.titleEn}" else "المختار: ${selected.titleAr}",
+                text = Loc.pick("المختار: ${selected.titleAr}", "Selected: ${selected.titleEn}"),
                 color = W.muted,
                 fontSize = 12.sp,
             )

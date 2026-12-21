@@ -63,7 +63,7 @@ object FollowUpSuggestions {
         val body = JSONObject()
             .put("lastUserText", lastUserText.take(2000))
             .put("lastAnswerText", lastAnswerText.take(4000))
-            .put("lang", if (Lang.en) "en" else "ar")
+            .put("lang", Lang.serverCode)
         if (!chatId.isNullOrBlank()) body.put("chatId", chatId)
         val res = runCatching { Backend.call("/api/chat/followups", body) }.onFailure { if (it.message?.contains("404") == true) disabled = true }.getOrNull() ?: return null
         val arr = res.optJSONArray("items") ?: return null

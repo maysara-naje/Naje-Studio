@@ -65,7 +65,7 @@ import androidx.compose.ui.unit.sp
         Text(message, Modifier.weight(1f), color = Ink, fontSize = 13.sp, lineHeight = 18.sp)
         OutlinedButton(onRetry, Modifier.padding(start = 10.dp).heightIn(min = 38.dp), shape = RoundedCornerShape(19.dp)) {
             Icon(Icons.Outlined.Refresh, null, Modifier.size(14.dp))
-            Text(if (Lang.en) "Retry" else "إعادة المحاولة", Modifier.padding(start = 6.dp), fontSize = 12.sp)
+            Text(Loc.pick("إعادة المحاولة", "Retry"), Modifier.padding(start = 6.dp), fontSize = 12.sp)
         }
     }
 }

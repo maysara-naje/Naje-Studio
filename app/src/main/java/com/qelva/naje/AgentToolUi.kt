@@ -88,7 +88,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Settings → الاستخدام (spec 12a). This file must never render a running meter.
  */
 
-private fun agentTxt(ar: String, en: String): String = if (Lang.en) en else ar
+private fun agentTxt(ar: String, en: String): String = Loc.pick(ar, en)
 
 // ── Server flags ─────────────────────────────────────────────────────────────
 
@@ -250,7 +250,7 @@ data class AgentToolRow(
     val startedAt: Long = System.currentTimeMillis(),
     val endedAt: Long? = null,
 ) {
-    fun title(en: Boolean = Lang.en): String = agentToolTitle(toolName, kind, titleHint, en)
+    fun title(en: Boolean = !Lang.rtl): String = agentToolTitle(toolName, kind, titleHint, en)
 }
 
 enum class AgentDiffLineKind { HEADER, HUNK, ADDED, REMOVED, CONTEXT }
@@ -276,10 +276,10 @@ enum class AgentApprovalChoice(val wire: String) {
     PROJECT("project"),
     DENY("deny");
 
-    fun label(en: Boolean = Lang.en): String = when (this) {
-        ONCE -> if (en) "Allow once" else "السماح مرة"
-        PROJECT -> if (en) "Always allow in this project" else "السماح دائماً في هذا المشروع"
-        DENY -> if (en) "Deny" else "رفض"
+    fun label(en: Boolean = !Lang.rtl): String = when (this) {
+        ONCE -> Loc.pick("السماح مرة", "Allow once")
+        PROJECT -> Loc.pick("السماح دائماً في هذا المشروع", "Always allow in this project")
+        DENY -> Loc.pick("رفض", "Deny")
     }
 }
 
@@ -397,34 +397,34 @@ private fun agentKey(raw: String?): String = raw.orEmpty().trim().lowercase(Loca
     .replace('-', '_').replace(' ', '_')
 
 /** Short Arabic (or English) title for a tool name; falls back to the server label. */
-fun agentToolTitle(toolName: String, kind: String = "", hint: String = "", en: Boolean = Lang.en): String {
+fun agentToolTitle(toolName: String, kind: String = "", hint: String = "", en: Boolean = !Lang.rtl): String {
     val key = agentKey(toolName)
     val mapped = when {
         key in setOf("apply_patch", "applypatch", "edit_file", "write_file", "str_replace", "replace_in_file", "patch") ||
             agentKey(kind) in setOf("edit", "patch", "file_edit") ->
-            if (en) "Edit file" else "تعديل ملف"
+            Loc.pick("تعديل ملف", "Edit file")
         key in setOf("shell", "bash", "exec", "run_command", "terminal", "sh", "zsh", "command") ||
             agentKey(kind) in setOf("exec", "shell", "terminal") ->
-            if (en) "Terminal command" else "أمر في الطرفية"
+            Loc.pick("أمر في الطرفية", "Terminal command")
         key in setOf("read_file", "open_file", "view_file", "cat", "list_files", "ls") ->
-            if (en) "Read file" else "قراءة ملف"
+            Loc.pick("قراءة ملف", "Read file")
         key in setOf("search", "grep", "rg", "find", "web_search", "deep_research") ->
-            if (en) "Search" else "بحث"
+            Loc.pick("بحث", "Search")
         key in setOf("browser", "browse", "open_url", "click", "type", "capture_screen") ->
-            if (en) "Browser" else "تصفح الويب"
+            Loc.pick("تصفح الويب", "Browser")
         else -> ""
     }
     if (mapped.isNotBlank()) return mapped
     val cleanHint = agentClean(hint)
     if (cleanHint.isNotBlank()) return cleanHint
-    return agentClean(localizeBotToolName(toolName, en)).ifBlank { if (en) "Tool" else "أداة" }
+    return agentClean(localizeBotToolName(toolName, en)).ifBlank { Loc.pick("أداة", "Tool") }
 }
 
-fun agentToolStatusLabel(status: AgentToolStatus, en: Boolean = Lang.en): String = when (status) {
-    AgentToolStatus.RUNNING -> if (en) "Running" else "يعمل الآن"
-    AgentToolStatus.DONE -> if (en) "Done" else "تم"
-    AgentToolStatus.FAILED -> if (en) "Failed" else "تعذّر"
-    AgentToolStatus.WAITING_APPROVAL -> if (en) "Waiting for you" else "بانتظار موافقتك"
+fun agentToolStatusLabel(status: AgentToolStatus, en: Boolean = !Lang.rtl): String = when (status) {
+    AgentToolStatus.RUNNING -> Loc.pick("يعمل الآن", "Running")
+    AgentToolStatus.DONE -> Loc.pick("تم", "Done")
+    AgentToolStatus.FAILED -> Loc.pick("تعذّر", "Failed")
+    AgentToolStatus.WAITING_APPROVAL -> Loc.pick("بانتظار موافقتك", "Waiting for you")
 }
 
 private fun parseAgentToolStatus(raw: String?, ok: Boolean? = null, type: String = ""): AgentToolStatus {
@@ -1144,8 +1144,7 @@ fun BoundAgentTranscriptSection(
                 } else {
                     feed.failDecision(
                         approval.id,
-                        if (Lang.en) "Could not send the decision right now. Try again."
-                        else "تعذّر إرسال قرارك حالياً. أعد المحاولة.",
+                        Loc.pick("تعذّر إرسال قرارك حالياً. أعد المحاولة.", "Could not send the decision right now. Try again."),
                     )
                 }
             }
@@ -1158,7 +1157,7 @@ fun BoundAgentTranscriptSection(
                     feed.restorePlan(previous)
                     android.widget.Toast.makeText(
                         ctx,
-                        if (Lang.en) "Plan approval isn't available for this session yet." else "اعتماد الخطة غير متاح لهذه الجلسة بعد.",
+                        Loc.pick("اعتماد الخطة غير متاح لهذه الجلسة بعد.", "Plan approval isn't available for this session yet."),
                         android.widget.Toast.LENGTH_SHORT,
                     ).show()
                 }
@@ -1172,7 +1171,7 @@ fun BoundAgentTranscriptSection(
                     feed.restorePlan(previous)
                     android.widget.Toast.makeText(
                         ctx,
-                        if (Lang.en) "Plan editing isn't available for this session yet." else "تعديل الخطة غير متاح لهذه الجلسة بعد.",
+                        Loc.pick("تعديل الخطة غير متاح لهذه الجلسة بعد.", "Plan editing isn't available for this session yet."),
                         android.widget.Toast.LENGTH_SHORT,
                     ).show()
                 }
@@ -1186,7 +1185,7 @@ fun BoundAgentTranscriptSection(
                     feed.restorePlan(previous)
                     android.widget.Toast.makeText(
                         ctx,
-                        if (Lang.en) "Plan cancellation isn't available for this session yet." else "إلغاء الخطة غير متاح لهذه الجلسة بعد.",
+                        Loc.pick("إلغاء الخطة غير متاح لهذه الجلسة بعد.", "Plan cancellation isn't available for this session yet."),
                         android.widget.Toast.LENGTH_SHORT,
                     ).show()
                 }
@@ -1464,7 +1463,7 @@ fun AgentDiffCard(
         }
         if (file.noteAr.isNotBlank() || file.noteEn.isNotBlank()) {
             Text(
-                if (Lang.en) file.noteEn.ifBlank { file.noteAr } else file.noteAr.ifBlank { file.noteEn },
+                Loc.pick(file.noteAr, file.noteEn),
                 color = c.muted,
                 fontSize = 11.sp,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
@@ -1543,7 +1542,7 @@ fun AgentApprovalCard(
             Column(Modifier.weight(1f)) {
                 Text(approval.summary, color = c.ink, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (Lang.en) "Naje pauses until you decide." else "ناجي متوقف لحد ما تقرّر.",
+                    Loc.pick("ناجي متوقف لحد ما تقرّر.", "Naje pauses until you decide."),
                     color = c.muted,
                     fontSize = 10.5.sp,
                 )
@@ -1836,7 +1835,7 @@ fun AgentRewindSheet(
                             Text(point.prompt, color = c.ink, fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             if (point.files > 0) {
                                 Text(
-                                    if (Lang.en) "${point.files} changed files" else "${point.files} ملفات تغيّرت",
+                                    Loc.pick("${point.files} ملفات تغيّرت", "${point.files} changed files"),
                                     color = c.muted,
                                     fontSize = 10.5.sp,
                                 )
@@ -1982,7 +1981,7 @@ fun AgentTranscriptSection(
             ) {
                 Icon(Icons.Outlined.Undo, null, Modifier.size(14.dp), tint = c.accent)
                 Text(
-                    if (Lang.en) "Rewind points (${feed.rewindPoints.size})" else "نقاط الاستعادة (${feed.rewindPoints.size})",
+                    Loc.pick("نقاط الاستعادة (${feed.rewindPoints.size})", "Rewind points (${feed.rewindPoints.size})"),
                     color = c.ink,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,

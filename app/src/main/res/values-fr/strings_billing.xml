@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="bill_login">Veuillez d’abord vous connecter.</string>
+  <string name="bill_unavailable">Impossible de se connecter à Google Play pour le moment. Réessayez dans un instant.</string>
+  <string name="bill_no_play">Google Play n’est pas disponible sur cet appareil ou ce compte. Ouvrez le Play Store, assurez-vous d’être connecté et qu’il est à jour.</string>
+  <string name="bill_not_from_play">Les achats ne fonctionnent que si l’application est installée depuis Google Play. Installez-la depuis la boutique et réessayez.</string>
+  <string name="bill_not_found">Ce forfait n’est pas encore actif sur Google Play. Vous n’avez pas été débité ; réessayez plus tard.</string>
+  <string name="bill_network">Problème de connexion. Vérifiez votre connexion Internet et réessayez.</string>
+  <string name="bill_code">Impossible de démarrer l’achat (code %1$d). Vous n’avez pas été débité ; réessayez.</string>
+  <string name="bill_failed">L’achat n’a pas abouti. Vous n’avez pas été débité.</string>
+  <string name="bill_pending">Le paiement est en attente ; les points arriveront une fois terminé.</string>
+  <string name="bill_done">%1$d points ajoutés ✓</string>
+  <string name="bill_retry">Paiement reçu ; nous terminons l’ajout de vos points automatiquement.</string>
+  <string name="bill_no_billing">Google Play refuse les paiements sur ce compte. En général, le pays du compte Play ne prend pas en charge les achats intégrés, ou aucun moyen de paiement n’est défini. Ouvrez Play → Compte → Paiements et abonnements et vérifiez le pays et le moyen de paiement.</string>
+  <string name="bill_dev_error">Il y a une erreur de configuration de ce forfait de notre côté. Vous n’avez pas été débité ; nous la corrigeons.</string>
+  <string name="bill_old_play">Votre Play Store est trop ancien pour cet achat. Mettez-le à jour et réessayez.</string>
+  <string name="bill_play_error">Google Play a renvoyé une erreur. Vous n’avez pas été débité ; réessayez dans un instant.</string>
+  <string name="bill_detail">Code Play : %1$d</string>
+  <string name="bill_no_sheet">La fenêtre de paiement Google Play ne s’est pas ouverte. Vous n’avez pas été débité. Ouvrez le Play Store, assurez-vous d’être connecté, puis réessayez.</string>
+  <string name="bill_no_activity">Impossible de démarrer le paiement depuis cet écran. Fermez Forfaits, rouvrez-le et réessayez.</string>
+</resources>

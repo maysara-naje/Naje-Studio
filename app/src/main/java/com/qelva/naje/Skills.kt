@@ -35,7 +35,7 @@ object ActiveSkill { var id by mutableStateOf<String?>(null); var name by mutabl
 @Composable fun ActiveSkillChip() { val id = ActiveSkill.id ?: return
     Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp).clip(RoundedCornerShape(999.dp)).background(W.zinc100).padding(start = 12.dp, end = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         Icon(androidx.compose.material.icons.Icons.Outlined.AutoAwesome, null, Modifier.size(14.dp), tint = W.ink)
-        Text((if (Lang.en) "Skill: " else "مهارة: ") + ActiveSkill.name.ifBlank { id }, Modifier.padding(start = 6.dp), color = W.ink, fontSize = 12.sp, maxLines = 1)
+        Text((Loc.pick("مهارة: ", "Skill: ")) + ActiveSkill.name.ifBlank { id }, Modifier.padding(start = 6.dp), color = W.ink, fontSize = 12.sp, maxLines = 1)
         TextButton({ ActiveSkill.id = null }) { Text("✕", color = W.muted, fontSize = 12.sp) } } }
 
 /** Null- and type-safe read of a discoverSkills payload: skips nulls and non-object entries instead of throwing. */
@@ -61,8 +61,8 @@ fun parseDiscoveredSkills(a: JSONArray): List<JSONObject> = (0 until a.length())
             // t415u: the user's own skills live in صانع المهارات (create from this conversation, test, attach).
             Row(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(W.zinc50).clickable { onDismiss(); SkillCreator.show(history) }.padding(12.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 Icon(androidx.compose.material.icons.Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp), tint = W.ink); Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) { Text(if (Lang.en) "My skills · Skill creator" else "مهاراتي · صانع المهارات", color = W.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    Text(if (Lang.en) "Make one from this conversation, test it, use it here" else "اعمل مهارة من هالمحادثة، جرّبها، واستعملها هون", color = W.muted, fontSize = 12.sp) } }
+                Column(Modifier.weight(1f)) { Text(Loc.pick("مهاراتي · صانع المهارات", "My skills · Skill creator"), color = W.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(Loc.pick("اعمل مهارة من هالمحادثة، جرّبها، واستعملها هون", "Make one from this conversation, test it, use it here"), color = W.muted, fontSize = 12.sp) } }
             // Flag-gated Bot Skills Catalog (official + user skills with enable/disable, P05-03 / P05-04).
             if (BotFeatureFlags.skillsEnabled) {
                 Spacer(Modifier.height(8.dp))
@@ -73,12 +73,12 @@ fun parseDiscoveredSkills(a: JSONArray): List<JSONObject> = (0 until a.length())
             if (tab == 0) {
                 OutlinedTextField(q, { q = it }, Modifier.fillMaxWidth(), placeholder = { Text(tr(R.string.sk_search)) }, singleLine = true, shape = RoundedCornerShape(14.dp))
                 LazyColumn(Modifier.padding(top = 8.dp)) { items(results) { r -> val s = r.optJSONObject("skill")?.optJSONObject("skill") ?: JSONObject()
-                    Column(Modifier.fillMaxWidth().combinedClickable(onClick = { ActiveSkill.id = s.optString("id").ifBlank { null }; ActiveSkill.name = if (Lang.en) s.optString("name") else s.optString("name_ar").ifBlank { s.optString("name") }
-                        android.widget.Toast.makeText(ctx, if (Lang.en) "Skill attached to your next messages" else "انضافت المهارة لرسائلك الجاية", android.widget.Toast.LENGTH_SHORT).show(); onDismiss() },
+                    Column(Modifier.fillMaxWidth().combinedClickable(onClick = { ActiveSkill.id = s.optString("id").ifBlank { null }; ActiveSkill.name = if (!Lang.rtl) s.optString("name") else s.optString("name_ar").ifBlank { s.optString("name") }
+                        android.widget.Toast.makeText(ctx, Loc.pick("انضافت المهارة لرسائلك الجاية", "Skill attached to your next messages"), android.widget.Toast.LENGTH_SHORT).show(); onDismiss() },
                         onLongClick = { inspect = r.optJSONObject("skill") }).padding(vertical = 12.dp)) {
-                        Row { Text(if (Lang.en) s.optString("name") else s.optString("name_ar").ifBlank { s.optString("name") }, fontWeight = FontWeight.SemiBold, color = Ink, modifier = Modifier.weight(1f))
+                        Row { Text(if (!Lang.rtl) s.optString("name") else s.optString("name_ar").ifBlank { s.optString("name") }, fontWeight = FontWeight.SemiBold, color = Ink, modifier = Modifier.weight(1f))
                             Text("%.0f".format(r.optDouble("score", 0.0)), color = Muted, fontSize = 12.sp, fontFamily = FontFamily.Monospace) }
-                        Text(if (Lang.en) s.optString("description") else s.optString("description_ar").ifBlank { s.optString("description") }, color = Muted, fontSize = 13.sp, maxLines = 2)
+                        Text(if (!Lang.rtl) s.optString("description") else s.optString("description_ar").ifBlank { s.optString("description") }, color = Muted, fontSize = 13.sp, maxLines = 2)
                         Text(s.optString("namespace") + " · v" + s.optString("version") + " · " + tr(R.string.sk_credits, r.optDouble("estimatedTotalCredits", 0.0).let { if (it % 1.0 == 0.0) it.toInt().toString() else "%.1f".format(java.util.Locale.US, it) }), color = Muted.copy(alpha = .7f), fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
                     NajeDivider() } }
             } else ValidatePane()

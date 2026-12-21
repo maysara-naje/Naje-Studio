@@ -58,7 +58,7 @@ import org.json.JSONObject
  * Never touches NAJE_CAPS and never shows a live cost chip.
  */
 
-private fun bz(ar: String, en: String) = if (Lang.en) en else ar
+private fun bz(ar: String, en: String) = Loc.pick(ar, en)
 
 internal object BrandToolFlags {
     var resize by mutableStateOf(false)
@@ -104,7 +104,7 @@ internal object BrandToolFlags {
 // the size source of truth; these numbers only label the picker and size the previews.
 
 internal data class BrandDestination(val id: String, val ar: String, val en: String, val width: Int, val height: Int) {
-    val label get() = if (Lang.en) en else ar
+    val label get() = Loc.pick(ar, en)
     val dimension get() = if (width > 0 && height > 0) "$width×$height" else ""
 }
 
@@ -187,7 +187,7 @@ internal data class BrandResizeItem(
     val url: String,
     val format: String,
 ) {
-    val label get() = if (Lang.en && labelEn.isNotBlank()) labelEn else labelAr
+    val label get() = if (!Lang.rtl && labelEn.isNotBlank()) labelEn else labelAr
     val aspect get() = if (width > 0 && height > 0) width.toFloat() / height.toFloat() else null
     val dimension get() = if (width > 0 && height > 0) "$width×$height" else ""
 }

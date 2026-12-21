@@ -1153,7 +1153,15 @@ internal fun BotsSidebarContent(
 
 /** Full-screen bot surface: chat (default), profile, live computer, channels, and desk panels. */
 @Composable
-fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose: () -> Unit) = SystemFontTheme {
+fun BotScreen(
+    preview: Boolean,
+    start: Bot?,
+    startView: String = "chat",
+    theme: String = "system",
+    setTheme: (String) -> Unit = {},
+    onSignOut: () -> Unit = {},
+    onClose: () -> Unit,
+) = SystemFontTheme {
     val scope = rememberCoroutineScope()
     val initialPendingView = remember { BotNav.pendingView.also { BotNav.pendingView = null } }
     val initialPendingChannel = remember { BotNav.pendingChannelId.also { BotNav.pendingChannelId = null } }
@@ -1189,6 +1197,10 @@ fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose
     // no server endpoint invented). Keyed by bot id so it never leaks to
     // another assistant's thread.
     var greetingFor by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // D6: where the profile editor returns to (settings when opened from there).
+    var profileReturn by remember { mutableStateOf("page") }
+    // D8: last confirmed computer spec for this session (server apply = B8).
+    var computerSpec by remember { mutableStateOf(AssistantComputerSpec.DEFAULT) }
 
     // Keep BotNav live so drawer reflects active bot/view
     LaunchedEffect(openBot?.id, view, channelId) {
@@ -1231,6 +1243,7 @@ fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose
         when {
             showWorkspaceNav -> showWorkspaceNav = false
             view == "live" && openBot != null -> view = "profile"
+            view == "profile" && openBot != null && !isNewBot && profileReturn == "settings" -> view = "settings"
             view != "chat" && openBot != null && !isNewBot -> view = "chat"
             else -> finishAndClose()
         }
@@ -1339,9 +1352,33 @@ fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose
                         BotPage(
                             bot = openBot!!,
                             onBack = { view = "chat" },
-                            onEdit = { view = "profile" },
+                            onEdit = { profileReturn = "page"; view = "profile" },
                             onComputer = { view = "live" },
                             onChanged = { saved -> bots = bots.map { if (it.id == saved.id) saved else it }; openBot = saved },
+                        )
+                    }
+
+                    !isNewBot && view == "settings" && openBot != null -> {
+                        val cur = openBot!!
+                        AssistantSettingsScreen(
+                            preview = preview,
+                            bot = cur,
+                            theme = theme,
+                            setTheme = setTheme,
+                            onBack = { view = "chat" },
+                            onEditProfile = {
+                                profileReturn = "settings"
+                                view = "profile"
+                            },
+                            onDeleted = {
+                                bots = bots.filter { it.id != cur.id }
+                                openBot = null
+                                isNewBot = false
+                                finishAndClose()
+                            },
+                            onSignOut = onSignOut,
+                            computerSpec = computerSpec,
+                            onComputerSpecConfirmed = { computerSpec = it },
                         )
                     }
 
@@ -1355,7 +1392,9 @@ fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose
                             preview = preview,
                             start = target,
                             isNew = isNewBot || target.id.isEmpty(),
-                            onBack = { if (isNewBot || openBot == null) finishAndClose() else view = "page" },
+                            onBack = {
+                                if (isNewBot || openBot == null) finishAndClose() else view = profileReturn
+                            },
                             onSaved = { saved ->
                                 if (isNewBot) {
                                     greetingFor = saved.id to assistantGreeting(
@@ -1366,8 +1405,9 @@ fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose
                                 }
                                 bots = listOf(saved) + bots.filter { it.id != saved.id }
                                 openBot = saved
+                                val wasNew = isNewBot
                                 isNewBot = false
-                                view = "chat"
+                                view = if (!wasNew && profileReturn == "settings") "settings" else "chat"
                             },
                             onLive = { view = "live" },
                             onDeleted = {
@@ -1422,10 +1462,9 @@ fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose
                                 bots = bots.map { if (it.id == updated.id) updated else it }
                                 openBot = updated
                             },
-                            // D5/D6 bridge: until the unified spaceship
-                            // settings screen (D6) lands, settings opens the
-                            // existing profile editor (rename/avatar/colour).
-                            onOpenSettings = { view = "profile" },
+                            // D6: spaceship tap / ⋮ settings open the unified
+                            // assistant settings; the profile editor lives inside it.
+                            onOpenSettings = { view = "settings" },
                             greeting = greetingFor?.takeIf { it.first == cur.id }?.second,
                         )
                     }

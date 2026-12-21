@@ -58,10 +58,17 @@ fun BotsListScreen(preview: Boolean, onClose: () -> Unit, onOpen: (Bot) -> Unit,
             IconButton(onClick = onNew) { Icon(Icons.Outlined.Add, null, tint = W.ink) }
         }
         if (loaded && bots.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
                 Box(Modifier.size(104.dp).clip(CircleShape).background(Color.White).clickable(onClick = onNew), contentAlignment = Alignment.Center) {
                     Icon(Icons.Outlined.Add, null, tint = W.ink, modifier = Modifier.size(48.dp))
                 }
+                Spacer(Modifier.height(24.dp))
+                // D4.1: same flat creation card as the normal chat empty state.
+                CreateAssistantCard(preview = preview, onCreate = onNew)
             }
         } else {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {

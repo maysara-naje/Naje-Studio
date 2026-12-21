@@ -1185,6 +1185,10 @@ fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose
     var showArchived by remember { mutableStateOf(false) }
     var showWorkspaceNav by remember { mutableStateOf(false) }
     var loadErr by remember { mutableStateOf<String?>(null) }
+    // D4.3: greeting shown in the chat right after creation (session-only,
+    // no server endpoint invented). Keyed by bot id so it never leaks to
+    // another assistant's thread.
+    var greetingFor by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     // Keep BotNav live so drawer reflects active bot/view
     LaunchedEffect(openBot?.id, view, channelId) {
@@ -1353,6 +1357,13 @@ fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose
                             isNew = isNewBot || target.id.isEmpty(),
                             onBack = { if (isNewBot || openBot == null) finishAndClose() else view = "page" },
                             onSaved = { saved ->
+                                if (isNewBot) {
+                                    greetingFor = saved.id to assistantGreeting(
+                                        userName = currentUserDisplayName(),
+                                        assistantName = saved.name,
+                                        en = Lang.en,
+                                    )
+                                }
                                 bots = listOf(saved) + bots.filter { it.id != saved.id }
                                 openBot = saved
                                 isNewBot = false
@@ -1411,6 +1422,11 @@ fun BotScreen(preview: Boolean, start: Bot?, startView: String = "chat", onClose
                                 bots = bots.map { if (it.id == updated.id) updated else it }
                                 openBot = updated
                             },
+                            // D5/D6 bridge: until the unified spaceship
+                            // settings screen (D6) lands, settings opens the
+                            // existing profile editor (rename/avatar/colour).
+                            onOpenSettings = { view = "profile" },
+                            greeting = greetingFor?.takeIf { it.first == cur.id }?.second,
                         )
                     }
                 }
@@ -1665,6 +1681,8 @@ private fun BotChat(
     onStartPrimaryChat: () -> Unit,
     onNewBot: () -> Unit,
     onPinned: (Bot) -> Unit,
+    onOpenSettings: () -> Unit = onProfile,
+    greeting: String? = null,
 ) {
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -1678,6 +1696,8 @@ private fun BotChat(
     var query by remember { mutableStateOf("") }
     var more by remember { mutableStateOf(false) }
     var searchOn by remember { mutableStateOf(false) }
+    var renameOn by remember { mutableStateOf(false) }
+    var renameText by remember(bot.id) { mutableStateOf(bot.name) }
     var summaryTask by remember { mutableStateOf<BotTask?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
@@ -1828,7 +1848,60 @@ private fun BotChat(
 
     val openDrawer = LocalOpenDrawer.current
     Column(Modifier.fillMaxSize().background(W.canvas)) {
-        BotChatHeader(bot = bot, running = running, onBack = onBack, onNewChat = onStartPrimaryChat, onProfile = onProfile, onSearch = { searchOn = true }, onShare = { exportChat() })
+        // D5 flat top bar: drawer at RTL start (app drawer via
+        // LocalOpenDrawer, workspace nav as fallback), spaceship centre
+        // (tap = settings), new chat + menu at RTL end. Typing peeks.
+        BotChatHeader(
+            bot = bot,
+            running = running,
+            typing = input.isNotBlank(),
+            onBack = onBack,
+            onNewChat = onStartPrimaryChat,
+            onProfile = onProfile,
+            onSearch = { searchOn = true },
+            onShare = { exportChat() },
+            onOpenDrawer = openDrawer ?: onOpenNav,
+            onOpenSettings = onOpenSettings,
+            onRename = { renameText = bot.name; renameOn = true },
+        )
+        if (renameOn) {
+            AlertDialog(
+                onDismissRequest = { renameOn = false },
+                containerColor = W.elevated,
+                title = { Text(b("إعادة التسمية", "Rename"), color = W.ink) },
+                text = {
+                    BotUnderlineInput(
+                        value = renameText,
+                        onValueChange = { renameText = capAssistantNameInput(it) },
+                        placeholder = b("اسم المساعد", "Assistant name"),
+                        fontSize = 15.sp,
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = isValidAssistantName(renameText),
+                        onClick = {
+                            val newName = normalizeAssistantName(renameText)
+                            renameOn = false
+                            if (preview) {
+                                onPinned(bot.copy(name = newName))
+                            } else {
+                                scope.launch {
+                                    runCatching { Bots.update(bot.id, JSONObject().put("name", newName)) }
+                                        .onSuccess { onPinned(bot.copy(name = newName)) }
+                                        .onFailure { err = it.message }
+                                }
+                            }
+                        },
+                    ) { Text(b("حفظ", "Save"), color = W.ink) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { renameOn = false }) {
+                        Text(b("إلغاء", "Cancel"), color = W.muted)
+                    }
+                },
+            )
+        }
 
         // In-chat search bar
         if (searchOn) {
@@ -1855,12 +1928,21 @@ private fun BotChat(
         CompositionLocalProvider(LocalActiveBubbleBar provides activeBubbleBar) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tasks.isEmpty()) {
-                // G10-017: Role-based empty state (64dp BotMark, 16sp semibold name, 12sp muted role, 3 profile-aware starter cards)
-                BotChatEmptyStarters(
+                Column(Modifier.fillMaxSize()) {
+                    // D4.3: post-creation greeting as the first message.
+                    if (greeting != null) {
+                        AssistantGreetingBubble(
+                            text = greeting,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                        )
+                    }
+                    // G10-017: Role-based empty state (64dp BotMark, 16sp semibold name, 12sp muted role, 3 profile-aware starter cards)
+                    BotChatEmptyStarters(
                     bot = bot,
                     onSelect = ::send,
-                    modifier = Modifier.fillMaxSize().padding(bottom = dockH + 12.dp),
-                )
+                        modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH + 12.dp),
+                    )
+                }
             } else {
                 LazyColumn(
                     state = listState,
@@ -2639,8 +2721,9 @@ private fun BotProfile(
     val cur = start.copy(name = name, title = title, role = role, avatar = av, color = color, avatarSpec = spec.code, variant = variant.id, instructions = instructions)
 
     fun save() {
-        if (name.isBlank()) {
-            err = b("سمّي البوت أول.", "Name the bot first.")
+        if (!isValidAssistantName(name)) {
+            err = if (isNew) b("سمّي مساعدك أول.", "Name your assistant first.")
+            else b("سمّي البوت أول.", "Name the bot first.")
             return
         }
         busy = true
@@ -2706,7 +2789,21 @@ private fun BotProfile(
             Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = W.ink) }
+            IconButton(onBack) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.ArrowBack,
+                    if (Lang.en) "Back" else "رجوع",
+                    tint = W.ink,
+                )
+            }
+            if (isNew) {
+                Text(
+                    text = b("مساعد جديد", "New assistant"),
+                    color = W.ink,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
             Spacer(Modifier.weight(1f))
             if (!isNew) {
                 Text(
@@ -2717,7 +2814,7 @@ private fun BotProfile(
                 )
             }
             Text(
-                text = if (busy) "…" else b("حفظ", "Save"),
+                text = if (busy) "…" else if (isNew) b("إنشاء", "Create") else b("حفظ", "Save"),
                 color = if (busy || name.isBlank()) W.muted.copy(alpha = 0.4f) else W.ink,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
@@ -2733,34 +2830,62 @@ private fun BotProfile(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 48.dp),
         ) {
-            // G10-007: 8 Preset cards for new bot
             if (isNew) {
-                HorizontalDivider(thickness = 1.dp, color = W.line)
-                BOT_PRESETS.forEach { preset ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                name = b(preset.nameAr, preset.nameEn)
-                                role = b(preset.roleAr, preset.roleEn)
-                                instructions = b(preset.instructionsAr, preset.instructionsEn)
-                            }
-                            .padding(vertical = 12.dp),
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.width(168.dp).height(104.dp)
+                            .clip(RoundedCornerShape(52.dp))
+                            .background(W.elevated)
+                            .border(1.dp, W.line, RoundedCornerShape(52.dp)),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(b(preset.nameAr, preset.nameEn), color = W.ink, fontSize = 15.sp)
-                        Text(b(preset.roleAr, preset.roleEn), color = W.muted, fontSize = 12.sp)
+                        AssistantRobot(
+                            variant = variant,
+                            size = 56.dp,
+                            fallbackKind = av,
+                            fallbackColor = color,
+                            fallbackSpec = spec.code,
+                        )
                     }
-                    HorizontalDivider(thickness = 1.dp, color = W.line)
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = name.ifBlank { b("مساعدك الجديد", "Your new assistant") },
+                        color = W.ink,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = variant.title,
+                        color = W.muted,
+                        fontSize = 12.sp,
+                    )
                 }
             }
 
             // Name & Title fields (underline style matching Field component)
             BotField(
-                label = b("الاسم", "Name"),
+                label = if (isNew) b("اسم المساعد", "Assistant name") else b("الاسم", "Name"),
                 value = name,
-                onValueChange = { name = it.take(40) },
+                onValueChange = { name = capAssistantNameInput(it) },
                 placeholder = b("يزن", "Yazan"),
             )
+            if (isNew) {
+                Text(
+                    text = b(
+                        "هيك رح يناديك مساعدك وينادى فيه. تقدر تغيّر الاسم والألوان بأي وقت من إعدادات المساعد.",
+                        "This is the name your assistant will go by. You can change the name and colours anytime in assistant settings.",
+                    ),
+                    color = W.muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
             BotField(
                 label = b("العنوان (اختياري)", "Title (optional)"),
                 value = title,
@@ -2809,6 +2934,36 @@ private fun BotProfile(
                     color = picked.toBotColorHex()
                 },
             )
+            if (isNew) {
+                Text(
+                    text = b("أو ابدأ من قالب جاهز", "Or start from a ready-made template"),
+                    color = W.muted,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.76.sp,
+                    modifier = Modifier.padding(top = 28.dp, bottom = 10.dp),
+                )
+            }
+            // G10-007: 8 Preset cards for new bot
+            if (isNew) {
+                HorizontalDivider(thickness = 1.dp, color = W.line)
+                BOT_PRESETS.forEach { preset ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                name = b(preset.nameAr, preset.nameEn)
+                                role = b(preset.roleAr, preset.roleEn)
+                                instructions = b(preset.instructionsAr, preset.instructionsEn)
+                            }
+                            .padding(vertical = 12.dp),
+                    ) {
+                        Text(b(preset.nameAr, preset.nameEn), color = W.ink, fontSize = 15.sp)
+                        Text(b(preset.roleAr, preset.roleEn), color = W.muted, fontSize = 12.sp)
+                    }
+                    HorizontalDivider(thickness = 1.dp, color = W.line)
+                }
+            }
+
             Text(
                 text = b("إرجاع الافتراضي", "Reset"),
                 color = W.muted,

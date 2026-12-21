@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EnhancedEncryption
 import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Logout
@@ -58,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -696,7 +698,7 @@ fun ProposeComputerSpecChangeCard(
 // ── D6: unified assistant settings screen ───────────────────────────────────
 
 private enum class AssistantSettingsDestination {
-    CHANNELS, ACCOUNT, PRIVACY, CONNECTORS, VAULT, NOTIFICATIONS, ROUTINES, MEMORY, APPEARANCE, HELP,
+    CHANNELS, ACCOUNT, PRIVACY, CONNECTORS, VAULT, NOTIFICATIONS, ROUTINES, MEMORY, APPEARANCE, HELP, START_SCREEN,
 }
 
 /**
@@ -720,6 +722,8 @@ fun AssistantSettingsScreen(
     onComputerSpecConfirmed: (AssistantComputerSpec) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
+    val settingsCtx = LocalContext.current.applicationContext
+    var startScreen by remember { mutableStateOf(AssistantStartScreenPrefs.read(settingsCtx)) }
     var destination by remember { mutableStateOf<AssistantSettingsDestination?>(null) }
     var askDelete by remember { mutableStateOf(false) }
     var askSignOut by remember { mutableStateOf(false) }
@@ -933,6 +937,14 @@ fun AssistantSettingsScreen(
                 },
             )
 
+            SettingsSectionLabel(a("الواجهة الرئيسية", "Start screen"))
+            SettingsRow(
+                icon = Icons.Outlined.Home,
+                title = a("ضبط الواجهة الرئيسية للتطبيق", "Default start screen"),
+                subtitle = startScreen.summary(Lang.en),
+                tag = "assistant_settings_start_screen",
+            ) { destination = AssistantSettingsDestination.START_SCREEN }
+
             SettingsSectionLabel(a("المظهر", "Appearance"))
             SettingsSegmented(
                 label = a("الثيم", "Theme"),
@@ -1026,6 +1038,14 @@ fun AssistantSettingsScreen(
             onDismiss = { destination = null },
         )
         AssistantSettingsDestination.HELP -> AssistantHelpDestination(
+            onDismiss = { destination = null },
+        )
+        AssistantSettingsDestination.START_SCREEN -> AssistantStartScreenDestination(
+            selected = startScreen,
+            onSelect = { choice ->
+                startScreen = choice
+                AssistantStartScreenPrefs.write(settingsCtx, choice)
+            },
             onDismiss = { destination = null },
         )
         null -> Unit
@@ -1228,4 +1248,87 @@ private fun AssistantHelpDestination(onDismiss: () -> Unit) {
     )
     if (reportOpen) ReportProblemSheet { reportOpen = false }
     legalDoc?.let { doc -> LegalReader(doc) { legalDoc = null } }
+}
+
+
+/**
+ * «ضبط الواجهة الرئيسية للتطبيق»: two flat radio options —
+ * «ضبط المساعد كواجهة دردشة أولى في التطبيق» or «ضبط الواجهة الأولى دردشة نصية» (default).
+ * Saved locally per account; applied only on a normal app launch.
+ */
+@Composable
+internal fun AssistantStartScreenDestination(
+    selected: StartScreenChoice,
+    onSelect: (StartScreenChoice) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Surface(Modifier.fillMaxSize(), color = W.canvas) {
+            Column(Modifier.fillMaxSize().background(W.canvas).testTag("assistant_start_screen_destination")) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, a("رجوع", "Back"), tint = W.ink)
+                    }
+                    Text(
+                        a("ضبط الواجهة الرئيسية للتطبيق", "Default start screen"),
+                        color = W.ink,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp).padding(bottom = 48.dp),
+                ) {
+                    START_SCREEN_OPTIONS.forEach { choice ->
+                        val on = choice == selected
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .clickable(role = androidx.compose.ui.semantics.Role.RadioButton) { onSelect(choice) }
+                                .semantics { this.selected = on }
+                                .heightIn(min = 64.dp)
+                                .padding(vertical = 12.dp)
+                                .testTag("assistant_start_screen_" + choice.id),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(choice.title(Lang.en), color = W.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                Text(
+                                    when (choice) {
+                                        StartScreenChoice.ASSISTANT -> a("يفتح التطبيق على دردشة مساعدك مباشرة.", "The app opens straight into your assistant chat.")
+                                        StartScreenChoice.TEXT_CHAT -> a("يفتح التطبيق على الدردشة النصية العادية (الافتراضي).", "The app opens on the standard text chat (default).")
+                                    },
+                                    color = W.muted,
+                                    fontSize = 12.sp,
+                                    lineHeight = 18.sp,
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Box(
+                                Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                    .border(if (on) 6.dp else 1.5.dp, if (on) W.ink else W.line, androidx.compose.foundation.shape.CircleShape),
+                            )
+                        }
+                        HorizontalDivider(thickness = 1.dp, color = W.line)
+                    }
+                    Text(
+                        a(
+                            "بتقدر دايماً تنتقل بين المساعد والدردشة النصية من القائمة الجانبية بضغطة وحدة.",
+                            "You can always switch between the assistant and the standard text chat from the side menu in one tap.",
+                        ),
+                        color = W.muted,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp,
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
+                }
+            }
+        }
+    }
 }

@@ -125,6 +125,16 @@ class MainActivity : ComponentActivity() {
         // Debug-only: render every agent-tool surface with sample data for screenshots.
         if (preview && args.screen == "agent-tools") AgentUiFlags.setAllForPreview()
         takeLink(intent)
+        // «ضبط الواجهة الرئيسية للتطبيق»: only a plain launcher start (no deep link,
+        // shortcut, share, preview extras or recreation) may open the assistant.
+        AssistantStartLaunch.arm(
+            s == null && !preview && intent.data == null &&
+                intent.getStringExtra("naje_link") == null && intent.getStringExtra("url") == null &&
+                intent.action != android.content.Intent.ACTION_SEND && intent.action != android.content.Intent.ACTION_SEND_MULTIPLE &&
+                intent.action != android.content.Intent.ACTION_ASSIST &&
+                DeepLink.pending.value == null && SystemEntry.route.value == null &&
+                BotApprovalDeepLink.pending.value == null && BotConnectorDeepLink.pending.value == null
+        )
         setContent { NajeRoot(preview, args) }
     }
     override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); setIntent(i); takeLink(i) }
@@ -386,6 +396,34 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     var carry by remember { mutableStateOf(if (preview && (a.draft.startsWith("bg") || a.draft == "telegram")) "" else a.draft) }
     val dl by DeepLinkTarget; LaunchedEffect(dl) { dl?.let { (cid, ty) -> botOpen = null; if (cid.isBlank()) OpenStudio.id = ty else openSaved(cid, ty); DeepLinkTarget.value = null } }
     // D4.1: «إنشاء مساعد» card in the normal chat opens the creation screen.
+    // Compact «اسأل <name>» pill on the normal chat home opens the assistant in one tap.
+    val openAssistant = AssistantOpenNav.requested
+    LaunchedEffect(openAssistant) {
+        if (openAssistant) {
+            AssistantOpenNav.requested = false
+            BotListNav.back = false
+            botOpen = null to "list"
+        }
+    }
+    // «ضبط الواجهة الرئيسية للتطبيق»: on a normal launch, open the assistant chat
+    // when the user chose it AND has an assistant; otherwise stay on the text chat.
+    LaunchedEffect(Unit) {
+        if (!AssistantStartLaunch.consume()) return@LaunchedEffect
+        if (preview || a.screen != null || a.studio != null || a.chatType != null) return@LaunchedEffect
+        if (snap != null) return@LaunchedEffect
+        if (DeepLink.pending.value != null || SystemEntry.route.value != null || DeepLinkTarget.value != null) return@LaunchedEffect
+        val choice = AssistantStartScreenPrefs.read(ctxApp)
+        if (choice != StartScreenChoice.ASSISTANT) return@LaunchedEffect
+        val mine = runCatching { Bots.list() }.getOrNull() ?: return@LaunchedEffect
+        if (resolveStartScreen(choice, mine.isNotEmpty()) != StartScreenChoice.ASSISTANT) return@LaunchedEffect
+        // The user may have navigated while the list loaded; never steal their place.
+        val untouched = botOpen == null && openChatId == null && liveChatId == null && studioId == null &&
+            studioChatId == null && tab == Tab.Chat && AssistantCreationNav.requested.not()
+        if (untouched) {
+            BotListNav.back = false
+            botOpen = pickAssistant(mine) to "chat"
+        }
+    }
     val createAssistant = AssistantCreationNav.requested
     LaunchedEffect(createAssistant) {
         if (createAssistant) {

@@ -120,7 +120,6 @@ internal fun identDurations(): List<Int> {
     fun set(n: JSONObject) { d = n; if (!preview) prefs.edit().putString("naje-motion-draft-v1", n.toString()).apply() }
     fun put(k: String, v: Any) = set(JSONObject(d.toString()).put(k, v))
     val slot = remember(d.toString()) { moStr(ctx, "resolveSlot", d.optString("kind"), d.optString("activePiece")) }
-    val styles = remember { moConst(ctx, "STYLE_TEMPLATES").objs() }
     val plan = remember(d.toString()) { moArr(ctx, "computeMotionPlan", d, slot).objs() }
     val hints = remember(d.toString()) { moArr(ctx, "draftPracticeHints", d, slot).objs() }
     val understood = remember(d.toString()) { moStr(ctx, "najeUnderstood", d, slot) }
@@ -236,15 +235,6 @@ internal fun identDurations(): List<Int> {
         CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
             OutlinedTextField(d.optString("website"), { put("website", it) }, Modifier.fillMaxWidth(), placeholder = { Text("yoursite.com") }, singleLine = true, shape = RoundedCornerShape(12.dp)) }
         TextButton({ set(mo(ctx, "emptyDraft")) }) { Text(tr(R.string.id_new)) }
-        // 3. Look
-        Label(tr(R.string.id_style))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) { styles.forEach { st -> val on = d.optString("styleId") == st.optString("id")
-            val g = st.optJSONArray("gradient"); val c0 = hex(g?.optString(0) ?: "#222"); val c1 = hex(g?.optString(1) ?: "#888")
-            Column(Modifier.width(132.dp).clip(RoundedCornerShape(14.dp)).border(if (on) 2.dp else 1.dp, if (on) Ink else Line, RoundedCornerShape(14.dp)).clickable { set(mo(ctx, "applyTemplate", d, st.optString("id"))) }) {
-                // Two flat colour fields (no gradient): the template's ground and its accent.
-                Row(Modifier.fillMaxWidth().height(46.dp)) { Box(Modifier.weight(3f).fillMaxHeight().background(c0)); Box(Modifier.weight(1f).fillMaxHeight().background(c1)) }
-                Column(Modifier.padding(10.dp)) { Text(if (Lang.en) st.optString("nameEn") else st.optString("name"), fontWeight = FontWeight.SemiBold, color = Ink, fontSize = 14.sp)
-                    Text(st.optString("hint"), color = Muted, fontSize = 11.sp, maxLines = 2, lineHeight = 15.sp) } } } }
         LaunchedEffect(Unit) { if (!preview) GenPricing.load() }
         val identDurs = remember(GenPricing.cfg) { identDurations() }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

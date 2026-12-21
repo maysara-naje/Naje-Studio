@@ -1656,15 +1656,12 @@ private fun CvWebHeader(
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(if (dark) Color(0xFF18181B) else Color(0xFFF4F4F5))
-                    .border(1.dp, clusterBorder, CircleShape)
+                    .floatingCircle()
                     .clickable(onClick = onToggleSidebar)
                     .semantics { contentDescription = if (Lang.en) "Toggle sidebar" else "القائمة الجانبية" },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(LuPanelRight, null, Modifier.size(18.dp), tint = toggleIconTint)
+                Icon(LuPanelRight, null, Modifier.size(22.dp), tint = W.ink)
             }
             Text(
                 text = name.trim().ifBlank { if (Lang.en) "CV" else "السيرة الذاتية" },

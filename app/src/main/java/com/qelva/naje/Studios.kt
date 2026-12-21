@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -260,7 +261,8 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
             icon = LuBotIcon,
             section = "agent",
         ) { AgentMenu() }
-        "cv", "ad", "creative", "brand", "pro" -> Unit
+        // T-116: prompt and learn draw their own single floating header (with the drawer button), so no outer bar here.
+        "cv", "ad", "creative", "brand", "pro", "prompt", "learn" -> Unit
         else -> WebStudioBar(s, back)
     }
     LaunchedEffect(Unit) { if (!preview) UserTier.load() else if (PreviewFlags.sub == "gate") UserTier.rank = 2 }
@@ -328,8 +330,8 @@ fun studioSample(s: Studio): List<Msg> = when (s.id) {
 /** Studio face: back on the visual right, studio/gallery in the middle, title on the visual left. */
 @Composable fun FaceBar(title: String, icon: ImageVector, tab: String, onTab: (String) -> Unit, onBack: () -> Unit) {
     val openDrawer = LocalOpenDrawer.current
-    Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.padding(start = 2.dp).ghostIsland(androidx.compose.foundation.shape.CircleShape, IsDark), contentAlignment = Alignment.Center) { WIconBtn(LuPanelRight, if (Lang.en) "Open menu" else "القائمة الجانبية", size = 38.dp, glyph = 18.dp, tint = if (IsDark) Color.White else W.zinc700) { openDrawer?.invoke() ?: onBack() } }
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.padding(start = 6.dp).floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuPanelRight, if (Lang.en) "Open menu" else "القائمة الجانبية", size = 48.dp, glyph = 22.dp, tint = W.ink) { openDrawer?.invoke() ?: onBack() } }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             SegmentedTabs(listOf(
                 SectionTab("studio", icon, if (Lang.en) "Studio" else "استوديو"),
@@ -341,16 +343,12 @@ fun studioSample(s: Studio): List<Msg> = when (s.id) {
         // Owner request: no studio/chat name in the header (icon only).
     }
 }
+/** T-116: floating circular sidebar button, no solid bar and no bottom divider. */
 @Composable private fun WebStudioBar(s: Studio, onBack: () -> Unit) {
     val openDrawer = LocalOpenDrawer.current
-    Column(Modifier.fillMaxWidth().background(if (IsDark) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White.copy(alpha = .92f))) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.padding(start = 2.dp).ghostIsland(androidx.compose.foundation.shape.CircleShape, IsDark), contentAlignment = Alignment.Center) { WIconBtn(LuPanelRight, if (Lang.en) "Open menu" else "القائمة الجانبية", size = 38.dp, glyph = 18.dp, tint = if (IsDark) Color.White else W.zinc700) { openDrawer?.invoke() ?: onBack() } }
-            Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) androidx.compose.ui.graphics.Color(0xFF2F2F2F) else androidx.compose.ui.graphics.Color(0xFFF4F4F5)).border(1.dp, Line, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                Icon(s.icon, null, Modifier.size(16.dp), tint = W.ink) }
-            Spacer(Modifier.weight(1f))
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .7f)))
+    Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Transparent).heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuPanelRight, if (Lang.en) "Open menu" else "القائمة الجانبية", size = 48.dp, glyph = 22.dp, tint = W.ink) { openDrawer?.invoke() ?: onBack() } }
+        Spacer(Modifier.weight(1f))
     }
 }
 val TungstenLight = androidx.compose.ui.graphics.Color(0xFFB07A1E)
@@ -867,7 +865,9 @@ object BuildMore {
     var menu by remember { mutableStateOf(preview && PreviewFlags.sub == "menu") }
     var limits by remember { mutableStateOf<JSONObject?>(if (preview) JSONObject().put("apps", 5).put("apps_used", 2).put("plan", "Naje Dev").put("custom_domain", true) else null) }
     LaunchedEffect(Unit) { if (!preview) limits = runCatching { JSONObject(Backend.get("/v1/build/limits")) }.getOrNull()?.takeIf { it.has("apps") } }
-    WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", size = 34.dp, glyph = 20.dp, tint = W.zinc700, active = menu) { menu = true }
+    Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) {
+        WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", size = 48.dp, glyph = 22.dp, tint = W.ink, active = menu) { menu = true }
+    }
     if (menu) {
         val g = listOf(
             MenuGroup(null, listOf(
@@ -884,7 +884,9 @@ object BuildMore {
 /** Naje Developer header ⋮ menu: project files, snapshots, export ZIP, skills, skill creator. */
 @Composable fun DeveloperMenu() {
     var menu by remember { mutableStateOf(false) }
-    WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", size = 34.dp, glyph = 20.dp, tint = W.zinc700, active = menu) { menu = true }
+    Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) {
+        WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", size = 48.dp, glyph = 22.dp, tint = W.ink, active = menu) { menu = true }
+    }
     if (menu) {
         val g = listOf(
             MenuGroup(if (Lang.en) "Developer tools" else "أدوات المطوّر", listOf(
@@ -903,7 +905,9 @@ object BuildMore {
 /** Naje Agent header ⋮ menu: project sources, memory, skill creator. */
 @Composable fun AgentMenu() {
     var menu by remember { mutableStateOf(false) }
-    WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", size = 34.dp, glyph = 20.dp, tint = W.zinc700, active = menu) { menu = true }
+    Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) {
+        WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", size = 48.dp, glyph = 22.dp, tint = W.ink, active = menu) { menu = true }
+    }
     if (menu) {
         val g = listOf(
             MenuGroup(if (Lang.en) "Agent tools" else "أدوات الوكيل", listOf(

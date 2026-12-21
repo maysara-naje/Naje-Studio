@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.contentDescription
@@ -222,10 +223,11 @@ val BUILD_TABS get() = listOf(SectionTab("code", Icons.Outlined.Code, L("الك�
 ) {
     val view = rememberView()
     val openDrawer = LocalOpenDrawer.current
-    Column(Modifier.fillMaxWidth().background(W.canvas.copy(alpha = .85f))) {
-        Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = { openDrawer?.invoke() ?: onBack() }).semantics { contentDescription = L("القائمة الجانبية", "Open menu") }, contentAlignment = Alignment.Center) {
-                Icon(LuPanelRight, null, Modifier.size(20.dp), tint = W.zinc700) }
+    // T-116: floating circular buttons, no bar and no bottom divider (Assistant header style).
+    Column(Modifier.fillMaxWidth().background(Color.Transparent)) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.floatingCircle().clickable(onClick = { openDrawer?.invoke() ?: onBack() }).semantics { contentDescription = L("القائمة الجانبية", "Open menu") }, contentAlignment = Alignment.Center) {
+                Icon(LuPanelRight, null, Modifier.size(22.dp), tint = W.ink) }
             Row(Modifier.weight(1f).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 if (!title.isNullOrBlank()) {
                     if (NajeAgentAvatars.of(section) != null) {
@@ -241,9 +243,7 @@ val BUILD_TABS get() = listOf(SectionTab("code", Icons.Outlined.Code, L("الك�
             }
             BgHeaderIcon(Modifier.padding(end = 6.dp), section = section)
             if (tabs.isNotEmpty()) {
-                val pillBg = if (IsDark) Color(0xFF212121) else Color(0xE6F4F4F5)
-                val pillEdge = if (IsDark) Color(0xFF3A3A3A) else Color(0xCCE4E4E7)
-                Row(Modifier.clip(RoundedCornerShape(16.dp)).background(pillBg).border(1.dp, pillEdge, RoundedCornerShape(16.dp)).padding(2.dp),
+                Row(Modifier.floatingPill(RoundedCornerShape(16.dp)).padding(2.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                     tabs.forEach { t -> val on = t.id == cur
                         val bg by androidx.compose.animation.animateColorAsState(if (on) (if (IsDark) Color(0xFF2F2F2F) else Color.White) else Color.Transparent, androidx.compose.animation.core.tween(150), label = "bseg")
@@ -255,11 +255,10 @@ val BUILD_TABS get() = listOf(SectionTab("code", Icons.Outlined.Code, L("الك�
                 }
             }
             Spacer(Modifier.width(4.dp))
-            Box(Modifier.size(32.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onNew).semantics { contentDescription = L("محادثة جديدة", "New chat") }, contentAlignment = Alignment.Center) {
-                Icon(LuNewChat, null, Modifier.size(16.dp), tint = W.zinc700) }
+            Box(Modifier.floatingCircle().clickable(onClick = onNew).semantics { contentDescription = L("محادثة جديدة", "New chat") }, contentAlignment = Alignment.Center) {
+                Icon(LuNewChat, null, Modifier.size(22.dp), tint = W.ink) }
             more()
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .5f)))
     }
 }
 

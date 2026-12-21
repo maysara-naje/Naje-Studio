@@ -2525,6 +2525,11 @@ fun PromptStudio(preview: Boolean) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            // T-116: the one floating header of Naje Prompt — drawer button as a flat circle (the outer studio bar is not drawn for prompt).
+            val promptOpenDrawer = LocalOpenDrawer.current
+            Box(Modifier.floatingCircle().clickable { promptOpenDrawer?.invoke() }.semantics { contentDescription = if (Lang.en) "Open menu" else "القائمة الجانبية" }, contentAlignment = Alignment.Center) {
+                Icon(LuPanelRight, null, Modifier.size(22.dp), tint = W.ink)
+            }
             Spacer(Modifier.weight(1f))
             // Segmented tabs (Workspace / Library & Settings), icons only, centered
             Row(

@@ -20,6 +20,8 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -76,7 +78,13 @@ import org.json.JSONObject
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            // T-116: single floating header for Learn — drawer button as a flat circle.
+            val learnOpenDrawer = LocalOpenDrawer.current
+            Box(Modifier.floatingCircle().clickable { learnOpenDrawer?.invoke() }.semantics { contentDescription = if (Lang.en) "Open menu" else "القائمة الجانبية" }, contentAlignment = Alignment.Center) {
+                Icon(LuPanelRight, null, Modifier.size(22.dp), tint = Ink)
+            }
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(if (Lang.en) "My notebooks" else "دفاتري", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
                 Text(if (Lang.en) "Source notebooks · cited answers · study tools" else "دفاتر مصادر · إجابات باقتباس · أدوات دراسة", color = Muted, fontSize = 13.sp)
@@ -250,11 +258,19 @@ private fun learnSourceCount(n: JSONObject): Int {
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(back) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (Lang.en) "Back" else "رجوع") }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // T-116: one floating header row — drawer circle + back-to-notebooks circle, no divider bar.
+            val nbOpenDrawer = LocalOpenDrawer.current
+            Box(Modifier.floatingCircle().clickable { nbOpenDrawer?.invoke() }.semantics { contentDescription = if (Lang.en) "Open menu" else "القائمة الجانبية" }, contentAlignment = Alignment.Center) {
+                Icon(LuPanelRight, null, Modifier.size(22.dp), tint = Ink)
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.floatingCircle().clickable(onClick = back).semantics { contentDescription = if (Lang.en) "Back" else "رجوع" }, contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, Modifier.size(22.dp), tint = Ink)
+            }
+            Spacer(Modifier.width(12.dp))
             Text(title.ifBlank { if (Lang.en) "Notebook" else "دفتر" }, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        NajeDivider()
 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
             // Sources tray

@@ -1508,8 +1508,8 @@ fun CreativeAiProChat(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(headerBg)
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                    .background(Color.Transparent)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -1520,16 +1520,19 @@ fun CreativeAiProChat(
                 ) {
                     Surface(
                         onClick = { isSidebarOpen = !isSidebarOpen },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5),
-                        border = BorderStroke(1.dp, borderSubtle),
+                        shape = CircleShape,
+                        color = if (dark) Color(0xFF212121) else Color.White,
+                        border = BorderStroke(1.dp, if (dark) Color(0xFF3A3A3A) else borderSubtle),
+                        modifier = Modifier.size(48.dp),
                     ) {
+                      Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Outlined.Menu,
                             contentDescription = WebData.t(ctx, "creative.m275", if (Lang.en) "Open Sidebar" else "فتح المحادثات"),
-                            modifier = Modifier.padding(8.dp).size(18.dp),
+                            modifier = Modifier.size(22.dp),
                             tint = if (dark) Color.White else Color(0xFF3F3F46),
                         )
+                      }
                     }
 
                     // Live work indicator inside header bot icon (no in-thread pulsing N row!)
@@ -1637,7 +1640,7 @@ fun CreativeAiProChat(
                     }
                 }
             }
-            HorizontalDivider(color = borderSubtle)
+            // T-116: no divider under the floating header.
 
             // Main chat content + transparent floating bottom dock
             Box(Modifier.weight(1f).fillMaxWidth()) {

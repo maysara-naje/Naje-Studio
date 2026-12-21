@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="ct_slow">通常より時間がかかっています</string>
+  <string name="ct_stalled">90秒以内に返信が届きませんでした。もう一度お試しください。</string>
+  <string name="ct_stopped">返信が停止しました。</string>
+  <string name="ct_retry_btn">再試行</string>
+  <string name="ct_net_timeout">サーバーの応答に時間がかかりすぎました。もう一度お試しください。</string>
+  <string name="ct_net_error">接続できませんでした。インターネットを確認して再度お試しください。</string>
+  <string name="ct_sse_stalled">待機中に接続が切れました。再試行前に結果を確認しています。</string>
+</resources>

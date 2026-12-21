@@ -14,8 +14,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import java.util.Locale
 
 /**
- * Current app language. [code] is always one of ar/en/fr/es/tr (resolved);
- * [pref] is the user's choice: "system" (default) or one of the five.
+ * Current app language. [code] is always one of the ten supported codes
+ * (ar/en/fr/es/tr/pt/de/zh/ja/hi, resolved; "zh" = Simplified Chinese);
+ * [pref] is the user's choice: "system" (default) or one of the ten.
  * Arabic is the only RTL language.
  */
 object Lang {
@@ -24,15 +25,15 @@ object Lang {
     val en: Boolean get() = code == "en"
     val ar: Boolean get() = code == "ar"
     val rtl: Boolean get() = code == "ar"
-    val locale: Locale get() = Locale(code)
+    val locale: Locale get() = if (code == "zh") Locale.forLanguageTag("zh-Hans") else Locale(code)
     val layoutDirection: LayoutDirection get() = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-    /** Language sent to the backend: real ar/en, English for fr/es/tr until the backend accepts them. */
+    /** Language sent to the backend: real ar/en, English for the other eight until the backend accepts them. */
     val serverCode: String get() = if (code == "ar") "ar" else "en"
 }
 
 /**
  * Picks the user-visible string for the current language from an Arabic/English
- * pair (the codebase's inline bilingual form). French/Spanish/Turkish come from
+ * pair (the codebase's inline bilingual form). The other eight languages come from
  * the generated [I18nDict] tables keyed by the English (or Arabic) source text,
  * with English fallback so those languages never show Arabic. An empty side is
  * filled from the dictionaries keyed by the other side.
@@ -54,12 +55,17 @@ object Loc {
 }
 
 /**
- * App-wide language: preference "system" (default) + ar/en/fr/es/tr.
- * Resources: values/ = English (default fallback), values-ar/fr/es/tr.
+ * App-wide language: preference "system" (default) + ten languages
+ * (ar/en/fr/es/tr/pt/de/zh/ja/hi; "zh" = Simplified Chinese, resources in
+ * values-b+zh+Hans, per-app tag "zh-Hans").
+ * Resources: values/ = English (default fallback), values-<code> for the rest.
  * System mode picks the first supported device language, else English.
+ * Traditional Chinese (zh-Hant/zh-TW/zh-HK/zh-MO) is not Simplified Chinese:
+ * it is treated as unsupported and resolution continues down the device list,
+ * falling back to English (documented in the PR).
  */
 object L10n {
-    val SUPPORTED = listOf("ar", "en", "fr", "es", "tr")
+    val SUPPORTED = listOf("ar", "en", "fr", "es", "tr", "pt", "de", "zh", "ja", "hi")
     const val SYSTEM = "system"
     private var res0: Resources? = null
     val res: Resources get() = res0 ?: Resources.getSystem()
@@ -82,12 +88,13 @@ object L10n {
         return (0 until locales.size()).map { locales.get(it).toLanguageTag() }
     }
 
-    /** Resolved language code (one of the five) for the current preference. */
+    /** Resolved language code (one of the ten) for the current preference. */
     fun code(ctx: Context): String = AppLocale.resolve(preference(ctx), systemLanguages())
 
     fun wrap(base: Context, code: String = code(base)): Context {
         val safe = AppLocale.normalize(code)
-        val loc = Locale(safe); Locale.setDefault(loc)
+        val loc = if (safe == "zh") Locale.forLanguageTag("zh-Hans") else Locale(safe)
+        Locale.setDefault(loc)
         val cfg = Configuration(base.resources.configuration)
         cfg.setLocale(loc); cfg.setLocales(LocaleList(loc)); cfg.setLayoutDirection(loc)
         return base.createConfigurationContext(cfg)
@@ -127,10 +134,11 @@ object L10n {
         val pref = preference(ctx)
         val sys = AppLocale.readSystem(ctx)
         val p = prefs(ctx)
+        val sysCode = sys?.let { AppLocale.supportedCode(it) }
         when {
-            sys != null && AppLocale.normalize(sys) == sys.lowercase().substringBefore('-').substringBefore('_') && sys.lowercase().substringBefore('-') in SUPPORTED -> {
-                if (pref != sys.lowercase().substringBefore('-')) {
-                    p.edit().putString("lang_pref", sys.lowercase().substringBefore('-')).putBoolean("lang_pushed", true).commit()
+            sysCode != null -> {
+                if (pref != sysCode) {
+                    p.edit().putString("lang_pref", sysCode).putBoolean("lang_pushed", true).commit()
                 }
             }
             sys == null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && pref != SYSTEM && p.getBoolean("lang_pushed", false) -> {
@@ -156,15 +164,32 @@ object L10n {
  * only in SharedPreferences (persisted by [L10n.set]).
  */
 object AppLocale {
-    fun normalize(code: String?): String {
-        val c = code?.lowercase()?.substringBefore('-')?.substringBefore('_').orEmpty()
-        return if (c in L10n.SUPPORTED) c else "en"
+    /**
+     * Supported code for a BCP-47 tag, or null when unsupported. Regional tags
+     * match on language (pt-BR -> pt, de-DE -> de). Chinese: Simplified only
+     * (zh, zh-CN, zh-Hans, zh-SG -> "zh"); Traditional (zh-Hant, zh-TW, zh-HK,
+     * zh-MO) is unsupported so resolution continues / falls back to English.
+     */
+    fun supportedCode(tag: String?): String? {
+        val parts = tag?.lowercase()?.replace('_', '-')?.split('-')?.filter { it.isNotEmpty() }
+            ?: return null
+        val lang = parts.firstOrNull() ?: return null
+        if (lang == "zh") {
+            val traditional = parts.any { it == "hant" || it == "tw" || it == "hk" || it == "mo" }
+            return if (traditional) null else "zh"
+        }
+        return if (lang in L10n.SUPPORTED) lang else null
     }
 
+    fun normalize(code: String?): String = supportedCode(code) ?: "en"
+
     fun normalizePref(pref: String?): String {
-        val c = pref?.lowercase()?.substringBefore('-')?.substringBefore('_').orEmpty()
-        return if (c in L10n.SUPPORTED) c else L10n.SYSTEM
+        if (pref?.lowercase() == L10n.SYSTEM) return L10n.SYSTEM
+        return supportedCode(pref) ?: L10n.SYSTEM
     }
+
+    /** BCP-47 tag published to the system per-app language list. */
+    fun systemTag(code: String): String = if (code == "zh") "zh-Hans" else code
 
     /**
      * Resolve a preference against the device language list (priority order).
@@ -175,8 +200,7 @@ object AppLocale {
         val p = normalizePref(pref)
         if (p != L10n.SYSTEM) return p
         for (tag in systemLanguages) {
-            val c = tag.lowercase().substringBefore('-').substringBefore('_')
-            if (c in L10n.SUPPORTED) return c
+            supportedCode(tag)?.let { return it }
         }
         return "en"
     }
@@ -190,7 +214,7 @@ object AppLocale {
         return runCatching {
             val lm = ctx.getSystemService(LocaleManager::class.java) ?: return null
             val list = lm.applicationLocales
-            if (list.isEmpty) null else list.get(0).language
+            if (list.isEmpty) null else list.get(0).toLanguageTag()
         }.getOrNull()
     }
 
@@ -202,8 +226,8 @@ object AppLocale {
         runCatching {
             val lm = ctx.getSystemService(LocaleManager::class.java) ?: return
             val cur = lm.applicationLocales
-            val have = if (cur.isEmpty) null else cur.get(0).language
-            val want = if (safePref == L10n.SYSTEM) null else safePref
+            val have = if (cur.isEmpty) null else cur.get(0).toLanguageTag()
+            val want = if (safePref == L10n.SYSTEM) null else systemTag(safePref)
             if (have == want) return
             lm.applicationLocales = if (want == null) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(want)
             ctx.getSharedPreferences("naje", Context.MODE_PRIVATE).edit()

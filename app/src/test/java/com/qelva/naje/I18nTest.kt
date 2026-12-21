@@ -9,7 +9,8 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * Five-language i18n contract (ar/en/fr/es/tr + system default).
+ * Ten-language i18n contract (ar/en/fr/es/tr/pt/de/zh/ja/hi + system default;
+ * "zh" = Simplified Chinese, resources values-b+zh+Hans, tag zh-Hans).
  * Adding a language later = new values-<code> resources + one entry in
  * L10n.SUPPORTED + locales_config + dictionary tables; these tests iterate
  * L10n.SUPPORTED so they cover the new language automatically.
@@ -22,33 +23,56 @@ class I18nTest {
         assertEquals("tr", AppLocale.resolve("system", listOf("tr-TR")))
         assertEquals("ar", AppLocale.resolve("system", listOf("ar-EG")))
         assertEquals("en", AppLocale.resolve("system", listOf("en-US")))
-        assertEquals("tr", AppLocale.resolve("system", listOf("de-DE", "tr")))
-        assertEquals("fr", AppLocale.resolve("system", listOf("pt-BR", "fr-FR", "es")))
+        assertEquals("tr", AppLocale.resolve("system", listOf("ko-KR", "tr")))
+        assertEquals("pt", AppLocale.resolve("system", listOf("pt-BR")))
+        assertEquals("pt", AppLocale.resolve("system", listOf("pt-PT")))
+        assertEquals("de", AppLocale.resolve("system", listOf("de-DE")))
+        assertEquals("de", AppLocale.resolve("system", listOf("de-AT", "fr")))
+        assertEquals("zh", AppLocale.resolve("system", listOf("zh-CN")))
+        assertEquals("zh", AppLocale.resolve("system", listOf("zh-Hans")))
+        assertEquals("zh", AppLocale.resolve("system", listOf("zh")))
+        assertEquals("ja", AppLocale.resolve("system", listOf("ja-JP")))
+        assertEquals("hi", AppLocale.resolve("system", listOf("hi-IN")))
+        assertEquals("hi", AppLocale.resolve("system", listOf("ko-KR", "hi")))
     }
 
     @Test fun unsupportedSystemFallsBackToEnglish() {
-        assertEquals("en", AppLocale.resolve("system", listOf("de-DE")))
-        assertEquals("en", AppLocale.resolve("system", listOf("pt-BR", "ja-JP")))
+        assertEquals("en", AppLocale.resolve("system", listOf("ko-KR")))
+        assertEquals("en", AppLocale.resolve("system", listOf("ko-KR", "ru-RU")))
         assertEquals("en", AppLocale.resolve("system", emptyList()))
         assertEquals("en", AppLocale.resolve(null, emptyList()))
-        assertEquals("en", AppLocale.resolve("nope", listOf("de")))
+        assertEquals("en", AppLocale.resolve("nope", listOf("ko")))
+    }
+
+    @Test fun traditionalChineseIsNotSimplified() {
+        // zh-Hant/zh-TW/zh-HK/zh-MO: unsupported, resolution continues, else English.
+        assertEquals("en", AppLocale.resolve("system", listOf("zh-Hant")))
+        assertEquals("en", AppLocale.resolve("system", listOf("zh-TW")))
+        assertEquals("en", AppLocale.resolve("system", listOf("zh-HK")))
+        assertEquals("ja", AppLocale.resolve("system", listOf("zh-TW", "ja-JP")))
+        assertEquals("zh", AppLocale.resolve("zh", listOf("zh-TW")))
+        assertEquals("en", AppLocale.normalize("zh-Hant"))
+        assertEquals("zh", AppLocale.normalize("zh-Hans"))
+        assertEquals("zh-Hans", AppLocale.systemTag("zh"))
     }
 
     @Test fun explicitPreferenceWinsOverSystem() {
         assertEquals("ar", AppLocale.resolve("ar", listOf("fr-FR")))
         assertEquals("tr", AppLocale.resolve("tr", listOf("ar-EG")))
         assertEquals("en", AppLocale.resolve("en", listOf("es-ES")))
+        assertEquals("de", AppLocale.resolve("de", listOf("ar-EG")))
+        assertEquals("hi", AppLocale.resolve("hi", listOf("fr-FR")))
     }
 
     @Test fun directionRtlOnlyForArabic() {
         assertTrue(AppLocale.isRtl("ar"))
-        for (code in listOf("en", "fr", "es", "tr")) assertFalse(code, AppLocale.isRtl(code))
+        for (code in L10n.SUPPORTED - "ar") assertFalse(code, AppLocale.isRtl(code))
         Lang.code = "ar"; assertTrue(Lang.rtl)
-        for (code in listOf("en", "fr", "es", "tr")) { Lang.code = code; assertFalse(code, Lang.rtl) }
+        for (code in L10n.SUPPORTED - "ar") { Lang.code = code; assertFalse(code, Lang.rtl) }
     }
 
     @Test fun serverCodeNeverArabicForNonArabic() {
-        for (code in listOf("en", "fr", "es", "tr")) { Lang.code = code; assertEquals("en", Lang.serverCode) }
+        for (code in L10n.SUPPORTED - "ar") { Lang.code = code; assertEquals("en", Lang.serverCode) }
         Lang.code = "ar"; assertEquals("ar", Lang.serverCode)
     }
 
@@ -84,7 +108,7 @@ class I18nTest {
         assertTrue("expected 1236 keys, got ${base.size}", base.size >= 1236)
         val placeholder = Regex("""%\d+\$[sd]|%[sd]""")
         for (code in L10n.SUPPORTED) {
-            val map = if (code == "en") base else strings("values-$code")
+            val map = if (code == "en") base else strings(if (code == "zh") "values-b+zh+Hans" else "values-$code")
             assertEquals("missing keys in $code", emptySet<String>(), base.keys - map.keys)
             assertEquals("extra keys in $code", emptySet<String>(), map.keys - base.keys)
             for ((key, value) in map) {
@@ -113,12 +137,13 @@ class I18nTest {
             val el = children.item(i) as? Element ?: continue
             if (el.tagName == "locale") names += el.getAttribute("android:name")
         }
-        assertEquals(L10n.SUPPORTED.toSet(), names.toSet())
+        val expected = L10n.SUPPORTED.map { if (it == "zh") "zh-Hans" else it }.toSet()
+        assertEquals(expected, names.toSet())
         assertEquals(L10n.SUPPORTED.size, names.size)
     }
 
     @Test fun locPickNeverShowsArabicInLtrLanguages() {
-        for (code in listOf("en", "fr", "es", "tr")) {
+        for (code in L10n.SUPPORTED - "ar") {
             Lang.code = code
             val s = Loc.pick("إلغاء", "Cancel")
             assertFalse("$code shows Arabic: $s", s.any { it in '\u0600'..'\u06FF' })

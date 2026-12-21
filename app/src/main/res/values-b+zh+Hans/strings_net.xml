@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ct_slow">耗时比平常长</string>
+    <string name="ct_stalled">90 秒内未收到回复。请重试。</string>
+    <string name="ct_stopped">回复已停止。</string>
+    <string name="ct_retry_btn">重试</string>
+    <string name="ct_net_timeout">服务器响应耗时太长。请重试。</string>
+    <string name="ct_net_error">无法连接。检查你的网络后重试。</string>
+    <string name="ct_sse_stalled">等待时连接断开。重试前检查结果。</string>
+</resources>

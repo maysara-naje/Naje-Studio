@@ -1364,12 +1364,17 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             SetDivider()
             SetRow(tr(R.string.lang_title), Icons.Outlined.Language, when (Lang.pref) {
                 "ar" -> "العربية"; "en" -> "English"; "fr" -> "Français"; "es" -> "Español"; "tr" -> "Türkçe"
+                "pt" -> "Português"; "de" -> "Deutsch"; "zh" -> "简体中文"; "ja" -> "日本語"; "hi" -> "हिन्दी"
                 else -> Loc.pick("لغة النظام", "System default") + " · " + when (Lang.code) {
-                    "ar" -> "العربية"; "fr" -> "Français"; "es" -> "Español"; "tr" -> "Türkçe"; else -> "English"
+                    "ar" -> "العربية"; "fr" -> "Français"; "es" -> "Español"; "tr" -> "Türkçe"
+                    "pt" -> "Português"; "de" -> "Deutsch"; "zh" -> "简体中文"; "ja" -> "日本語"; "hi" -> "हिन्दी"
+                    else -> "English"
                 }
             })
             WSeg(listOf("system" to Loc.pick("لغة النظام", "System default"), "ar" to "العربية", "en" to "English"), Lang.pref, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
-            WSeg(listOf("fr" to "Français", "es" to "Español", "tr" to "Türkçe"), Lang.pref, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
+            WSeg(listOf("fr" to "Français", "es" to "Español", "tr" to "Türkçe"), Lang.pref, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
+            WSeg(listOf("pt" to "Português", "de" to "Deutsch", "zh" to "简体中文"), Lang.pref, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
+            WSeg(listOf("ja" to "日本語", "hi" to "हिन्दी"), Lang.pref, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
             AppearanceSettingsRow(theme, setTheme, preview)
             SetDivider()
             FirstRunTipsSettingsRow()

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="route_card_build_title">Naje Build</string>
+  <string name="route_card_build_subtitle">लाइव पूर्वावलोकन और प्रकाशन के साथ अपनी साइट या ऐप बनाएँ</string>
+  <string name="route_card_build_action">Naje Build खोलें</string>
+  <string name="route_card_brand_title">Naje Brand</string>
+  <string name="route_card_brand_subtitle">लोगो, ब्रांड पहचान और विज्ञापन</string>
+  <string name="route_card_brand_action">Naje Brand खोलें</string>
+  <string name="route_card_imagine_title">Naje Imagine</string>
+  <string name="route_card_imagine_subtitle">उच्च-रिज़ॉल्यूशन छवियाँ बनाएँ और संपादित करें</string>
+  <string name="route_card_video_title">Naje Video</string>
+  <string name="route_card_video_subtitle">अपने प्रॉम्प्ट से वीडियो बनाएँ</string>
+  <string name="route_card_voice_title">Naje Voice</string>
+  <string name="route_card_voice_subtitle">अपने टेक्स्ट को प्राकृतिक ऑडियो में बदलें</string>
+  <string name="route_card_open">खोलें</string>
+  <string name="route_params_change">सेटिंग्स बदलें</string>
+  <string name="route_params_regenerate">इन सेटिंग्स के साथ फिर बनाएँ</string>
+  <string name="route_params_cancel">रद्द करें</string>
+  <string name="route_params_a11y_edit">निर्माण सेटिंग्स: %1$s। बदलने के लिए टैप करें</string>
+  <string name="route_params_a11y_readonly">निर्माण सेटिंग्स: %1$s</string>
+  <string name="route_chip_video">वीडियो</string>
+  <string name="route_chip_voice">आवाज़</string>
+  <string name="route_chip_two_voices">दो आवाज़ें</string>
+  <string name="route_chip_sec_unit">s</string>
+  <string name="route_chip_delivery_default">प्राकृतिक</string>
+  <string name="route_chip_delivery_conversational">बातचीत भरा</string>
+  <string name="route_chip_delivery_warm">गर्म</string>
+  <string name="route_chip_delivery_professional">पेशेवर</string>
+  <string name="route_chip_delivery_energetic">ऊर्जावान</string>
+  <string name="route_chip_delivery_storytelling">कहानी सुनाना</string>
+  <string name="route_chip_delivery_news">समाचार</string>
+  <string name="route_chip_delivery_calm">शांत</string>
+  <string name="route_chip_ultra_transparent">पारदर्शी</string>
+  <string name="route_chip_ultra_cutout">काटकर निकालें</string>
+  <string name="route_chip_ultra_upscale">अपस्केल</string>
+  <string name="route_chip_ultra_layers">परतें</string>
+  <string name="route_chip_ultra_svg">SVG</string>
+</resources>

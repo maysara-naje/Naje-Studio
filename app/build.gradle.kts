@@ -219,7 +219,7 @@ val checkVendorStrings by tasks.registering {
       RegexOption.IGNORE_CASE,
     )
     val allowedPlatformGoogleRe = Regex(
-      """(?:Google\s+Play|Google\s+Workspace|Google\s+Drive|Google\s+Docs|Google\s+Sheets|Google\s+Slides|Google\s+Forms|Google\s+Keep(?:/Note)?|Google\s+OAuth|Google\s+Connectors?|Google\s*/\s*Drive|Open\s+in\s+Google|Continue\s+with\s+Google|No\s+Google\s+account|Connect\s+your\s+Google\s+account|Continuar\s+con\s+Google|cuenta\s+de\s+Google|Continuer\s+avec\s+Google|compte\s+Google|Google\s+ile\s+devam\s+et|Google\s+hesab[ıi]|موصلات\s+Google|فتح\s+في\s+Google|حساب\s+Google|باستخدام\s+Google|مع\s+Google)""",
+      """(?:Google\s+Play|Google\s+Workspace|Google\s+Drive|Google\s+Docs|Google\s+Sheets|Google\s+Slides|Google\s+Forms|Google\s+Keep(?:/Note)?|Google\s+OAuth|Google\s+Connectors?|Google\s*/\s*Drive|Open\s+in\s+Google|Continue\s+with\s+Google|No\s+Google\s+account|Connect\s+your\s+Google\s+account|Continuar\s+con\s+Google|cuenta\s+de\s+Google|Continuer\s+avec\s+Google|compte\s+Google|Google\s+ile\s+devam\s+et|Google\s+hesab[ıi]|موصلات\s+Google|فتح\s+في\s+Google|حساب\s+Google|باستخدام\s+Google|مع\s+Google|Continuar\s+com\s+o\s+Google|conta\s+Google|Mit\s+Google\s+fortfahren|Google-Konto|Google-Play|使用\s*Google\s*继续|Google\s*账户|Google\s*で続ける|Google\s*アカウント|Google\s*से\s*जारी\s*रखें|Google\s*खाता)""",
       RegexOption.IGNORE_CASE,
     )
     val adminFileRe = Regex("""^Admin.*\.kt$""")
@@ -307,7 +307,14 @@ val checkVendorStrings by tasks.registering {
           if (name.startsWith("admin_")) continue
           when (el.tagName) {
             "string" -> {
-              val text = el.textContent.orEmpty()
+              // Ordinary words in their own language, not model names:
+              // Spanish "imagen"/"llama", French "flux".
+              val rawText = el.textContent.orEmpty()
+              val text = when (xmlFile.parentFile.name) {
+                "values-es" -> rawText.replace(Regex("(?i)\\b(?:imagen|llama)\\b"), "")
+                "values-fr" -> rawText.replace(Regex("(?i)\\bflux\\b"), "")
+                else -> rawText
+              }
               findBanned(text)?.let { hit ->
                 violations += "${xmlFile.parentFile.name}/${xmlFile.name} <string name=\"$name\">: banned vendor/model term '$hit'"
               }
@@ -426,7 +433,7 @@ val checkVendorStrings by tasks.registering {
 
 val checkI18nCoverage by tasks.registering(Exec::class) {
   group = "verification"
-  description = "Fails on missing i18n keys/placeholders/dictionary entries or uncovered Arabic UI literals (5 languages + system default)."
+  description = "Fails on missing i18n keys/placeholders/dictionary entries or uncovered Arabic UI literals (10 languages + system default)."
   workingDir = rootProject.projectDir
   commandLine("python3", "tools/i18n_coverage.py")
 }

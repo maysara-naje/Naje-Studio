@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="route_card_build_title">Naje Build</string>
+    <string name="route_card_build_subtitle">构建你的网站或应用，带实时预览和发布功能</string>
+    <string name="route_card_build_action">打开 Naje Build</string>
+
+    <string name="route_card_brand_title">Naje Brand</string>
+    <string name="route_card_brand_subtitle">标志、品牌形象与广告</string>
+    <string name="route_card_brand_action">打开 Naje Brand</string>
+
+    <string name="route_card_imagine_title">Naje Imagine</string>
+    <string name="route_card_imagine_subtitle">创建和编辑高分辨率图片</string>
+    <string name="route_card_video_title">Naje Video</string>
+    <string name="route_card_video_subtitle">根据你的提示词创建视频</string>
+    <string name="route_card_voice_title">Naje Voice</string>
+    <string name="route_card_voice_subtitle">将你的文本变成自然音频</string>
+    <string name="route_card_open">打开</string>
+
+    <string name="route_params_change">更改设置</string>
+    <string name="route_params_regenerate">用这些设置重新生成</string>
+    <string name="route_params_cancel">取消</string>
+    <string name="route_params_a11y_edit">生成设置：%1$s。点按更改</string>
+    <string name="route_params_a11y_readonly">生成设置：%1$s</string>
+
+    <string name="route_chip_video">视频</string>
+    <string name="route_chip_voice">语音</string>
+    <string name="route_chip_two_voices">两个语音</string>
+    <string name="route_chip_sec_unit">秒</string>
+
+    <string name="route_chip_delivery_default">自然</string>
+    <string name="route_chip_delivery_conversational">对话式</string>
+    <string name="route_chip_delivery_warm">温暖</string>
+    <string name="route_chip_delivery_professional">专业</string>
+    <string name="route_chip_delivery_energetic">充满活力</string>
+    <string name="route_chip_delivery_storytelling">讲故事</string>
+    <string name="route_chip_delivery_news">新闻</string>
+    <string name="route_chip_delivery_calm">平静</string>
+
+    <string name="route_chip_ultra_transparent">透明</string>
+    <string name="route_chip_ultra_cutout">抠图</string>
+    <string name="route_chip_ultra_upscale">放大</string>
+    <string name="route_chip_ultra_layers">图层</string>
+    <string name="route_chip_ultra_svg">SVG</string>
+</resources>

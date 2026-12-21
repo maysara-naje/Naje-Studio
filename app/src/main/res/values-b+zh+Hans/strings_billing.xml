@@ -1,0 +1,20 @@
+<resources>
+  <string name="bill_login">请先登录。</string>
+  <string name="bill_unavailable">目前无法连接到 Google Play。请稍后再试。</string>
+  <string name="bill_no_play">Google Play 在此设备或账户上不可用。打开 Play 商店，确保你已登录且为最新版本。</string>
+  <string name="bill_not_from_play">购买仅在应用从 Google Play 安装时有效。从商店安装后重试。</string>
+  <string name="bill_not_found">此套餐尚未在 Google Play 上激活。你未被收费；稍后再试。</string>
+  <string name="bill_network">连接出现问题。检查你的网络后重试。</string>
+  <string name="bill_code">无法开始购买（代码 %1$d）。你未被收费；请重试。</string>
+  <string name="bill_failed">购买未成功。你未被收费。</string>
+  <string name="bill_pending">付款待处理；完成后积分到账。</string>
+  <string name="bill_done">已添加 %1$d 积分 ✓</string>
+  <string name="bill_retry">已收到付款；我们正在自动完成积分添加。</string>
+  <string name="bill_no_billing">Google Play 不接受此账户付款。通常是 Play 账户国家/地区不支持应用内购买，或未设置付款方式。打开 Play → 账户 → 付款与订阅，检查国家/地区和付款方式。</string>
+  <string name="bill_dev_error">我们这边此套餐存在设置错误。你未被收费；我们正在修复。</string>
+  <string name="bill_old_play">你的 Play 商店太旧，无法进行此购买。更新 Play 商店后重试。</string>
+  <string name="bill_play_error">Google Play 返回错误。你未被收费；请稍后再试。</string>
+  <string name="bill_detail">Play 代码：%1$d</string>
+  <string name="bill_no_sheet">Google Play 付款面板未打开。你未被收费。打开 Play 商店，确保你已登录，然后重试。</string>
+  <string name="bill_no_activity">无法从此屏幕开始付款。关闭套餐，重新打开后重试。</string>
+</resources>

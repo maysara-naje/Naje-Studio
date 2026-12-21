@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="route_card_build_title">Naje Build</string>
+  <string name="route_card_build_subtitle">ライブプレビューと公開付きでサイトまたはアプリを構築</string>
+  <string name="route_card_build_action">Naje Build を開く</string>
+  <string name="route_card_brand_title">Naje Brand</string>
+  <string name="route_card_brand_subtitle">ロゴ、ブランドアイデンティティ、広告</string>
+  <string name="route_card_brand_action">Naje Brand を開く</string>
+  <string name="route_card_imagine_title">Naje Imagine</string>
+  <string name="route_card_imagine_subtitle">高解像度画像を作成・編集</string>
+  <string name="route_card_video_title">Naje Video</string>
+  <string name="route_card_video_subtitle">プロンプトから動画を作成</string>
+  <string name="route_card_voice_title">Naje Voice</string>
+  <string name="route_card_voice_subtitle">テキストを自然なオーディオに変える</string>
+  <string name="route_card_open">開く</string>
+  <string name="route_params_change">設定を変更</string>
+  <string name="route_params_regenerate">この設定で再生成</string>
+  <string name="route_params_cancel">キャンセル</string>
+  <string name="route_params_a11y_edit">生成設定：%1$s。タップして変更</string>
+  <string name="route_params_a11y_readonly">生成設定：%1$s</string>
+  <string name="route_chip_video">動画</string>
+  <string name="route_chip_voice">声</string>
+  <string name="route_chip_two_voices">2人の声</string>
+  <string name="route_chip_sec_unit">秒</string>
+  <string name="route_chip_delivery_default">自然</string>
+  <string name="route_chip_delivery_conversational">会話的</string>
+  <string name="route_chip_delivery_warm">温かい</string>
+  <string name="route_chip_delivery_professional">プロフェッショナル</string>
+  <string name="route_chip_delivery_energetic">エネルギッシュ</string>
+  <string name="route_chip_delivery_storytelling">ストーリーテリング</string>
+  <string name="route_chip_delivery_news">ニュース</string>
+  <string name="route_chip_delivery_calm">穏やか</string>
+  <string name="route_chip_ultra_transparent">透明</string>
+  <string name="route_chip_ultra_cutout">切り抜く</string>
+  <string name="route_chip_ultra_upscale">アップスケール</string>
+  <string name="route_chip_ultra_layers">レイヤー</string>
+  <string name="route_chip_ultra_svg">SVG</string>
+</resources>

@@ -6,7 +6,7 @@ Fails when:
   or Arabic UI text appears in an LTR language set;
 - locales_config.xml does not list exactly LANGUAGES;
 - an inline English source string (Loc.pick/helper/catalog pair) has no
-  fr/es/tr dictionary entry, or an Arabic-only Loc.ar string has no English
+  dictionary entry in any dictionary language, or an Arabic-only Loc.ar string has no English
   entry, or an English-only Loc.en string has no Arabic entry;
 - an Arabic literal in Kotlin is neither paired with English, nor in the
   Arabic dictionary, nor matched by tools/i18n_allowlist.txt (documented
@@ -23,8 +23,13 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LANGUAGES = ["ar", "en", "fr", "es", "tr"]
-DICT_LANGS = ["fr", "es", "tr"]  # languages served by generated dictionaries
+LANGUAGES = ["ar", "en", "fr", "es", "tr", "pt", "de", "zh", "ja", "hi"]
+# Resource folder / locales_config tag per code (zh = Simplified Chinese).
+FOLDERS = {c: f"values-{c}" for c in LANGUAGES}
+FOLDERS["zh"] = "values-b+zh+Hans"
+LOCALE_TAGS = {c: c for c in LANGUAGES}
+LOCALE_TAGS["zh"] = "zh-Hans"
+DICT_LANGS = ["fr", "es", "tr", "pt", "de", "zh", "ja", "hi"]  # dictionary languages
 AR = re.compile(r"[\u0600-\u06FF]")
 LIT = re.compile(r'"(?:\\.|[^"\\])*"')
 errors = []
@@ -58,7 +63,7 @@ def check_resources():
     base = load_strings("values")
     ph = lambda s: sorted(re.findall(r"%\d+\$[sd]|%[sd]", s))
     for code in LANGUAGES:
-        m = base if code == "en" else load_strings(f"values-{code}")
+        m = base if code == "en" else load_strings(FOLDERS[code])
         if set(base) - set(m):
             errors.append(f"{code}: missing keys {sorted(set(base)-set(m))[:10]}")
         if set(m) - set(base):
@@ -77,8 +82,9 @@ def check_locales_config():
     f = os.path.join(ROOT, "app/src/main/res/xml/locales_config.xml")
     names = [el.get("{http://schemas.android.com/apk/res/android}name")
              for el in ET.parse(f).getroot() if el.tag == "locale"]
-    if sorted(names) != sorted(LANGUAGES):
-        errors.append(f"locales_config {names} != {LANGUAGES}")
+    expected = sorted(LOCALE_TAGS[c] for c in LANGUAGES)
+    if sorted(names) != expected:
+        errors.append(f"locales_config {names} != {expected}")
     print(f"locales_config: {names}")
 
 
@@ -92,7 +98,8 @@ def dict_keys(map_name):
         t = open(f, encoding="utf-8").read()
         if map_name not in t:
             continue
-        for m in re.finditer(re.escape(map_name) + r"[^=]*=\s*mapOf\((.*?)\n\)", t, re.S):
+        # Chunked tables: private object <MAP>_C<n> { val map = mapOf(...) }
+        for m in re.finditer(re.escape(map_name) + r"_C\d+\s*\{\s*val map[^=]*=\s*mapOf\((.*?)\n\s*\)", t, re.S):
             for lit in re.finditer(r'("(?:\\.|[^"\\])*")\s+to\s+"', m.group(1)):
                 keys.add(unq(lit.group(1)))
     return keys

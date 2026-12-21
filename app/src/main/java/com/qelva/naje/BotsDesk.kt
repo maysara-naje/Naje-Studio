@@ -1022,6 +1022,11 @@ private fun SkillsDeskPanel(
         "fr" -> listOf("D", "L", "M", "M", "J", "V", "S")
         "es" -> listOf("D", "L", "M", "X", "J", "V", "S")
         "tr" -> listOf("P", "P", "S", "Ç", "P", "C", "C")
+        "pt" -> listOf("D", "S", "T", "Q", "Q", "S", "S")
+        "de" -> listOf("S", "M", "D", "M", "D", "F", "S")
+        "zh" -> listOf("日", "一", "二", "三", "四", "五", "六")
+        "ja" -> listOf("日", "月", "火", "水", "木", "金", "土")
+        "hi" -> listOf("र", "सो", "मं", "बु", "गु", "शु", "श")
         else -> listOf("S", "M", "T", "W", "T", "F", "S")
     }
 

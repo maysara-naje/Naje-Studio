@@ -2447,7 +2447,8 @@ fun EmptyChat(studio: Studio?, modifier: Modifier, pick: (String) -> Unit, previ
         // (self-checking; hides silently if /api/bots is unavailable).
         if (studio == null) {
             Spacer(Modifier.height(20.dp))
-            CreateAssistantCard(preview = preview)
+            // No assistant yet → «إنشاء مساعد» card; with an assistant → compact «اسأل <name>» pill.
+            AssistantHomeEntryCard(preview = preview)
         }
     }
 }

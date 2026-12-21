@@ -99,7 +99,7 @@ enum class BotChannelKind(val wire: String) {
     fun label(en: Boolean = Lang.en): String = when (this) {
         TELEGRAM -> if (en) "Telegram" else "تيليجرام"
         WHATSAPP -> if (en) "WhatsApp Business" else "واتساب للأعمال"
-        EMAIL -> if (en) "Bot Email" else "إيميل البوت"
+        EMAIL -> if (en) "Assistant Email" else "إيميل المساعد"
     }
 
     fun icon(): ImageVector = when (this) {
@@ -411,7 +411,7 @@ fun sampleBotIdentityLinkCode(): BotIdentityLinkCode = BotIdentityLinkCode(
     botUsername = "@NajePersonalBot",
     expiresAt = System.currentTimeMillis() + 600_000L,
     expiresInSeconds = 600,
-    instructionsAr = "أرسل هذا الكود لمرة واحدة داخل محادثتك مع البوت في تيليجرام لتأكيد هويتك.",
+    instructionsAr = "أرسل هذا الكود لمرة واحدة داخل محادثتك مع المساعد في تيليجرام لتأكيد هويتك.",
     instructionsEn = "Send this one-time code once to your Telegram bot to verify your identity.",
 )
 
@@ -1162,7 +1162,7 @@ fun BotChannelsEntryBanner(
                     text = if (qhActive) {
                         bc("تيليجرام · ساعات الهدوء نشطة الآن · مذكرة صوتية", "Telegram · Quiet hours active · Voice memo")
                     } else {
-                        bc("ربط تيليجرام، ساعات الهدوء، ومذكرات صوتية للبوت", "Link Telegram, quiet hours & bot voice memos")
+                        bc("ربط تيليجرام، ساعات الهدوء، ومذكرات صوتية للمساعد", "Link Telegram, quiet hours & assistant voice memos")
                     },
                     color = W.muted,
                     fontSize = 12.sp,
@@ -1877,13 +1877,13 @@ private fun BotTelegramSection(
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = bc("واتساب للأعمال وإيميل البوت", "WhatsApp Business & Bot Email"),
+                    text = bc("واتساب للأعمال وإيميل المساعد", "WhatsApp Business & Assistant Email"),
                     color = Ink,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                 )
                 Text(
-                    text = bc("قنوات إضافية قريباً ضمن نفس بوابة ناجي بوت.", "Additional channels coming soon on the same gateway."),
+                    text = bc("قنوات إضافية قريباً ضمن نفس بوابة مساعدك.", "Additional channels coming soon on the same gateway."),
                     color = W.muted,
                     fontSize = 11.sp,
                 )
@@ -1908,8 +1908,8 @@ private fun BotTelegramSection(
             text = {
                 Text(
                     bc(
-                        "سيتوقف البوت عن استقبال رسائل تيليجرام وسيتم حذف التوكن من الربط.",
-                        "Your bot will stop receiving Telegram messages and the link will be removed.",
+                        "سيتوقف المساعد عن استقبال رسائل تيليجرام وسيتم حذف التوكن من الربط.",
+                        "Your assistant will stop receiving Telegram messages and the link will be removed.",
                     ),
                 )
             },
@@ -2054,7 +2054,7 @@ fun BotTelegramSecureLinkCard(
             value = label,
             onValueChange = { label = it.take(48) },
             label = { Text(bc("اسم وصفي (اختياري)", "Label (optional)")) },
-            placeholder = { Text(bc("مثلاً: بوت عملي الشخصي", "e.g., My personal assistant"), color = W.muted) },
+            placeholder = { Text(bc("مثلاً: مساعد عملي الشخصي", "e.g., My personal assistant"), color = W.muted) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
@@ -2203,11 +2203,11 @@ fun BotIdentityLinkCodeCard(
         Text(
             text = if (Lang.en) {
                 linkCode.instructionsEn.ifBlank {
-                    "Send this one-time code to your Telegram bot to prove ownership. Messages from unlinked senders cannot run bot tools."
+                    "Send this one-time code to your Telegram bot to prove ownership. Messages from unlinked senders cannot run assistant tools."
                 }
             } else {
                 linkCode.instructionsAr.ifBlank {
-                    "أرسل هذا الكود مرة واحدة لبوتك في تيليجرام لإثبات ملكية الحساب. أي رسالة من حساب غير مربوط لن تشغّل أدوات البوت."
+                    "أرسل هذا الكود مرة واحدة لمساعدك في تيليجرام لإثبات ملكية الحساب. أي رسالة من حساب غير مربوط لن تشغّل أدوات المساعد."
                 }
             },
             color = W.muted,
@@ -2458,13 +2458,13 @@ fun BotNotificationSettingsContent(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                text = bc("فئات إشعارات ناجي بوت", "Naje Bot notification categories"),
+                text = bc("فئات إشعارات مساعدك", "Assistant notification categories"),
                 color = Ink,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = bc("اختر التنبيهات التي تريد استلامها لكل نوع نشاط.", "Choose which bot activity types can notify you."),
+                text = bc("اختر التنبيهات التي تريد استلامها لكل نوع نشاط.", "Choose which assistant activity types can notify you."),
                 color = W.muted,
                 fontSize = 12.sp,
             )
@@ -2837,7 +2837,7 @@ fun BotVoiceMemoContent(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = bc("سجّل مذكرة صوتية لناجي بوت", "Record a voice memo for Naje Bot"),
+                text = bc("سجّل مذكرة صوتية لمساعدك", "Record a voice memo for Assistant"),
                 color = Ink,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
@@ -2919,7 +2919,7 @@ fun BotVoiceMemoContent(
             Text(
                 text = when {
                     isRecording -> bc("جاري التسجيل… اضغط للإيقاف", "Recording… tap to stop")
-                    recordedMemo != null -> bc("التسجيل جاهز للمعاينة أو الإرسال للبوت", "Recording ready to preview or send")
+                    recordedMemo != null -> bc("التسجيل جاهز للمعاينة أو الإرسال للمساعد", "Recording ready to preview or send")
                     !hasMicPermission -> bc("سيطلب التطبيق استخدام الميكروفون عند البدء", "Will ask for microphone access when you start")
                     else -> bc("اضغط لبدء تسجيل مذكرة صوتية", "Tap to start recording a voice memo")
                 },
@@ -2929,8 +2929,8 @@ fun BotVoiceMemoContent(
 
             // Optional spoken TTS reply toggle (P09-07)
             BotNotifToggleRow(
-                title = bc("اطلب رداً صوتياً من البوت", "Request a spoken reply"),
-                subtitle = bc("قراءة رد البوت بصوت بشري طبيعي عند توفره", "Play back the bot's reply with natural voice when available"),
+                title = bc("اطلب رداً صوتياً من المساعد", "Request a spoken reply"),
+                subtitle = bc("قراءة رد المساعد بصوت بشري طبيعي عند توفره", "Play back the assistant's reply with natural voice when available"),
                 checked = wantAudioReply,
                 onCheckedChange = { wantAudioReply = it },
             )
@@ -2991,7 +2991,7 @@ fun BotVoiceMemoContent(
                         } else {
                             Icon(Icons.Outlined.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(bc("إرسال للبوت", "Send to bot"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(bc("إرسال للمساعد", "Send to assistant"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -3044,7 +3044,7 @@ fun BotVoiceMemoContent(
                     Spacer(Modifier.width(8.dp))
                     Text(
                         text = if (failed) bc("تعذّر تنفيذ المذكرة", "Voice memo failed")
-                        else bc("وصلت المذكرة الصوتية للبوت", "Voice memo received by bot"),
+                        else bc("وصلت المذكرة الصوتية للمساعد", "Voice memo received by assistant"),
                         color = Ink,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
@@ -3070,7 +3070,7 @@ fun BotVoiceMemoContent(
                             .background(W.emerald.copy(alpha = if (IsDark) 0.14f else 0.08f))
                             .padding(10.dp),
                     ) {
-                        Text(bc("رد ناجي بوت", "Naje Bot reply"), color = W.emerald, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(bc("رد مساعدك", "Assistant reply"), color = W.emerald, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(3.dp))
                         Text(res.replyText, color = Ink, fontSize = 13.sp, lineHeight = 19.sp)
                     }

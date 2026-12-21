@@ -45,8 +45,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 sealed class BotApiResult<out T> {
     data class Success<T>(val data: T) : BotApiResult<T>()
     data class ComingSoon(
-        val messageAr: String = "ميزة ناجي بوت قريباً على حسابك.",
-        val messageEn: String = "Naje Bot is coming soon to your account.",
+        val messageAr: String = "ميزة مساعدك قريباً على حسابك.",
+        val messageEn: String = "Your Assistant is coming soon to your account.",
         /** HTTP status that produced this state, when known (e.g. 404 route-missing vs 200 disabled payload). */
         val httpCode: Int? = null,
         /** Machine-readable cause: "missing" (route not mounted), "disabled" (flag/feature off), or null (unknown). */
@@ -75,8 +75,8 @@ sealed class BotStreamSignal {
     data class Event(val event: BotEvent) : BotStreamSignal()
     data class Reconnecting(val attempt: Int, val delayMs: Long, val lastEventId: String?) : BotStreamSignal()
     data class ComingSoon(
-        val messageAr: String = "بث أحداث ناجي بوت قريباً.",
-        val messageEn: String = "Naje Bot live stream is coming soon.",
+        val messageAr: String = "بث أحداث مساعدك قريباً.",
+        val messageEn: String = "Your Assistant live stream is coming soon.",
     ) : BotStreamSignal()
     data class Closed(val reason: String) : BotStreamSignal()
     data class Failure(val error: BotArabicError, val terminal: Boolean) : BotStreamSignal()
@@ -803,8 +803,8 @@ object BotApi {
         method: String,
         url: String,
         body: JSONObject? = null,
-        comingSoonAr: String = "ميزة ناجي بوت قريباً على حسابك.",
-        comingSoonEn: String = "Naje Bot is coming soon to your account.",
+        comingSoonAr: String = "ميزة مساعدك قريباً على حسابك.",
+        comingSoonEn: String = "Your Assistant is coming soon to your account.",
         client: OkHttpClient = http,
         acceptErrorJsonWhen: ((Int, JSONObject) -> Boolean)? = null,
         idempotencyKey: String? = null,
@@ -1029,7 +1029,7 @@ object BotApi {
             method = "GET",
             url = buildUrl("/api/bot/tasks", query),
             comingSoonAr = "شاشة المهام والطوابير قريباً على حسابك.",
-            comingSoonEn = "Bot Tasks & Queues screen is coming soon.",
+            comingSoonEn = "Assistant Tasks & Queues screen is coming soon.",
         ) { json -> parseBotTasksPage(json, requestedPage = clampedPage) }
     }
 
@@ -1717,7 +1717,7 @@ object BotApi {
             method = "GET",
             url = url,
             comingSoonAr = "شاشة «شو بتعرف عني» والذاكرة المصنّفة قريباً على حسابك.",
-            comingSoonEn = "Structured Bot Memory («What you know about me») is coming soon.",
+            comingSoonEn = "Structured Assistant Memory («What you know about me») is coming soon.",
         ) { json -> parseBotMemoryList(json) }
     }
 
@@ -2047,8 +2047,8 @@ object BotApi {
                     "limit" to clampedLimit.toString(),
                 ),
             ),
-            comingSoonAr = "كتالوج مهارات ناجي بوت قريباً على حسابك.",
-            comingSoonEn = "Naje Bot skills catalog is coming soon.",
+            comingSoonAr = "كتالوج مهارات مساعدك قريباً على حسابك.",
+            comingSoonEn = "Your Assistant skills catalog is coming soon.",
         ) { json -> parseBotSkillList(json) }
 
         if (primary !is BotApiResult.ComingSoon) return primary
@@ -2107,8 +2107,8 @@ object BotApi {
             return BotApiResult.Success(sorted)
         }
         return firstError ?: BotApiResult.ComingSoon(
-            messageAr = "كتالوج مهارات ناجي بوت قريباً على حسابك.",
-            messageEn = "Naje Bot skills catalog is coming soon.",
+            messageAr = "كتالوج مهارات مساعدك قريباً على حسابك.",
+            messageEn = "Your Assistant skills catalog is coming soon.",
         )
     }
 
@@ -2962,8 +2962,8 @@ object BotApi {
         return executeJson(
             method = "GET",
             url = url,
-            comingSoonAr = "موافقات ومسودات ناجي بوت قريباً على حسابك.",
-            comingSoonEn = "Naje Bot approvals & drafts are coming soon.",
+            comingSoonAr = "موافقات ومسودات مساعدك قريباً على حسابك.",
+            comingSoonEn = "Your Assistant approvals & drafts are coming soon.",
         ) { json -> parseBotApprovalList(json) }
     }
 
@@ -2977,8 +2977,8 @@ object BotApi {
         return executeJson(
             method = "GET",
             url = buildUrl("/api/bot/approvals/$safeId"),
-            comingSoonAr = "موافقات ومسودات ناجي بوت قريباً على حسابك.",
-            comingSoonEn = "Naje Bot approvals & drafts are coming soon.",
+            comingSoonAr = "موافقات ومسودات مساعدك قريباً على حسابك.",
+            comingSoonEn = "Your Assistant approvals & drafts are coming soon.",
         ) { json ->
             val obj = json.optJSONObject("approval") ?: json.optJSONObject("item") ?: json
             parseBotApprovalRequest(obj) ?: error("invalid_approval")
@@ -3027,8 +3027,8 @@ object BotApi {
     private suspend fun <T> executeMultipart(
         url: String,
         bodyBuilder: () -> MultipartBody,
-        comingSoonAr: String = "ميزة ناجي بوت قريباً على حسابك.",
-        comingSoonEn: String = "Naje Bot is coming soon to your account.",
+        comingSoonAr: String = "ميزة مساعدك قريباً على حسابك.",
+        comingSoonEn: String = "Your Assistant is coming soon to your account.",
         client: OkHttpClient = http,
         idempotencyKey: String? = null,
         parse: (JSONObject) -> T,
@@ -3157,8 +3157,8 @@ object BotApi {
     suspend fun listChannels(botId: String? = null): BotApiResult<List<BotChannelAccount>> = executeJson(
         method = "GET",
         url = buildUrl("/api/bot/channels", mapOf("botId" to botId?.trim()?.takeIf { it.isNotEmpty() })),
-        comingSoonAr = "ربط قنوات ناجي بوت قريباً على حسابك.",
-        comingSoonEn = "Naje Bot channel linking is coming soon to your account.",
+        comingSoonAr = "ربط قنوات مساعدك قريباً على حسابك.",
+        comingSoonEn = "Assistant channel linking is coming soon to your account.",
     ) { json -> parseBotChannelList(json) }
 
     /**
@@ -3401,8 +3401,8 @@ object BotApi {
                 }
                 .build()
         }
-        val comingSoonAr = "المذكرات الصوتية للبوت قريباً على حسابك."
-        val comingSoonEn = "Bot voice memos are coming soon to your account."
+        val comingSoonAr = "المذكرات الصوتية للمساعد قريباً على حسابك."
+        val comingSoonEn = "Assistant voice memos are coming soon to your account."
         // Documented contract first, then the alternate mounted voice routes; all multipart,
         // each attempt only fires when the previous route is not mounted (404/405/501).
         for (path in BotVoiceMemoRoutes.uploadPaths) {
@@ -3596,8 +3596,8 @@ object BotApi {
                     "botId" to botId?.trim()?.takeIf { it.isNotEmpty() },
                 ),
             ),
-            comingSoonAr = "شاشة استخدام ناجي بوت وتنبيهات الميزانية قريباً على حسابك.",
-            comingSoonEn = "Naje Bot usage and budget alerts are coming soon to your account.",
+            comingSoonAr = "شاشة استخدام مساعدك وتنبيهات الميزانية قريباً على حسابك.",
+            comingSoonEn = "Assistant usage and budget alerts are coming soon to your account.",
         ) { json -> parseBotUsageReport(json, fallbackRange = fallbackRange) }
     }
 
@@ -3606,16 +3606,16 @@ object BotApi {
         val primary = executeJson(
             method = "GET",
             url = buildUrl("/api/bot/plans"),
-            comingSoonAr = "جدول حدود ناجي بوت في الباقات قريباً على حسابك.",
-            comingSoonEn = "Naje Bot plan limits are coming soon to your account.",
+            comingSoonAr = "جدول حدود مساعدك في الباقات قريباً على حسابك.",
+            comingSoonEn = "Assistant plan limits are coming soon to your account.",
         ) { json -> parseBotPlansSnapshot(json) }
         if (primary !is BotApiResult.ComingSoon) return primary
 
         return executeJson(
             method = "GET",
             url = buildUrl("/api/bot/plan"),
-            comingSoonAr = "جدول حدود ناجي بوت في الباقات قريباً على حسابك.",
-            comingSoonEn = "Naje Bot plan limits are coming soon to your account.",
+            comingSoonAr = "جدول حدود مساعدك في الباقات قريباً على حسابك.",
+            comingSoonEn = "Assistant plan limits are coming soon to your account.",
         ) { json -> parseBotPlansSnapshot(json) }
     }
 

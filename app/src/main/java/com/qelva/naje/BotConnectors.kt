@@ -105,9 +105,9 @@ enum class BotToolPolicy(val wire: String) {
     }
 
     fun hint(en: Boolean = Lang.en): String = when (this) {
-        ALLOW -> if (en) "The bot uses this tool without asking." else "البوت بيستخدم الأداة بدون ما يسألك."
-        ASK -> if (en) "The bot asks you before every use." else "البوت بيسألك قبل كل استخدام."
-        DENY -> if (en) "The bot can never use this tool." else "البوت ما بيقدر يستخدم هالأداة أبداً."
+        ALLOW -> if (en) "The assistant uses this tool without asking." else "المساعد بيستخدم الأداة بدون ما يسألك."
+        ASK -> if (en) "The assistant asks you before every use." else "المساعد بيسألك قبل كل استخدام."
+        DENY -> if (en) "The assistant can never use this tool." else "المساعد ما بيقدر يستخدم هالأداة أبداً."
     }
 
     companion object {
@@ -1043,8 +1043,8 @@ fun BotConnectorsContent(
                 Text(text = bc("الموصّلات", "Connectors"), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text(
                     text = bc(
-                        "حساباتك كأدوات للبوت، بموافقتك وبصلاحيات واضحة",
-                        "Your accounts as bot tools — with your consent and clear permissions",
+                        "حساباتك كأدوات للمساعد، بموافقتك وبصلاحيات واضحة",
+                        "Your accounts as assistant tools — with your consent and clear permissions",
                     ),
                     color = W.muted,
                     fontSize = 12.sp,

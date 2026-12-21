@@ -30,7 +30,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -169,6 +171,10 @@ data class BotTask(
     val createdAt: Long = 0L,
     val insufficientJson: JSONObject? = null,
     val usageCharged: Double? = null,
+    /** D7 tapbacks on the user's goal message; empty on old tasks. */
+    val userReactions: List<MessageReaction> = emptyList(),
+    /** D7 tapbacks on the assistant's reply; empty on old tasks. */
+    val assistantReactions: List<MessageReaction> = emptyList(),
 )
 
 data class BotRoutine(
@@ -347,6 +353,7 @@ internal fun JSONObject.toBotTask(): BotTask {
         ?: usageObj?.optJSONObject("cost")?.optDouble("points")?.takeIf { !it.isNaN() }
         ?: optDouble("charged").takeIf { has("charged") && !isNull("charged") && !it.isNaN() }
         ?: optDouble("points").takeIf { has("points") && !isNull("points") && !it.isNaN() }
+    val (userReactions, assistantReactions) = parseTaskReactions(this)
     return BotTask(
         id = optString("id"),
         goal = optString("goal"),
@@ -360,6 +367,8 @@ internal fun JSONObject.toBotTask(): BotTask {
         createdAt = optLong("createdAt", 0L),
         insufficientJson = optJSONObject("insufficient"),
         usageCharged = charged,
+        userReactions = userReactions,
+        assistantReactions = assistantReactions,
     )
 }
 
@@ -1857,6 +1866,51 @@ private fun BotChat(
         }
     }
 
+    // D7 tapbacks: optimistic toggle, server sync, rollback on failure.
+    // A missing B4 route (404/405/501) disables picking silently for the
+    // session; preview stays local-only like the other preview actions.
+    val reactionsEnabled = AssistantReactionsAvailability.available
+    fun toggleReaction(task: BotTask, target: ReactionTarget, emoji: String) {
+        if (task.id.startsWith("local_")) return
+        val current = if (target == ReactionTarget.USER) task.userReactions else task.assistantReactions
+        val toggle = optimisticToggle(current, emoji)
+        fun apply(reactions: List<MessageReaction>, onlyIfOptimistic: Boolean = false) {
+            tasks = tasks.map { x ->
+                if (x.id != task.id) {
+                    x
+                } else {
+                    val now = if (target == ReactionTarget.USER) x.userReactions else x.assistantReactions
+                    val next = if (onlyIfOptimistic) rollbackToggle(now, toggle) else reactions
+                    if (target == ReactionTarget.USER) x.copy(userReactions = next)
+                    else x.copy(assistantReactions = next)
+                }
+            }
+        }
+        apply(toggle.optimistic)
+        if (preview) return
+        if (!AssistantReactionsAvailability.available) {
+            apply(toggle.previous)
+            return
+        }
+        scope.launch {
+            when (val result = BotApi.toggleTaskReaction(bot.id, task.id, target, emoji)) {
+                is BotApiResult.Success -> result.data?.let { apply(it) }
+                is BotApiResult.ComingSoon -> {
+                    // Route not mounted yet: undo quietly, stop offering it.
+                    apply(toggle.previous, onlyIfOptimistic = true)
+                    // 404/405/501 (route missing) or an explicit disabled
+                    // payload: either way stop offering a picker that
+                    // cannot save, silently, for this session.
+                    AssistantReactionsAvailability.markUnavailable()
+                }
+                is BotApiResult.Error -> {
+                    apply(toggle.previous, onlyIfOptimistic = true)
+                    err = b("ما قدرنا نحفظ التفاعل.", "Couldn’t save the reaction.")
+                }
+            }
+        }
+    }
+
     fun copyLatestNote() {
         val text = tasks.firstNotNullOfOrNull { t ->
             if (t.status == "completed") humanNote(t.note.ifBlank { t.summary }).takeIf { it.isNotBlank() } else null
@@ -2018,6 +2072,8 @@ private fun BotChat(
                                     scope.launch { runCatching { Bots.cancel(bot.id, t.id) }.onFailure { err = it.message } }
                                 }
                             },
+                            reactionsEnabled = reactionsEnabled && !t.id.startsWith("local_"),
+                            onToggleReaction = { target, emoji -> toggleReaction(t, target, emoji) },
                             onRetry = { send(t.goal) },
                             onEdit = { input = t.goal },
                             onSaveSkill = {
@@ -2227,6 +2283,7 @@ internal fun BotRtlComposer(
 
 // ── G10-019 / G10-023: BotTaskTurn ──────────────────────────────────────────
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BotTaskTurn(
     bot: Bot,
@@ -2239,10 +2296,14 @@ private fun BotTaskTurn(
     onRetry: () -> Unit,
     onEdit: () -> Unit,
     onSaveSkill: () -> Unit,
+    reactionsEnabled: Boolean = false,
+    onToggleReaction: (ReactionTarget, String) -> Unit = { _, _ -> },
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var copiedReply by remember(task.id) { mutableStateOf(false) }
+    var pickerUser by remember(task.id) { mutableStateOf(false) }
+    var pickerAssistant by remember(task.id) { mutableStateOf(false) }
     var showShot by remember(task.id) { mutableStateOf(false) }
     val shotBitmap = remember(task.shot) { if (task.shot.isNotBlank()) decodeBase64Bitmap(task.shot) else null }
 
@@ -2260,10 +2321,28 @@ private fun BotTaskTurn(
                     .widthIn(max = 312.dp)
                     .clip(RoundedCornerShape(22.dp))
                     .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
-                    .clickable { userBar = !userBar }
+                    .combinedClickable(
+                        onClick = { userBar = !userBar },
+                        onLongClick = { if (reactionsEnabled) pickerUser = !pickerUser },
+                    )
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 Text(task.goal, color = W.ink, fontSize = 15.sp, lineHeight = 28.sp)
+            }
+            if (task.userReactions.isNotEmpty()) {
+                ReactionPills(
+                    reactions = task.userReactions,
+                    enabled = reactionsEnabled,
+                    onToggle = { onToggleReaction(ReactionTarget.USER, it) },
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+            }
+            if (pickerUser && reactionsEnabled) {
+                ReactionPickerRow(
+                    reactions = task.userReactions,
+                    onPick = { pickerUser = false; onToggleReaction(ReactionTarget.USER, it) },
+                    modifier = Modifier.padding(top = 6.dp),
+                )
             }
             androidx.compose.animation.AnimatedVisibility(userBar || PreviewFlags.sub == "bot-user-bar") {
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -2274,6 +2353,7 @@ private fun BotTaskTurn(
                                 .clickable { go(); userBar = false }.semantics { contentDescription = l },
                             contentAlignment = Alignment.Center,
                         ) { Icon(ic, l, Modifier.size(16.dp), tint = W.ink) }
+                    if (reactionsEnabled) act(LuThumbsUp, b("تفاعل", "React")) { pickerUser = !pickerUser }
                     if (userStop) act(LuSquare, b("إيقاف", "Stop"), onCancel)
                     if (userRetry) act(Icons.Outlined.Refresh, b("إعادة", "Retry"), onRetry)
                     if (isLatest && !userStop) act(LuPencil, b("تعديل", "Edit"), onEdit)
@@ -2357,9 +2437,12 @@ private fun BotTaskTurn(
                             .clip(BlackBubbleShape)
                             .background(BlackBubbleBg)
                             .then(if (IsDark) Modifier.border(1.dp, BlackBubbleDarkBorder, BlackBubbleShape) else Modifier)
-                            .clickable {
-                                if (activeBar != null) activeBar.value = if (activeBar.value == task.id) null else task.id
-                            }
+                            .combinedClickable(
+                                onClick = {
+                                    if (activeBar != null) activeBar.value = if (activeBar.value == task.id) null else task.id
+                                },
+                                onLongClick = { if (reactionsEnabled) pickerAssistant = !pickerAssistant },
+                            )
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
                         CompositionLocalProvider(LocalOnDarkBubble provides true, LocalReply provides onSendClarification) {
@@ -2369,9 +2452,23 @@ private fun BotTaskTurn(
                             InkCaret(blinking = !LocalStill.current)
                         }
                     }
+                    if (task.assistantReactions.isNotEmpty()) {
+                        ReactionPills(
+                            reactions = task.assistantReactions,
+                            enabled = reactionsEnabled,
+                            onToggle = { onToggleReaction(ReactionTarget.ASSISTANT, it) },
+                        )
+                    }
+                    if (pickerAssistant && reactionsEnabled) {
+                        ReactionPickerRow(
+                            reactions = task.assistantReactions,
+                            onPick = { pickerAssistant = false; onToggleReaction(ReactionTarget.ASSISTANT, it) },
+                        )
+                    }
                     // Action bar (229): under the bubble, outside it, shown only after a tap.
                     if (task.status != "running") {
                         val extraActions = buildList {
+                            if (reactionsEnabled) add(Triple(LuThumbsUp, b("تفاعل", "React")) { pickerAssistant = !pickerAssistant })
                             if (showRetry) add(Triple(Icons.Outlined.Refresh, b("إعادة", "Retry"), onRetry))
                             if (isLatest) add(Triple(LuPencil, b("تعديل", "Edit"), onEdit))
                             if (showSkill) add(Triple(LuSparkles, b("حفظ كمهارة", "Save as skill"), onSaveSkill))

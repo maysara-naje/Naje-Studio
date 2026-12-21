@@ -124,6 +124,9 @@ internal fun botTaskVisualKey(t: BotTask): String =
         t.permission?.intent.orEmpty(),
         t.usageCharged?.toString().orEmpty(),
         t.links.size.toString(),
+        // D7: reaction changes must refresh the thread on poll.
+        t.userReactions.joinToString(",") { "${it.emoji}:${it.count}:${it.mine}" },
+        t.assistantReactions.joinToString(",") { "${it.emoji}:${it.count}:${it.mine}" },
     ).joinToString("\u001f")
 
 internal fun botTasksUnchanged(a: List<BotTask>, b: List<BotTask>): Boolean {

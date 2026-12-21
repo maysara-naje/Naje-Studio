@@ -1048,7 +1048,7 @@ fun BotComputerControlsContent(
                     status = status.copy(held = res.data.held)
                     onHoldChanged?.invoke(res.data.held)
                     successNotice = res.data.messageAr ?: if (res.data.held) {
-                        bc("الشاشة معك الآن — البوت واقف ومستنيك.", "You're in control — the bot is paused waiting for you.")
+                        bc("الشاشة معك الآن — المساعد واقف ومستنيك.", "You're in control — the assistant is paused waiting for you.")
                     } else {
                         bc("رجّعت السيطرة لناجي ليكمّل شغله.", "Control returned to Naje to continue.")
                     }
@@ -1381,9 +1381,9 @@ fun BotComputerControlsContent(
                     )
                     Text(
                         text = if (isHeld) {
-                            bc("الشاشة معك الآن — أي أداة متصفح بتستناك.", "You hold the screen — bot browser tools are paused.")
+                            bc("الشاشة معك الآن — أي أداة متصفح بتستناك.", "You hold the screen — assistant browser tools are paused.")
                         } else {
-                            bc("البوت شغّال — اضغط «أنا بتحكم» لتمسك الشاشة بنفسك.", "Bot can act — tap 'I'm in control' to take over.")
+                            bc("المساعد شغّال — اضغط «أنا بتحكم» لتمسك الشاشة بنفسك.", "Assistant can act — tap 'I'm in control' to take over.")
                         },
                         color = W.muted,
                         fontSize = 12.sp,

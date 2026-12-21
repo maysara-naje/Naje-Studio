@@ -169,7 +169,7 @@ enum class BotUsageBreakdownTab {
 
     fun label(en: Boolean = Lang.en): String = when (this) {
         BY_DAY -> if (en) "By day" else "حسب اليوم"
-        BY_BOT -> if (en) "By bot" else "حسب البوت"
+        BY_BOT -> if (en) "By assistant" else "حسب المساعد"
         BY_FEATURE -> if (en) "By feature" else "حسب الميزة"
     }
 }
@@ -258,31 +258,31 @@ data class BotUsageAlertState(
             // server explicitly set softStopped — never invent it from the threshold.
             BotBudgetAlertLevel.LIMIT_100 -> if (softStopped) {
                 if (en) {
-                    "You've reached 100% of your bot plan budget. Soft stop is active — upgrade your plan to keep running."
+                    "You've reached 100% of your assistant plan budget. Soft stop is active — upgrade your plan to keep running."
                 } else {
-                    "وصلت إلى ١٠٠٪ من حد باقة البوت. تم تفعيل الإيقاف المؤقت — يمكنك الترقية للمتابعة فوراً."
+                    "وصلت إلى ١٠٠٪ من حد باقة المساعد. تم تفعيل الإيقاف المؤقت — يمكنك الترقية للمتابعة فوراً."
                 }
             } else {
                 if (en) {
-                    "You've reached 100% of your bot plan budget for this period."
+                    "You've reached 100% of your assistant plan budget for this period."
                 } else {
-                    "وصلت إلى ١٠٠٪ من حد باقة البوت لهذه الفترة."
+                    "وصلت إلى ١٠٠٪ من حد باقة المساعد لهذه الفترة."
                 }
             }
             BotBudgetAlertLevel.WARN_80 -> if (en) {
-                "You've used 80% of your bot plan budget for this period."
+                "You've used 80% of your assistant plan budget for this period."
             } else {
-                "استخدمت ٨٠٪ من حد باقة البوت لهذه الفترة."
+                "استخدمت ٨٠٪ من حد باقة المساعد لهذه الفترة."
             }
             BotBudgetAlertLevel.WARN_50 -> if (en) {
-                "You've passed 50% of your bot plan budget for this period."
+                "You've passed 50% of your assistant plan budget for this period."
             } else {
-                "تجاوزت ٥٠٪ من حد باقة البوت لهذه الفترة."
+                "تجاوزت ٥٠٪ من حد باقة المساعد لهذه الفترة."
             }
             BotBudgetAlertLevel.OK -> if (en) {
-                "Bot usage is within normal limits. Alerts trigger automatically at 50%, 80%, and 100%."
+                "Assistant usage is within normal limits. Alerts trigger automatically at 50%, 80%, and 100%."
             } else {
-                "استخدام البوت ضمن الحدود الطبيعية. تصلك تنبيهات تلقائياً عند ٥٠٪ و٨٠٪ و١٠٠٪."
+                "استخدام المساعد ضمن الحدود الطبيعية. تصلك تنبيهات تلقائياً عند ٥٠٪ و٨٠٪ و١٠٠٪."
             }
         }
     }
@@ -290,7 +290,7 @@ data class BotUsageAlertState(
     fun upgradeMessage(en: Boolean = Lang.en): String {
         val explicit = if (en) upgradeMessageEn.ifBlank { upgradeMessageAr } else upgradeMessageAr.ifBlank { upgradeMessageEn }
         if (explicit.isNotBlank()) return explicit
-        return if (en) "Upgrade your plan for higher bot limits." else "رقِّ باقتك للحصول على حدود أعلى لبوتات ناجي."
+        return if (en) "Upgrade your plan for higher assistant limits." else "رقِّ باقتك للحصول على حدود أعلى لمساعدين ناجي."
     }
 }
 
@@ -579,7 +579,7 @@ fun localizedBotFeatureLabel(key: String, en: Boolean = Lang.en): String {
         norm.startsWith("connector") || norm == "mcp" ->
             if (en) "Connectors" else "الموصّلات"
         norm.startsWith("memory") ->
-            if (en) "Bot memory" else "الذاكرة"
+            if (en) "Assistant memory" else "الذاكرة"
         norm.startsWith("page") || norm == "canvas" || norm.startsWith("artifact") ->
             if (en) "Pages & Artifacts" else "الصفحات والـ Artifacts"
         norm.startsWith("voice") || norm == "audio" || norm == "tts" || norm == "stt" ->
@@ -1510,8 +1510,8 @@ fun BotPlanLimitsCard(
                 currentPlanId = null,
                 tiers = emptyList(),
                 configured = false,
-                noteAr = "تُحمَّل حدود البوت مباشرة من الخادم حسب باقتك.",
-                noteEn = "Bot plan limits are loaded directly from the server for your account.",
+                noteAr = "تُحمَّل حدود المساعد مباشرة من الخادم حسب باقتك.",
+                noteEn = "Assistant plan limits are loaded directly from the server for your account.",
             )
             loading = false
         } else {
@@ -1545,7 +1545,7 @@ fun BotPlanLimitsCard(
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = bu("حدود ناجي بوت في الباقات", "Naje Bot Plan Limits"),
+                    text = bu("حدود مساعدك في الباقات", "Assistant Plan Limits"),
                     color = Ink,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
@@ -1656,7 +1656,7 @@ fun BotPlanLimitsCard(
 
                 if (selectedTier == null) {
                     val note = (if (en) snap.noteEn else snap.noteAr)?.takeIf { it.isNotBlank() }
-                        ?: bu("لا توجد حدود مهيّأة على الخادم حالياً.", "No bot plan limits configured on the server yet.")
+                        ?: bu("لا توجد حدود مهيّأة على الخادم حالياً.", "No assistant plan limits configured on the server yet.")
                     Text(note, color = W.muted, fontSize = 12.5.sp, lineHeight = 18.sp)
                 } else {
                     // Tier header row (only show priceLabel if server explicitly sent it — never invent prices)
@@ -1712,7 +1712,7 @@ fun BotPlanLimitsCard(
                         )
                         BotPlanLimitMetricRow(
                             icon = Icons.Outlined.AutoAwesome,
-                            label = bu("عدد البوتات", "Bots"),
+                            label = bu("عدد المساعدين", "Bots"),
                             valueText = when {
                                 "maxBots" in lim.unlimitedKeys -> unlimited
                                 lim.maxBots != null -> lim.maxBots.toString()
@@ -2072,7 +2072,7 @@ fun BotUsageEntryBanner(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    text = bu("استخدام البوت والحدود", "Bot usage & limits"),
+                    text = bu("استخدام المساعد والحدود", "Assistant usage & limits"),
                     color = Ink,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -2093,7 +2093,7 @@ fun BotUsageEntryBanner(
                 }
             }
             Text(
-                text = bu("حسب اليوم والبوت والميزة + تنبيهات الميزانية", "By day, bot & feature + budget alerts"),
+                text = bu("حسب اليوم والمساعد والميزة + تنبيهات الميزانية", "By day, assistant & feature + budget alerts"),
                 color = W.muted,
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -2216,13 +2216,13 @@ fun BotUsageScreenContent(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = bu("استخدام ناجي بوت", "Naje Bot Usage"),
+                    text = bu("استخدام مساعدك", "Assistant Usage"),
                     color = Ink,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = bu("عدّاد يومي وحسب البوت والميزة مع تنبيهات الميزانية", "Per day, bot & feature with budget alerts"),
+                    text = bu("عدّاد يومي وحسب المساعد والميزة مع تنبيهات الميزانية", "Per day, assistant & feature with budget alerts"),
                     color = W.muted,
                     fontSize = 12.sp,
                     maxLines = 1,
@@ -2510,7 +2510,7 @@ private fun BotUsageByDaySection(rows: List<BotUsageDayRow>) {
 private fun BotUsageByBotSection(rows: List<BotUsageBotRow>) {
     val en = Lang.en
     if (rows.isEmpty()) {
-        BotUsageEmptyCard(bu("لا يوجد استهلاك مسجّل لكل بوت بعد.", "No per-bot usage recorded yet."))
+        BotUsageEmptyCard(bu("لا يوجد استهلاك مسجّل لكل مساعد بعد.", "No per-assistant usage recorded yet."))
         return
     }
     val maxVal = rows.maxOfOrNull { max(it.points, max(it.computerMinutes, it.toolCalls.toDouble())) }?.coerceAtLeast(1.0) ?: 1.0

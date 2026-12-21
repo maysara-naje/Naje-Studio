@@ -481,9 +481,9 @@ fun BotComingSoonCard(
         Spacer(Modifier.height(4.dp))
         Text(
             text = if (Lang.en) {
-                sanitizeBotCopy(messageEn).ifBlank { "Naje Bot live tasks are rolling out gradually and will appear here soon." }
+                sanitizeBotCopy(messageEn).ifBlank { "Your Assistant live tasks are rolling out gradually and will appear here soon." }
             } else {
-                sanitizeBotCopy(messageAr).ifBlank { "مهام ناجي بوت المباشرة قريباً، ورح تتفعّل على حسابك فور جاهزيتها." }
+                sanitizeBotCopy(messageAr).ifBlank { "مهام مساعدك المباشرة قريباً، ورح تتفعّل على حسابك فور جاهزيتها." }
             },
             color = W.muted,
             fontSize = 13.sp,
@@ -674,13 +674,13 @@ fun BotBetaSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = bt("ناجي بوت (تجريبي)", "Naje Bot (Beta)"),
+                        text = bt("مساعدك (تجريبي)", "Assistant (Beta)"),
                         color = Ink,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = bt("متابعة مهام البوت وبث الأحداث المباشر", "Live bot tasks & event stream"),
+                        text = bt("متابعة مهام المساعد وبث الأحداث المباشر", "Live assistant tasks & event stream"),
                         color = W.muted,
                         fontSize = 12.sp,
                     )
@@ -923,7 +923,7 @@ fun BotBetaSheet(
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = bt("أي مهمة يبدأها ناجي بوت بتظهر هنا لحظة بلحظة.", "Any task started by Naje Bot will appear here live."),
+                            text = bt("أي مهمة يبدأها مساعدك بتظهر هنا لحظة بلحظة.", "Any task started by Assistant will appear here live."),
                             color = W.muted,
                             fontSize = 12.sp,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,

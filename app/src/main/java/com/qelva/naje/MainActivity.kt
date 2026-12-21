@@ -259,6 +259,15 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     var signedIn by remember { mutableStateOf(true) }; LaunchedEffect(signedIn) { if (!signedIn) onSignedOut() }
     remember { if (preview && a.screen == "temp") TempChat.on = true }
     val ctxApp = LocalContext.current
+    val signOutScope = rememberCoroutineScope()
+    // One sign-out path, shared by account settings and assistant settings (D6).
+    fun signOut() {
+        val uid = Backend.uid
+        signOutScope.launch {
+            if (!preview && uid != null) runCatching { Push.unregister(uid) }
+            SessionCleanup.clearAll(ctxApp); BuildProjects.clear(); signedIn = false
+        }
+    }
     val snap = remember {
         if (!preview && a.screen == null && a.studio == null && a.chatType == null && DeepLink.pending.value == null) LastChat.restore(ctxApp)
         else null
@@ -482,7 +491,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         OfflineStrip(preview, forced = if (preview && a.screen == "offline") true else null)
         UpdateBanner(preview)
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
-        botOpen?.let { (bt, v) -> if (v == "list") { AssistantEntryGate(preview, onOpen = { b2 -> BotListNav.back = false; botOpen = b2 to "chat" }, onNew = { BotListNav.back = false; botOpen = null to "new" }, onFallback = { botOpen = null to "all" }); return@Column }; if (v == "all") { BotsListScreen(preview, onClose = { botOpen = null }, onOpen = { b2 -> BotListNav.back = true; botOpen = b2 to "chat" }, onNew = { BotListNav.back = false; botOpen = null to "new" }); return@Column }; key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = if (BotListNav.back) null to "list" else null } }; return@Column }
+        botOpen?.let { (bt, v) -> if (v == "list") { AssistantEntryGate(preview, onOpen = { b2 -> BotListNav.back = false; botOpen = b2 to "chat" }, onNew = { BotListNav.back = false; botOpen = null to "new" }, onFallback = { botOpen = null to "all" }); return@Column }; if (v == "all") { BotsListScreen(preview, onClose = { botOpen = null }, onOpen = { b2 -> BotListNav.back = true; botOpen = b2 to "chat" }, onNew = { BotListNav.back = false; botOpen = null to "new" }); return@Column }; key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat", theme = theme, setTheme = setTheme, onSignOut = { signOut() }) { botOpen = if (BotListNav.back) null to "list" else null } }; return@Column }
         if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, currentType = chatType, onNotif = { notif = true }, onNewChat = { t -> newChat(t) })
         WideLayout.WideColumn(Modifier.weight(1f), enabled = tab == Tab.Chat && studio == null) {
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = {
@@ -510,13 +519,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                         else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st, onChatId = { id -> liveChatId = id }, wasRestored = oc?.first != null && oc.first == restoredChatId) }
                     t == Tab.Studios -> StudiosHub { promoteLiveIfNeeded(); studioId = it.id }
                     t == Tab.Files -> GalleryScreen(preview)
-                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") {
-                        val uid = Backend.uid
-                        scope.launch {
-                            if (!preview && uid != null) runCatching { Push.unregister(uid) }
-                            SessionCleanup.clearAll(ctxApp); BuildProjects.clear(); signedIn = false
-                        }
-                    }
+                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") { signOut() }
                 }
             }
         }
@@ -1198,7 +1201,21 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     Column(Modifier.fillMaxSize().verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
         if (!focusCredits && !focusStore) {
             SettingsIdentity(preview)
-            if (!preview || PreviewFlags.sub == "telegram") NajeTelegramLinkCard(preview)
+            // D10: Telegram linking lives in Assistant Channels only. This
+            // general entry redirects there; already-linked users keep the
+            // same link flow (nothing is unlinked or hidden from them).
+            if (telegramEntryDecision(TelegramEntrySurface.GENERAL_APP_SETTINGS) ==
+                TelegramEntryDecision.REDIRECT_TO_ASSISTANT_CHANNELS
+            ) {
+                SetCard {
+                    SetRow(
+                        if (Lang.en) "Assistant channels" else "قنوات المساعد",
+                        Icons.Outlined.Send,
+                        if (Lang.en) "Telegram linking moved to your assistant's channels"
+                        else "ربط تيليجرام صار داخل قنوات مساعدك",
+                    ) { botChannelsOpen = true }
+                }
+            }
         }
         SetLabel(tr(R.string.s_3a5dee6a))
         SetCard(Modifier.padding(18.dp)) {
@@ -1336,7 +1353,9 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     if (botConnectorsOpen && BotFeatureFlags.connectorsEnabled) BotConnectorsScreenSheet(preview) { botConnectorsOpen = false }
     if (botVaultOpen && BotFeatureFlags.vaultEnabled) BotVaultScreenSheet(preview) { botVaultOpen = false }
     if (botApprovalsOpen && BotFeatureFlags.approvalsEnabled) BotApprovalsScreenSheet(preview) { botApprovalsOpen = false }
-    if (botChannelsOpen && BotFeatureFlags.channelsHubEnabled) BotChannelsScreenSheet(preview) { botChannelsOpen = false }
+    // D10 redirect target: reachable even if the hub flag is off, so linked
+    // users are never stranded; the sheet itself degrades to «قريباً».
+    if (botChannelsOpen) AssistantChannelsDestination(preview, bot = null) { botChannelsOpen = false }
     if (botPagesOpen && BotFeatureFlags.pagesHubEnabled) BotPagesLibrarySheet(preview) { botPagesOpen = false }
     if (botUsageOpen && BotFeatureFlags.billingHubEnabled) BotUsageScreenSheet(preview) { botUsageOpen = false }
     if (usageOpen && UserFlags.metered) UsageHistorySheet(preview) { usageOpen = false }

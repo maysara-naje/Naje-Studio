@@ -3684,4 +3684,111 @@ object BotApi {
             comingSoonEn = comingSoonEn,
         ) { json -> parseLeave(json) }
     }
+
+    // ── Proactive assistant messages (D6, server contract naje-qv #118) ──────
+
+    /**
+     * `GET /api/bots/:id/proactive` — morning/evening/updates toggles for one
+     * assistant. A missing route degrades to [BotApiResult.ComingSoon] so the
+     * settings toggles disable gracefully instead of crashing or faking state.
+     */
+    suspend fun getProactiveSettings(botId: String): BotApiResult<AssistantProactiveSettings> {
+        val cleanId = botId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        return executeJson(
+            method = "GET",
+            url = buildUrl("/api/bots/$safeId/proactive"),
+            comingSoonAr = "الرسائل الاستباقية قريباً على حسابك.",
+            comingSoonEn = "Proactive messages are coming soon to your account.",
+        ) { json -> parseAssistantProactiveSettings(json) }
+    }
+
+    /**
+     * `PUT /api/bots/:id/proactive` with the full settings body; on 405 only,
+     * falls back to `PATCH` with just the changed fields. Any other
+     * ComingSoon/error is returned as-is — never a second write attempt.
+     */
+    suspend fun updateProactiveSettings(
+        botId: String,
+        before: AssistantProactiveSettings,
+        after: AssistantProactiveSettings,
+    ): BotApiResult<AssistantProactiveSettings> {
+        val cleanId = botId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val comingSoonAr = "الرسائل الاستباقية قريباً على حسابك."
+        val comingSoonEn = "Proactive messages are coming soon to your account."
+        val primary = executeJson(
+            method = "PUT",
+            url = buildUrl("/api/bots/$safeId/proactive"),
+            body = buildAssistantProactivePayload(after),
+            comingSoonAr = comingSoonAr,
+            comingSoonEn = comingSoonEn,
+        ) { json -> parseAssistantProactiveSettings(json, fallback = after) }
+        if (primary !is BotApiResult.ComingSoon || !primary.isMethodNotAllowed()) return primary
+        return executeJson(
+            method = "PATCH",
+            url = buildUrl("/api/bots/$safeId/proactive"),
+            body = buildAssistantProactivePatch(before, after),
+            comingSoonAr = comingSoonAr,
+            comingSoonEn = comingSoonEn,
+        ) { json -> parseAssistantProactiveSettings(json, fallback = after) }
+    }
+
+    /**
+     * `PUT /api/bot/vault/items/:id` (PATCH fallback on 405 only) — edits an
+     * existing vault item (D6 vault restyle). Same strictness as create: the
+     * updated item is only surfaced from a parsable server response; a missing
+     * route is [BotApiResult.ComingSoon] and the UI keeps the old item.
+     */
+    suspend fun updateVaultItem(itemId: String, draft: BotVaultItemDraft): BotApiResult<BotVaultItem> {
+        val cleanId = itemId.trim()
+        if (cleanId.isEmpty()) {
+            return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
+        }
+        val validation = validateBotVaultDraft(draft)
+        if (!validation.valid) {
+            return BotApiResult.Error(
+                BotArabicError(
+                    code = "validation_error",
+                    messageAr = validation.errorsAr.firstOrNull() ?: "راجع بيانات العنصر قبل الحفظ.",
+                    nextStepAr = "تأكّد من الحقول المطلوبة ثم أعد المحاولة.",
+                    messageEn = validation.errorsEn.firstOrNull() ?: "Please check the item fields.",
+                    nextStepEn = "Verify the required fields and try again.",
+                    retryable = false,
+                ),
+                400,
+            )
+        }
+        val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val body = buildBotVaultDraftPayload(draft)
+        val comingSoonAr = "تعديل عناصر الخزنة قريباً على حسابك."
+        val comingSoonEn = "Editing vault items is coming soon to your account."
+        val primary = executeJson(
+            method = "PUT",
+            url = buildUrl("/api/bot/vault/items/$safeId"),
+            body = body,
+            comingSoonAr = comingSoonAr,
+            comingSoonEn = comingSoonEn,
+        ) { json ->
+            val obj = json.optJSONObject("item") ?: json.optJSONObject("vaultItem") ?: json
+            parseBotVaultItem(obj) ?: error("invalid_response: missing vault item")
+        }
+        if (primary !is BotApiResult.ComingSoon || !primary.isMethodNotAllowed()) return primary
+        return executeJson(
+            method = "PATCH",
+            url = buildUrl("/api/bot/vault/items/$safeId"),
+            body = body,
+            comingSoonAr = comingSoonAr,
+            comingSoonEn = comingSoonEn,
+        ) { json ->
+            val obj = json.optJSONObject("item") ?: json.optJSONObject("vaultItem") ?: json
+            parseBotVaultItem(obj) ?: error("invalid_response: missing vault item")
+        }
+    }
 }

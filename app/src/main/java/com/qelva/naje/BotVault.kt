@@ -197,6 +197,30 @@ enum class BotVaultFilter(val kind: BotVaultItemKind?) {
 }
 
 /**
+ * D6 vault categories: Logins / Cards / Personal info. Personal info groups
+ * the existing address + contact kinds; the wire kinds are unchanged, so old
+ * items and payloads stay compatible.
+ */
+enum class BotVaultCategory(val kinds: Set<BotVaultItemKind>) {
+    LOGINS(setOf(BotVaultItemKind.LOGIN)),
+    CARDS(setOf(BotVaultItemKind.CARD)),
+    PERSONAL_INFO(setOf(BotVaultItemKind.ADDRESS, BotVaultItemKind.CONTACT));
+
+    fun label(en: Boolean = Lang.en): String = when (this) {
+        LOGINS -> if (en) "Logins" else "تسجيلات الدخول"
+        CARDS -> if (en) "Cards" else "البطاقات"
+        PERSONAL_INFO -> if (en) "Personal info" else "معلومات شخصية"
+    }
+
+    fun matches(item: BotVaultItem): Boolean = item.kind in kinds
+
+    companion object {
+        fun of(kind: BotVaultItemKind): BotVaultCategory =
+            entries.first { kind in it.kinds }
+    }
+}
+
+/**
  * Vault item metadata returned by the server.
  * Note: Raw passwords and raw card numbers (PAN) are NEVER returned by the API or stored in this model.
  */
@@ -208,6 +232,10 @@ data class BotVaultItem(
     val site: String = "",
     val username: String = "",
     val hasPassword: Boolean = false,
+    /** D6: an authenticator (TOTP) key is stored server-side; the raw key is never returned. */
+    val hasAuthenticatorKey: Boolean = false,
+    /** D6: website bindings this login may be filled on (hosts/domains only). */
+    val websites: List<String> = emptyList(),
     // Card metadata (tokenized reference only — never raw PAN)
     val cardBrand: String = "",
     val cardLast4: String = "",
@@ -245,6 +273,8 @@ data class BotVaultItem(
             sanitizeBotCopy(username).takeIf { it.isNotBlank() }?.let { add(it) }
             sanitizeBotCopy(site).takeIf { it.isNotBlank() && it != title(en) }?.let { add(it) }
             if (hasPassword) add("••••••••")
+            if (hasAuthenticatorKey) add(if (en) "Authenticator" else "مفتاح مصادقة")
+            websites.firstOrNull { it.isNotBlank() && it != site }?.let { add(it) }
         }.joinToString(" · ")
         BotVaultItemKind.CARD -> buildList {
             if (cardLast4.isNotBlank()) add("•••• $cardLast4")
@@ -271,6 +301,10 @@ data class BotVaultItemDraft(
     val site: String = "",
     val username: String = "",
     val password: String = "",
+    /** D6: write-only authenticator (TOTP) key; redacted from toString like the password. */
+    val authenticatorKey: String = "",
+    /** D6: website binding list for logins (hosts/domains the login belongs to). */
+    val websites: List<String> = emptyList(),
     val cardBrand: String = "",
     val cardLast4: String = "",
     val cardExpMonth: String = "",
@@ -285,7 +319,7 @@ data class BotVaultItemDraft(
     val contactPhone: String = "",
 ) {
     override fun toString(): String =
-        "BotVaultItemDraft(kind=$kind, label=$label, site=$site, hasPassword=${password.isNotEmpty()}, cardLast4=$cardLast4)"
+        "BotVaultItemDraft(kind=$kind, label=$label, site=$site, hasPassword=${password.isNotEmpty()}, hasAuthenticatorKey=${authenticatorKey.isNotEmpty()}, websites=${websites.size}, cardLast4=$cardLast4)"
 
     fun toMaskedFallbackItem(id: String): BotVaultItem = BotVaultItem(
         id = id,
@@ -294,6 +328,8 @@ data class BotVaultItemDraft(
         site = sanitizeBotCopy(site),
         username = sanitizeBotCopy(username),
         hasPassword = password.isNotEmpty(),
+        hasAuthenticatorKey = authenticatorKey.isNotBlank(),
+        websites = normalizeVaultWebsites(websites, site),
         cardBrand = sanitizeBotCopy(cardBrand),
         cardLast4 = cardLast4.filter { it.isDigit() }.takeLast(4),
         cardExpMonth = cardExpMonth.trim(),
@@ -342,12 +378,43 @@ private fun luhnCheck(digits: String): Boolean {
     return sum % 10 == 0
 }
 
+/**
+ * D6: normalizes a website binding list — trims, strips scheme/path, drops
+ * blanks and duplicates, and always includes the primary [site] first so old
+ * single-site logins keep working unchanged.
+ */
+fun normalizeVaultWebsites(websites: List<String>, site: String = ""): List<String> {
+    fun host(raw: String): String = raw.trim()
+        .removePrefix("https://").removePrefix("http://")
+        .substringBefore('/').substringBefore('?').trim().lowercase()
+    val out = mutableListOf<String>()
+    for (candidate in listOf(site) + websites) {
+        val h = host(candidate)
+        if (h.isNotEmpty() && h !in out) out += h
+    }
+    return out
+}
+
+/** Parses the editor's one-per-line / comma-separated website bindings. */
+fun parseVaultWebsitesInput(raw: String): List<String> =
+    normalizeVaultWebsites(raw.split(',', '\n', ';'))
+
+/**
+ * Authenticator keys are base32 secrets (often shown grouped with spaces).
+ * Optional field: blank is fine; anything present must look like base32.
+ */
+fun isValidAuthenticatorKey(raw: String): Boolean {
+    val clean = raw.replace(" ", "").replace("-", "").trim().uppercase()
+    if (clean.isEmpty()) return true
+    return clean.length in 16..128 && clean.all { it in 'A'..'Z' || it in '2'..'7' || it == '=' }
+}
+
 fun validateBotVaultDraft(draft: BotVaultItemDraft): BotVaultValidation {
     val errAr = mutableListOf<String>()
     val errEn = mutableListOf<String>()
 
     // Global guard: never allow raw PANs in any card/token/label field.
-    val panCheckFields = listOf(draft.label, draft.cardLast4, draft.tokenRef, draft.cardBrand, draft.addressLine)
+    val panCheckFields = listOf(draft.label, draft.cardLast4, draft.tokenRef, draft.cardBrand, draft.addressLine, draft.site) + draft.websites
     if (panCheckFields.any { containsRawCardPan(it) }) {
         errAr += "لا يُسمح بحفظ رقم البطاقة الكامل. أدخل آخر ٤ أرقام والمرجع المشفّر فقط."
         errEn += "Full card numbers are not allowed. Enter last 4 digits and token reference only."
@@ -366,6 +433,14 @@ fun validateBotVaultDraft(draft: BotVaultItemDraft): BotVaultValidation {
             if (draft.password.isEmpty()) {
                 errAr += "اكتب كلمة المرور."
                 errEn += "Enter the password."
+            }
+            if (!isValidAuthenticatorKey(draft.authenticatorKey)) {
+                errAr += "مفتاح المصادقة غير صالح. الصقه كما هو من إعدادات التحقق بخطوتين."
+                errEn += "That authenticator key looks invalid. Paste it as shown in two-step settings."
+            }
+            if (normalizeVaultWebsites(draft.websites, draft.site).any { it.contains(' ') || !it.contains('.') }) {
+                errAr += "راجع قائمة المواقع المرتبطة: اكتب نطاقاً واحداً في كل سطر."
+                errEn += "Check the website bindings: one domain per line."
             }
         }
         BotVaultItemKind.CARD -> {
@@ -412,6 +487,11 @@ fun buildBotVaultDraftPayload(draft: BotVaultItemDraft): JSONObject {
             body.put("site", draft.site.trim())
             body.put("username", draft.username.trim())
             body.put("password", draft.password)
+            if (draft.authenticatorKey.isNotBlank()) {
+                body.put("authenticatorKey", draft.authenticatorKey.replace(" ", "").trim())
+            }
+            val bindings = normalizeVaultWebsites(draft.websites, draft.site)
+            if (bindings.isNotEmpty()) body.put("websites", JSONArray(bindings))
         }
         BotVaultItemKind.CARD -> {
             body.put("brand", draft.cardBrand.trim())
@@ -446,6 +526,27 @@ private fun JSONObject.vStr(vararg keys: String): String {
     return ""
 }
 
+/** Website bindings from websites[]/siteBindings[] (strings or {host|domain|url}), plus the primary site. */
+fun parseVaultWebsites(json: JSONObject, meta: JSONObject = json): List<String> {
+    val out = mutableListOf<String>()
+    for (src in listOf(json, meta)) {
+        for (key in listOf("websites", "siteBindings", "site_bindings", "domains")) {
+            val arr = src.optJSONArray(key) ?: continue
+            for (i in 0 until arr.length()) {
+                val entry = arr.opt(i)
+                val raw = when (entry) {
+                    is String -> entry
+                    is JSONObject -> entry.vStr("host", "domain", "url", "site")
+                    else -> ""
+                }
+                if (raw.isNotBlank()) out += raw
+            }
+        }
+    }
+    val site = json.vStr("site", "domain", "url").ifBlank { meta.vStr("site", "domain", "url") }
+    return normalizeVaultWebsites(out, site)
+}
+
 fun parseBotVaultItem(json: JSONObject): BotVaultItem? {
     val id = json.vStr("id", "itemId", "_id")
     if (id.isEmpty()) return null
@@ -461,6 +562,12 @@ fun parseBotVaultItem(json: JSONObject): BotVaultItem? {
         site = sanitizeBotCopy(json.vStr("site", "domain", "url").ifBlank { meta.vStr("site", "domain", "url") }),
         username = sanitizeBotCopy(json.vStr("username", "login", "account").ifBlank { meta.vStr("username", "login") }),
         hasPassword = json.optBoolean("hasPassword", json.optBoolean("hasSecret", kind == BotVaultItemKind.LOGIN)),
+        // Presence only: a raw authenticator key must never land in the model.
+        hasAuthenticatorKey = json.optBoolean(
+            "hasAuthenticatorKey",
+            json.optBoolean("has_authenticator_key", meta.vStr("authenticatorKey", "authenticator_key", "totpKey").isNotBlank() || json.vStr("authenticatorKey", "authenticator_key", "totpKey").isNotBlank()),
+        ),
+        websites = parseVaultWebsites(json, meta),
         cardBrand = sanitizeBotCopy(json.vStr("brand", "cardBrand").ifBlank { meta.vStr("brand", "cardBrand") }),
         cardLast4 = rawLast4,
         cardExpMonth = json.vStr("expMonth", "exp_month").ifBlank { meta.vStr("expMonth", "exp_month") },
@@ -502,6 +609,7 @@ fun filterBotVaultItems(
         val haystack = listOf(
             item.label,
             item.site,
+            item.websites.joinToString(" "),
             item.username,
             item.cardBrand,
             item.cardLast4,
@@ -518,6 +626,19 @@ fun filterBotVaultItems(
     }.sortedByDescending { maxOf(it.updatedAt, it.lastUsedAt) }
 }
 
+/** D6: category + search filtering for the restyled vault list. */
+fun filterBotVaultItemsByCategory(
+    items: List<BotVaultItem>,
+    category: BotVaultCategory?,
+    query: String,
+): List<BotVaultItem> {
+    val inCategory = if (category == null) items else items.filter { category.matches(it) }
+    return filterBotVaultItems(inCategory, BotVaultFilter.ALL, query)
+}
+
+fun countBotVaultItemsByCategory(items: List<BotVaultItem>): Map<BotVaultCategory, Int> =
+    BotVaultCategory.entries.associateWith { c -> items.count { c.matches(it) } }
+
 fun countBotVaultItemsByFilter(items: List<BotVaultItem>): Map<BotVaultFilter, Int> =
     BotVaultFilter.entries.associateWith { f -> items.count { f.matches(it) } }
 
@@ -531,6 +652,8 @@ fun sampleBotVaultItems(): List<BotVaultItem> {
             site = "billing.example.com",
             username = "finance@example.com",
             hasPassword = true,
+            hasAuthenticatorKey = true,
+            websites = listOf("billing.example.com", "example.com"),
             updatedAt = now - 3_600_000L,
         ),
         BotVaultItem(
@@ -904,6 +1027,9 @@ fun BotVaultScreenSheet(
     var comingSoonMsg by remember { mutableStateOf<Pair<String, String>?>(null) }
     var bannerError by remember { mutableStateOf<BotArabicError?>(null) }
     var editorOpen by remember { mutableStateOf(false) }
+    // D6: detail → edit flow. editingItem != null means the editor updates it.
+    var editingItem by remember { mutableStateOf<BotVaultItem?>(null) }
+    var detailItem by remember { mutableStateOf<BotVaultItem?>(null) }
     var editorBusy by remember { mutableStateOf(false) }
     var editorError by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf<BotVaultItem?>(null) }
@@ -992,7 +1118,7 @@ fun BotVaultScreenSheet(
                     )
                 }
                 if (unlocked) {
-                    IconButton(onClick = { editorError = null; editorOpen = true }, modifier = Modifier.testTag("bot_vault_add_btn")) {
+                    IconButton(onClick = { editorError = null; editingItem = null; editorOpen = true }, modifier = Modifier.testTag("bot_vault_add_btn")) {
                         Icon(Icons.Outlined.Add, contentDescription = bv("إضافة عنصر", "Add item"), tint = Ink)
                     }
                     IconButton(onClick = { loadVault() }, enabled = !loading && !preview) {
@@ -1027,8 +1153,9 @@ fun BotVaultScreenSheet(
                     busyIds = busyIds,
                     onFilterChange = { filter = it },
                     onQueryChange = { query = it },
-                    onAddClick = { editorError = null; editorOpen = true },
+                    onAddClick = { editorError = null; editingItem = null; editorOpen = true },
                     onDeleteClick = { confirmDelete = it },
+                    onItemClick = { detailItem = it },
                 )
             }
         }
@@ -1038,7 +1165,8 @@ fun BotVaultScreenSheet(
         BotVaultItemEditorSheet(
             busy = editorBusy,
             errorText = editorError,
-            onDismiss = { if (!editorBusy) editorOpen = false },
+            initial = editingItem,
+            onDismiss = { if (!editorBusy) { editorOpen = false; editingItem = null } },
             onSave = { draft ->
                 val v = validateBotVaultDraft(draft)
                 if (!v.valid) {
@@ -1046,23 +1174,35 @@ fun BotVaultScreenSheet(
                     return@BotVaultItemEditorSheet
                 }
                 if (preview) {
-                    items = listOf(draft.toMaskedFallbackItem("vt_preview_${System.currentTimeMillis()}")) + items
+                    val saved = draft.toMaskedFallbackItem(
+                        editingItem?.id ?: "vt_preview_${System.currentTimeMillis()}",
+                    )
+                    items = listOf(saved) + items.filterNot { it.id == saved.id }
                     editorOpen = false
+                    editingItem = null
                     return@BotVaultItemEditorSheet
                 }
                 editorBusy = true
                 editorError = null
+                val editingId = editingItem?.id
                 scope.launch {
-                    when (val res = BotApi.createVaultItem(draft)) {
+                    val result = if (editingId != null) {
+                        BotApi.updateVaultItem(editingId, draft)
+                    } else {
+                        BotApi.createVaultItem(draft)
+                    }
+                    when (val res = result) {
                         is BotApiResult.Success -> {
                             comingSoon = false
                             items = listOf(res.data) + items.filterNot { it.id == res.data.id }
                             editorOpen = false
+                            editingItem = null
                         }
                         is BotApiResult.ComingSoon -> {
                             comingSoon = true
                             comingSoonMsg = res.messageAr to res.messageEn
                             editorOpen = false
+                            editingItem = null
                         }
                         is BotApiResult.Error -> {
                             editorError = res.error.message(Lang.en)
@@ -1070,6 +1210,23 @@ fun BotVaultScreenSheet(
                     }
                     editorBusy = false
                 }
+            },
+        )
+    }
+
+    detailItem?.let { item ->
+        BotVaultItemDetailSheet(
+            item = item,
+            onDismiss = { detailItem = null },
+            onEdit = {
+                detailItem = null
+                editorError = null
+                editingItem = item
+                editorOpen = true
+            },
+            onDelete = {
+                detailItem = null
+                confirmDelete = item
             },
         )
     }
@@ -1131,9 +1288,15 @@ fun BotVaultContent(
     onAddClick: () -> Unit,
     onDeleteClick: (BotVaultItem) -> Unit,
     modifier: Modifier = Modifier,
+    onItemClick: (BotVaultItem) -> Unit = {},
 ) {
-    val counts = remember(items) { countBotVaultItemsByFilter(items) }
-    val filtered = remember(items, filter, query) { filterBotVaultItems(items, filter, query) }
+    // D6 categories (Logins / Cards / Personal info); null = all. The legacy
+    // kind filter still applies underneath for existing callers/tests.
+    var category by remember { mutableStateOf<BotVaultCategory?>(null) }
+    val categoryCounts = remember(items) { countBotVaultItemsByCategory(items) }
+    val filtered = remember(items, filter, category, query) {
+        filterBotVaultItems(filterBotVaultItemsByCategory(items, category, query), filter, "")
+    }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Security banner
@@ -1178,14 +1341,18 @@ fun BotVaultContent(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                BotVaultFilter.entries.forEach { f ->
-                    val selected = filter == f
-                    val accent = f.kind?.toneColor() ?: W.live
+                BotFilterPill(
+                    label = "${bv("الكل", "All")} (${items.size})",
+                    selected = category == null,
+                    accent = W.ink,
+                    onClick = { category = null; onFilterChange(BotVaultFilter.ALL) },
+                )
+                BotVaultCategory.entries.forEach { c ->
                     BotFilterPill(
-                        label = "${f.label(Lang.en)} (${counts[f] ?: 0})",
-                        selected = selected,
-                        accent = accent,
-                        onClick = { onFilterChange(f) },
+                        label = "${c.label(Lang.en)} (${categoryCounts[c] ?: 0})",
+                        selected = category == c,
+                        accent = W.ink,
+                        onClick = { category = c },
                     )
                 }
             }
@@ -1257,6 +1424,7 @@ fun BotVaultContent(
                         item = item,
                         busy = item.id in busyIds,
                         onDelete = { onDeleteClick(item) },
+                        onClick = { onItemClick(item) },
                     )
                 }
             }
@@ -1270,12 +1438,14 @@ fun BotVaultItemCard(
     busy: Boolean,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    onClick: () -> Unit = {},
 ) {
     val tone = item.kind.toneColor()
     Row(
         modifier = modifier
             .fillMaxWidth()
             .najeGlass(radius = 16.dp, lift = 6.dp)
+            .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("bot_vault_item_${item.id}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1337,7 +1507,96 @@ fun BotVaultItemCard(
     }
 }
 
-// ── Add Vault Item Sheet ─────────────────────────────────────────────────────
+
+// ── Item detail (D6: categories → list → detail → add/edit) ─────────────────
+
+/**
+ * Read-only vault item detail. Secrets are never shown: password/authenticator
+ * appear as presence only, cards as brand + last4 + tokenized note.
+ */
+@Composable
+private fun BotVaultDetailRow(label: String, value: String) {
+    if (value.isBlank()) return
+    Column {
+        Text(label, color = W.muted, fontSize = 11.sp)
+        Text(value, color = Ink, fontSize = 14.sp)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BotVaultItemDetailSheet(
+    item: BotVaultItem,
+    onDismiss: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    BotWindowSecureEffect(active = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Bar) {
+        Column(
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp).padding(bottom = 28.dp)
+                .testTag("bot_vault_detail_${item.id}"),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(item.title(Lang.en), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(
+                BotVaultCategory.of(item.kind).label(Lang.en) + " · " + item.kind.label(Lang.en),
+                color = W.muted,
+                fontSize = 12.sp,
+            )
+            when (item.kind) {
+                BotVaultItemKind.LOGIN -> {
+                    BotVaultDetailRow(bv("اسم المستخدم", "Username"), item.username)
+                    BotVaultDetailRow(bv("كلمة المرور", "Password"), if (item.hasPassword) "••••••••" else "")
+                    BotVaultDetailRow(
+                        bv("مفتاح المصادقة", "Authenticator key"),
+                        if (item.hasAuthenticatorKey) bv("محفوظ ومشفّر", "Saved and encrypted") else "",
+                    )
+                    BotVaultDetailRow(
+                        bv("المواقع المرتبطة", "Website bindings"),
+                        item.websites.ifEmpty { listOf(item.site) }.filter { it.isNotBlank() }.joinToString("\n"),
+                    )
+                }
+                BotVaultItemKind.CARD -> {
+                    BotVaultDetailRow(bv("نوع البطاقة", "Card brand"), item.cardBrand)
+                    BotVaultDetailRow(bv("آخر ٤ أرقام", "Last 4"), if (item.cardLast4.isNotBlank()) "•••• ${item.cardLast4}" else "")
+                    BotVaultDetailRow(
+                        bv("الانتهاء", "Expiry"),
+                        listOf(item.cardExpMonth, item.cardExpYear).filter { it.isNotBlank() }.joinToString("/"),
+                    )
+                    BotVaultDetailRow(bv("الحفظ", "Storage"), bv("مرجع مشفّر فقط، بدون رقم كامل", "Token reference only, no full number"))
+                }
+                BotVaultItemKind.ADDRESS -> {
+                    BotVaultDetailRow(bv("العنوان", "Address"), item.addressLine)
+                    BotVaultDetailRow(bv("المدينة", "City"), item.city)
+                    BotVaultDetailRow(bv("الدولة", "Country"), item.country)
+                    BotVaultDetailRow(bv("الرمز البريدي", "Postal code"), item.postalCode)
+                }
+                BotVaultItemKind.CONTACT -> {
+                    BotVaultDetailRow(bv("الاسم", "Name"), item.contactName)
+                    BotVaultDetailRow(bv("البريد", "Email"), item.contactEmail)
+                    BotVaultDetailRow(bv("الهاتف", "Phone"), item.contactPhone)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = onEdit,
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("bot_vault_detail_edit"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
+                ) { Text(bv("تعديل", "Edit"), fontWeight = FontWeight.SemiBold) }
+                OutlinedButton(
+                    onClick = onDelete,
+                    modifier = Modifier.weight(1f).height(48.dp).testTag("bot_vault_detail_delete"),
+                    shape = RoundedCornerShape(14.dp),
+                ) { Text(bv("حذف", "Delete"), color = W.rose) }
+            }
+        }
+    }
+}
+
+// ── Add / edit vault item sheet ──────────────────────────────────────────────
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1346,33 +1605,40 @@ fun BotVaultItemEditorSheet(
     errorText: String?,
     onDismiss: () -> Unit,
     onSave: (BotVaultItemDraft) -> Unit,
+    initial: BotVaultItem? = null,
 ) {
     // Ephemeral state ONLY (never rememberSaveable) + FLAG_SECURE while open.
     BotWindowSecureEffect(active = true)
 
-    var kind by remember { mutableStateOf(BotVaultItemKind.LOGIN) }
-    var label by remember { mutableStateOf("") }
-    var site by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    var kind by remember(initial?.id) { mutableStateOf(initial?.kind ?: BotVaultItemKind.LOGIN) }
+    var label by remember(initial?.id) { mutableStateOf(initial?.label.orEmpty()) }
+    var site by remember(initial?.id) { mutableStateOf(initial?.site.orEmpty()) }
+    var username by remember(initial?.id) { mutableStateOf(initial?.username.orEmpty()) }
+    // Secrets are write-only: editing starts blank and the user re-enters them.
+    var password by remember(initial?.id) { mutableStateOf("") }
+    var authenticatorKey by remember(initial?.id) { mutableStateOf("") }
+    var websitesText by remember(initial?.id) {
+        mutableStateOf(initial?.websites.orEmpty().joinToString("\n"))
+    }
     var showPassword by remember { mutableStateOf(false) }
-    var cardBrand by remember { mutableStateOf("Visa") }
-    var cardLast4 by remember { mutableStateOf("") }
-    var cardExpMonth by remember { mutableStateOf("") }
-    var cardExpYear by remember { mutableStateOf("") }
-    var tokenRef by remember { mutableStateOf("") }
-    var addressLine by remember { mutableStateOf("") }
-    var city by remember { mutableStateOf("") }
-    var country by remember { mutableStateOf("") }
-    var postalCode by remember { mutableStateOf("") }
-    var contactName by remember { mutableStateOf("") }
-    var contactEmail by remember { mutableStateOf("") }
-    var contactPhone by remember { mutableStateOf("") }
+    var cardBrand by remember(initial?.id) { mutableStateOf(initial?.cardBrand?.ifBlank { "Visa" } ?: "Visa") }
+    var cardLast4 by remember(initial?.id) { mutableStateOf(initial?.cardLast4.orEmpty()) }
+    var cardExpMonth by remember(initial?.id) { mutableStateOf(initial?.cardExpMonth.orEmpty()) }
+    var cardExpYear by remember(initial?.id) { mutableStateOf(initial?.cardExpYear.orEmpty()) }
+    var tokenRef by remember(initial?.id) { mutableStateOf("") }
+    var addressLine by remember(initial?.id) { mutableStateOf(initial?.addressLine.orEmpty()) }
+    var city by remember(initial?.id) { mutableStateOf(initial?.city.orEmpty()) }
+    var country by remember(initial?.id) { mutableStateOf(initial?.country.orEmpty()) }
+    var postalCode by remember(initial?.id) { mutableStateOf(initial?.postalCode.orEmpty()) }
+    var contactName by remember(initial?.id) { mutableStateOf(initial?.contactName.orEmpty()) }
+    var contactEmail by remember(initial?.id) { mutableStateOf(initial?.contactEmail.orEmpty()) }
+    var contactPhone by remember(initial?.id) { mutableStateOf(initial?.contactPhone.orEmpty()) }
 
     DisposableEffect(Unit) {
         onDispose {
             password = ""
             tokenRef = ""
+            authenticatorKey = ""
         }
     }
 
@@ -1389,7 +1655,8 @@ fun BotVaultItemEditorSheet(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = bv("إضافة عنصر للخزنة", "Add to Naje Vault"),
+                text = if (initial != null) bv("تعديل عنصر الخزنة", "Edit vault item")
+                else bv("إضافة عنصر للخزنة", "Add to Naje Vault"),
                 color = Ink,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
@@ -1415,7 +1682,7 @@ fun BotVaultItemEditorSheet(
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
-                label = { Text(bv("الاسم المختصر (اختياري)", "Label (optional)")) },
+                label = { Text(bv("الاسم (اختياري)", "Name (optional)")) },
             )
 
             when (kind) {
@@ -1455,6 +1722,24 @@ fun BotVaultItemEditorSheet(
                                 )
                             }
                         },
+                    )
+                    OutlinedTextField(
+                        value = authenticatorKey,
+                        onValueChange = { authenticatorKey = it },
+                        modifier = Modifier.fillMaxWidth().testTag("bot_vault_authenticator_key"),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        label = { Text(bv("مفتاح المصادقة (اختياري)", "Authenticator key (optional)")) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                    )
+                    OutlinedTextField(
+                        value = websitesText,
+                        onValueChange = { websitesText = it },
+                        modifier = Modifier.fillMaxWidth().testTag("bot_vault_websites"),
+                        shape = RoundedCornerShape(12.dp),
+                        label = { Text(bv("المواقع المرتبطة (موقع بكل سطر)", "Website bindings (one per line)")) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
                     )
                 }
                 BotVaultItemKind.CARD -> {
@@ -1593,6 +1878,8 @@ fun BotVaultItemEditorSheet(
                             site = site,
                             username = username,
                             password = password,
+                            authenticatorKey = authenticatorKey,
+                            websites = parseVaultWebsitesInput(websitesText),
                             cardBrand = cardBrand,
                             cardLast4 = cardLast4,
                             cardExpMonth = cardExpMonth,

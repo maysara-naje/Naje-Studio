@@ -233,8 +233,8 @@ internal suspend fun runTelegramPollLoop(
     var pollSession by remember(uid, preview) { mutableIntStateOf(0) }
     var mutationGen by remember(uid, preview) { mutableIntStateOf(0) }
     var lastFetchAtMs by remember(uid, preview) { mutableLongStateOf(0L) }
-    val en = Lang.en
-    fun label(ar: String, enText: String) = if (en) enText else ar
+    val en = !Lang.rtl
+    fun label(ar: String, enText: String) = Loc.pick(ar, enText)
 
     fun applyStatus(next: TelegramLinkStatus, source: TelegramLinkUpdateSource) {
         val prevState = status?.state

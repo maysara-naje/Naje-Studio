@@ -193,7 +193,7 @@ private val PROVIDER_NAME_REGEX = Regex(
 
 fun sanitizeReasoningText(raw: String): String {
     if (raw.isBlank()) return ""
-    val replacement = if (Lang.en) "Naje AI" else "نظام ناجي الذكي"
+    val replacement = Loc.pick("نظام ناجي الذكي", "Naje AI")
     return PROVIDER_NAME_REGEX.replace(raw, replacement)
         .replace(Regex("""^\*\*\[[A-Z_]+\]\*\*:\s*"""), "")
         .trim()
@@ -274,8 +274,8 @@ fun stripRepeatedWelcomeBack(text: String): String {
     return if (cleaned.isNotBlank()) cleaned else text
 }
 
-fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good morning" else "صباح الخير"; in 12..16 -> if (Lang.en) "Good afternoon" else "طاب يومك"
-    in 17..21 -> if (Lang.en) "Good evening" else "مساء الخير"; else -> if (Lang.en) "Good night" else "طابت ليلتك" }
+fun webGreeting(hour: Int) = when (hour) { in 4..11 -> Loc.pick("صباح الخير", "Good morning"); in 12..16 -> Loc.pick("طاب يومك", "Good afternoon")
+    in 17..21 -> Loc.pick("مساء الخير", "Good evening"); else -> Loc.pick("طابت ليلتك", "Good night") }
 
 /** web TextChatPanel welcome: time-aware greeting (shown once per session on the empty state) + rotating subline (4200ms) + starter chips. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -288,7 +288,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
         onDispose { if (!still && showGreeting) SessionGreeting.shown = true }
     }
     val hour = remember { if (PreviewFlags.hour >= 0) PreviewFlags.hour else java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
-    val phrases = if (Lang.en) PHRASES_EN else PHRASES_AR
+    val phrases = if (Lang.rtl) PHRASES_AR else PHRASES_EN.map { Loc.en(it) }
     var pi by remember { mutableIntStateOf(if (still) 4 else 0) }
     val subDyPx = with(LocalDensity.current) { 7.dp.roundToPx() }
     LaunchedEffect(still, typing) { if (!still && !typing) while (true) { kotlinx.coroutines.delay(4200); pi = (pi + 1) % phrases.size } }
@@ -304,13 +304,13 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
     val isWide = maxWidth >= 600.dp
     Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = if (isWide) 16.dp else 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            if (Lang.en) "How can I help you?" else "كيف بقدر أساعدك؟",
+            Loc.pick("كيف بقدر أساعدك؟", "How can I help you?"),
             color = Tw.ink, fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal,
             fontSize = if (isWide) 36.sp else 24.sp, lineHeight = if (isWide) 44.sp else 32.sp, letterSpacing = (-0.5).sp, textAlign = TextAlign.Center,
         )
         // Live line (round 2): if the server is running a mission for this user, show what Naje is actually doing now
         // (mission title + the running step, from autonoma_missions). Only when nothing runs do the capability phrases rotate.
-        var now by remember { mutableStateOf<String?>(if (PreviewFlags.sub == "now") (if (Lang.en) "Working on: Perfume landing page · step 2 of 3 · Generating product images" else "عم يشتغل على: صفحة هبوط للعطر · خطوة ٢ من ٣ · توليد صور المنتج") else null) }
+        var now by remember { mutableStateOf<String?>(if (PreviewFlags.sub == "now") (Loc.pick("عم يشتغل على: صفحة هبوط للعطر · خطوة ٢ من ٣ · توليد صور المنتج", "Working on: Perfume landing page · step 2 of 3 · Generating product images")) else null) }
         // Cost guard: poll only while RESUMED, server-side status filter, small limit,
         // 30 s cadence backing off to 60 s after consecutive empty polls.
         val welcomeLife = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
@@ -333,8 +333,8 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
                         val i = (0 until n).firstOrNull { st.getJSONObject(it).optString("status") == "running" }
                         val title = r.optString("missionTitle").ifBlank { r.optString("title") }.take(48)
                         val step = i?.let { st.getJSONObject(it).optString("title").take(48) }.orEmpty()
-                        buildString { append(if (Lang.en) "Working on: " else "عم يشتغل على: "); append(title)
-                            if (i != null) { append(if (Lang.en) " · step ${i + 1} of $n" else " · خطوة ${i + 1} من $n"); if (step.isNotBlank()) append(" · $step") } } } }
+                        buildString { append(Loc.pick("عم يشتغل على: ", "Working on: ")); append(title)
+                            if (i != null) { append(Loc.pick(" · خطوة ${i + 1} من $n", " · step ${i + 1} of $n")); if (step.isNotBlank()) append(" · $step") } } } }
                 kotlinx.coroutines.delay(if (emptyStreak >= 3) 60_000 else 30_000)
             }
         }
@@ -353,7 +353,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
         Spacer(Modifier.height(if (isWide) 24.dp else 12.dp))
         if (isWide) {
             FlowRow(Modifier.fillMaxWidth().widthIn(max = 576.dp).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                W_STARTERS.forEach { s -> StarterChip(if (Lang.en) s.en else s.ar, s.icon, wide = true) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
+                W_STARTERS.forEach { s -> StarterChip(Loc.pick(s.ar, s.en), s.icon, wide = true) { val p = Loc.pick(s.pAr, s.pEn); if (s.direct) sendNow(p) else pick(p) } } }
         } else {
             // G2-108: Exact TextChatPanel.tsx mobile 2-col grid (gap-1.5 = 6.dp, max-w-[360px], odd last item centered at 50%).
             Column(Modifier.fillMaxWidth().widthIn(max = 360.dp).padding(horizontal = 4.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -362,12 +362,12 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
                         val s = row[0]
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                             Box(Modifier.fillMaxWidth(0.5f).padding(horizontal = 1.5.dp)) {
-                                StarterChip(if (Lang.en) s.shortEn else s.shortAr, s.icon, fill = true, wide = false) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) }
+                                StarterChip(Loc.pick(s.shortAr, s.shortEn), s.icon, fill = true, wide = false) { val p = Loc.pick(s.pAr, s.pEn); if (s.direct) sendNow(p) else pick(p) }
                             }
                         }
                     } else {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            row.forEach { s -> Box(Modifier.weight(1f)) { StarterChip(if (Lang.en) s.shortEn else s.shortAr, s.icon, fill = true, wide = false) { val p = if (Lang.en) s.pEn else s.pAr; if (s.direct) sendNow(p) else pick(p) } } }
+                            row.forEach { s -> Box(Modifier.weight(1f)) { StarterChip(Loc.pick(s.shortAr, s.shortEn), s.icon, fill = true, wide = false) { val p = Loc.pick(s.pAr, s.pEn); if (s.direct) sendNow(p) else pick(p) } } }
                         }
                     }
                 }
@@ -419,20 +419,20 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> if (Lang.en) "Good mornin
 
 /** G1-017: Exact AI Studio ChatModeSwitcherPills.tsx (13 chips, exact order, zinc-900 active / white dark:#131620 idle). */
 val W_MODES get() = listOf(
-    "text" to (if (Lang.en) "Text Chat" else "دردشة نصوص"),
-    "studio:prompt" to (if (Lang.en) "Craft Prompt" else "صياغة برومبت"),
-    "studio:build" to (if (Lang.en) "Build Sites & Apps" else "بناء المواقع والتطبيقات"),
-    "studio:uidesign" to (if (Lang.en) "UI Design" else "تصميم الواجهات"),
-    "image" to (if (Lang.en) "Create Images" else "توليد صور"),
-    "video" to (if (Lang.en) "Generate Video" else "توليد فيديو"),
-    "studio:agent" to (if (Lang.en) "Naje Agent" else "وكيل ناجي"),
-    "studio:developer" to (if (Lang.en) "Develop current project" else "طور مشروع الحالي"),
-    "studio:source" to (if (Lang.en) "From Sources" else "من مصادرك"),
-    "studio:brand" to (if (Lang.en) "Naje Brand" else "ناجي براند"),
-    "studio:creative" to (if (Lang.en) "Creative Studio" else "الاستوديو الإبداعي"),
-    "studio:cv" to (if (Lang.en) "Resume / CV" else "بناء سيرة ذاتية"),
-    "voice" to (if (Lang.en) "Voice Studio" else "استوديو الصوت"),
-    "workspace_action" to (if (Lang.en) "Google Connectors" else "موصلات Google"),
+    "text" to (Loc.pick("دردشة نصوص", "Text Chat")),
+    "studio:prompt" to (Loc.pick("صياغة برومبت", "Craft Prompt")),
+    "studio:build" to (Loc.pick("بناء المواقع والتطبيقات", "Build Sites & Apps")),
+    "studio:uidesign" to (Loc.pick("تصميم الواجهات", "UI Design")),
+    "image" to (Loc.pick("توليد صور", "Create Images")),
+    "video" to (Loc.pick("توليد فيديو", "Generate Video")),
+    "studio:agent" to (Loc.pick("وكيل ناجي", "Naje Agent")),
+    "studio:developer" to (Loc.pick("طور مشروع الحالي", "Develop current project")),
+    "studio:source" to (Loc.pick("من مصادرك", "From Sources")),
+    "studio:brand" to (Loc.pick("ناجي براند", "Naje Brand")),
+    "studio:creative" to (Loc.pick("الاستوديو الإبداعي", "Creative Studio")),
+    "studio:cv" to (Loc.pick("بناء سيرة ذاتية", "Resume / CV")),
+    "voice" to (Loc.pick("استوديو الصوت", "Voice Studio")),
+    "workspace_action" to (Loc.pick("موصلات Google", "Google Connectors")),
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -442,7 +442,7 @@ val W_MODES get() = listOf(
     var showWorkspaceInfo by remember { mutableStateOf(false) }
 
     if (showWorkspaceInfo) {
-        val en = Lang.en
+        val en = !Lang.rtl
         Dialog(onDismissRequest = { showWorkspaceInfo = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Box(
                 Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f))
@@ -460,15 +460,14 @@ val W_MODES get() = listOf(
                                 Icon(LuHardDriveIcon, null, Modifier.size(18.dp), tint = if (dark) Color.White else Color(0xFF4F46E5))
                             }
                             Column(Modifier.weight(1f)) {
-                                Text(if (en) "Google Workspace Connectors" else "موصلات Google Workspace", color = Tw.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                                Text(if (en) "Docs, Sheets, Drive, Slides & Forms" else "Docs وSheets وDrive وSlides وForms", color = Tw.muted, fontSize = 11.sp)
+                                Text(Loc.pick("موصلات Google Workspace", "Google Workspace Connectors"), color = Tw.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                Text(Loc.pick("Docs وSheets وDrive وSlides وForms", "Docs, Sheets, Drive, Slides & Forms"), color = Tw.muted, fontSize = 11.sp)
                             }
-                            WIconBtn(LuX, if (en) "Close" else "إغلاق", 28.dp, 16.dp, Tw.muted) { showWorkspaceInfo = false }
+                            WIconBtn(LuX, Loc.pick("إغلاق", "Close"), 28.dp, 16.dp, Tw.muted) { showWorkspaceInfo = false }
                         }
                         Spacer(Modifier.height(12.dp))
                         Text(
-                            if (en) "Connect your Google account from Settings to create Docs, Sheets, Slides, Forms, and browse Drive files directly inside Naje."
-                            else "اربط حساب Google من الإعدادات عشان تنشئ مستندات وجداول وعروض ونماذج وتتصفح ملفات Drive مباشرة داخل ناجي.",
+                            Loc.pick("اربط حساب Google من الإعدادات عشان تنشئ مستندات وجداول وعروض ونماذج وتتصفح ملفات Drive مباشرة داخل ناجي.", "Connect your Google account from Settings to create Docs, Sheets, Slides, Forms, and browse Drive files directly inside Naje."),
                             color = Tw.text700,
                             fontSize = 12.sp,
                             lineHeight = 18.sp,
@@ -480,7 +479,7 @@ val W_MODES get() = listOf(
                                 .clickable { showWorkspaceInfo = false },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(if (en) "Got it" else "تمام، فهمت", color = if (dark) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(Loc.pick("تمام، فهمت", "Got it"), color = if (dark) Color.Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -593,7 +592,7 @@ val W_MODES get() = listOf(
             Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium, style = TextStyle(brush = Brush.linearGradient(listOf(base, hi, base), start = Offset(p * 300f - 120f, 0f), end = Offset(p * 300f + 120f, 0f))),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
         }
-        Icon(LuChevronLeft.takeIf { !Lang.en } ?: LuChevronRight, null, Modifier.padding(start = 4.dp).size(16.dp), tint = W.muted)
+        Icon(LuChevronLeft.takeIf { Lang.rtl } ?: LuChevronRight, null, Modifier.padding(start = 4.dp).size(16.dp), tint = W.muted)
         Spacer(Modifier.weight(1f))
         val n = if (still || dark) 3 else dots.toInt() + 1
         Text(".".repeat(n).padEnd(3, ' '), color = if (dark) W.muted else W.terracotta, fontFamily = FontFamily.Default, fontWeight = FontWeight.Bold, fontSize = 18.sp, letterSpacing = 1.8.sp)
@@ -619,7 +618,7 @@ fun fmtPts(v: Double): String = fmtNajePoints(v)
 /** Exact AI Studio `chatui.pointsWithCount`: "{{count}} نقطة" / "{{count}} points". */
 fun fmtPointsWithCount(cost: Double): String {
     val c = fmtNajePoints(cost)
-    return if (Lang.en) "$c points" else "$c نقطة"
+    return Loc.pick("$c نقطة", "$c points")
 }
 
 /** Per-line cost item from `usage.cost.lines` (costEngine.ts / costReport.ts). */
@@ -980,7 +979,7 @@ fun UiBillingReceiptCard(
     modifier: Modifier = Modifier,
     initialExpanded: Boolean = false,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
     var expanded by remember(receipt.receiptId) { mutableStateOf(initialExpanded) }
 
@@ -1064,7 +1063,7 @@ fun UiBillingReceiptCard(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            if (en) "Auto-Metered Billing Receipt" else "إيصال التوليد والخصم التلقائي",
+                            Loc.pick("إيصال التوليد والخصم التلقائي", "Auto-Metered Billing Receipt"),
                             color = titleCol,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -1081,7 +1080,7 @@ fun UiBillingReceiptCard(
                         ) {
                             Icon(LuCheckCircle2, null, Modifier.size(10.dp), tint = emeraldPillFg)
                             Text(
-                                if (en) "Auto-Deducted" else "مخصوم تلقائياً",
+                                Loc.pick("مخصوم تلقائياً", "Auto-Deducted"),
                                 color = emeraldPillFg,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1110,7 +1109,7 @@ fun UiBillingReceiptCard(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    if (expanded) (if (en) "Hide" else "إخفاء التفاصيل") else (if (en) "Details" else "التفاصيل"),
+                    if (expanded) (Loc.pick("إخفاء التفاصيل", "Hide")) else (Loc.pick("التفاصيل", "Details")),
                     color = subCol,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
@@ -1149,13 +1148,13 @@ fun UiBillingReceiptCard(
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Text(
-                            if (en) "UI Code & Layout" else "كود وهندسة الواجهة",
+                            Loc.pick("كود وهندسة الواجهة", "UI Code & Layout"),
                             color = rowCol,
                             fontSize = 12.sp,
                         )
                         if ((UserFlags.admin || UserTier.isAdmin) && codeTokensFormatted.isNotEmpty()) {
                             Text(
-                                "($codeTokensFormatted ${if (en) "tokens" else "رمز"})",
+                                "($codeTokensFormatted ${Loc.pick("رمز", "tokens")})",
                                 color = metaCol,
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -1165,7 +1164,7 @@ fun UiBillingReceiptCard(
                 }
                 Text(
                     if (codeCost > 0.0) "${"%.3f".format(java.util.Locale.US, codeCost)} $curLabel"
-                    else if (en) "Included" else "مشمول",
+                    else Loc.pick("مشمول", "Included"),
                     color = titleCol,
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
@@ -1192,12 +1191,12 @@ fun UiBillingReceiptCard(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
-                                if (en) "Editorial Image Generation" else "توليد صور الواجهة الفوتوغرافية",
+                                Loc.pick("توليد صور الواجهة الفوتوغرافية", "Editorial Image Generation"),
                                 color = rowCol,
                                 fontSize = 12.sp,
                             )
                             Text(
-                                "(${breakdown.images.count} ${if (en) "images" else "صورة"})",
+                                "(${breakdown.images.count} ${Loc.pick("صورة", "images")})",
                                 color = metaCol,
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -1206,7 +1205,7 @@ fun UiBillingReceiptCard(
                     }
                     Text(
                         if (photoCost > 0.0) "${"%.2f".format(java.util.Locale.US, photoCost)} $curLabel"
-                        else if (en) "Free" else "مجاناً",
+                        else Loc.pick("مجاناً", "Free"),
                         color = titleCol,
                         fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace,
@@ -1234,12 +1233,12 @@ fun UiBillingReceiptCard(
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             Text(
-                                if (en) "Cinematic Video Loop" else "توليد فيديو وخلفية متحركة",
+                                Loc.pick("توليد فيديو وخلفية متحركة", "Cinematic Video Loop"),
                                 color = rowCol,
                                 fontSize = 12.sp,
                             )
                             Text(
-                                "(${breakdown.videos.count} ${if (en) "video" else "فيديو"})",
+                                "(${breakdown.videos.count} ${Loc.pick("فيديو", "video")})",
                                 color = metaCol,
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -1248,7 +1247,7 @@ fun UiBillingReceiptCard(
                     }
                     Text(
                         if (videoCost > 0.0) "${"%.2f".format(java.util.Locale.US, videoCost)} $curLabel"
-                        else if (en) "Free" else "مجاناً",
+                        else Loc.pick("مجاناً", "Free"),
                         color = titleCol,
                         fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace,
@@ -1279,7 +1278,7 @@ fun UiBillingReceiptCard(
                 ) {
                     Icon(LuSparkles, null, Modifier.size(14.dp), tint = Color(0xFFF59E0B))
                     Text(
-                        if (en) "Total Auto-Deducted" else "الإجمالي المخصوم تلقائياً",
+                        Loc.pick("الإجمالي المخصوم تلقائياً", "Total Auto-Deducted"),
                         color = titleCol,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -1287,7 +1286,7 @@ fun UiBillingReceiptCard(
                 }
                 Text(
                     if (grandTotal > 0.0) "${"%.3f".format(java.util.Locale.US, grandTotal)} $curLabel"
-                    else if (en) "0.00 points" else "0.00 نقطة",
+                    else Loc.pick("0.00 نقطة", "0.00 points"),
                     color = totalValCol,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Black,
@@ -1317,7 +1316,7 @@ fun UiBillingReceiptCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            if (en) "Transaction Ref:" else "معرف المعاملة الذرية:",
+                            Loc.pick("معرف المعاملة الذرية:", "Transaction Ref:"),
                             color = auditTextCol,
                             fontSize = 11.sp,
                             fontFamily = FontFamily.Monospace,
@@ -1340,7 +1339,7 @@ fun UiBillingReceiptCard(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                if (en) "Input/Output Tokens:" else "رموز الإدخال / الإخراج:",
+                                Loc.pick("رموز الإدخال / الإخراج:", "Input/Output Tokens:"),
                                 color = auditTextCol,
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -1362,7 +1361,7 @@ fun UiBillingReceiptCard(
                             verticalAlignment = Alignment.Top,
                         ) {
                             Text(
-                                if (en) "Injected Image Slots:" else "فتحات الصور المحقونة:",
+                                Loc.pick("فتحات الصور المحقونة:", "Injected Image Slots:"),
                                 color = auditTextCol,
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -1384,7 +1383,7 @@ fun UiBillingReceiptCard(
                             verticalAlignment = Alignment.Top,
                         ) {
                             Text(
-                                if (en) "Injected Video Slots:" else "فتحات الفيديو المحقونة:",
+                                Loc.pick("فتحات الفيديو المحقونة:", "Injected Video Slots:"),
                                 color = auditTextCol,
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -1409,7 +1408,7 @@ fun UiBillingReceiptCard(
                         if (receipt.reconciled) {
                             Icon(LuCheckCircle2, null, Modifier.size(10.dp), tint = Color(0xFF10B981))
                             Text(
-                                if (en) "Atomically reconciled in Firestore ledger." else "تم اعتماد الخصم ذرياً في دفتر حسابات فايرستور دون تكرار.",
+                                Loc.pick("تم اعتماد الخصم ذرياً في دفتر حسابات فايرستور دون تكرار.", "Atomically reconciled in Firestore ledger."),
                                 color = metaCol,
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -1417,7 +1416,7 @@ fun UiBillingReceiptCard(
                         } else {
                             Icon(LuCheckCircle2, null, Modifier.size(10.dp), tint = metaCol)
                             Text(
-                                if (en) "Receipt issued — ledger confirmation pending." else "تم إصدار الإيصال — بانتظار تأكيد الخصم في الدفتر.",
+                                Loc.pick("تم إصدار الإيصال — بانتظار تأكيد الخصم في الدفتر.", "Receipt issued — ledger confirmation pending."),
                                 color = metaCol,
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -1462,7 +1461,7 @@ private val LuStarFilled: ImageVector by lazy {
     tokensThoughts: Int? = null,
 ) {
     if (!open) return
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
     val msgId = LocalMsgId.current
     val cachedTok = tokensCached ?: MsgExtrasStore.cachedTokens(msgId)
@@ -1495,26 +1494,26 @@ private val LuStarFilled: ImageVector by lazy {
             val ic = W.ink
             // 1. Start new chat from this message
             onBranch?.let { b ->
-                MenuRow({ Icon(LuBranch, null, Modifier.size(20.dp), tint = ic) }, if (en) "Start new chat from this message" else "بدء دردشة جديدة من هالرسالة") { dismiss(); b() }
+                MenuRow({ Icon(LuBranch, null, Modifier.size(20.dp), tint = ic) }, Loc.pick("بدء دردشة جديدة من هالرسالة", "Start new chat from this message")) { dismiss(); b() }
                 Box(Modifier.padding(vertical = 6.dp).fillMaxWidth().height(1.dp).background(dividerCol))
             }
             // 2. Try again
             onRetry?.let { r ->
-                MenuRow({ Icon(LuRefreshCw, null, Modifier.size(20.dp), tint = ic) }, if (en) "Try again" else "إعادة المحاولة") { dismiss(); r() }
+                MenuRow({ Icon(LuRefreshCw, null, Modifier.size(20.dp), tint = ic) }, Loc.pick("إعادة المحاولة", "Try again")) { dismiss(); r() }
             }
             // 3. Search the web
             onSearch?.let { s ->
-                MenuRow({ Icon(LuGlobe, null, Modifier.size(20.dp), tint = ic) }, if (en) "Search the web" else "البحث في الويب") { dismiss(); s() }
+                MenuRow({ Icon(LuGlobe, null, Modifier.size(20.dp), tint = ic) }, Loc.pick("البحث في الويب", "Search the web")) { dismiss(); s() }
             }
             // 4. Message cost (expandable with exact usage fields; balance stays drawer-only per owner rule)
-            val costTxt = if (waived && (cost == null || cost == 0.0)) (if (en) "Waived" else "مُعفى") else (cost?.let { fmtPointsWithCount(it) } ?: "—")
+            val costTxt = if (waived && (cost == null || cost == 0.0)) (Loc.pick("مُعفى", "Waived")) else (cost?.let { fmtPointsWithCount(it) } ?: "—")
             val pillAccent = if (waived && (cost == null || cost == 0.0)) W.emerald else W.amber
             val pillTextCol = if (waived && (cost == null || cost == 0.0)) W.emerald else W.amber700
             // A8 (229): only a real charged amount (or an admin waiver) is shown — never a «—» placeholder.
             val hasCost = (cost != null && !cost.isNaN()) || waived
             if (hasCost) MenuRow(
                 icon = { Image(painterResource(R.drawable.naje_coins), null, Modifier.size(20.dp)) },
-                label = if (en) "Message cost" else "تكلفة الرسالة",
+                label = Loc.pick("تكلفة الرسالة", "Message cost"),
                 trailing = {
                     Text(
                         costTxt,
@@ -1545,7 +1544,7 @@ private val LuStarFilled: ImageVector by lazy {
                 ) {
                     if (waived) {
                         Text(
-                            if (en) "Waived (Admin account)" else "مُعفى من الخصم (حساب إداري)",
+                            Loc.pick("مُعفى من الخصم (حساب إداري)", "Waived (Admin account)"),
                             color = W.emerald,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1556,16 +1555,16 @@ private val LuStarFilled: ImageVector by lazy {
                         if (waived) Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0xFF27272A) else Color(0xB3E4E4E7)))
                         val tokCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(if (en) "Input: ${tokensIn ?: 0}" else "مدخلات: ${tokensIn ?: 0}", color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                            Text(if (en) "Output: ${tokensOut ?: 0}" else "مخرجات: ${tokensOut ?: 0}", color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text(Loc.pick("مدخلات: ${tokensIn ?: 0}", "Input: ${tokensIn ?: 0}"), color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                            Text(Loc.pick("مخرجات: ${tokensOut ?: 0}", "Output: ${tokensOut ?: 0}"), color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             if ((cachedTok ?: 0) > 0) {
-                                Text(if (en) "Cache: $cachedTok" else "كاش: $cachedTok", color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text(Loc.pick("كاش: $cachedTok", "Cache: $cachedTok"), color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                             if ((thoughtsTok ?: 0) > 0) {
-                                Text(if (en) "Thinking: $thoughtsTok" else "تفكير: $thoughtsTok", color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text(Loc.pick("تفكير: $thoughtsTok", "Thinking: $thoughtsTok"), color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                             if ((toolUseTok ?: 0) > 0) {
-                                Text(if (en) "Tool results: $toolUseTok" else "نتائج الأدوات: $toolUseTok", color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                Text(Loc.pick("نتائج الأدوات: $toolUseTok", "Tool results: $toolUseTok"), color = tokCol, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -1590,7 +1589,7 @@ private val LuStarFilled: ImageVector by lazy {
                         if (fav) Icon(LuStarFilled, null, Modifier.size(20.dp), tint = Color.Unspecified)
                         else Icon(LuStar, null, Modifier.size(20.dp), tint = ic)
                     },
-                    label = if (fav) (if (en) "Saved" else "محفوظة") else (if (en) "Save to favorites" else "حفظ في المفضلة"),
+                    label = if (fav) (Loc.pick("محفوظة", "Saved")) else (Loc.pick("حفظ في المفضلة", "Save to favorites")),
                 ) { dismiss(); onFav() }
             }
             extra.forEach { (i, l, go) -> MenuRow({ Icon(i, null, Modifier.size(20.dp), tint = ic) }, l) { dismiss(); go() } }
@@ -1603,21 +1602,21 @@ private val LuStarFilled: ImageVector by lazy {
 object CurrentChat { var id by mutableStateOf<String?>(null); var title by mutableStateOf(""); var pinned by mutableStateOf(false); var transcript = "" }
 
 /** Exact AI Studio `getSameTypeStartLabel` from startChatSession.ts. */
-fun sameTypeStartLabel(type: String?, en: Boolean = Lang.en): String = when (type.orEmpty()) {
-    "image" -> if (en) "Start Image Chat" else "بدء دردشة توليد الصور"
-    "video" -> if (en) "Start Video Chat" else "بدء دردشة توليد الفيديو"
-    "voice" -> if (en) "Start Voice Studio" else "بدء دردشة استوديو الصوت"
-    "build", "najeBuild", "naje-build" -> if (en) "Start Naje Build" else "بدء دردشة ناجي بيلد"
-    "uidesign", "ui", "ui-design" -> if (en) "Start UI Design" else "بدء تصميم الواجهات"
-    "document" -> if (en) "Start Document Chat" else "بدء دردشة المستندات"
-    "design" -> if (en) "Start Creative Design" else "بدء دردشة التصميم الإبداعي"
-    "cv", "najeCv" -> if (en) "Start CV Chat" else "بدء دردشة السيرة الذاتية"
-    "developer", "dev", "najeDeveloper" -> if (en) "Start Developer Chat" else "بدء دردشة مطور ناجي"
-    "source", "najeSource" -> if (en) "Start Source Chat" else "بدء دردشة ناجي من مصادرك"
-    "prompt", "najePrompt" -> if (en) "Start Prompt Chat" else "بدء دردشة هندسة الأوامر"
-    "agent" -> if (en) "Start Naje Agent" else "بدء دردشة وكيل ناجي"
-    "brand", "najeBrand" -> if (en) "Start Brand Identity" else "بدء دردشة الهوية البصرية"
-    else -> if (en) "Start Text Chat" else "بدء دردشة نصية"
+fun sameTypeStartLabel(type: String?, en: Boolean = !Lang.rtl): String = when (type.orEmpty()) {
+    "image" -> Loc.pick("بدء دردشة توليد الصور", "Start Image Chat")
+    "video" -> Loc.pick("بدء دردشة توليد الفيديو", "Start Video Chat")
+    "voice" -> Loc.pick("بدء دردشة استوديو الصوت", "Start Voice Studio")
+    "build", "najeBuild", "naje-build" -> Loc.pick("بدء دردشة ناجي بيلد", "Start Naje Build")
+    "uidesign", "ui", "ui-design" -> Loc.pick("بدء تصميم الواجهات", "Start UI Design")
+    "document" -> Loc.pick("بدء دردشة المستندات", "Start Document Chat")
+    "design" -> Loc.pick("بدء دردشة التصميم الإبداعي", "Start Creative Design")
+    "cv", "najeCv" -> Loc.pick("بدء دردشة السيرة الذاتية", "Start CV Chat")
+    "developer", "dev", "najeDeveloper" -> Loc.pick("بدء دردشة مطور ناجي", "Start Developer Chat")
+    "source", "najeSource" -> Loc.pick("بدء دردشة ناجي من مصادرك", "Start Source Chat")
+    "prompt", "najePrompt" -> Loc.pick("بدء دردشة هندسة الأوامر", "Start Prompt Chat")
+    "agent" -> Loc.pick("بدء دردشة وكيل ناجي", "Start Naje Agent")
+    "brand", "najeBrand" -> Loc.pick("بدء دردشة الهوية البصرية", "Start Brand Identity")
+    else -> Loc.pick("بدء دردشة نصية", "Start Text Chat")
 }
 
 /**
@@ -1651,9 +1650,9 @@ fun ChatOptionsMenuSheet(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val dark = IsDark
-    val en = Lang.en
+    val en = !Lang.rtl
     val isLocal = chatId?.startsWith("android-") == true
-    val displayTitle = chatTitle.ifBlank { if (en) "Chat" else "محادثة" }
+    val displayTitle = chatTitle.ifBlank { Loc.pick("محادثة", "Chat") }
 
     var showMenuSheet by remember { mutableStateOf(initialModal == null) }
     var showShareLink by remember { mutableStateOf(false) }
@@ -1695,14 +1694,14 @@ fun ChatOptionsMenuSheet(
                 onChanged()
                 android.widget.Toast.makeText(
                     ctx,
-                    if (en) "Chat renamed successfully" else "انحفظ العنوان الجديد",
+                    Loc.pick("انحفظ العنوان الجديد", "Chat renamed successfully"),
                     android.widget.Toast.LENGTH_SHORT,
                 ).show()
                 dismiss()
             } else {
                 android.widget.Toast.makeText(
                     ctx,
-                    if (en) "Failed to rename chat" else "ما زبط تعديل العنوان، جرّب كمان مرة",
+                    Loc.pick("ما زبط تعديل العنوان، جرّب كمان مرة", "Failed to rename chat"),
                     android.widget.Toast.LENGTH_SHORT,
                 ).show()
             }
@@ -1727,14 +1726,14 @@ fun ChatOptionsMenuSheet(
                 onChanged()
                 android.widget.Toast.makeText(
                     ctx,
-                    if (target) (if (en) "Chat pinned" else "تثبّتت المحادثة فوق")
-                    else (if (en) "Chat unpinned" else "انفك تثبيت المحادثة"),
+                    if (target) (Loc.pick("تثبّتت المحادثة فوق", "Chat pinned"))
+                    else (Loc.pick("انفك تثبيت المحادثة", "Chat unpinned")),
                     android.widget.Toast.LENGTH_SHORT,
                 ).show()
             } else {
                 android.widget.Toast.makeText(
                     ctx,
-                    if (en) "Failed to update pin" else "ما زبط تحديث التثبيت",
+                    Loc.pick("ما زبط تحديث التثبيت", "Failed to update pin"),
                     android.widget.Toast.LENGTH_SHORT,
                 ).show()
             }
@@ -1749,7 +1748,7 @@ fun ChatOptionsMenuSheet(
         scope.launch {
             val list = runCatching {
                 Backend.fsQuery("projects", mapOf("ownerId" to (Backend.uid ?: "")))
-                    .map { p -> p.optString("_id") to p.optString("name").ifBlank { if (en) "Project" else "مشروع" } }
+                    .map { p -> p.optString("_id") to p.optString("name").ifBlank { Loc.pick("مشروع", "Project") } }
                     .filter { it.first.isNotBlank() }
             }.getOrDefault(emptyList())
             val curProj = runCatching { Backend.fsGet("chats", chatId).optString("projectId").orEmpty() }.getOrDefault("")
@@ -1777,15 +1776,15 @@ fun ChatOptionsMenuSheet(
                 onChanged()
                 android.widget.Toast.makeText(
                     ctx,
-                    if (targetId.isNotBlank()) (if (en) "Chat added to project" else "انضافت المحادثة للمشروع")
-                    else (if (en) "Chat removed from project" else "انشالت المحادثة من المشروع"),
+                    if (targetId.isNotBlank()) (Loc.pick("انضافت المحادثة للمشروع", "Chat added to project"))
+                    else (Loc.pick("انشالت المحادثة من المشروع", "Chat removed from project")),
                     android.widget.Toast.LENGTH_SHORT,
                 ).show()
                 dismiss()
             } else {
                 android.widget.Toast.makeText(
                     ctx,
-                    if (en) "Failed to assign project" else "ما زبط نقل المحادثة",
+                    Loc.pick("ما زبط نقل المحادثة", "Failed to assign project"),
                     android.widget.Toast.LENGTH_SHORT,
                 ).show()
             }
@@ -1856,7 +1855,7 @@ fun ChatOptionsMenuSheet(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    WIconBtn(LuX, if (en) "Close" else "إغلاق", 28.dp, 16.dp, Tw.subtle) {
+                    WIconBtn(LuX, Loc.pick("إغلاق", "Close"), 28.dp, 16.dp, Tw.subtle) {
                         showMenuSheet = false
                         dismiss()
                     }
@@ -1899,7 +1898,7 @@ fun ChatOptionsMenuSheet(
                 if (onNewPrimary != null) {
                     optRow(
                         icon = LuMessageSquarePlus,
-                        label = if (en) "Start New Chat" else "بدء دردشة جديدة",
+                        label = Loc.pick("بدء دردشة جديدة", "Start New Chat"),
                         textColor = Tw.ink,
                         iconTint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
                         bold = true,
@@ -1930,7 +1929,7 @@ fun ChatOptionsMenuSheet(
                 }
 
                 // 1. Share
-                optRow(LuShare2, if (en) "Share" else "مشاركة") {
+                optRow(LuShare2, Loc.pick("مشاركة", "Share")) {
                     showMenuSheet = false
                     dismiss()
                     runCatching {
@@ -1953,7 +1952,7 @@ fun ChatOptionsMenuSheet(
 
                 if (hasMessages) {
                     // 2. Rename
-                    optRow(LuPencil, if (en) "Rename" else "إعادة تسمية") {
+                    optRow(LuPencil, Loc.pick("إعادة تسمية", "Rename")) {
                         renameText = chatTitle
                         showMenuSheet = false
                         activeModal = "rename"
@@ -1963,7 +1962,7 @@ fun ChatOptionsMenuSheet(
                     if (!isLocal) {
                         optRow(
                             icon = LuPin,
-                            label = if (isPinned) (if (en) "Unpin" else "إلغاء التثبيت") else (if (en) "Pin" else "تثبيت"),
+                            label = if (isPinned) (Loc.pick("إلغاء التثبيت", "Unpin")) else (Loc.pick("تثبيت", "Pin")),
                             iconTint = if (isPinned) Color(0xFFF59E0B) else iconMuted,
                         ) {
                             showMenuSheet = false
@@ -1973,7 +1972,7 @@ fun ChatOptionsMenuSheet(
 
                     // Memory (preserve existing Android feature in chat header menu)
                     if (showMemory) {
-                        optRow(Icons.Outlined.Psychology, if (en) "Memory" else "الذاكرة") {
+                        optRow(Icons.Outlined.Psychology, Loc.pick("الذاكرة", "Memory")) {
                             showMenuSheet = false
                             activeModal = "memory"
                         }
@@ -1981,7 +1980,7 @@ fun ChatOptionsMenuSheet(
 
                     // 4. Add to project
                     if (!isLocal) {
-                        optRow(LuFolderPlus, if (en) "Add to project" else "إضافة إلى مشروع") {
+                        optRow(LuFolderPlus, Loc.pick("إضافة إلى مشروع", "Add to project")) {
                             openProjectModal()
                         }
                     }
@@ -1990,7 +1989,7 @@ fun ChatOptionsMenuSheet(
                 extraRows?.invoke(this) { showMenuSheet = false; dismiss() }
 
                 // 5. Add to home screen
-                optRow(LuHouse, if (en) "Add to home" else "إضافة إلى الشاشة الرئيسية") {
+                optRow(LuHouse, Loc.pick("إضافة إلى الشاشة الرئيسية", "Add to home")) {
                     showMenuSheet = false
                     dismiss()
                     toastPinResult(ctx, pinShortcut(ctx, chatId, displayTitle))
@@ -2001,7 +2000,7 @@ fun ChatOptionsMenuSheet(
                     // 6. Delete (Red)
                     optRow(
                         icon = LuTrash2,
-                        label = if (en) "Delete" else "حذف",
+                        label = Loc.pick("حذف", "Delete"),
                         textColor = roseText,
                         iconTint = Color(0xFFF43F5E),
                     ) {
@@ -2065,7 +2064,7 @@ fun ChatOptionsMenuSheet(
         LaunchedEffect(Unit) { if (!preview) runCatching { focusReq.requestFocus() } }
         OptionCenterModal(onDismissModal = { if (!isRenaming) dismiss() }) {
             Text(
-                if (en) "Rename Chat" else "إعادة تسمية المحادثة",
+                Loc.pick("إعادة تسمية المحادثة", "Rename Chat"),
                 color = Tw.ink,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
@@ -2078,7 +2077,7 @@ fun ChatOptionsMenuSheet(
                 singleLine = true,
                 placeholder = {
                     Text(
-                        if (en) "Enter chat title..." else "اكتب عنوان المحادثة...",
+                        Loc.pick("اكتب عنوان المحادثة...", "Enter chat title..."),
                         fontSize = 12.sp,
                         color = Tw.muted,
                     )
@@ -2110,7 +2109,7 @@ fun ChatOptionsMenuSheet(
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) {
                     Text(
-                        if (en) "Cancel" else "إلغاء",
+                        Loc.pick("إلغاء", "Cancel"),
                         color = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -2131,7 +2130,7 @@ fun ChatOptionsMenuSheet(
                         CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = saveFg)
                     } else {
                         Text(
-                            if (en) "Save" else "حفظ",
+                            Loc.pick("حفظ", "Save"),
                             color = saveFg,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -2146,14 +2145,14 @@ fun ChatOptionsMenuSheet(
     if (activeModal == "project") {
         OptionCenterModal(onDismissModal = { if (!isAssigningProject) dismiss() }) {
             Text(
-                if (en) "Add to Project" else "إضافة إلى مشروع",
+                Loc.pick("إضافة إلى مشروع", "Add to Project"),
                 color = Tw.ink,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                if (en) "Select a project to move this chat into:" else "اختر المشروع اللي بدك تنقل المحادثة إله:",
+                Loc.pick("اختر المشروع اللي بدك تنقل المحادثة إله:", "Select a project to move this chat into:"),
                 color = Tw.muted,
                 fontSize = 12.sp,
             )
@@ -2199,11 +2198,11 @@ fun ChatOptionsMenuSheet(
                             )
                         }
                     }
-                    projectOption("none", if (en) "No project (General)" else "بدون مشروع (عام)")
+                    projectOption("none", Loc.pick("بدون مشروع (عام)", "No project (General)"))
                     projects.forEach { (pid, pname) -> projectOption(pid, pname) }
                     if (projects.isEmpty()) {
                         Text(
-                            if (en) "No projects found" else "ما في مشاريع بعد",
+                            Loc.pick("ما في مشاريع بعد", "No projects found"),
                             Modifier.fillMaxWidth().padding(vertical = 8.dp),
                             color = Tw.subtle,
                             fontSize = 12.sp,
@@ -2224,7 +2223,7 @@ fun ChatOptionsMenuSheet(
                         .clickable(enabled = !isAssigningProject) { dismiss() }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) {
-                    Text(if (en) "Cancel" else "إلغاء", color = Tw.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(Loc.pick("إلغاء", "Cancel"), color = Tw.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
                 val saveBg = if (dark) Color.White else Color(0xFF18181B)
                 val saveFg = if (dark) Color(0xFF18181B) else Color.White
@@ -2239,7 +2238,7 @@ fun ChatOptionsMenuSheet(
                     if (isAssigningProject) {
                         CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = saveFg)
                     } else {
-                        Text(if (en) "Save" else "تأكيد", color = saveFg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(Loc.pick("تأكيد", "Save"), color = saveFg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -2280,15 +2279,14 @@ fun ChatOptionsMenuSheet(
             }
             Spacer(Modifier.height(12.dp))
             Text(
-                if (en) "Delete Chat?" else "حذف المحادثة نهائياً؟",
+                Loc.pick("حذف المحادثة نهائياً؟", "Delete Chat?"),
                 color = Tw.ink,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                if (en) "This conversation and all its messages will be permanently deleted. This action cannot be undone."
-                else "رح تنحذف هالمحادثة وكل رسائلها وسجلاتها نهائياً، وما في رجعة عن هالخطوة.",
+                Loc.pick("رح تنحذف هالمحادثة وكل رسائلها وسجلاتها نهائياً، وما في رجعة عن هالخطوة.", "This conversation and all its messages will be permanently deleted. This action cannot be undone."),
                 color = Tw.muted,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
@@ -2305,7 +2303,7 @@ fun ChatOptionsMenuSheet(
                         .clickable(enabled = !isDeleting) { dismiss() }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) {
-                    Text(if (en) "Cancel" else "إلغاء", color = Tw.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(Loc.pick("إلغاء", "Cancel"), color = Tw.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Box(
                     Modifier
@@ -2325,7 +2323,7 @@ fun ChatOptionsMenuSheet(
                                 if (res.isSuccess) {
                                     android.widget.Toast.makeText(
                                         ctx,
-                                        if (en) "Chat deleted" else "تم حذف المحادثة",
+                                        Loc.pick("تم حذف المحادثة", "Chat deleted"),
                                         android.widget.Toast.LENGTH_SHORT,
                                     ).show()
                                     onDeleted()
@@ -2334,7 +2332,7 @@ fun ChatOptionsMenuSheet(
                                 } else {
                                     android.widget.Toast.makeText(
                                         ctx,
-                                        if (en) "Couldn't delete the chat. Try again." else "ما زبط حذف المحادثة، جرّب كمان مرة",
+                                        Loc.pick("ما زبط حذف المحادثة، جرّب كمان مرة", "Couldn't delete the chat. Try again."),
                                         android.widget.Toast.LENGTH_SHORT,
                                     ).show()
                                 }
@@ -2346,7 +2344,7 @@ fun ChatOptionsMenuSheet(
                     if (isDeleting) {
                         CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
                     } else {
-                        Text(if (en) "Delete" else "نعم، احذف", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(Loc.pick("نعم، احذف", "Delete"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -2366,7 +2364,7 @@ fun ChatOptionsMenuSheet(
 ) {
     ChatOptionsMenuSheet(
         chatId = CurrentChat.id,
-        chatTitle = CurrentChat.title.ifBlank { if (Lang.en) "New chat" else "محادثة جديدة" },
+        chatTitle = CurrentChat.title.ifBlank { Loc.pick("محادثة جديدة", "New chat") },
         chatType = currentType,
         isPinned = CurrentChat.pinned,
         hasMessages = hasMessages,
@@ -2404,9 +2402,9 @@ private fun pinShortcut(ctx: android.content.Context, id: String?, title: String
 /** Toast feedback for the pin request (silent `requestPinShortcut` leaves users guessing otherwise). */
 private fun toastPinResult(ctx: android.content.Context, res: PinShortcutResult) {
     val msg = when (res) {
-        PinShortcutResult.PINNED -> if (Lang.en) "Shortcut request sent — confirm it on your home screen." else "تم إرسال طلب الاختصار — أكّده من شاشتك الرئيسية."
-        PinShortcutResult.UNSUPPORTED -> if (Lang.en) "Your launcher doesn't support pinning shortcuts." else "مشغّل جهازك ما بيدعم تثبيت الاختصارات."
-        PinShortcutResult.FAILED -> if (Lang.en) "Couldn't create the shortcut. Try sharing the link instead." else "ما قدرنا ننشئ الاختصار. جرّب مشاركة الرابط بدلاً من ذلك."
+        PinShortcutResult.PINNED -> Loc.pick("تم إرسال طلب الاختصار — أكّده من شاشتك الرئيسية.", "Shortcut request sent — confirm it on your home screen.")
+        PinShortcutResult.UNSUPPORTED -> Loc.pick("مشغّل جهازك ما بيدعم تثبيت الاختصارات.", "Your launcher doesn't support pinning shortcuts.")
+        PinShortcutResult.FAILED -> Loc.pick("ما قدرنا ننشئ الاختصار. جرّب مشاركة الرابط بدلاً من ذلك.", "Couldn't create the shortcut. Try sharing the link instead.")
     }
     android.widget.Toast.makeText(ctx, msg, android.widget.Toast.LENGTH_LONG).show()
 }
@@ -2441,8 +2439,8 @@ private fun toastPinResult(ctx: android.content.Context, res: PinShortcutResult)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(email, Modifier.weight(1f, fill = false), color = W.icon, fontSize = 10.sp, maxLines = 1, lineHeight = 12.5.sp, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 bal?.let { b -> Text(" · ", color = W.muted, fontSize = 10.sp); Image(painterResource(R.drawable.naje_coins), null, Modifier.size(12.dp, 9.dp)); Spacer(Modifier.width(3.dp))
-                    Text(LiveBalance.text(b) + (if (Lang.en) " pts" else " ن"), color = W.zinc700, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, maxLines = 1) } } }
-        Icon(if (Lang.en) LuChevronRight else LuChevronLeft, null, Modifier.size(14.dp), tint = W.muted)
+                    Text(LiveBalance.text(b) + (Loc.pick(" ن", " pts")), color = W.zinc700, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Monospace, maxLines = 1) } } }
+        Icon(if (!Lang.rtl) LuChevronRight else LuChevronLeft, null, Modifier.size(14.dp), tint = W.muted)
     }
 }
 
@@ -2471,9 +2469,9 @@ private fun toastPinResult(ctx: android.content.Context, res: PinShortcutResult)
         .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(22.dp).clip(RoundedCornerShape(6.dp)).background(c.copy(alpha = .1f)).border(1.dp, c.copy(alpha = .2f), RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) { Icon(ic, null, Modifier.size(14.dp), tint = c) }
         Spacer(Modifier.width(10.dp))
-        if (pinned) { Icon(LuPin, if (Lang.en) "Pinned" else "مثبتة", Modifier.size(12.dp), tint = W.amber); Spacer(Modifier.width(6.dp)) }
+        if (pinned) { Icon(LuPin, Loc.pick("مثبتة", "Pinned"), Modifier.size(12.dp), tint = W.amber); Spacer(Modifier.width(6.dp)) }
         Text(title, Modifier.weight(1f), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = onMenu), contentAlignment = Alignment.Center) { Icon(LuEllipsisVertical, if (Lang.en) "Chat options" else "خيارات المحادثة", Modifier.size(14.dp), tint = W.muted) }
+        Box(Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)).clickable(onClick = onMenu), contentAlignment = Alignment.Center) { Icon(LuEllipsisVertical, Loc.pick("خيارات المحادثة", "Chat options"), Modifier.size(14.dp), tint = W.muted) }
     }
 }
 
@@ -2481,15 +2479,15 @@ private fun toastPinResult(ctx: android.content.Context, res: PinShortcutResult)
 /** AI Studio v7 Voice Studio empty state: monochrome serif hero + 5 starters that fill the box (no auto-send). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable fun VoiceWelcome(modifier: Modifier, typing: Boolean, spk1: String, spk2: String, onPick: (prompt: String, dual: Boolean) -> Unit) {
-    val en = Lang.en
-    val s1 = spk1.ifBlank { if (en) "Omar" else "عمر" }; val s2 = spk2.ifBlank { if (en) "Sara" else "سارة" }
+    val en = !Lang.rtl
+    val s1 = spk1.ifBlank { Loc.pick("عمر", "Omar") }; val s2 = spk2.ifBlank { Loc.pick("سارة", "Sara") }
     data class V(val label: String, val icon: ImageVector, val dual: Boolean, val prompt: String)
     val starters = listOf(
-        V(if (en) "Commercial Ad" else "إعلان احترافي", LuMic, false, if (en) "Welcome to a studio voice experience crafted with clarity and depth. Discover a new standard of storytelling today." else "أهلاً بكم في تجربة صوتية تجمع بين الوضوح والفخامة. اكتشف اليوم مستوى جديداً من الإلقاء الاحترافي."),
-        V(if (en) "Podcast Intro" else "مقدمة بودكاست", LuVolume2, false, if (en) "Welcome back listeners to a brand new episode where we dive behind the scenes of bold ideas and real stories." else "مرحباً بكم مستمعينا الكرام في حلقة جديدة، نغوص فيها معكم اليوم خلف كواليس الأفكار الملهمة والقصص الحقيقية."),
-        V(if (en) "Dual Dialogue" else "حوار ثنائي", LuUsers, true, if (en) "$s1: Welcome to today's session, we have an exciting topic ahead.\n$s2: Glad to be here! Let's jump straight into the key highlight." else "$s1: أهلاً بك في حلقة اليوم، لدينا موضوع شيق للغاية.\n$s2: سعيد جداً بالحديث معك، لنبدأ مباشرة بأهم نقطة."),
-        V(if (en) "Documentary" else "سرد وثائقي", LuCompass, false, if (en) "In the quiet heart of the desert, where golden dunes meet the horizon, a timeless story began to unfold." else "في قلب الصحراء الصامتة، حيث تعانق الكثبان الذهبية أفق السماء، بدأت حكاية لم تُروَ تفاصيلها كاملة من قبل."),
-        V(if (en) "Storytelling" else "سرد قصصي", LuSparkles, false, if (en) "He opened the window at dawn, catching the cool breeze and the quiet echo of footsteps waking the old courtyard." else "فتح النافذة عند الفجر، فوصلت إليه نسمات باردة وصدى خطوات هادئة في الساحة القديمة، وكأن المدينة تستيقظ للتو."))
+        V(Loc.pick("إعلان احترافي", "Commercial Ad"), LuMic, false, Loc.pick("أهلاً بكم في تجربة صوتية تجمع بين الوضوح والفخامة. اكتشف اليوم مستوى جديداً من الإلقاء الاحترافي.", "Welcome to a studio voice experience crafted with clarity and depth. Discover a new standard of storytelling today.")),
+        V(Loc.pick("مقدمة بودكاست", "Podcast Intro"), LuVolume2, false, Loc.pick("مرحباً بكم مستمعينا الكرام في حلقة جديدة، نغوص فيها معكم اليوم خلف كواليس الأفكار الملهمة والقصص الحقيقية.", "Welcome back listeners to a brand new episode where we dive behind the scenes of bold ideas and real stories.")),
+        V(Loc.pick("حوار ثنائي", "Dual Dialogue"), LuUsers, true, Loc.pick("$s1: أهلاً بك في حلقة اليوم، لدينا موضوع شيق للغاية.\n$s2: سعيد جداً بالحديث معك، لنبدأ مباشرة بأهم نقطة.", "$s1: Welcome to today's session, we have an exciting topic ahead.\n$s2: Glad to be here! Let's jump straight into the key highlight.")),
+        V(Loc.pick("سرد وثائقي", "Documentary"), LuCompass, false, Loc.pick("في قلب الصحراء الصامتة، حيث تعانق الكثبان الذهبية أفق السماء، بدأت حكاية لم تُروَ تفاصيلها كاملة من قبل.", "In the quiet heart of the desert, where golden dunes meet the horizon, a timeless story began to unfold.")),
+        V(Loc.pick("سرد قصصي", "Storytelling"), LuSparkles, false, Loc.pick("فتح النافذة عند الفجر، فوصلت إليه نسمات باردة وصدى خطوات هادئة في الساحة القديمة، وكأن المدينة تستيقظ للتو.", "He opened the window at dawn, catching the cool breeze and the quiet echo of footsteps waking the old courtyard.")))
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val isWide = maxWidth >= 600.dp
         Column(
@@ -2497,10 +2495,9 @@ private fun toastPinResult(ctx: android.content.Context, res: PinShortcutResult)
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(if (en) "Smart Voice Studio" else "استوديو الصوت الذكي", color = Tw.ink, fontSize = if (isWide) 36.sp else 24.sp, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center)
+            Text(Loc.pick("استوديو الصوت الذكي", "Smart Voice Studio"), color = Tw.ink, fontSize = if (isWide) 36.sp else 24.sp, fontWeight = FontWeight.Normal, textAlign = TextAlign.Center)
             Text(
-                if (en) "Write your script for studio audio generation, or enable the dual-speaker icon for automatic turn switching on each new line."
-                else "اكتب النص المطلوب تحويله إلى صوت استوديو، أو فعّل أيقونة الشخصين لإدارة حوار ثنائي بتبديل تلقائي عند كل سطر جديد.",
+                Loc.pick("اكتب النص المطلوب تحويله إلى صوت استوديو، أو فعّل أيقونة الشخصين لإدارة حوار ثنائي بتبديل تلقائي عند كل سطر جديد.", "Write your script for studio audio generation, or enable the dual-speaker icon for automatic turn switching on each new line."),
                 Modifier.padding(top = 6.dp, bottom = if (isWide) 24.dp else 12.dp).widthIn(max = if (isWide) 512.dp else 360.dp),
                 color = Tw.muted,
                 fontSize = if (isWide) 14.sp else 12.sp,
@@ -2563,14 +2560,14 @@ object SystemStatus {
 /** AI Studio TextChatPanel Maintenance Mode Card wrapping NajeErrorCard with `chatui.maintenance*` keys. */
 @Composable fun MaintenanceModeCard(onClose: () -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    val en = Lang.en
-    val title = SystemStatus.title.ifBlank { WebData.t(ctx, "chatui.maintenanceTitle", if (en) "Services paused for development and fixes" else "الخدمات متوقّفة مؤقتاً للصيانة والتطوير") }
-    val intro = SystemStatus.intro.ifBlank { WebData.t(ctx, "chatui.maintenanceIntro", if (en) "Services are paused for development and fixes. Thank you." else "وقّفنا الخدمات شوي للتطوير والإصلاح، شكراً لصبركم.") }
-    val explanation = SystemStatus.explanation.ifBlank { WebData.t(ctx, "chatui.maintenanceExplanation", if (en) "The team is applying important updates and security improvements so the service is faster and more reliable. Everything returns as soon as the update is done." else "الفريق عم يشتغل حالياً على تحديثات مهمة وتحسينات أمنية للبنية التحتية عشان يكون الأداء أسرع وأحسن للكل. بس نخلّص بترجع كل الخدمات فوراً.") }
+    val en = !Lang.rtl
+    val title = SystemStatus.title.ifBlank { WebData.t(ctx, "chatui.maintenanceTitle", Loc.pick("الخدمات متوقّفة مؤقتاً للصيانة والتطوير", "Services paused for development and fixes")) }
+    val intro = SystemStatus.intro.ifBlank { WebData.t(ctx, "chatui.maintenanceIntro", Loc.pick("وقّفنا الخدمات شوي للتطوير والإصلاح، شكراً لصبركم.", "Services are paused for development and fixes. Thank you.")) }
+    val explanation = SystemStatus.explanation.ifBlank { WebData.t(ctx, "chatui.maintenanceExplanation", Loc.pick("الفريق عم يشتغل حالياً على تحديثات مهمة وتحسينات أمنية للبنية التحتية عشان يكون الأداء أسرع وأحسن للكل. بس نخلّص بترجع كل الخدمات فوراً.", "The team is applying important updates and security improvements so the service is faster and more reliable. Everything returns as soon as the update is done.")) }
     val sols = SystemStatus.solutions.ifEmpty {
         listOf(
-            WebData.t(ctx, "chatui.maintenanceS1", if (en) "Please wait and come back later." else "استنّى شوي وارجع جرّب بعدين."),
-            WebData.t(ctx, "chatui.maintenanceS2", if (en) "Watch official notices for the moment service returns." else "تابع الإشعارات الرسمية لتعرف أول ما ترجع الخدمة تشتغل."),
+            WebData.t(ctx, "chatui.maintenanceS1", Loc.pick("استنّى شوي وارجع جرّب بعدين.", "Please wait and come back later.")),
+            WebData.t(ctx, "chatui.maintenanceS2", Loc.pick("تابع الإشعارات الرسمية لتعرف أول ما ترجع الخدمة تشتغل.", "Watch official notices for the moment service returns.")),
         )
     }
     val payload = remember(title, intro, explanation, sols) {
@@ -2603,12 +2600,12 @@ fun formatNajeErrorJson(ctx: android.content.Context, rawError: String): String 
     if (trimmed.startsWith("__NAJE_ERROR_JSON__:")) return trimmed
     val errStr = rawError.ifBlank { "Unknown error" }
     val lower = errStr.lowercase(java.util.Locale.ROOT)
-    val en = Lang.en
+    val en = !Lang.rtl
 
     fun buildErr(kind: String, icon: String): JSONObject {
-        val title = WebData.t(ctx, "chatui.err.$kind.title", WebData.t(ctx, "chatui.errCard.title", if (en) "Unexpected technical issue" else "صار خطأ فني غير متوقّع"))
-        val intro = WebData.t(ctx, "chatui.err.$kind.intro", WebData.t(ctx, "chatui.errCard.intro", if (en) "Sorry — the system hit a technical problem while running your request." else "نعتذر منك، صارت مشكلة فنية وقت تنفيذ طلبك."))
-        val explanation = WebData.t(ctx, "chatui.err.$kind.explanation", WebData.t(ctx, "chatui.errCard.explanation", if (en) "We couldn't identify the error precisely. Please try again later." else "ما قدرنا نحدّد سبب المشكلة بالضبط، جرّب كمان شوي."))
+        val title = WebData.t(ctx, "chatui.err.$kind.title", WebData.t(ctx, "chatui.errCard.title", Loc.pick("صار خطأ فني غير متوقّع", "Unexpected technical issue")))
+        val intro = WebData.t(ctx, "chatui.err.$kind.intro", WebData.t(ctx, "chatui.errCard.intro", Loc.pick("نعتذر منك، صارت مشكلة فنية وقت تنفيذ طلبك.", "Sorry — the system hit a technical problem while running your request.")))
+        val explanation = WebData.t(ctx, "chatui.err.$kind.explanation", WebData.t(ctx, "chatui.errCard.explanation", Loc.pick("ما قدرنا نحدّد سبب المشكلة بالضبط، جرّب كمان شوي.", "We couldn't identify the error precisely. Please try again later.")))
         val sols = listOf(
             WebData.t(ctx, "chatui.err.$kind.s1", ""),
             WebData.t(ctx, "chatui.err.$kind.s2", ""),
@@ -2644,17 +2641,13 @@ fun formatNajeErrorJson(ctx: android.content.Context, rawError: String): String 
             buildErr("stream", "cpu")
         listOf("capability_unknown", "profile_unavailable", "skill_revoked", "skill_unknown", "cost_approval_required", "validation_failed", "القدرة غير متاحة", "تأكيد وموافقة المستخدم").any { it in lower } ->
             JSONObject()
-                .put("title", if (en) "Capability & package limits" else "حدود تشغيل القدرات والحزم التخصصية")
+                .put("title", Loc.pick("حدود تشغيل القدرات والحزم التخصصية", "Capability & package limits"))
                 .put("emoji", "shield")
                 .put("icon", "shield")
-                .put("intro", if (en) "This tool was paused or blocked by safety policies or resource limits." else "توقّف تشغيل الأداة بسبب سياسات الأمان أو قيود الموارد.")
+                .put("intro", Loc.pick("توقّف تشغيل الأداة بسبب سياسات الأمان أو قيود الموارد.", "This tool was paused or blocked by safety policies or resource limits."))
                 // Never surface the raw server error to the user: fixed localized copy only.
                 // The raw text stays in `errorStr` for the admin-only dev log (scrubbed at display time).
-                .put("explanation", if (en) {
-                    "The tool could not run because of its current access or resource limits."
-                } else {
-                    "ما قدرنا نشغّل الأداة بسبب صلاحياتها أو حدود الموارد الحالية."
-                })
+                .put("explanation", Loc.pick("ما قدرنا نشغّل الأداة بسبب صلاحياتها أو حدود الموارد الحالية.", "The tool could not run because of its current access or resource limits."))
                 .put("supportCode", "capability_unknown")
                 .put("solutions", JSONArray(if (en) listOf(
                     "Check that the capability package is enabled.",
@@ -2673,36 +2666,30 @@ fun formatNajeErrorJson(ctx: android.content.Context, rawError: String): String 
 
 /** GC-030: Empty-response server SSE error with `refunded: true` — clearly tells the user no points were deducted. */
 fun formatRefundedErrorJson(rawError: String): String {
-    val en = Lang.en
+    val en = !Lang.rtl
     val obj = JSONObject()
-        .put("title", if (en) "Couldn't complete the reply" else "ما قدرنا نكمّل الرد")
+        .put("title", Loc.pick("ما قدرنا نكمّل الرد", "Couldn't complete the reply"))
         .put("emoji", "cpu")
         .put("icon", "cpu")
-        .put("intro", if (en) "No points were charged — your balance was not touched." else "ما انخصم أي نقاط من رصيدك.")
-        .put("explanation", if (en) "The reply came back empty, so nothing was billed. Try sending your request again." else "الرد رجع فاضي فما انخصم أي شي من رصيدك. جرّب تبعت طلبك مرة تانية.")
-        .put("solutions", JSONArray(if (en) listOf(
-            "Tap Try again in a moment.",
-            "If the prompt is long, try splitting it into smaller steps.",
-        ) else listOf(
-            "اضغط إعادة المحاولة كمان شوي.",
-            "إذا الطلب طويل، جرّب تقسّمه لخطوات أصغر.",
-        )))
-        .put("errorStr", rawError.ifBlank { if (en) "Empty response (refunded)" else "تعذّر إكمال الاستجابة. لم يتم خصم أي نقاط." })
+        .put("intro", Loc.pick("ما انخصم أي نقاط من رصيدك.", "No points were charged — your balance was not touched."))
+        .put("explanation", Loc.pick("الرد رجع فاضي فما انخصم أي شي من رصيدك. جرّب تبعت طلبك مرة تانية.", "The reply came back empty, so nothing was billed. Try sending your request again."))
+        .put("solutions", JSONArray(listOf(Loc.pick("اضغط إعادة المحاولة كمان شوي.", "Tap Try again in a moment."), Loc.pick("إذا الطلب طويل، جرّب تقسّمه لخطوات أصغر.", "If the prompt is long, try splitting it into smaller steps."))))
+        .put("errorStr", rawError.ifBlank { Loc.pick("تعذّر إكمال الاستجابة. لم يتم خصم أي نقاط.", "Empty response (refunded)") })
     return "__NAJE_ERROR_JSON__:$obj"
 }
 
 /** G2-105: Insufficient balance rendered through NajeErrorCard (`wallet` icon + exact `chatui.err.balance.*` solutions + Top up CTA). */
 @Composable fun NajeInsufficientErrorCard(ins: Insufficient, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    val en = Lang.en
+    val en = !Lang.rtl
     val payload = remember(ins, en) {
-        val title = WebData.t(ctx, "chatui.err.balance.title", if (en) "Not enough points for this action" else "رصيد النقاط المتاح ما بكفّي للعملية")
-        val intro = ins.message.ifBlank { WebData.t(ctx, "chatui.err.balance.intro", if (en) "Notice: your current point balance does not cover this request." else "تنبيه: رصيد النقاط الحالي ما بغطي تكلفة هالطلب.") }
-        val explanation = WebData.t(ctx, "chatui.err.balance.explanation", if (en) "Advanced processing uses points to cover cloud compute." else "العمليات المتقدمة بتحتاج نقاط لتغطية تكلفة المعالجة السحابية.")
+        val title = WebData.t(ctx, "chatui.err.balance.title", Loc.pick("رصيد النقاط المتاح ما بكفّي للعملية", "Not enough points for this action"))
+        val intro = ins.message.ifBlank { WebData.t(ctx, "chatui.err.balance.intro", Loc.pick("تنبيه: رصيد النقاط الحالي ما بغطي تكلفة هالطلب.", "Notice: your current point balance does not cover this request.")) }
+        val explanation = WebData.t(ctx, "chatui.err.balance.explanation", Loc.pick("العمليات المتقدمة بتحتاج نقاط لتغطية تكلفة المعالجة السحابية.", "Advanced processing uses points to cover cloud compute."))
         val sols = listOf(
-            WebData.t(ctx, "chatui.err.balance.s1", if (en) "Check the approximate cost and adjust the scope." else "راجع حجم الطلب وخفّف الخيارات إذا بتحب."),
-            WebData.t(ctx, "chatui.err.balance.s2", if (en) "Top up your points from the billing and plans page." else "اشحن رصيد حسابك بنقاط إضافية من صفحة الباقات."),
-            WebData.t(ctx, "chatui.err.balance.s3", if (en) "Use lighter models or fewer pages/slides to lower cost." else "استخدم النماذج الأساسية أو قلّل عدد الصفحات والشرائح."),
+            WebData.t(ctx, "chatui.err.balance.s1", Loc.pick("راجع حجم الطلب وخفّف الخيارات إذا بتحب.", "Check the approximate cost and adjust the scope.")),
+            WebData.t(ctx, "chatui.err.balance.s2", Loc.pick("اشحن رصيد حسابك بنقاط إضافية من صفحة الباقات.", "Top up your points from the billing and plans page.")),
+            WebData.t(ctx, "chatui.err.balance.s3", Loc.pick("استخدم النماذج الأساسية أو قلّل عدد الصفحات والشرائح.", "Use lighter models or fewer pages/slides to lower cost.")),
         )
         "__NAJE_ERROR_JSON__:" + JSONObject()
             .put("icon", "wallet")
@@ -2716,7 +2703,7 @@ fun formatRefundedErrorJson(rawError: String): String {
     NajeErrorCard(
         jsonContent = payload,
         modifier = modifier,
-        primaryCta = (if (en) "Top up" else "اشحن رصيدك") to { PayGate.reason = ins; PayGate.show = true },
+        primaryCta = (Loc.pick("اشحن رصيدك", "Top up")) to { PayGate.reason = ins; PayGate.show = true },
     )
 }
 
@@ -2729,8 +2716,8 @@ fun formatRefundedErrorJson(rawError: String): String {
     primaryCta: Pair<String, () -> Unit>? = null,
 ) {
     val ctx = LocalContext.current
-    val en = Lang.en
-    val fallback = WebData.t(ctx, "chatui.errCard.intro", if (en) "Sorry — the system hit a technical problem while running your request." else "نعتذر منك، صارت مشكلة فنية وقت تنفيذ طلبك.")
+    val en = !Lang.rtl
+    val fallback = WebData.t(ctx, "chatui.errCard.intro", Loc.pick("نعتذر منك، صارت مشكلة فنية وقت تنفيذ طلبك.", "Sorry — the system hit a technical problem while running your request."))
     // Short plain reply: the envelope's "intro" sentence (or its "title"), never the diagnosis/steps/dev log.
     val text = remember(jsonContent, en) { najeShortErrorReplyText(jsonContent, fallback) }
     val red = if (IsDark) Color(0xFFF87171) else Color(0xFFEF4444)
@@ -2861,13 +2848,13 @@ private val StealthGhostEyes: ImageVector by lazy {
                 }
                 Column(Modifier.weight(1f).then(if (onInfo != null) Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, onClick = onInfo) else Modifier)) {
                     Text(
-                        if (Lang.en) "Incognito Chat Active" else "وضع الدردشة المؤقتة مفعّل",
+                        Loc.pick("وضع الدردشة المؤقتة مفعّل", "Incognito Chat Active"),
                         color = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        if (Lang.en) "Messages stay out of history and will disappear upon leaving." else "هاي المحادثة ما بتنحفظ بالسجل وبتختفي لحالها بس تطلع.",
+                        Loc.pick("هاي المحادثة ما بتنحفظ بالسجل وبتختفي لحالها بس تطلع.", "Messages stay out of history and will disappear upon leaving."),
                         color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
                         fontSize = 11.sp,
                         lineHeight = 16.sp,
@@ -2876,7 +2863,7 @@ private val StealthGhostEyes: ImageVector by lazy {
                 }
                 if (onClose != null) {
                     Text(
-                        if (Lang.en) "Close" else "إغلاق",
+                        Loc.pick("إغلاق", "Close"),
                         Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(onClick = onClose)
@@ -2902,7 +2889,7 @@ private val StealthGhostEyes: ImageVector by lazy {
 @Composable fun IncognitoInfoModal(visible: Boolean, onClose: () -> Unit) {
     if (!visible) return
     val dark = IsDark
-    val en = Lang.en
+    val en = !Lang.rtl
     val still = LocalStill.current
     val shown = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) { if (!still) shown.animateTo(1f, tween(200, easing = MotionEaseOut)) }
@@ -2958,7 +2945,7 @@ private val StealthGhostEyes: ImageVector by lazy {
                             }
                         }
                         Text(
-                            if (en) "About Incognito Chat" else "عن وضع الدردشة المؤقتة",
+                            Loc.pick("عن وضع الدردشة المؤقتة", "About Incognito Chat"),
                             color = strongCol, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                         )
                     }
@@ -2966,21 +2953,13 @@ private val StealthGhostEyes: ImageVector by lazy {
                         Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = close).padding(4.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Outlined.Close, if (en) "Close" else "سكّر", Modifier.size(16.dp), tint = Color(0xFFA1A1AA))
+                        Icon(Icons.Outlined.Close, Loc.pick("سكّر", "Close"), Modifier.size(16.dp), tint = Color(0xFFA1A1AA))
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(divider))
                 // Points
                 Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    val points = if (en) listOf(
-                        "No History Saved:" to "Messages exist only in your current session and are not added to your chat history.",
-                        "Automatic Deletion:" to "Tapping Close or leaving the chat clears everything permanently.",
-                        "Session Only:" to "Messages are not added to your chat list and disappear from this session when closed.",
-                    ) else listOf(
-                        "ما في حفظ بالسجل:" to "الرسائل بتضل موجودة بس خلال جلستك، وما بتنضاف لقائمة محادثاتك.",
-                        "حذف تلقائي:" to "لما تكبس «إغلاق» أو تطلع من المحادثة، بتختفي فوراً وما فيك ترجّعها.",
-                        "ضمن الجلسة فقط:" to "الرسائل ما بتنضاف لسجل محادثاتك، وبتنحذف من هالجلسة بس تتسكر.",
-                    )
+                    val points = listOf(Loc.pick("ما في حفظ بالسجل:", "No History Saved:"), Loc.pick("الرسائل بتضل موجودة بس خلال جلستك، وما بتنضاف لقائمة محادثاتك.", "Messages exist only in your current session and are not added to your chat history."), Loc.pick("حذف تلقائي:", "Automatic Deletion:"), Loc.pick("لما تكبس «إغلاق» أو تطلع من المحادثة، بتختفي فوراً وما فيك ترجّعها.", "Tapping Close or leaving the chat clears everything permanently."), Loc.pick("ضمن الجلسة فقط:", "Session Only:"), Loc.pick("الرسائل ما بتنضاف لسجل محادثاتك، وبتنحذف من هالجلسة بس تتسكر.", "Messages are not added to your chat list and disappear from this session when closed."))
                     points.forEach { (label, body) ->
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(Modifier.padding(top = 8.dp).size(6.dp).clip(CircleShape).background(Color(0xFFA1A1AA)))
@@ -3002,7 +2981,7 @@ private val StealthGhostEyes: ImageVector by lazy {
                 // Footer
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.End) {
                     Text(
-                        if (en) "Got it" else "تمام، فهمت",
+                        Loc.pick("تمام، فهمت", "Got it"),
                         Modifier
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (dark) Color.White else Color(0xFF18181B))
@@ -3127,7 +3106,7 @@ private fun fmtDocNumber(v: Double): String {
     onPagesCount: (Int) -> Unit,
     onClose: () -> Unit,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
     AnimatedVisibility(
         visible = visible,
@@ -3152,7 +3131,7 @@ private fun fmtDocNumber(v: Double): String {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(LuFileText, null, Modifier.size(16.dp), tint = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B))
                         Text(
-                            if (en) "Generate Complete Document" else "توليد مستند متكامل",
+                            Loc.pick("توليد مستند متكامل", "Generate Complete Document"),
                             color = if (dark) Color.White else Color(0xFF111827),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
@@ -3163,7 +3142,7 @@ private fun fmtDocNumber(v: Double): String {
                             .clip(RoundedCornerShape(8.dp))
                             .clickable(onClick = onClose)
                             .padding(4.dp)
-                            .semantics { role = Role.Button; contentDescription = if (en) "Close" else "إغلاق" },
+                            .semantics { role = Role.Button; contentDescription = Loc.pick("إغلاق", "Close") },
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(LuX, null, Modifier.size(16.dp), tint = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937))
@@ -3174,7 +3153,7 @@ private fun fmtDocNumber(v: Double): String {
                 // 9-option DocType Grid
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        if (en) "Target File Type:" else "نوع الملف المطلوب:",
+                        Loc.pick("نوع الملف المطلوب:", "Target File Type:"),
                         color = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -3201,7 +3180,7 @@ private fun fmtDocNumber(v: Double): String {
                                         ) {
                                             Icon(opt.icon, null, Modifier.size(18.dp), tint = if (isSel) Color.White else if (dark) Color(0xFFD4D4D8) else Color(0xFF27272A))
                                             Text(
-                                                if (en) opt.enLabel else opt.arLabel,
+                                                Loc.pick(opt.arLabel, opt.enLabel),
                                                 color = if (isSel) Color.White else if (dark) Color(0xFFE5E7EB) else Color(0xFF1F2937),
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
@@ -3209,7 +3188,7 @@ private fun fmtDocNumber(v: Double): String {
                                                 maxLines = 1,
                                             )
                                             Text(
-                                                if (en) opt.enDesc else opt.arDesc,
+                                                Loc.pick(opt.arDesc, opt.enDesc),
                                                 color = (if (isSel) Color.White else if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937)).copy(alpha = 0.7f),
                                                 fontSize = 9.sp,
                                                 lineHeight = 12.sp,
@@ -3230,10 +3209,9 @@ private fun fmtDocNumber(v: Double): String {
                 if (docType == "deck" || docType == "pptx" || docType == "pdf_slides") {
                     val slideRate = docSlideRate()
                     val slidesHeading = if (docType == "pptx" || docType == "pdf_slides") {
-                        if (en) "Requested slides count (${fmtDocNumber(slideRate)} pts/slide)"
-                        else "عدد الشرائح المطلوبة (${fmtDocNumber(slideRate)} نقطة/شريحة)"
+                        Loc.pick("عدد الشرائح المطلوبة (${fmtDocNumber(slideRate)} نقطة/شريحة)", "Requested slides count (${fmtDocNumber(slideRate)} pts/slide)")
                     } else {
-                        if (en) "Requested slides count" else "عدد الشرائح المطلوبة"
+                        Loc.pick("عدد الشرائح المطلوبة", "Requested slides count")
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
@@ -3246,7 +3224,7 @@ private fun fmtDocNumber(v: Double): String {
                                 val isSel = slidesCount == num
                                 val shape = RoundedCornerShape(8.dp)
                                 Text(
-                                    if (en) "$num slides" else "$num شرائح",
+                                    Loc.pick("$num شرائح", "$num slides"),
                                     Modifier
                                         .clip(shape)
                                         .background(if (isSel) Color(0x3352525B) else if (dark) Color(0xFF212121) else Color.White)
@@ -3269,23 +3247,23 @@ private fun fmtDocNumber(v: Double): String {
                     val curRate = docUnitRate(paperSize)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(if (en) "Page Size" else "مقاس الصفحة", color = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937), fontSize = 12.sp)
+                            Text(Loc.pick("مقاس الصفحة", "Page Size"), color = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937), fontSize = 12.sp)
                             NajeSelectField(
                                 value = paperSize,
                                 options = listOf(
-                                    "a4" to "A4 (${fmtDocNumber(a4Rate)} ${if (en) "pts/page" else "نقطة/صفحة"})",
-                                    "a5" to "A5 (${fmtDocNumber(a5Rate)} ${if (en) "pts/page" else "نقطة/صفحة"})",
+                                    "a4" to "A4 (${fmtDocNumber(a4Rate)} ${Loc.pick("نقطة/صفحة", "pts/page")})",
+                                    "a5" to "A5 (${fmtDocNumber(a5Rate)} ${Loc.pick("نقطة/صفحة", "pts/page")})",
                                 ),
                                 onChange = onPaperSize,
                             )
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(if (en) "Approximate pages count" else "عدد الصفحات التقريبي", color = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937), fontSize = 12.sp)
+                            Text(Loc.pick("عدد الصفحات التقريبي", "Approximate pages count"), color = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937), fontSize = 12.sp)
                             NajeSelectField(
                                 value = pagesCount.toString(),
                                 options = listOf(3, 5, 7, 10, 15, 20).map { cnt ->
                                     val total = fmtDocNumber(cnt * curRate)
-                                    val label = if (en) "$cnt pages ($total pts)" else if (cnt <= 10) "$cnt صفحات ($total نقطة)" else "$cnt صفحة ($total نقطة)"
+                                    val label = if (en) Loc.en("$cnt pages ($total pts)") else if (cnt <= 10) "$cnt صفحات ($total نقطة)" else "$cnt صفحة ($total نقطة)"
                                     cnt.toString() to label
                                 },
                                 onChange = { it.toIntOrNull()?.let(onPagesCount) },
@@ -3309,7 +3287,7 @@ private fun fmtDocNumber(v: Double): String {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(14.dp), tint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46))
                         Text(
-                            if (en) "Cost: ${fmtDocNumber(cost)} points (deducted on send)" else "التكلفة: ${fmtDocNumber(cost)} نقطة (بتنخصم وقت الإرسال)",
+                            Loc.pick("التكلفة: ${fmtDocNumber(cost)} نقطة (بتنخصم وقت الإرسال)", "Cost: ${fmtDocNumber(cost)} points (deducted on send)"),
                             color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
@@ -3326,7 +3304,7 @@ private fun fmtDocNumber(v: Double): String {
                             .padding(horizontal = 16.dp, vertical = 7.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(if (en) "Confirm" else "تأكيد", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(Loc.pick("تأكيد", "Confirm"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -3338,13 +3316,13 @@ private fun fmtDocNumber(v: Double): String {
 /** Active document pill inside composer (TextChatPanel.tsx:2065-2084): toggles DocSettingsPanel or clears docType. */
 @Composable fun DocActiveBadge(docType: String, slidesCount: Int, pagesCount: Int, paperSize: String, onToggle: () -> Unit, onClear: (() -> Unit)? = null) {
     if (docType == "none") return
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
     val opt = DOC_TYPE_OPTIONS.firstOrNull { it.id == docType }
     val typeName = if (en) (opt?.enLabel ?: docType) else (opt?.arLabel ?: docType)
     val detail = when (docType) {
-        "deck", "pptx", "pdf_slides" -> if (en) "$slidesCount slides" else "$slidesCount شرائح"
-        "pdf_doc", "docx" -> if (en) "$pagesCount pages (${paperSize.uppercase()})" else "$pagesCount صفحات (${paperSize.uppercase()})"
+        "deck", "pptx", "pdf_slides" -> Loc.pick("$slidesCount شرائح", "$slidesCount slides")
+        "pdf_doc", "docx" -> Loc.pick("$pagesCount صفحات (${paperSize.uppercase()})", "$pagesCount pages (${paperSize.uppercase()})")
         else -> docType.uppercase()
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -3363,7 +3341,7 @@ private fun fmtDocNumber(v: Double): String {
             Icon(LuChevronDown, null, Modifier.size(12.dp), tint = (if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B)).copy(alpha = 0.7f))
             if (onClear != null) {
                 Box(Modifier.clip(CircleShape).clickable(onClick = onClear).padding(2.dp)) {
-                    Icon(LuX, if (en) "Clear" else "إلغاء", Modifier.size(11.dp), tint = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B))
+                    Icon(LuX, Loc.pick("إلغاء", "Clear"), Modifier.size(11.dp), tint = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B))
                 }
             }
         }
@@ -3414,7 +3392,7 @@ internal val IMAGE_PANEL_PRESETS = listOf(
     filesCount: Int,
     onClose: () -> Unit,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
     AnimatedVisibility(
         visible = visible,
@@ -3425,7 +3403,7 @@ internal val IMAGE_PANEL_PRESETS = listOf(
         val panelBg = if (dark) Color(0x73030712) else Color(0xFFF9FAFB)
         val panelDivider = if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB)
         val headerDivider = if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB)
-        val ptsShort = if (en) "pts" else "نقطة"
+        val ptsShort = Loc.pick("نقطة", "pts")
         val currentPreset = if (st.imagePreset.isBlank()) "custom" else st.imagePreset
         val calculatedCost = GenPricing.image(st, filesCount)
 
@@ -3448,7 +3426,7 @@ internal val IMAGE_PANEL_PRESETS = listOf(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(LuImage, null, Modifier.size(16.dp), tint = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A))
                             Text(
-                                if (en) "Image Settings" else "إعدادات الصور",
+                                Loc.pick("إعدادات الصور", "Image Settings"),
                                 color = if (dark) Color.White else Color(0xFF111827),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
@@ -3459,7 +3437,7 @@ internal val IMAGE_PANEL_PRESETS = listOf(
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(onClick = onClose)
                                 .padding(4.dp)
-                                .semantics { role = Role.Button; contentDescription = if (en) "Close" else "إغلاق" },
+                                .semantics { role = Role.Button; contentDescription = Loc.pick("إغلاق", "Close") },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(LuX, null, Modifier.size(16.dp), tint = if (dark) Color(0xFF9CA3AF) else Color(0xFF1F2937))
@@ -3473,7 +3451,7 @@ internal val IMAGE_PANEL_PRESETS = listOf(
                     // 1. Image Model
                     add {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(if (en) "Image Model" else "نموذج الصور", color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text(Loc.pick("نموذج الصور", "Image Model"), color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             NajeSelectField(
                                 value = st.imageModel,
                                 options = listOf(
@@ -3492,14 +3470,14 @@ internal val IMAGE_PANEL_PRESETS = listOf(
                     // 2. Image Quality
                     add {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(if (en) "Image Quality" else "جودة الصورة", color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text(Loc.pick("جودة الصورة", "Image Quality"), color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             val qualOpts = if (GenPricing.isLiteImageModel(st.imageModel)) {
-                                listOf("standard" to "Standard 1K (${qualityMultText("lite", "standard")})")
+                                listOf("standard" to Loc.en("Standard 1K (${qualityMultText(")lite", "standard")})")
                             } else {
                                 listOf(
-                                    "standard" to "Standard 1K (${qualityMultText(st.imageModel, "standard")})",
-                                    "hd" to "HD 2K (${qualityMultText(st.imageModel, "hd")})",
-                                    "ultra" to "Ultra 4K (${qualityMultText(st.imageModel, "ultra")})",
+                                    "standard" to Loc.en("Standard 1K (${qualityMultText(st.imageModel, ")standard")})",
+                                    "hd" to Loc.en("HD 2K (${qualityMultText(st.imageModel, ")hd")})",
+                                    "ultra" to Loc.en("Ultra 4K (${qualityMultText(st.imageModel, ")ultra")})",
                                 )
                             }
                             NajeSelectField(
@@ -3516,7 +3494,7 @@ internal val IMAGE_PANEL_PRESETS = listOf(
                     add {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                if (en) "Processing Mode (Fast / High)" else "وضع المعالجة (السرعة / الجودة)",
+                                Loc.pick("وضع المعالجة (السرعة / الجودة)", "Processing Mode (Fast / High)"),
                                 color = labelColor,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
@@ -3532,8 +3510,8 @@ internal val IMAGE_PANEL_PRESETS = listOf(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 listOf(
-                                    "fast" to (if (en) "Fast" else "سريع · Fast"),
-                                    "high" to (if (en) "High" else "جودة عالية · High"),
+                                    "fast" to (Loc.pick("سريع · Fast", "Fast")),
+                                    "high" to (Loc.pick("جودة عالية · High", "High")),
                                 ).forEach { (mode, label) ->
                                     val active = if (mode == "high") st.imageSpeedMode == "high" else st.imageSpeedMode != "high"
                                     val btnShape = RoundedCornerShape(8.dp)
@@ -3564,10 +3542,10 @@ internal val IMAGE_PANEL_PRESETS = listOf(
                     // 4. Image Dimensions / Preset
                     add {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(if (en) "Image Dimensions" else "أبعاد الصورة", color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                            Text(Loc.pick("أبعاد الصورة", "Image Dimensions"), color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             NajeSelectField(
                                 value = currentPreset,
-                                options = listOf("custom" to (if (en) "Custom Aspect" else "أبعاد مخصّصة")) + IMAGE_PANEL_PRESETS,
+                                options = listOf("custom" to (Loc.pick("أبعاد مخصّصة", "Custom Aspect"))) + IMAGE_PANEL_PRESETS,
                                 onChange = { v ->
                                     st.imagePreset = if (v == "custom") "" else v
                                     if (v != "custom") IMAGE_PRESET_TO_ASPECT[v]?.let { st.aspect = it }
@@ -3579,7 +3557,7 @@ internal val IMAGE_PANEL_PRESETS = listOf(
                     if (currentPreset == "custom") {
                         add {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(if (en) "Aspect Ratio" else "نسبة العرض إلى الارتفاع", color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Text(Loc.pick("نسبة العرض إلى الارتفاع", "Aspect Ratio"), color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                 NajeSelectField(
                                     value = st.aspect,
                                     options = IMAGE_ASPECT_IDS.map { it to it },
@@ -3630,7 +3608,7 @@ internal val IMAGE_PANEL_PRESETS = listOf(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(
-                                if (en) "Instant cost:" else "التكلفة الفورية:",
+                                Loc.pick("التكلفة الفورية:", "Instant cost:"),
                                 color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
@@ -3651,7 +3629,7 @@ internal val IMAGE_PANEL_PRESETS = listOf(
                             )
                             if (filesCount > 0) {
                                 Text(
-                                    if (en) "($filesCount source images)" else "($filesCount صور مرجعية)",
+                                    Loc.pick("($filesCount صور مرجعية)", "($filesCount source images)"),
                                     color = if (dark) Color(0xFF9CA3AF) else Color(0xFF6B7280),
                                     fontSize = 11.sp,
                                     maxLines = 1,
@@ -3671,7 +3649,7 @@ internal val IMAGE_PANEL_PRESETS = listOf(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            if (en) "Confirm & Close" else "تأكيد وإغلاق",
+                            Loc.pick("تأكيد وإغلاق", "Confirm & Close"),
                             color = if (dark) Color(0xFF18181B) else Color.White,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -3826,10 +3804,10 @@ data class VoiceDualTurnStats(
     onEditNames: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
-    val s1 = speaker1Name.trim().ifEmpty { if (en) "Omar" else "عمر" }
-    val s2 = speaker2Name.trim().ifEmpty { if (en) "Sara" else "سارة" }
+    val s1 = speaker1Name.trim().ifEmpty { Loc.pick("عمر", "Omar") }
+    val s2 = speaker2Name.trim().ifEmpty { Loc.pick("سارة", "Sara") }
     val stats = remember(input, s1, s2) {
         if (input.isBlank()) null
         else {
@@ -3877,7 +3855,7 @@ data class VoiceDualTurnStats(
                     )
                     if (turns > 0) {
                         Text(
-                            text = if (en) "· $turns turns" else "· $turns أدوار",
+                            text = Loc.pick("· $turns أدوار", "· $turns turns"),
                             color = Tw.muted,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -3897,7 +3875,7 @@ data class VoiceDualTurnStats(
                         ) {
                             Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(11.dp), tint = Tw.errorFg)
                             Text(
-                                text = if (en) "${errors.size} ${if (errors.size == 1) "issue" else "issues"}" else "${errors.size} ${if (errors.size == 1) "ملاحظة" else "ملاحظات"}",
+                                text = Loc.pick("${errors.size} ${if (errors.size == 1) "ملاحظة" else "ملاحظات"}", "${errors.size} ${if (errors.size == 1) "issue" else "issues"}"),
                                 color = Tw.errorFg,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -3914,7 +3892,7 @@ data class VoiceDualTurnStats(
                 ) {
                     if (isWide) {
                         Text(
-                            text = if (en) "Enter: Next speaker · Shift+Enter: Same speaker" else "Enter: المتحدث التالي · Shift+Enter: نفس المتحدث",
+                            text = Loc.pick("Enter: المتحدث التالي · Shift+Enter: نفس المتحدث", "Enter: Next speaker · Shift+Enter: Same speaker"),
                             color = Tw.subtle,
                             fontSize = 10.sp,
                             maxLines = 1,
@@ -3931,7 +3909,7 @@ data class VoiceDualTurnStats(
                             .padding(horizontal = 8.dp, vertical = 3.dp)
                             .semantics {
                                 role = Role.Button
-                                contentDescription = if (en) "Insert next speaker line" else "إدراج سطر المتحدث التالي"
+                                contentDescription = Loc.pick("إدراج سطر المتحدث التالي", "Insert next speaker line")
                             },
                     ) {
                         Text(
@@ -3943,7 +3921,7 @@ data class VoiceDualTurnStats(
                         )
                     }
                     Text(
-                        text = if (en) "Edit names" else "تعديل الاسمين",
+                        text = Loc.pick("تعديل الاسمين", "Edit names"),
                         color = Tw.muted,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
@@ -3979,7 +3957,7 @@ data class VoiceDualTurnStats(
                     }
                     if (errors.size > 2) {
                         Text(
-                            text = if (en) "+${errors.size - 2} more formatting notes" else "+${errors.size - 2} ملاحظات إضافية",
+                            text = Loc.pick("+${errors.size - 2} ملاحظات إضافية", "+${errors.size - 2} more formatting notes"),
                             color = Tw.errorFg.copy(alpha = 0.85f),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Medium,
@@ -4073,29 +4051,28 @@ val INFOGRAPHIC_TRIGGER_REGEX = Regex(
     onDismiss: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
     val chipShape = RoundedCornerShape(12.dp)
     val promptText = WebData.t(
         ctx,
         "studio.convertDataInfographic",
-        if (en) "Would you like to turn this data into a professional infographic with The Designer?"
-        else "بتحب تحوّل هالبيانات لإنفوجرافيك مرئي احترافي عبر «المصمم»؟",
+        Loc.pick("بتحب تحوّل هالبيانات لإنفوجرافيك مرئي احترافي عبر «المصمم»؟", "Would you like to turn this data into a professional infographic with The Designer?"),
     )
     val smartBtnLabel = WebData.t(
         ctx,
         "studio.smartInfographicBtn",
-        if (en) "Smart Infographic" else "تصميم إنفوجرافيك ذكي",
+        Loc.pick("تصميم إنفوجرافيك ذكي", "Smart Infographic"),
     )
     val browseBtnLabel = WebData.t(
         ctx,
         "studio.browseTemplatesBtn",
-        if (en) "Browse Templates" else "تصفّح الهياكل والقوالب",
+        Loc.pick("تصفّح الهياكل والقوالب", "Browse Templates"),
     )
     val closeLabel = WebData.t(
         ctx,
         "chatui.closeSuggestion",
-        if (en) "Dismiss suggestion" else "إغلاق الاقتراح",
+        Loc.pick("إغلاق الاقتراح", "Dismiss suggestion"),
     )
 
     BoxWithConstraints(
@@ -4282,7 +4259,7 @@ private fun catIg(ctx: android.content.Context, id: String, field: String, fallb
         when (templateId) {
             "infographic_stats_grid" -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(headerFill).border(0.75.dp, indigo.copy(alpha = 0.3f), RoundedCornerShape(5.dp)).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
-                    Text("مؤشرات الأداء الرئيسية", color = gold, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(Loc.ar("مؤشرات الأداء الرئيسية"), color = gold, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
@@ -4305,7 +4282,7 @@ private fun catIg(ctx: android.content.Context, id: String, field: String, fallb
 
             "infographic_comparison" -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(headerFill).border(0.75.dp, indigo.copy(alpha = 0.3f), RoundedCornerShape(5.dp)).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
-                    Text("مقارنة المؤشرات والخيارات", color = sky, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(Loc.ar("مقارنة المؤشرات والخيارات"), color = sky, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
                 Column(Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.SpaceEvenly) {
                     listOf(
@@ -4328,7 +4305,7 @@ private fun catIg(ctx: android.content.Context, id: String, field: String, fallb
 
             "infographic_timeline" -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(headerFill).border(0.75.dp, indigo.copy(alpha = 0.3f), RoundedCornerShape(5.dp)).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
-                    Text("الخط الزمني وخارطة الطريق", color = gold, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(Loc.ar("الخط الزمني وخارطة الطريق"), color = gold, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     Canvas(Modifier.fillMaxSize()) {
@@ -4362,7 +4339,7 @@ private fun catIg(ctx: android.content.Context, id: String, field: String, fallb
 
             "infographic_process_steps" -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(headerFill).border(0.75.dp, indigo.copy(alpha = 0.3f), RoundedCornerShape(5.dp)).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
-                    Text("خطوات العملية المتسلسلة", color = emerald, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(Loc.ar("خطوات العملية المتسلسلة"), color = emerald, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
@@ -4387,7 +4364,7 @@ private fun catIg(ctx: android.content.Context, id: String, field: String, fallb
 
             "infographic_market_share" -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(headerFill).border(0.75.dp, indigo.copy(alpha = 0.3f), RoundedCornerShape(5.dp)).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
-                    Text("الحصص السوقية والتوزيع", color = pink, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(Loc.ar("الحصص السوقية والتوزيع"), color = pink, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
                 Row(Modifier.fillMaxWidth().weight(1f).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Canvas(Modifier.size(64.dp)) {
@@ -4414,7 +4391,7 @@ private fun catIg(ctx: android.content.Context, id: String, field: String, fallb
 
             "infographic_before_after" -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(headerFill).border(0.75.dp, indigo.copy(alpha = 0.3f), RoundedCornerShape(5.dp)).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
-                    Text("مقارنة الأداء: قبل وبعد", color = gold, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(Loc.ar("مقارنة الأداء: قبل وبعد"), color = gold, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(
@@ -4422,36 +4399,36 @@ private fun catIg(ctx: android.content.Context, id: String, field: String, fallb
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        Text("قبل التطوير", color = red, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(Loc.ar("قبل التطوير"), color = red, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         Text("48h", color = muted, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text("وقت المعالجة", color = Color(0xFF64748B), fontSize = 7.sp, maxLines = 1)
-                        Text("تأخير وتعطيل", color = red, fontSize = 7.sp, maxLines = 1)
+                        Text(Loc.ar("وقت المعالجة"), color = Color(0xFF64748B), fontSize = 7.sp, maxLines = 1)
+                        Text(Loc.ar("تأخير وتعطيل"), color = red, fontSize = 7.sp, maxLines = 1)
                     }
                     Column(
                         Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(8.dp)).background(cardFill).border(0.75.dp, emerald.copy(alpha = 0.4f), RoundedCornerShape(8.dp)).padding(6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        Text("بعد ناجي AI", color = emerald, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(Loc.ar("بعد ناجي AI"), color = emerald, fontSize = 9.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                         Text("3 min", color = gold, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        Text("إنجاز فوري دقيق", color = slate, fontSize = 7.sp, maxLines = 1)
-                        Text("▲ توفير 96%", color = emerald, fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(Loc.ar("إنجاز فوري دقيق"), color = slate, fontSize = 7.sp, maxLines = 1)
+                        Text(Loc.ar("▲ توفير 96%"), color = emerald, fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }
 
             else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(headerFill).border(0.75.dp, gold.copy(alpha = 0.4f), RoundedCornerShape(5.dp)).padding(vertical = 2.dp), contentAlignment = Alignment.Center) {
-                    Text("دمج ذكي شامل (Mixed Hybrid)", color = gold, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(Loc.ar("دمج ذكي شامل (Mixed Hybrid)"), color = gold, fontSize = 8.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(cardFill).border(0.75.dp, indigo.copy(alpha = 0.3f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("+98%", color = gold, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text("كفاءة الأداء", color = slate, fontSize = 7.sp, maxLines = 1)
+                        Text(Loc.ar("كفاءة الأداء"), color = slate, fontSize = 7.sp, maxLines = 1)
                     }
                     Row(Modifier.weight(1f).clip(RoundedCornerShape(6.dp)).background(cardFill).border(0.75.dp, sky.copy(alpha = 0.3f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("4.2x", color = sky, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text("معدل النمو", color = slate, fontSize = 7.sp, maxLines = 1)
+                        Text(Loc.ar("معدل النمو"), color = slate, fontSize = 7.sp, maxLines = 1)
                     }
                 }
                 Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -4466,7 +4443,7 @@ private fun catIg(ctx: android.content.Context, id: String, field: String, fallb
                             drawArc(gold, -90f, 205f, false, tl, arcSize, style = stroke)
                             drawArc(indigo, 115f, 155f, false, tl, arcSize, style = stroke)
                         }
-                        Text("توزيع الحصص", color = Color(0xFFA5B4FC), fontSize = 6.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(Loc.ar("توزيع الحصص"), color = Color(0xFFA5B4FC), fontSize = 6.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     Column(Modifier.weight(0.64f).fillMaxHeight().clip(RoundedCornerShape(6.dp)).background(cardFill).border(0.75.dp, indigo.copy(alpha = 0.25f), RoundedCornerShape(6.dp)).padding(6.dp), verticalArrangement = Arrangement.SpaceEvenly) {
                         listOf(Triple("1", 0.86f, indigo), Triple("2", 0.67f, gold), Triple("3", 0.95f, emerald)).forEach { (n, f, c) ->
@@ -4509,15 +4486,15 @@ fun combineTemplatePrompt(userText: String, templatePrompt: String): String {
 ) {
     if (!isOpen) return
     val ctx = LocalContext.current
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
     val modalBg = if (dark) Color(0xFF212121) else Color.White
     val borderCol = if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB)
     val headerBg = if (dark) Color(0x66030712) else Color(0x80F9FAFB)
     val cardBg = if (dark) Color(0x66030712) else Color(0x80F9FAFB)
-    val titleText = WebData.t(ctx, "chatui.infographicStudioTitle", if (en) "Infographic studio — The Designer" else "استوديو الإنفوجرافيك — «المصمم»")
-    val descText = WebData.t(ctx, "chatui.infographicStudioDesc", if (en) "Pick a template description to draft from — review the text, add your data, then send." else "اختر وصف قالب لتجهيز مسودة — راجع النص وأضف بياناتك ثم أرسل")
-    val useNowText = WebData.t(ctx, "chatui.useTemplateNow", if (en) "Use template description" else "استخدام وصف القالب")
+    val titleText = WebData.t(ctx, "chatui.infographicStudioTitle", Loc.pick("استوديو الإنفوجرافيك — «المصمم»", "Infographic studio — The Designer"))
+    val descText = WebData.t(ctx, "chatui.infographicStudioDesc", Loc.pick("اختر وصف قالب لتجهيز مسودة — راجع النص وأضف بياناتك ثم أرسل", "Pick a template description to draft from — review the text, add your data, then send."))
+    val useNowText = WebData.t(ctx, "chatui.useTemplateNow", Loc.pick("استخدام وصف القالب", "Use template description"))
 
     val shown = remember { Animatable(0f) }
     val still = LocalStill.current
@@ -4589,7 +4566,7 @@ fun combineTemplatePrompt(userText: String, templatePrompt: String): String {
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable(onClick = onClose)
                                 .padding(8.dp)
-                                .semantics { role = Role.Button; contentDescription = if (en) "Close" else "إغلاق" },
+                                .semantics { role = Role.Button; contentDescription = Loc.pick("إغلاق", "Close") },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(LuX, null, Modifier.size(20.dp), tint = Color(0xFF9CA3AF))
@@ -4644,7 +4621,7 @@ fun combineTemplatePrompt(userText: String, templatePrompt: String): String {
                                                 horizontalArrangement = Arrangement.SpaceBetween,
                                             ) {
                                                 Text(useNowText, color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                                Text(if (en) "→" else "←", color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                                Text(Loc.pick("←", "→"), color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }

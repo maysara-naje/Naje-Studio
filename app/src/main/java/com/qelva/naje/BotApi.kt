@@ -46,7 +46,7 @@ sealed class BotApiResult<out T> {
     data class Success<T>(val data: T) : BotApiResult<T>()
     data class ComingSoon(
         val messageAr: String = "ميزة مساعدك قريباً على حسابك.",
-        val messageEn: String = "Your Assistant is coming soon to your account.",
+        val messageEn: String = Loc.en("Your Assistant is coming soon to your account."),
         /** HTTP status that produced this state, when known (e.g. 404 route-missing vs 200 disabled payload). */
         val httpCode: Int? = null,
         /** Machine-readable cause: "missing" (route not mounted), "disabled" (flag/feature off), or null (unknown). */
@@ -76,7 +76,7 @@ sealed class BotStreamSignal {
     data class Reconnecting(val attempt: Int, val delayMs: Long, val lastEventId: String?) : BotStreamSignal()
     data class ComingSoon(
         val messageAr: String = "بث أحداث مساعدك قريباً.",
-        val messageEn: String = "Your Assistant live stream is coming soon.",
+        val messageEn: String = Loc.en("Your Assistant live stream is coming soon."),
     ) : BotStreamSignal()
     data class Closed(val reason: String) : BotStreamSignal()
     data class Failure(val error: BotArabicError, val terminal: Boolean) : BotStreamSignal()
@@ -1458,7 +1458,7 @@ object BotApi {
                         )
                         is BotApiResult.ComingSoon -> BotApiResult.ComingSoon(
                             messageAr = "تبديل السيطرة على الشاشة قريباً على حسابك.",
-                            messageEn = "Screen hold toggle is coming soon.",
+                            messageEn = Loc.en("Screen hold toggle is coming soon."),
                             httpCode = cur.httpCode,
                             reason = cur.reason,
                             routeMissing = cur.isRouteMissing(),
@@ -1533,7 +1533,7 @@ object BotApi {
                     code = "invalid_port",
                     messageAr = "رقم المنفذ غير صالح (لازم يكون بين 1 و65535).",
                     nextStepAr = "جرّب منفذ مثل 3000 أو 5173 أو 8080.",
-                    messageEn = "Invalid port number (must be between 1 and 65535).",
+                    messageEn = Loc.en("Invalid port number (must be between 1 and 65535)."),
                     nextStepEn = "Try a port like 3000, 5173, or 8080.",
                     retryable = false,
                 ),
@@ -1672,7 +1672,7 @@ object BotApi {
                 code = "timeout",
                 messageAr = "تأخر تأكيد الإيقاف عن ٥ ثوانٍ.",
                 nextStepAr = "الحالة غير مؤكدة — حدّث القائمة للتحقق قبل إعادة المحاولة.",
-                messageEn = "Cancel confirmation took longer than 5 seconds.",
+                messageEn = Loc.en("Cancel confirmation took longer than 5 seconds."),
                 nextStepEn = "Status is unconfirmed — refresh to check before retrying.",
                 retryable = true,
             ),
@@ -1775,7 +1775,7 @@ object BotApi {
                     code = "invalid_input",
                     messageAr = "النص قصير جداً. اكتب معلومة واضحة ليحفظها ناجي.",
                     nextStepAr = "أضف بضع كلمات تصف المعلومة أو التفضيل.",
-                    messageEn = "Memory text is too short.",
+                    messageEn = Loc.en("Memory text is too short."),
                     nextStepEn = "Enter a short, clear note to save.",
                     retryable = false,
                 ),
@@ -2140,7 +2140,7 @@ object BotApi {
         }
         return firstError ?: BotApiResult.ComingSoon(
             messageAr = "كتالوج مهارات مساعدك قريباً على حسابك.",
-            messageEn = "Your Assistant skills catalog is coming soon.",
+            messageEn = Loc.en("Your Assistant skills catalog is coming soon."),
         )
     }
 
@@ -2225,7 +2225,7 @@ object BotApi {
         val cs = toggleRoute as? BotApiResult.ComingSoon
         return BotApiResult.ComingSoon(
             messageAr = "تفعيل وتعطيل المهارات الرسمية قريباً على حسابك.",
-            messageEn = "Toggling official skills is coming soon.",
+            messageEn = Loc.en("Toggling official skills is coming soon."),
             httpCode = cs?.httpCode,
             reason = cs?.reason,
             routeMissing = cs?.isRouteMissing() == true,
@@ -2250,7 +2250,7 @@ object BotApi {
                     is BotApiResult.Success -> BotApiResult.Success(detail.data.enabled)
                     is BotApiResult.ComingSoon -> BotApiResult.ComingSoon(
                         messageAr = "تفعيل وتعطيل المهارات قريباً على حسابك.",
-                        messageEn = "Enabling or disabling skills is coming soon.",
+                        messageEn = Loc.en("Enabling or disabling skills is coming soon."),
                         httpCode = detail.httpCode,
                         reason = detail.reason,
                         routeMissing = detail.isRouteMissing(),
@@ -2404,7 +2404,7 @@ object BotApi {
 
         return BotApiResult.ComingSoon(
             messageAr = "استرجاع نسخ المهارة قريباً على حسابك.",
-            messageEn = "Skill version rollback is coming soon.",
+            messageEn = Loc.en("Skill version rollback is coming soon."),
         )
     }
 
@@ -2466,7 +2466,7 @@ object BotApi {
             }
             is BotApiResult.ComingSoon -> BotApiResult.ComingSoon(
                 messageAr = "حالة فحص الحجر للمهارة قريباً على حسابك.",
-                messageEn = "Skill quarantine status is coming soon.",
+                messageEn = Loc.en("Skill quarantine status is coming soon."),
                 httpCode = detail.httpCode,
                 reason = detail.reason,
                 routeMissing = detail.isRouteMissing(),
@@ -2513,7 +2513,7 @@ object BotApi {
                     code = "validation_error",
                     messageAr = validation.errorsAr.firstOrNull() ?: "راجع بيانات الروتين قبل الحفظ.",
                     nextStepAr = "تأكّد من الاسم والهدف والجدول والمنطقة الزمنية ثم أعد المحاولة.",
-                    messageEn = validation.errorsEn.firstOrNull() ?: "Please check the routine fields.",
+                    messageEn = validation.errorsEn.firstOrNull() ?: Loc.en("Please check the routine fields."),
                     nextStepEn = "Verify name, goal, schedule, and timezone then try again.",
                     retryable = false,
                 ),
@@ -2552,7 +2552,7 @@ object BotApi {
                     code = "validation_error",
                     messageAr = validation.errorsAr.firstOrNull() ?: "راجع بيانات الروتين قبل الحفظ.",
                     nextStepAr = "تأكّد من الحقول المطلوبة ثم أعد المحاولة.",
-                    messageEn = validation.errorsEn.firstOrNull() ?: "Please check the routine fields.",
+                    messageEn = validation.errorsEn.firstOrNull() ?: Loc.en("Please check the routine fields."),
                     nextStepEn = "Verify the required fields then try again.",
                     retryable = false,
                 ),
@@ -2834,7 +2834,7 @@ object BotApi {
                     code = "validation_error",
                     messageAr = validation.errorsAr.firstOrNull() ?: "راجع بيانات العنصر قبل الحفظ.",
                     nextStepAr = "تأكّد من الحقول المطلوبة ثم أعد المحاولة.",
-                    messageEn = validation.errorsEn.firstOrNull() ?: "Please check the item fields.",
+                    messageEn = validation.errorsEn.firstOrNull() ?: Loc.en("Please check the item fields."),
                     nextStepEn = "Verify the required fields and try again.",
                     retryable = false,
                 ),
@@ -3205,7 +3205,7 @@ object BotApi {
                     code = "validation_error",
                     messageAr = validation.errorsAr.firstOrNull() ?: "تأكّد من صحة توكن بوت تيليجرام.",
                     nextStepAr = "انسخ التوكن الكامل من BotFather بدون مسافات إضافية.",
-                    messageEn = validation.errorsEn.firstOrNull() ?: "Check the Telegram bot token format.",
+                    messageEn = validation.errorsEn.firstOrNull() ?: Loc.en("Check the Telegram bot token format."),
                     nextStepEn = "Copy the full token from BotFather with no extra spaces.",
                     retryable = false,
                 ),
@@ -3391,7 +3391,7 @@ object BotApi {
         mimeType: String = "audio/wav",
         fileName: String = "voice-memo.wav",
         botId: String? = null,
-        language: String = if (Lang.en) "en-US" else "ar-PS",
+        language: String = Lang.locale.toLanguageTag(),
         wantAudioReply: Boolean = false,
         conversationId: String? = null,
         clientMemoId: String? = null,
@@ -3403,7 +3403,7 @@ object BotApi {
                     code = "validation_error",
                     messageAr = validation.errorsAr.firstOrNull() ?: "تعذّر إرسال المذكرة الصوتية.",
                     nextStepAr = "سجّل مذكرة صوتية واضحة بين ثانية واحدة ودقيقتين ثم حاول مجدداً.",
-                    messageEn = validation.errorsEn.firstOrNull() ?: "Could not upload the voice memo.",
+                    messageEn = validation.errorsEn.firstOrNull() ?: Loc.en("Could not upload the voice memo."),
                     nextStepEn = "Record a clear voice memo between 1 second and 2 minutes and try again.",
                     retryable = false,
                 ),
@@ -3790,7 +3790,7 @@ object BotApi {
                     code = "validation_error",
                     messageAr = validation.errorsAr.firstOrNull() ?: "راجع بيانات العنصر قبل الحفظ.",
                     nextStepAr = "تأكّد من الحقول المطلوبة ثم أعد المحاولة.",
-                    messageEn = validation.errorsEn.firstOrNull() ?: "Please check the item fields.",
+                    messageEn = validation.errorsEn.firstOrNull() ?: Loc.en("Please check the item fields."),
                     nextStepEn = "Verify the required fields and try again.",
                     retryable = false,
                 ),

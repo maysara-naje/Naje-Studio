@@ -97,7 +97,7 @@ import java.net.URLEncoder
  * - Zero AI model or vendor names appear in any user-visible copy.
  */
 
-private fun bp(ar: String, en: String): String = if (Lang.en) en else ar
+private fun bp(ar: String, en: String): String = Loc.pick(ar, en)
 
 // ── Page JSON Block Models (P10-01) ──────────────────────────────────────────
 
@@ -205,10 +205,10 @@ data class BotPageDocument(
     val createdAt: Long = 0L,
     val share: BotPageShareState = BotPageShareState(),
 ) {
-    fun displayTitle(en: Boolean = Lang.en): String =
-        sanitizeBotCopy(title).ifBlank { if (en) "Untitled page" else "صفحة بدون عنوان" }
+    fun displayTitle(en: Boolean = !Lang.rtl): String =
+        sanitizeBotCopy(title).ifBlank { Loc.pick("صفحة بدون عنوان", "Untitled page") }
 
-    fun summarySnippet(en: Boolean = Lang.en): String {
+    fun summarySnippet(en: Boolean = !Lang.rtl): String {
         val cleanSub = sanitizeBotCopy(subtitle)
         if (cleanSub.isNotBlank()) return cleanSub
         for (b in blocks) {
@@ -217,10 +217,10 @@ data class BotPageDocument(
                 is BotPageBlock.Heading -> if (b.text.isNotBlank()) return b.text.take(120)
                 is BotPageBlock.ChecklistBlock -> if (b.items.isNotEmpty()) {
                     val done = b.items.count { it.checked }
-                    return if (en) "Checklist · $done/${b.items.size} done" else "قائمة مهام · $done/${b.items.size} مكتمل"
+                    return Loc.pick("قائمة مهام · $done/${b.items.size} مكتمل", "Checklist · $done/${b.items.size} done")
                 }
                 is BotPageBlock.TableBlock -> if (b.rows.isNotEmpty()) {
-                    return if (en) "Table · ${b.rows.size} rows" else "جدول · ${b.rows.size} صفوف"
+                    return Loc.pick("جدول · ${b.rows.size} صفوف", "Table · ${b.rows.size} rows")
                 }
                 is BotPageBlock.MapLinkBlock -> if (b.label.isNotBlank()) return b.label
                 else -> Unit
@@ -239,12 +239,12 @@ enum class BotArtifactKind(val wire: String) {
     CODE("code"),
     MARKDOWN("markdown");
 
-    fun label(en: Boolean = Lang.en): String = when (this) {
-        HTML -> if (en) "Interactive HTML" else "صفحة تفاعلية"
-        CHART -> if (en) "Chart" else "رسم بياني"
-        SVG -> if (en) "Vector Graphic" else "رسم متجهي"
-        CODE -> if (en) "Code" else "كود"
-        MARKDOWN -> if (en) "Document" else "مستند"
+    fun label(en: Boolean = !Lang.rtl): String = when (this) {
+        HTML -> Loc.pick("صفحة تفاعلية", "Interactive HTML")
+        CHART -> Loc.pick("رسم بياني", "Chart")
+        SVG -> Loc.pick("رسم متجهي", "Vector Graphic")
+        CODE -> Loc.pick("كود", "Code")
+        MARKDOWN -> Loc.pick("مستند", "Document")
     }
 
     companion object {
@@ -274,8 +274,8 @@ data class BotArtifactDocument(
     val updatedAt: Long = 0L,
     val version: Int = 1,
 ) {
-    fun displayTitle(en: Boolean = Lang.en): String =
-        sanitizeBotCopy(title).ifBlank { if (en) "Untitled artifact" else "مخرج تفاعلي" }
+    fun displayTitle(en: Boolean = !Lang.rtl): String =
+        sanitizeBotCopy(title).ifBlank { Loc.pick("مخرج تفاعلي", "Untitled artifact") }
 
     fun inspectableSource(): String = when {
         html.isNotBlank() -> html
@@ -537,7 +537,7 @@ private fun escapeHtml(s: String): String = s
 fun buildLockedDownArtifactHtml(
     artifact: BotArtifactDocument,
     dark: Boolean = false,
-    rtl: Boolean = !Lang.en,
+    rtl: Boolean = Lang.rtl,
 ): String {
     val csp = escapeHtml(buildArtifactCspHeader())
     val dir = if (rtl) "rtl" else "ltr"
@@ -1691,7 +1691,7 @@ fun BotPageViewerContent(
     onZoomImage: (String) -> Unit,
     onOpenArtifact: (BotArtifactDocument) -> Unit,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     Column(modifier = Modifier.fillMaxSize()) {
         // ── Top Glass Header Bar ──
         Row(
@@ -2405,7 +2405,7 @@ fun BotArtifactViewerDialog(
                     }
                     Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
                         Text(
-                            text = artifact?.displayTitle(Lang.en) ?: bp("معاينة معزولة", "Sandboxed Artifact"),
+                            text = artifact?.displayTitle(!Lang.rtl) ?: bp("معاينة معزولة", "Sandboxed Artifact"),
                             color = Ink,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
@@ -2459,8 +2459,8 @@ fun BotArtifactViewerDialog(
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Text(errorBanner!!.message(Lang.en), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                            Text(errorBanner!!.nextStep(Lang.en), color = W.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+                            Text(errorBanner!!.message(!Lang.rtl), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                            Text(errorBanner!!.nextStep(!Lang.rtl), color = W.muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
                             Spacer(Modifier.height(12.dp))
                             Button(onClick = { loadArtifact() }) { Text(bp("إعادة المحاولة", "Retry")) }
                         }
@@ -2480,7 +2480,7 @@ fun BotArtifactViewerDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = artifact!!.kind.label(Lang.en),
+                                    text = artifact!!.kind.label(!Lang.rtl),
                                     color = W.muted,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -2560,7 +2560,7 @@ fun BotSandboxedArtifactWebView(
     modifier: Modifier = Modifier,
 ) {
     val dark = IsDark
-    val rtl = !Lang.en
+    val rtl = Lang.rtl
     val sandboxOriginUrl = remember(artifact.id, artifact.sandboxUrl, artifact.html, artifact.chartJson, artifact.code) {
         resolveArtifactSandboxUrl(artifact)
     }
@@ -2880,7 +2880,7 @@ fun BotInlineArtifactCard(
         }
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = artifact.displayTitle(Lang.en),
+                text = artifact.displayTitle(!Lang.rtl),
                 color = Ink,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
@@ -2888,7 +2888,7 @@ fun BotInlineArtifactCard(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = "${artifact.kind.label(Lang.en)} · ${bp("معاينة معزولة", "Sandboxed preview")}",
+                text = "${artifact.kind.label(!Lang.rtl)} · ${bp("معاينة معزولة", "Sandboxed preview")}",
                 color = W.muted,
                 fontSize = 11.sp,
                 maxLines = 1,
@@ -3105,7 +3105,7 @@ fun BotPagesLibraryContent(
     onOpenArtifact: (BotArtifactDocument) -> Unit,
     onDismissError: (() -> Unit)? = null,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     Column(
         modifier = Modifier
             .fillMaxWidth()

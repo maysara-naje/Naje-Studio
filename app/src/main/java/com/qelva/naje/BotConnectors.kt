@@ -35,7 +35,7 @@ import org.json.JSONObject
 /**
  * Naje Bot connectors screen (P07-03 catalog, P07-02 OAuth return, P07-10 per-tool consent, P07-11 health badge).
  *
- * - Glass style (`Modifier.najeGlass`), Arabic-first RTL, English toggle (`Lang.en`).
+ * - Glass style (`Modifier.najeGlass`), Arabic-first RTL, English toggle (`!Lang.rtl`).
  * - Entry hidden unless the server reports a `NAJE_BOT_*` flag; any missing endpoint shows an Arabic «قريباً»
  *   state — never a crash.
  * - Tokens never touch the device: the server keeps them (encrypted). The app only opens the provider's
@@ -43,7 +43,7 @@ import org.json.JSONObject
  * - All dynamic copy passes through [sanitizeBotCopy] so no model/vendor names reach the user.
  */
 
-private fun bc(ar: String, en: String): String = if (Lang.en) en else ar
+private fun bc(ar: String, en: String): String = Loc.pick(ar, en)
 
 // ── Status (P07-03 / P07-11) ─────────────────────────────────────────────────
 
@@ -54,11 +54,11 @@ enum class BotConnectorStatus(val wire: String) {
     COMING_SOON("coming_soon");
 
     /** Badge copy. Arabic labels match the plan wording: متصل / بده ربط / خطأ. */
-    fun label(en: Boolean = Lang.en): String = when (this) {
-        CONNECTED -> if (en) "Connected" else "متصل"
-        NEEDS_AUTH -> if (en) "Needs sign-in" else "بده ربط"
-        ERROR -> if (en) "Error" else "خطأ"
-        COMING_SOON -> if (en) "Coming soon" else "قريباً"
+    fun label(en: Boolean = !Lang.rtl): String = when (this) {
+        CONNECTED -> Loc.pick("متصل", "Connected")
+        NEEDS_AUTH -> Loc.pick("بده ربط", "Needs sign-in")
+        ERROR -> Loc.pick("خطأ", "Error")
+        COMING_SOON -> Loc.pick("قريباً", "Coming soon")
     }
 
     /** Sort weight: problems first so the red badge is never buried. */
@@ -98,16 +98,16 @@ enum class BotToolPolicy(val wire: String) {
     ASK("ask"),
     DENY("deny");
 
-    fun label(en: Boolean = Lang.en): String = when (this) {
-        ALLOW -> if (en) "Allow" else "اسمح"
-        ASK -> if (en) "Ask" else "اسألني"
-        DENY -> if (en) "Deny" else "امنع"
+    fun label(en: Boolean = !Lang.rtl): String = when (this) {
+        ALLOW -> Loc.pick("اسمح", "Allow")
+        ASK -> Loc.pick("اسألني", "Ask")
+        DENY -> Loc.pick("امنع", "Deny")
     }
 
-    fun hint(en: Boolean = Lang.en): String = when (this) {
-        ALLOW -> if (en) "The assistant uses this tool without asking." else "المساعد بيستخدم الأداة بدون ما يسألك."
-        ASK -> if (en) "The assistant asks you before every use." else "المساعد بيسألك قبل كل استخدام."
-        DENY -> if (en) "The assistant can never use this tool." else "المساعد ما بيقدر يستخدم هالأداة أبداً."
+    fun hint(en: Boolean = !Lang.rtl): String = when (this) {
+        ALLOW -> Loc.pick("المساعد بيستخدم الأداة بدون ما يسألك.", "The assistant uses this tool without asking.")
+        ASK -> Loc.pick("المساعد بيسألك قبل كل استخدام.", "The assistant asks you before every use.")
+        DENY -> Loc.pick("المساعد ما بيقدر يستخدم هالأداة أبداً.", "The assistant can never use this tool.")
     }
 
     companion object {
@@ -134,11 +134,11 @@ data class BotConnectorTool(
     val write: Boolean = false,
     val policy: BotToolPolicy = if (write) BotToolPolicy.ASK else BotToolPolicy.ALLOW,
 ) {
-    fun title(en: Boolean = Lang.en): String =
-        sanitizeBotCopy(if (en) titleEn.ifBlank { titleAr } else titleAr.ifBlank { titleEn }).ifBlank { name }
+    fun title(en: Boolean = !Lang.rtl): String =
+        sanitizeBotCopy(Loc.pick(titleAr, titleEn)).ifBlank { name }
 
-    fun description(en: Boolean = Lang.en): String =
-        sanitizeBotCopy(if (en) descriptionEn.ifBlank { descriptionAr } else descriptionAr.ifBlank { descriptionEn })
+    fun description(en: Boolean = !Lang.rtl): String =
+        sanitizeBotCopy(Loc.pick(descriptionAr, descriptionEn))
 }
 
 data class BotConnector(
@@ -164,23 +164,22 @@ data class BotConnector(
     /** Red badge (P07-11): expired token or failing health check. */
     val needsAttention: Boolean get() = status == BotConnectorStatus.ERROR
 
-    fun displayName(en: Boolean = Lang.en): String =
-        sanitizeBotCopy(if (en) nameEn.ifBlank { nameAr } else nameAr.ifBlank { nameEn }).ifBlank { id }
+    fun displayName(en: Boolean = !Lang.rtl): String =
+        sanitizeBotCopy(Loc.pick(nameAr, nameEn)).ifBlank { id }
 
-    fun displayDescription(en: Boolean = Lang.en): String =
-        sanitizeBotCopy(if (en) descriptionEn.ifBlank { descriptionAr } else descriptionAr.ifBlank { descriptionEn })
+    fun displayDescription(en: Boolean = !Lang.rtl): String =
+        sanitizeBotCopy(Loc.pick(descriptionAr, descriptionEn))
 
-    fun displayScopes(en: Boolean = Lang.en): List<String> =
+    fun displayScopes(en: Boolean = !Lang.rtl): List<String> =
         (if (en) scopesEn.ifEmpty { scopesAr } else scopesAr.ifEmpty { scopesEn })
             .map { sanitizeBotCopy(it) }
             .filter { it.isNotBlank() }
 
-    fun displayError(en: Boolean = Lang.en): String {
+    fun displayError(en: Boolean = !Lang.rtl): String {
         val raw = if (en) errorEn?.ifBlank { null } ?: errorAr else errorAr?.ifBlank { null } ?: errorEn
         val clean = sanitizeBotCopy(raw)
         if (clean.isNotBlank()) return clean
-        return if (en) "The connection expired or failed. Reconnect to keep using it."
-        else "انتهت صلاحية الربط أو صار خطأ. اربط من جديد لتكمّل."
+        return Loc.pick("انتهت صلاحية الربط أو صار خطأ. اربط من جديد لتكمّل.", "The connection expired or failed. Reconnect to keep using it.")
     }
 }
 
@@ -210,10 +209,10 @@ object BotConnectorCatalog {
             nameAr = "البريد",
             nameEn = "Mail",
             descriptionAr = "بحث وقراءة الرسائل وكتابة مسودات. الإرسال بس بموافقتك.",
-            descriptionEn = "Search, read and draft emails. Sending only with your approval.",
+            descriptionEn = Loc.en("Search, read and draft emails. Sending only with your approval."),
             keywords = listOf("بريد", "ايميل", "إيميل", "رسائل", "فاتورة", "mail", "email", "inbox"),
             scopesAr = listOf("قراءة الرسائل", "كتابة مسودات"),
-            scopesEn = listOf("Read messages", "Write drafts"),
+            scopesEn = listOf(Loc.en("Read messages"), Loc.en("Write drafts")),
             tools = listOf(
                 tool("mail.search", "بحث بالرسائل", "Search messages"),
                 tool("mail.read", "قراءة رسالة", "Read a message"),
@@ -227,7 +226,7 @@ object BotConnectorCatalog {
             nameAr = "الدرايف والمستندات",
             nameEn = "Drive & Docs",
             descriptionAr = "إيجاد الملفات وقراءتها وإنشاء مستندات جديدة.",
-            descriptionEn = "Find, read and create files and documents.",
+            descriptionEn = Loc.en("Find, read and create files and documents."),
             keywords = listOf("درايف", "ملفات", "مستندات", "مستند", "drive", "docs", "files"),
             scopesAr = listOf("قراءة الملفات", "إنشاء مستندات"),
             scopesEn = listOf("Read files", "Create documents"),
@@ -243,7 +242,7 @@ object BotConnectorCatalog {
             nameAr = "التقويم",
             nameEn = "Calendar",
             descriptionAr = "قراءة مواعيدك واقتراح أوقات، وإنشاء موعد بموافقتك.",
-            descriptionEn = "Read your events, suggest times, and create events with approval.",
+            descriptionEn = Loc.en("Read your events, suggest times, and create events with approval."),
             keywords = listOf("تقويم", "مواعيد", "موعد", "اجتماع", "رزنامة", "calendar", "events", "meeting"),
             scopesAr = listOf("قراءة المواعيد", "إنشاء مواعيد"),
             scopesEn = listOf("Read events", "Create events"),
@@ -259,7 +258,7 @@ object BotConnectorCatalog {
             nameAr = "GitHub",
             nameEn = "GitHub",
             descriptionAr = "قراءة الـ issues والـ PRs والملفات، والتعليق بموافقتك.",
-            descriptionEn = "Read issues, PRs and files; comment with your approval.",
+            descriptionEn = Loc.en("Read issues, PRs and files; comment with your approval."),
             keywords = listOf("جيت هب", "جيتهب", "كود", "مستودع", "github", "code", "repo", "issues"),
             scopesAr = listOf("قراءة المستودعات", "كتابة تعليقات"),
             scopesEn = listOf("Read repositories", "Write comments"),
@@ -276,7 +275,7 @@ object BotConnectorCatalog {
             nameAr = "Slack",
             nameEn = "Slack",
             descriptionAr = "قراءة القنوات وكتابة مسودات رسائل.",
-            descriptionEn = "Read channels and draft messages.",
+            descriptionEn = Loc.en("Read channels and draft messages."),
             keywords = listOf("سلاك", "قنوات", "دردشة فريق", "slack", "channels"),
             scopesAr = listOf("قراءة القنوات", "كتابة مسودات"),
             scopesEn = listOf("Read channels", "Write drafts"),
@@ -291,7 +290,7 @@ object BotConnectorCatalog {
             nameAr = "Notion",
             nameEn = "Notion",
             descriptionAr = "البحث بالصفحات وقراءتها وتعديلها بموافقتك.",
-            descriptionEn = "Search and read pages; edit with your approval.",
+            descriptionEn = Loc.en("Search and read pages; edit with your approval."),
             keywords = listOf("نوشن", "ملاحظات", "صفحات", "notion", "notes", "pages"),
             scopesAr = listOf("قراءة الصفحات", "تعديل الصفحات"),
             scopesEn = listOf("Read pages", "Edit pages"),
@@ -575,8 +574,8 @@ fun connectorMatchesQuery(connector: BotConnector, query: String): Boolean {
 enum class BotConnectorFilter {
     ALL, CONNECTED, NEEDS_AUTH, ERROR;
 
-    fun label(en: Boolean = Lang.en): String = when (this) {
-        ALL -> if (en) "All" else "الكل"
+    fun label(en: Boolean = !Lang.rtl): String = when (this) {
+        ALL -> Loc.pick("الكل", "All")
         CONNECTED -> BotConnectorStatus.CONNECTED.label(en)
         NEEDS_AUTH -> BotConnectorStatus.NEEDS_AUTH.label(en)
         ERROR -> BotConnectorStatus.ERROR.label(en)
@@ -689,7 +688,7 @@ fun BotConnectorStatusBadge(status: BotConnectorStatus, modifier: Modifier = Mod
     ) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(tone))
         Spacer(Modifier.width(5.dp))
-        Text(text = status.label(Lang.en), color = tone, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(text = status.label(!Lang.rtl), color = tone, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -752,7 +751,7 @@ fun BotConnectorsEntryBanner(
             )
         }
         Icon(
-            imageVector = if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
+            imageVector = if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
             contentDescription = null,
             tint = W.muted,
             modifier = Modifier.size(18.dp),
@@ -829,7 +828,7 @@ object BotConnectorDeepLink {
                 connectorId = directId,
                 success = success,
                 messageAr = intent.getStringExtra("messageAr") ?: intent.getStringExtra("message") ?: if (success) "تم ربط الموصّل." else "تعذّر إكمال الربط.",
-                messageEn = intent.getStringExtra("messageEn") ?: if (success) "Connector connected." else "Couldn't finish connecting.",
+                messageEn = intent.getStringExtra("messageEn") ?: if (success) Loc.en("Connector connected.") else Loc.en("Couldn't finish connecting."),
             )
         }
         val candidates = listOfNotNull(
@@ -1095,7 +1094,7 @@ fun BotConnectorsContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "${f.label(Lang.en)} (${counts[f] ?: 0})",
+                            text = "${f.label(!Lang.rtl)} (${counts[f] ?: 0})",
                             color = if (selected) accent else Ink,
                             fontSize = 12.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -1122,8 +1121,8 @@ fun BotConnectorsContent(
                 Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = W.rose, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(err.message(Lang.en), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text(err.nextStep(Lang.en), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    Text(err.message(!Lang.rtl), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(err.nextStep(!Lang.rtl), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                 }
             }
         }
@@ -1131,7 +1130,7 @@ fun BotConnectorsContent(
         when {
             comingSoon -> BotComingSoonCard(
                 messageAr = comingSoonMsg?.first ?: "الموصّلات قريباً على حسابك.",
-                messageEn = comingSoonMsg?.second ?: "Connectors are coming soon to your account.",
+                messageEn = comingSoonMsg?.second ?: Loc.en("Connectors are coming soon to your account."),
             )
             !loading && visible.isEmpty() -> {
                 Column(
@@ -1191,7 +1190,7 @@ data class BotConnectorNotice(
     val messageEn: String,
     val success: Boolean,
 ) {
-    fun message(en: Boolean = Lang.en): String = sanitizeBotCopy(if (en) messageEn else messageAr)
+    fun message(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(messageAr, messageEn))
 }
 
 @Composable
@@ -1214,7 +1213,7 @@ fun BotConnectorNoticeRow(notice: BotConnectorNotice, onDismiss: () -> Unit, mod
             modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(8.dp))
-        Text(notice.message(Lang.en), color = Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text(notice.message(!Lang.rtl), color = Ink, fontSize = 13.sp, modifier = Modifier.weight(1f))
         IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
             Icon(Icons.Outlined.Close, contentDescription = bc("إغلاق", "Dismiss"), tint = W.muted, modifier = Modifier.size(15.dp))
         }
@@ -1240,7 +1239,7 @@ private fun BotConnectorToolsSheet(connector: BotConnector, onDismiss: () -> Uni
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = connector.displayName(Lang.en),
+                        text = connector.displayName(!Lang.rtl),
                         color = Ink,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
@@ -1270,7 +1269,7 @@ private fun BotConnectorToolsSheet(connector: BotConnector, onDismiss: () -> Uni
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = t.title(Lang.en),
+                                text = t.title(!Lang.rtl),
                                 color = Ink,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1280,13 +1279,13 @@ private fun BotConnectorToolsSheet(connector: BotConnector, onDismiss: () -> Uni
                                 RoutineMetaChip(icon = Icons.Outlined.Edit, text = bc("يغيّر", "Writes"))
                                 Spacer(Modifier.width(6.dp))
                             }
-                            RoutineMetaChip(icon = Icons.Outlined.Shield, text = t.policy.label(Lang.en))
+                            RoutineMetaChip(icon = Icons.Outlined.Shield, text = t.policy.label(!Lang.rtl))
                         }
-                        val desc = t.description(Lang.en)
+                        val desc = t.description(!Lang.rtl)
                         if (desc.isNotBlank()) {
                             Text(text = desc, color = W.muted, fontSize = 12.sp, lineHeight = 17.sp)
                         }
-                        Text(text = t.policy.hint(Lang.en), color = W.muted, fontSize = 11.5.sp)
+                        Text(text = t.policy.hint(!Lang.rtl), color = W.muted, fontSize = 11.5.sp)
                     }
                 }
             }
@@ -1345,7 +1344,7 @@ fun BotConnectorCard(
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = connector.displayName(Lang.en),
+                    text = connector.displayName(!Lang.rtl),
                     color = Ink,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
@@ -1360,12 +1359,12 @@ fun BotConnectorCard(
             BotConnectorStatusBadge(connector.status, Modifier.testTag("bot_connector_status_${connector.id}"))
         }
 
-        val desc = connector.displayDescription(Lang.en)
+        val desc = connector.displayDescription(!Lang.rtl)
         if (desc.isNotBlank()) {
             Text(text = desc, color = W.muted, fontSize = 12.5.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
 
-        val scopes = connector.displayScopes(Lang.en)
+        val scopes = connector.displayScopes(!Lang.rtl)
         if (scopes.isNotEmpty()) {
             Row(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -1386,7 +1385,7 @@ fun BotConnectorCard(
             ) {
                 Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = W.rose500, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(6.dp))
-                Text(connector.displayError(Lang.en), color = Ink, fontSize = 12.sp, lineHeight = 17.sp)
+                Text(connector.displayError(!Lang.rtl), color = Ink, fontSize = 12.sp, lineHeight = 17.sp)
             }
         }
 
@@ -1417,7 +1416,7 @@ internal fun BotConnectorActions(
     ) {
         when (connector.status) {
             BotConnectorStatus.COMING_SOON -> RoutineActionChip(
-                label = BotConnectorStatus.COMING_SOON.label(Lang.en),
+                label = BotConnectorStatus.COMING_SOON.label(!Lang.rtl),
                 icon = Icons.Outlined.Schedule,
                 tint = W.muted,
                 enabled = false,

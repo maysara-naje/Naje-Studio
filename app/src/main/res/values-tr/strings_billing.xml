@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bill_login">Lütfen önce giriş yap.</string>
+    <string name="bill_unavailable">Şu anda Google Play\'e bağlanılamadı. Kısa süre sonra tekrar dene.</string>
+    <string name="bill_no_play">Google Play bu cihazda veya hesapta kullanılamıyor. Play Store\'u aç, giriş yaptığından ve güncel olduğundan emin ol.</string>
+    <string name="bill_not_from_play">Satın almalar yalnızca uygulama Google Play\'den yüklendiğinde çalışır. Mağazadan yükleyip tekrar dene.</string>
+    <string name="bill_not_found">Bu plan henüz Google Play\'de aktif değil. Ücret alınmadı; daha sonra tekrar dene.</string>
+    <string name="bill_network">Bağlantı sorunu. İnternetini kontrol edip tekrar dene.</string>
+    <string name="bill_code">Satın alma başlatılamadı (kod %1$d). Ücret alınmadı; tekrar dene.</string>
+    <string name="bill_failed">Satın alma gerçekleşmedi. Ücret alınmadı.</string>
+    <string name="bill_pending">Ödeme beklemede; tamamlandığında puanlar gelir.</string>
+    <string name="bill_done">%1$d puan eklendi ✓</string>
+    <string name="bill_retry">Ödeme alındı; puanlarını otomatik eklemeyi bitiriyoruz.</string>
+    <string name="bill_no_billing">Google Play bu hesapta ödeme almıyor. Genellikle Play hesabının ülkesi uygulama içi satın almaları desteklemez veya ödeme yöntemi ayarlanmamıştır. Play → Hesap → Ödemeler ve abonelikler\'i açıp ülkeyi ve ödeme yöntemini kontrol et.</string>
+    <string name="bill_dev_error">Bu planda bizim tarafımızda bir kurulum hatası var. Ücret alınmadı; düzeltiyoruz.</string>
+    <string name="bill_old_play">Play Store\'un bu satın alma için çok eski. Play Store\'u güncelleyip tekrar dene.</string>
+    <string name="bill_play_error">Google Play bir hata döndürdü. Ücret alınmadı; kısa süre sonra tekrar dene.</string>
+    <string name="bill_detail">Play kodu: %1$d</string>
+    <string name="bill_no_sheet">Google Play ödeme sayfası açılmadı. Ücret alınmadı. Play Store\'u aç, giriş yaptığından emin ol, sonra tekrar dene.</string>
+    <string name="bill_no_activity">Ödeme bu ekrandan başlatılamadı. Planlar\'ı kapat, tekrar aç ve yeniden dene.</string>
+</resources>

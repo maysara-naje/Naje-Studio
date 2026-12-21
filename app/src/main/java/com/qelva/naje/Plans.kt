@@ -40,7 +40,7 @@ import org.json.JSONObject
 data class TopUp(val id: String, val usd: Int, val points: Int)
 val TOPUPS = listOf(TopUp("topup5", 5, 50), TopUp("topup10", 10, 100), TopUp("topup15", 15, 150), TopUp("topup20", 20, 200))
 
-private fun l(ar: String, en: String) = if (Lang.en) en else ar
+private fun l(ar: String, en: String) = Loc.pick(ar, en)
 
 /** t436u/t437u: plans & balance as its own full screen. Every entry point (Settings row, paywall, «اشحن رصيدك») opens this. */
 @Composable fun PlansScreen(onBack: () -> Unit, focusPlan: String? = null) = Dialog(onBack, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {

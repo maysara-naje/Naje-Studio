@@ -169,7 +169,7 @@ object SystemEntry {
     @Composable
     fun AssistantSettingsRow() {
         val ctx = LocalContext.current
-        Lang.en
+        !Lang.rtl
         SetDivider()
         SetRow(tr(R.string.sys_assist_title), Icons.Outlined.Assistant, tr(R.string.sys_assist_sub)) { openDefaultAssist(ctx) }
     }

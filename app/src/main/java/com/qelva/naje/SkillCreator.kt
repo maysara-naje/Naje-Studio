@@ -59,7 +59,7 @@ object SkillCreator {
     fun historyOf(msgs: List<Msg>) = JSONArray().apply { msgs.filter { it.text.isNotBlank() && (it.role == "user" || it.kind == "reply") }.takeLast(30).forEach { put(JSONObject().put("role", it.role).put("text", it.text.take(1200))) } }
 }
 
-private fun L(ar: String, en: String) = if (Lang.en) en else ar
+private fun L(ar: String, en: String) = Loc.pick(ar, en)
 private fun pts(v: Double) = if (v < 0.01) "<0.01" else if (v % 1.0 == 0.0) v.toInt().toString() else "%.2f".format(v).trimEnd('0').trimEnd('.')
 private fun JSONArray?.objs() = this?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: emptyList()
 private fun JSONArray?.strs() = this?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
@@ -102,7 +102,7 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = W.canvas, dragHandle = { NajeGrabber() }) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.94f)) {
             Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (page != "list") WIconBtn(if (Lang.en) Icons.Outlined.ChevronLeft else Icons.Outlined.ChevronRight, L("رجوع", "Back"), size = 32.dp, glyph = 20.dp, tint = W.zinc700) { page = "list"; err = null }
+                if (page != "list") WIconBtn(if (!Lang.rtl) Icons.Outlined.ChevronLeft else Icons.Outlined.ChevronRight, L("رجوع", "Back"), size = 32.dp, glyph = 20.dp, tint = W.zinc700) { page = "list"; err = null }
                 Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                     Text(when (page) { "new" -> L("مهارة جديدة", "New skill"); "skill" -> cur?.optString("title")?.ifBlank { null } ?: L("المهارة", "Skill"); else -> L("صانع المهارات", "Skill creator") },
                         color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -177,7 +177,7 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
                             .onFailure { SkillCreator.botSkills.clear(); SkillCreator.botSkills.addAll(snapshot); onErr(it) } } },
                         enabled = canToggleBotSkill(qReport.status.canActivate, on),
                         colors = SwitchDefaults.colors(checkedTrackColor = W.ink, checkedThumbColor = W.inverse, uncheckedBorderColor = W.line))
-                } else Icon(if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = W.muted)
+                } else Icon(if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = W.muted)
             }
             NajeDivider()
         }
@@ -391,7 +391,7 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
                 val effectiveSlug = sanitizeSkillSlug(name.ifBlank { title })
                 val check = validateBotSkillFields(effectiveSlug, whenText, body)
                 if (!check.valid) {
-                    validationErrors = check.errors(Lang.en)
+                    validationErrors = check.errors(!Lang.rtl)
                     return@SkcButton
                 }
                 val payload = JSONObject(initial.toString())
@@ -487,8 +487,8 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
                 scope.launch {
                     when (val res = BotApi.getSkillQuarantineStatus(skillId)) {
                         is BotApiResult.Success -> quarantine = res.data
-                        is BotApiResult.ComingSoon -> statusNotice = if (Lang.en) res.messageEn else res.messageAr
-                        is BotApiResult.Error -> statusNotice = res.error.message(Lang.en)
+                        is BotApiResult.ComingSoon -> statusNotice = Loc.pick(res.messageAr, res.messageEn)
+                        is BotApiResult.Error -> statusNotice = res.error.message(!Lang.rtl)
                     }
                     checkingQuarantine = false
                 }
@@ -513,7 +513,7 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
             SkcButton(L("احفظ كنسخة جديدة", "Save as new version"), busy) {
                 val check = validateBotSkillFields(name, whenText, body)
                 if (!check.valid) {
-                    statusNotice = check.errors(Lang.en).firstOrNull()
+                    statusNotice = check.errors(!Lang.rtl).firstOrNull()
                     return@SkcButton
                 }
                 if (preview) {
@@ -606,10 +606,10 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
                             statusNotice = L("تم استرجاع النسخة v${target.version} بنجاح.", "Rolled back to v${target.version}.")
                         }
                         is BotApiResult.ComingSoon -> {
-                            statusNotice = if (Lang.en) res.messageEn else res.messageAr
+                            statusNotice = Loc.pick(res.messageAr, res.messageEn)
                         }
                         is BotApiResult.Error -> {
-                            statusNotice = res.error.message(Lang.en)
+                            statusNotice = res.error.message(!Lang.rtl)
                         }
                     }
                     rollingBackVersion = null

@@ -11,7 +11,7 @@ data class Opt(val id: String, val label: String, val hint: String = "")
 val TEXT_TIERS get() = listOf(Opt("lite", "Naje Lite", tr(R.string.s_bd1d1402)),
     Opt("core", "Naje Core", tr(R.string.s_633b895a)),
     Opt("max", "Naje Max", tr(R.string.s_9fbcd671)),
-    Opt("ultra", "Naje Ultra", if (Lang.en) "Deepest — maximum reasoning capacity." else "الأعمق — أقصى قدرة استدلالية."))
+    Opt("ultra", "Naje Ultra", Loc.pick("الأعمق — أقصى قدرة استدلالية.", "Deepest — maximum reasoning capacity.")))
 // No fixed prices are shown here: the Play store price (Billing.prices) is the authority.
 // usdFallback is display-only for the brief moment before Play prices load — and the
 // point grants are the single source of truth for what each plan carries.
@@ -77,8 +77,8 @@ fun planPkg(id: String): Pkg? {
 }
 
 @androidx.compose.runtime.Composable fun SpecialistSection() {
-    SetLabel(if (Lang.en) "Specialist plans" else "باقات متخصصة")
-    androidx.compose.material3.Text(if (Lang.en) "Added on top of your current plan without changing its level." else "تنضاف فوق باقتك الحالية بدون ما تغيّر مستواها.", color = Muted, fontSize = 13.sp,
+    SetLabel(Loc.pick("باقات متخصصة", "Specialist plans"))
+    androidx.compose.material3.Text(Loc.pick("تنضاف فوق باقتك الحالية بدون ما تغيّر مستواها.", "Added on top of your current plan without changing its level."), color = Muted, fontSize = 13.sp,
         modifier = androidx.compose.ui.Modifier.padding(start = 6.dp, end = 6.dp, bottom = 8.dp))
     SetCard {
         SPECIALIST_PACKAGES.forEachIndexed { i, p -> if (i > 0) SetDivider(); PackageCard(p) }

@@ -42,7 +42,7 @@ import org.json.JSONObject
 @Composable fun LearnStudio(preview: Boolean) = SystemFontTheme {
     val scope = rememberCoroutineScope()
     var notebooks by remember { mutableStateOf<List<JSONObject>>(if (preview) listOf(
-        JSONObject().put("id", "demo").put("title", if (Lang.en) "Photosynthesis" else "التمثيل الضوئي").put("sources", 3)
+        JSONObject().put("id", "demo").put("title", Loc.pick("التمثيل الضوئي", "Photosynthesis")).put("sources", 3)
     ) else emptyList()) }
     var openId by remember { mutableStateOf<String?>(if (preview) "demo" else null) }
     var creating by remember { mutableStateOf(false) }
@@ -81,31 +81,31 @@ import org.json.JSONObject
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             // T-116: single floating header for Learn — drawer button as a flat circle.
             val learnOpenDrawer = LocalOpenDrawer.current
-            Box(Modifier.floatingCircle().clickable { learnOpenDrawer?.invoke() }.semantics { contentDescription = if (Lang.en) "Open menu" else "القائمة الجانبية" }, contentAlignment = Alignment.Center) {
+            Box(Modifier.floatingCircle().clickable { learnOpenDrawer?.invoke() }.semantics { contentDescription = Loc.pick("القائمة الجانبية", "Open menu") }, contentAlignment = Alignment.Center) {
                 Icon(LuPanelRight, null, Modifier.size(22.dp), tint = Ink)
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(if (Lang.en) "My notebooks" else "دفاتري", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                Text(if (Lang.en) "Source notebooks · cited answers · study tools" else "دفاتر مصادر · إجابات باقتباس · أدوات دراسة", color = Muted, fontSize = 13.sp)
+                Text(Loc.pick("دفاتري", "My notebooks"), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
+                Text(Loc.pick("دفاتر مصادر · إجابات باقتباس · أدوات دراسة", "Source notebooks · cited answers · study tools"), color = Muted, fontSize = 13.sp)
             }
             Button({ creating = true }, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
                 Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp))
-                Text(if (Lang.en) "New notebook" else "دفتر جديد")
+                Text(Loc.pick("دفتر جديد", "New notebook"))
             }
         }
         err?.let {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                TextButton({ err = null; reloadTick++ }) { Text(if (Lang.en) "Retry" else "إعادة المحاولة") }
+                TextButton({ err = null; reloadTick++ }) { Text(Loc.pick("إعادة المحاولة", "Retry")) }
             }
         }
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NajeThinking(28.dp) }
             notebooks.isEmpty() -> Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Icon(Icons.Outlined.MenuBook, null, Modifier.size(40.dp), tint = Muted)
-                Text(if (Lang.en) "No notebooks yet — create one." else "ما في دفاتر بعد — أنشئ واحداً.", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
-                Text(if (Lang.en) "Add text, a link, or a file — then ask." else "أضف نصاً أو رابطاً أو ملفاً، بعدين اسأل.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+                Text(Loc.pick("ما في دفاتر بعد — أنشئ واحداً.", "No notebooks yet — create one."), color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
+                Text(Loc.pick("أضف نصاً أو رابطاً أو ملفاً، بعدين اسأل.", "Add text, a link, or a file — then ask."), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
             }
             else -> LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 itemsIndexed(notebooks, key = { i, n -> learnNotebookKey(n, i) }) { _, n ->
@@ -125,8 +125,8 @@ import org.json.JSONObject
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(n.optString("title").ifBlank { if (Lang.en) "Untitled" else "بدون عنوان" }, color = Ink, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(if (Lang.en) "$sc sources" else "$sc مصادر", color = Muted, fontSize = 12.sp)
+                            Text(n.optString("title").ifBlank { Loc.pick("بدون عنوان", "Untitled") }, color = Ink, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(Loc.pick("$sc مصادر", "$sc sources"), color = Muted, fontSize = 12.sp)
                         }
                         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = Muted, modifier = Modifier.size(20.dp))
                     }
@@ -136,11 +136,11 @@ import org.json.JSONObject
     }
     if (creating) AlertDialog(
         onDismissRequest = { if (!creatingBusy) creating = false },
-        title = { Text(if (Lang.en) "New notebook" else "دفتر جديد") },
-        text = { OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), placeholder = { Text(if (Lang.en) "e.g. Midterm chapter 3" else "مثلًا: الفصل ٣") }, singleLine = true, shape = RoundedCornerShape(12.dp)) },
+        title = { Text(Loc.pick("دفتر جديد", "New notebook")) },
+        text = { OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), placeholder = { Text(Loc.pick("مثلًا: الفصل ٣", "e.g. Midterm chapter 3")) }, singleLine = true, shape = RoundedCornerShape(12.dp)) },
         confirmButton = {
             TextButton(enabled = !creatingBusy, onClick = {
-                val t = title.trim().ifBlank { if (Lang.en) "Untitled" else "بدون عنوان" }
+                val t = title.trim().ifBlank { Loc.pick("بدون عنوان", "Untitled") }
                 if (preview) {
                     val nid = "p${notebooks.size}"
                     notebooks = listOf(JSONObject().put("id", nid).put("title", t).put("sources", 0)) + notebooks
@@ -163,10 +163,10 @@ import org.json.JSONObject
                 }
             }) {
                 if (creatingBusy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                else Text(if (Lang.en) "Create" else "أنشئ")
+                else Text(Loc.pick("أنشئ", "Create"))
             }
         },
-        dismissButton = { TextButton(enabled = !creatingBusy, onClick = { creating = false }) { Text(if (Lang.en) "Cancel" else "إلغاء") } }
+        dismissButton = { TextButton(enabled = !creatingBusy, onClick = { creating = false }) { Text(Loc.pick("إلغاء", "Cancel")) } }
     )
     NajeFeaturePaywallModal(
         isOpen = showPaywall,
@@ -201,7 +201,7 @@ private fun learnSourceCount(n: JSONObject): Int {
     var sourceText by remember { mutableStateOf("") }
     var sourceUrl by remember { mutableStateOf("") }
     var sourceList by remember { mutableStateOf<List<JSONObject>>(if (preview) listOf(
-        JSONObject().put("id", "src_1").put("title", if (Lang.en) "Chapter 3 notes" else "ملاحظات الفصل ٣").put("kind", "text")
+        JSONObject().put("id", "src_1").put("title", Loc.pick("ملاحظات الفصل ٣", "Chapter 3 notes")).put("kind", "text")
     ) else emptyList()) }
     var loadingSources by remember { mutableStateOf(!preview) }
     var question by remember { mutableStateOf("") }
@@ -251,7 +251,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                 refreshNotebook()
             }.onFailure {
                 if ((it as? ApiError)?.code == 402) showPaywall = true
-                err = if (it.message == "big") (if (Lang.en) "File is too large (max 15 MB)." else "الملف كبير جداً (الحد الأقصى ١٥ ميجابايت).") else humanErr(it)
+                err = if (it.message == "big") (Loc.pick("الملف كبير جداً (الحد الأقصى ١٥ ميجابايت).", "File is too large (max 15 MB).")) else humanErr(it)
             }
             busy = null
         }
@@ -261,23 +261,23 @@ private fun learnSourceCount(n: JSONObject): Int {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             // T-116: one floating header row — drawer circle + back-to-notebooks circle, no divider bar.
             val nbOpenDrawer = LocalOpenDrawer.current
-            Box(Modifier.floatingCircle().clickable { nbOpenDrawer?.invoke() }.semantics { contentDescription = if (Lang.en) "Open menu" else "القائمة الجانبية" }, contentAlignment = Alignment.Center) {
+            Box(Modifier.floatingCircle().clickable { nbOpenDrawer?.invoke() }.semantics { contentDescription = Loc.pick("القائمة الجانبية", "Open menu") }, contentAlignment = Alignment.Center) {
                 Icon(LuPanelRight, null, Modifier.size(22.dp), tint = Ink)
             }
             Spacer(Modifier.width(8.dp))
-            Box(Modifier.floatingCircle().clickable(onClick = back).semantics { contentDescription = if (Lang.en) "Back" else "رجوع" }, contentAlignment = Alignment.Center) {
+            Box(Modifier.floatingCircle().clickable(onClick = back).semantics { contentDescription = Loc.pick("رجوع", "Back") }, contentAlignment = Alignment.Center) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, Modifier.size(22.dp), tint = Ink)
             }
             Spacer(Modifier.width(12.dp))
-            Text(title.ifBlank { if (Lang.en) "Notebook" else "دفتر" }, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title.ifBlank { Loc.pick("دفتر", "Notebook") }, Modifier.weight(1f), color = Ink, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp)) {
             // Sources tray
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (Lang.en) "Sources (${sourceList.size})" else "المصادر (${sourceList.size})", color = Ink, fontWeight = FontWeight.SemiBold)
-                    Text(if (Lang.en) "Files, links, or pasted text" else "ملفات أو روابط أو نص ملصوق", color = Muted, fontSize = 12.sp)
+                    Text(Loc.pick("المصادر (${sourceList.size})", "Sources (${sourceList.size})"), color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text(Loc.pick("ملفات أو روابط أو نص ملصوق", "Files, links, or pasted text"), color = Muted, fontSize = 12.sp)
                 }
                 if (loadingSources) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Ink)
             }
@@ -286,7 +286,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     sourceList.forEach { s ->
                         val sid = s.optString("id")
-                        val sTitle = s.optString("title").ifBlank { s.optString("url").ifBlank { if (Lang.en) "Source" else "مصدر" } }
+                        val sTitle = s.optString("title").ifBlank { s.optString("url").ifBlank { Loc.pick("مصدر", "Source") } }
                         val sSummary = s.optString("summary")
                         Row(Modifier.fillMaxWidth().tile(12.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(
@@ -317,7 +317,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                                     enabled = busy == null,
                                     modifier = Modifier.size(32.dp),
                                 ) {
-                                    Icon(Icons.Outlined.DeleteOutline, if (Lang.en) "Remove source" else "حذف المصدر", Modifier.size(16.dp), tint = Muted)
+                                    Icon(Icons.Outlined.DeleteOutline, Loc.pick("حذف المصدر", "Remove source"), Modifier.size(16.dp), tint = Muted)
                                 }
                             }
                         }
@@ -327,17 +327,17 @@ private fun learnSourceCount(n: JSONObject): Int {
 
             OutlinedTextField(sourceUrl, { sourceUrl = it }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text("https://…") }, singleLine = true, shape = RoundedCornerShape(12.dp),
                 leadingIcon = { Icon(Icons.Outlined.Link, null) })
-            OutlinedTextField(sourceText, { sourceText = it }, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 100.dp), placeholder = { Text(if (Lang.en) "Paste notes or a chapter…" else "الصق ملاحظات أو فصلاً…") }, shape = RoundedCornerShape(12.dp))
+            OutlinedTextField(sourceText, { sourceText = it }, Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 100.dp), placeholder = { Text(Loc.pick("الصق ملاحظات أو فصلاً…", "Paste notes or a chapter…")) }, shape = RoundedCornerShape(12.dp))
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button({
                     val u = sourceUrl.trim()
                     val t = sourceText.trim()
                     if (u.isBlank() && t.isBlank()) {
-                        err = if (Lang.en) "Add a link, paste text, or upload a file." else "ضيف رابط أو نص أو ارفع ملف."
+                        err = Loc.pick("ضيف رابط أو نص أو ارفع ملف.", "Add a link, paste text, or upload a file.")
                         return@Button
                     }
                     if (u.isBlank() && t.length < 20) {
-                        err = if (Lang.en) "Please paste at least 20 characters so NAJE can index the source." else "اكتب أو الصق ٢٠ حرفاً على الأقل حتى يقدر ناجي يقرأ المصدر."
+                        err = Loc.pick("اكتب أو الصق ٢٠ حرفاً على الأقل حتى يقدر ناجي يقرأ المصدر.", "Please paste at least 20 characters so NAJE can index the source.")
                         return@Button
                     }
                     if (preview) {
@@ -354,7 +354,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                             }
                             if (t.isNotBlank()) {
                                 if (t.length < 20) throw IllegalArgumentException("empty_source")
-                                val added = Backend.learnAddSource(nid, JSONObject().put("type", "text").put("text", t).put("title", t.lineSequence().firstOrNull()?.trim()?.take(60)?.ifBlank { null } ?: (if (Lang.en) "Pasted text" else "نص ملصوق")))
+                                val added = Backend.learnAddSource(nid, JSONObject().put("type", "text").put("text", t).put("title", t.lineSequence().firstOrNull()?.trim()?.take(60)?.ifBlank { null } ?: (Loc.pick("نص ملصوق", "Pasted text"))))
                                 sourceList = sourceList + added
                                 sourceText = ""
                             }
@@ -368,7 +368,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                     }
                 }, enabled = busy == null, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
                     if (busy == "src") CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Paper)
-                    else Text(if (Lang.en) "Add source" else "أضف مصدراً")
+                    else Text(Loc.pick("أضف مصدراً", "Add source"))
                 }
                 OutlinedButton(
                     onClick = { filePicker.launch(arrayOf("*/*")) },
@@ -379,7 +379,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                     else {
                         Icon(Icons.Outlined.AttachFile, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(if (Lang.en) "Upload file" else "رفع ملف")
+                        Text(Loc.pick("رفع ملف", "Upload file"))
                     }
                 }
             }
@@ -387,28 +387,28 @@ private fun learnSourceCount(n: JSONObject): Int {
             // Depth / grounding toggle
             Row(Modifier.padding(top = 16.dp).fillMaxWidth().tile(14.dp).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (Lang.en) "Material only from your sources" else "المادة من مصادرك فقط", color = Ink, fontSize = 14.sp)
-                    Text(if (Lang.en) "Answers stay grounded in your sources" else "الإجابات تبقى مربوطة بمصادرك", color = Muted, fontSize = 12.sp)
+                    Text(Loc.pick("المادة من مصادرك فقط", "Material only from your sources"), color = Ink, fontSize = 14.sp)
+                    Text(Loc.pick("الإجابات تبقى مربوطة بمصادرك", "Answers stay grounded in your sources"), color = Muted, fontSize = 12.sp)
                 }
                 Switch(sourcesOnly, { sourcesOnly = it }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper))
             }
 
             // Ask
-            Text(if (Lang.en) "Ask your notebook" else "اسأل دفترك", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp))
-            OutlinedTextField(question, { question = it }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(if (Lang.en) "Ask anything about this notebook’s sources…" else "اسأل أي شي عن مصادر هالدفتر…") }, shape = RoundedCornerShape(12.dp), minLines = 2)
+            Text(Loc.pick("اسأل دفترك", "Ask your notebook"), color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 18.dp))
+            OutlinedTextField(question, { question = it }, Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = { Text(Loc.pick("اسأل أي شي عن مصادر هالدفتر…", "Ask anything about this notebook’s sources…")) }, shape = RoundedCornerShape(12.dp), minLines = 2)
             Button({
                 val q = question.trim()
                 if (q.isBlank()) return@Button
                 if (preview) {
-                    answer = if (Lang.en) "Chloroplasts hold chlorophyll [S1.1]. It absorbs red and blue light [S1.2]." else "البلاستيدات الخضراء فيها الكلوروفيل [S1.1]. بتمتص الضوء الأحمر والأزرق [S1.2]."
+                    answer = Loc.pick("البلاستيدات الخضراء فيها الكلوروفيل [S1.1]. بتمتص الضوء الأحمر والأزرق [S1.2].", "Chloroplasts hold chlorophyll [S1.1]. It absorbs red and blue light [S1.2].")
                     citations = listOf(
-                        JSONObject().put("ref", "S1.1").put("title", if (Lang.en) "Chapter 3" else "الفصل ٣").put("quote", if (Lang.en) "Chlorophyll lives in chloroplasts." else "الكلوروفيل موجود في البلاستيدات."),
-                        JSONObject().put("ref", "S1.2").put("title", if (Lang.en) "Chapter 3" else "الفصل ٣").put("quote", if (Lang.en) "It absorbs red and blue wavelengths." else "بيمتص الأطوال الحمراء والزرقاء."),
+                        JSONObject().put("ref", "S1.1").put("title", Loc.pick("الفصل ٣", "Chapter 3")).put("quote", Loc.pick("الكلوروفيل موجود في البلاستيدات.", "Chlorophyll lives in chloroplasts.")),
+                        JSONObject().put("ref", "S1.2").put("title", Loc.pick("الفصل ٣", "Chapter 3")).put("quote", Loc.pick("بيمتص الأطوال الحمراء والزرقاء.", "It absorbs red and blue wavelengths.")),
                     )
                     return@Button
                 }
                 if (sourceList.isEmpty()) {
-                    err = if (Lang.en) "Add at least one source first." else "أضف مصدراً واحداً على الأقل أولاً."
+                    err = Loc.pick("أضف مصدراً واحداً على الأقل أولاً.", "Add at least one source first.")
                     return@Button
                 }
                 busy = "ask"; err = null; answer = null; audioUrl = null; citations = emptyList()
@@ -430,7 +430,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                 }
             }, Modifier.padding(top = 8.dp), enabled = busy == null && question.isNotBlank(), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
                 if (busy == "ask") CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Paper)
-                else Text(if (Lang.en) "Ask" else "اسأل")
+                else Text(Loc.pick("اسأل", "Ask"))
             }
 
             audioUrl?.let { u ->
@@ -442,7 +442,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                 ) {
                     Icon(Icons.Outlined.Headphones, null, Modifier.size(20.dp), tint = Ink)
                     Spacer(Modifier.width(10.dp))
-                    Text(if (Lang.en) "Play audio overview (MP3)" else "تشغيل النظرة الصوتية (MP3)", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                    Text(Loc.pick("تشغيل النظرة الصوتية (MP3)", "Play audio overview (MP3)"), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
                     Icon(Icons.Outlined.OpenInNew, null, Modifier.size(16.dp), tint = Muted)
                 }
             }
@@ -453,7 +453,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                     var open by remember(c.toString()) { mutableStateOf(false) }
                     val refTag = c.optString("ref").ifBlank { "${c.optInt("i", c.optInt("index", idx + 1))}" }
                     val passage = c.optString("quote").ifBlank { c.optString("passage").ifBlank { c.optString("text").ifBlank { c.optString("snippet") } } }
-                    Text("[$refTag] " + c.optString("title").ifBlank { if (Lang.en) "Source ${idx + 1}" else "مصدر ${idx + 1}" },
+                    Text("[$refTag] " + c.optString("title").ifBlank { Loc.pick("مصدر ${idx + 1}", "Source ${idx + 1}") },
                         color = Muted, fontSize = 13.sp,
                         modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(8.dp)).clickable { open = !open }.padding(6.dp))
                     if (open && passage.isNotBlank()) Text(passage, color = Ink, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().padding(start = 8.dp, bottom = 4.dp).tile(10.dp).padding(10.dp))
@@ -461,8 +461,8 @@ private fun learnSourceCount(n: JSONObject): Int {
             }
 
             // Study tools — exact routes implemented in src/api/learn.ts
-            Text(if (Lang.en) "Study tools" else "أدوات الدراسة", color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 20.dp))
-            Text(if (Lang.en) "Grounded in your sources only" else "من مصادرك فقط", color = Muted, fontSize = 12.sp)
+            Text(Loc.pick("أدوات الدراسة", "Study tools"), color = Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 20.dp))
+            Text(Loc.pick("من مصادرك فقط", "Grounded in your sources only"), color = Muted, fontSize = 12.sp)
             Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 data class Tool(val id: String, val ar: String, val en: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
                 val tools = listOf(
@@ -484,7 +484,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                         return
                     }
                     if (sourceList.isEmpty()) {
-                        err = if (Lang.en) "Add at least one source first." else "أضف مصدراً واحداً على الأقل أولاً."
+                        err = Loc.pick("أضف مصدراً واحداً على الأقل أولاً.", "Add at least one source first.")
                         return
                     }
                     busy = kind; err = null; block = null; audioUrl = null
@@ -494,7 +494,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                                 "flashcards" -> put("count", 16)
                                 "quiz" -> put("count", 8).put("difficulty", "medium")
                                 "faq" -> put("count", 10)
-                                "audio-overview" -> put("minutes", 4).put("language", if (Lang.en) "en" else "ar")
+                                "audio-overview" -> put("minutes", 4).put("language", Lang.serverCode)
                             }
                         }
                         runCatching { Backend.learnTool(nid, kind, extra) }.onSuccess { j ->
@@ -502,8 +502,8 @@ private fun learnSourceCount(n: JSONObject): Int {
                                 "flashcards" -> {
                                     val cards = j.optJSONArray("cards") ?: j.optJSONArray("flashcards")
                                     if (cards != null && cards.length() > 0) {
-                                        block = "naje-cards" to JSONObject().put("title", j.optString("title").ifBlank { if (Lang.en) "Flashcards" else "بطاقات حفظ" }).put("cards", cards)
-                                    } else err = if (Lang.en) "No cards returned" else "ما رجعت بطاقات"
+                                        block = "naje-cards" to JSONObject().put("title", j.optString("title").ifBlank { Loc.pick("بطاقات حفظ", "Flashcards") }).put("cards", cards)
+                                    } else err = Loc.pick("ما رجعت بطاقات", "No cards returned")
                                 }
                                 "quiz" -> {
                                     val rawQs = j.optJSONArray("questions") ?: j.optJSONArray("quiz")
@@ -520,8 +520,8 @@ private fun learnSourceCount(n: JSONObject): Int {
                                                 .put("answer", ansIdx)
                                                 .put("why", whyText))
                                         }
-                                        block = "naje-quiz" to JSONObject().put("title", j.optString("title").ifBlank { if (Lang.en) "Quiz" else "اختبار" }).put("questions", norm)
-                                    } else err = if (Lang.en) "No quiz returned" else "ما رجع اختبار"
+                                        block = "naje-quiz" to JSONObject().put("title", j.optString("title").ifBlank { Loc.pick("اختبار", "Quiz") }).put("questions", norm)
+                                    } else err = Loc.pick("ما رجع اختبار", "No quiz returned")
                                 }
                                 "audio-overview" -> {
                                     val u = j.optString("url").takeIf { it.startsWith("http") }
@@ -532,7 +532,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                                     } else {
                                         j.optString("script").ifBlank { j.optString("text") }
                                     }
-                                    answer = script.ifBlank { if (Lang.en) "Audio overview is ready above." else "النظرة الصوتية جاهزة بالأعلى." }
+                                    answer = script.ifBlank { Loc.pick("النظرة الصوتية جاهزة بالأعلى.", "Audio overview is ready above.") }
                                 }
                                 "guide" -> answer = formatStudyGuide(j)
                                 "mindmap" -> answer = formatMindMap(j)
@@ -550,7 +550,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                 tools.forEach { t ->
                     AssistChip(
                         onClick = { run(t.id) },
-                        label = { Text(if (Lang.en) t.en else t.ar) },
+                        label = { Text(Loc.pick(t.ar, t.en)) },
                         leadingIcon = {
                             if (busy == t.id) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Ink)
                             else Icon(t.icon, null, Modifier.size(16.dp))
@@ -587,7 +587,7 @@ private fun formatStudyGuide(j: JSONObject): String = buildString {
     if (ov.isNotBlank()) appendLine(ov).appendLine()
     val concepts = j.optJSONArray("key_concepts")
     if (concepts != null && concepts.length() > 0) {
-        appendLine(if (Lang.en) "Key Concepts:" else "المفاهيم الأساسية:")
+        appendLine(Loc.pick("المفاهيم الأساسية:", "Key Concepts:"))
         for (i in 0 until concepts.length()) {
             val c = concepts.optJSONObject(i) ?: continue
             val term = c.optString("term")
@@ -609,7 +609,7 @@ private fun formatStudyGuide(j: JSONObject): String = buildString {
     }
     val qs = j.optJSONArray("questions_to_think_about")
     if (qs != null && qs.length() > 0) {
-        appendLine(if (Lang.en) "Questions to think about:" else "أسئلة للتفكير:")
+        appendLine(Loc.pick("أسئلة للتفكير:", "Questions to think about:"))
         for (i in 0 until qs.length()) appendLine("${i + 1}. ${qs.optString(i)}")
     }
 }.trim().ifBlank { j.optString("text").ifBlank { j.optString("markdown") } }
@@ -634,7 +634,7 @@ private fun formatMindMap(j: JSONObject): String {
 
 private fun formatTimeline(j: JSONObject): String {
     val events = j.optJSONArray("events") ?: return j.optString("text")
-    if (events.length() == 0) return if (Lang.en) "No dated events found in these sources." else "ما في أحداث مؤرّخة بهالمصادر."
+    if (events.length() == 0) return Loc.pick("ما في أحداث مؤرّخة بهالمصادر.", "No dated events found in these sources.")
     return (0 until events.length()).mapNotNull { i ->
         val e = events.optJSONObject(i) ?: return@mapNotNull null
         val date = e.optString("date")
@@ -650,8 +650,8 @@ private fun formatTimeline(j: JSONObject): String {
 
 private fun formatFaq(j: JSONObject): String {
     val arr = j.optJSONArray("faq") ?: return j.optString("text")
-    val qPrefix = if (Lang.en) "Q: " else "س: "
-    val aPrefix = if (Lang.en) "A: " else "ج: "
+    val qPrefix = Loc.pick("س: ", "Q: ")
+    val aPrefix = Loc.pick("ج: ", "A: ")
     return (0 until arr.length()).mapNotNull { i ->
         val o = arr.optJSONObject(i) ?: return@mapNotNull null
         val q = o.optString("q").ifBlank { o.optString("question") }
@@ -666,19 +666,19 @@ private fun humanErr(t: Throwable): String {
     val low = m.lowercase()
     return when {
         "no_sources" in low || "at least one source" in low ->
-            if (Lang.en) "Add at least one source first." else "أضف مصدراً واحداً على الأقل أولاً."
+            Loc.pick("أضف مصدراً واحداً على الأقل أولاً.", "Add at least one source first.")
         "empty_source" in low || "no readable text" in low ->
-            if (Lang.en) "No readable text found in this source (needs at least 20 characters)." else "ما لقينا نص مقروء بهالمصدر (يلزم ٢٠ حرفاً على الأقل)."
+            Loc.pick("ما لقينا نص مقروء بهالمصدر (يلزم ٢٠ حرفاً على الأقل).", "No readable text found in this source (needs at least 20 characters).")
         api?.code == 401 ->
-            if (Lang.en) "Please sign in again." else "يرجى تسجيل الدخول مجدداً."
+            Loc.pick("يرجى تسجيل الدخول مجدداً.", "Please sign in again.")
         api?.code == 402 ->
-            if (Lang.en) "Not enough points — please top up." else "رصيد النقاط غير كافٍ — يرجى الشحن."
+            Loc.pick("رصيد النقاط غير كافٍ — يرجى الشحن.", "Not enough points — please top up.")
         api?.code == 404 ->
-            if (Lang.en) "Notebook or resource not found." else "الدفتر أو المورد غير موجود."
+            Loc.pick("الدفتر أو المورد غير موجود.", "Notebook or resource not found.")
         m.isBlank() ->
-            if (Lang.en) "Something went wrong — try again" else "صار شي غلط — جرّب مرة ثانية"
+            Loc.pick("صار شي غلط — جرّب مرة ثانية", "Something went wrong — try again")
         m.first().isDigit() || m.startsWith("Error") ->
-            if (Lang.en) "That didn't work — try again" else "ما تم — جرّب مرة ثانية"
+            Loc.pick("ما تم — جرّب مرة ثانية", "That didn't work — try again")
         else -> m
     }
 }

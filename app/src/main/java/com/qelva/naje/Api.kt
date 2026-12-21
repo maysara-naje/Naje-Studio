@@ -468,7 +468,7 @@ object Backend {
             if (history.length() > 0) put("history", history)
         })
     suspend fun learnFlashcards(nid: String, count: Int = 8) =
-        v1("/learn/notebooks/$nid/flashcards", JSONObject().put("count", count).put("lang", if (Lang.en) "en" else "ar"))
+        v1("/learn/notebooks/$nid/flashcards", JSONObject().put("count", count).put("lang", Lang.serverCode))
     suspend fun learnQuiz(nid: String, count: Int = 5) =
         v1("/learn/notebooks/$nid/quiz", JSONObject().put("count", count).put("difficulty", "medium"))
     suspend fun learnBriefing(nid: String) = learnTool(nid, "briefing")
@@ -670,7 +670,7 @@ object Backend {
 
     suspend fun balance(): Double = call("/api/user/balance").optDouble("balance", 0.0).also { LiveBalance.set(it) }
 
-    fun ctx(studio: String?, mode: String?, extra: JSONObject? = null) = JSONObject().put("platform", "android").put("locale", if (Lang.en) "en" else "ar")
+    fun ctx(studio: String?, mode: String?, extra: JSONObject? = null) = JSONObject().put("platform", "android").put("locale", Lang.serverCode)
         .put("surface", studio ?: "chat").put("mode", mode).apply { extra?.keys()?.forEach { put(it, extra.get(it)) } }
 
     suspend fun chatTurn(history: List<Msg>, tier: String?, context: JSONObject, userMemory: JSONObject? = null, najeComputer: Boolean = false): JSONObject {
@@ -741,7 +741,7 @@ object Backend {
                         val n = inp.read(buf)
                         if (n < 0) break
                         total += n
-                        if (total > maxBytes) throw ApiError(if (Lang.en) "File is too large to share." else "الملف كبير وما بينفع مشاركته.")
+                        if (total > maxBytes) throw ApiError(Loc.pick("الملف كبير وما بينفع مشاركته.", "File is too large to share."))
                         out.write(buf, 0, n)
                     }
                 }
@@ -1027,7 +1027,7 @@ object Backend {
                         }.coerceIn(1, 30)
                         if (r.code == 429 && errCode == "in_flight") {
                             throw ApiError(
-                                if (Lang.en) "Still finishing the last request…" else "لسا بنخلّص الطلب السابق…",
+                                Loc.pick("لسا بنخلّص الطلب السابق…", "Still finishing the last request…"),
                                 429, "in_flight", retryAfter
                             )
                         }
@@ -1035,7 +1035,7 @@ object Backend {
                         if (ins != null) throw ApiError(ins.message, 402, Insufficient.CODE, retryAfter, ins)
                         if (r.code == 403 && errCode == "email_login_disabled") {
                             runCatching { auth?.signOut() }
-                            throw ApiError(if (Lang.en) "Email sign-in is temporarily disabled." else "تسجيل الدخول بالبريد معطل حالياً", 403, "email_login_disabled", retryAfter)
+                            throw ApiError(Loc.pick("تسجيل الدخول بالبريد معطل حالياً", "Email sign-in is temporarily disabled."), 403, "email_login_disabled", retryAfter)
                         }
                         throw ApiError(errMsg ?: if (r.code == 402) tr(R.string.s_65c0c18e) else if (r.code in listOf(401, 403)) tr(R.string.s_b0f5ce91) else if (r.code == 429) tr(R.string.s_6fe6139f) else tr(R.string.s_a6cc0bd9, r.code), r.code, errCode, retryAfter)
                     }
@@ -1387,6 +1387,6 @@ object GenSegments {
     /** Client estimate before the server reports: base clip ≤10 s, then +10 s per extension. */
     fun expected(sec: Int) = if (sec <= 10) 1 else 1 + (sec - 1) / 10
     /** DETAILS #140 — name the current beat/scene while rendering. */
-    fun label(nounEn: String = "Scene", nounAr: String = "مشهد"): String? =
-        if (count > 1 && index > 0) (if (Lang.en) "$nounEn ${index.coerceAtMost(count)} of $count" else "$nounAr ${index.coerceAtMost(count)} من $count") else null
+    fun label(nounEn: String = Loc.en("Scene"), nounAr: String = "مشهد"): String? =
+        if (count > 1 && index > 0) (Loc.pick("$nounAr ${index.coerceAtMost(count)} من $count", "$nounEn ${index.coerceAtMost(count)} of $count")) else null
 }

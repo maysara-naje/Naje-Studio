@@ -254,7 +254,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     var strictLock by remember(remoteId ?: localId) {
         mutableStateOf(if (preview) PreviewFlags.sub == "strict-lock" else Prefs.sourceStrictLock(ctx, remoteId ?: localId))
     }
-    var liveToolLabel by remember { mutableStateOf(if (preview && PreviewFlags.sub == "tool-live") (if (Lang.en) "Reading [Source 1] (1/2)" else "قراءة [مصدر 1] (1/2)") else "") }
+    var liveToolLabel by remember { mutableStateOf(if (preview && PreviewFlags.sub == "tool-live") (Loc.pick("قراءة [مصدر 1] (1/2)", "Reading [Source 1] (1/2)")) else "") }
     // Agent tool rows / diffs / approvals / plan / rewind — populated from the existing streams.
     val agentFeed = remember(localId) { if (preview && PreviewFlags.screen == "agent-tools") AgentActivityFeed.sample() else AgentActivityFeed() }
     fun toggleStrictLock(next: Boolean = !strictLock) {
@@ -287,7 +287,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     val scope = rememberCoroutineScope(); val list = rememberLazyListState(); val view = androidx.compose.ui.platform.LocalView.current
     LaunchedEffect(preview, studio?.id) {
         if (preview && studio?.id == "developer" && PreviewFlags.sub == "sandbox" && msgs.none { MsgExtrasStore.sandboxResult(it.id) != null }) {
-            val sampleSb = Msg("assistant", if (Lang.en) "Project built and started cleanly in the sandbox." else "المشروع انبنى واشتغل بالصندوق الرملي بدون أخطاء.")
+            val sampleSb = Msg("assistant", Loc.pick("المشروع انبنى واشتغل بالصندوق الرملي بدون أخطاء.", "Project built and started cleanly in the sandbox."))
             MsgExtrasStore.setSandboxResult(sampleSb.id, previewSandboxSample())
             msgs.add(sampleSb)
         }
@@ -574,7 +574,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
     fun runSandbox() {
         if (sandboxRunning) return
         if (preview) {
-            val sampleSb = Msg("assistant", if (Lang.en) "Project built and started cleanly in the sandbox." else "المشروع انبنى واشتغل بالصندوق الرملي بدون أخطاء.")
+            val sampleSb = Msg("assistant", Loc.pick("المشروع انبنى واشتغل بالصندوق الرملي بدون أخطاء.", "Project built and started cleanly in the sandbox."))
             MsgExtrasStore.setSandboxResult(sampleSb.id, previewSandboxSample())
             msgs.add(sampleSb)
             return
@@ -585,20 +585,19 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             msgs.add(
                 Msg(
                     "assistant",
-                    if (Lang.en) "Upload your project ZIP file first so we can run it in the sandbox."
-                    else "ارفع ملف المشروع (ZIP) أول عشان نقدر نشغّله بالصندوق الرملي.",
+                    Loc.pick("ارفع ملف المشروع (ZIP) أول عشان نقدر نشغّله بالصندوق الرملي.", "Upload your project ZIP file first so we can run it in the sandbox."),
                     kind = "note",
                 ),
             )
             return
         }
         sandboxRunning = true
-        val startLine = if (Lang.en) "Running project in sandbox…" else "عم نشغّل المشروع بالصندوق الرملي…"
+        val startLine = Loc.pick("عم نشغّل المشروع بالصندوق الرملي…", "Running project in sandbox…")
         liveToolLabel = startLine
         val sbId = "dev-sandbox-${System.currentTimeMillis()}"
         workerId = sbId
         WorkLive.begin(sbId)
-        BgTasks.start(sbId, "dev", if (Lang.en) "Sandbox run" else "تشغيل الصندوق الرملي")
+        BgTasks.start(sbId, "dev", Loc.pick("تشغيل الصندوق الرملي", "Sandbox run"))
         WorkLive.lineOn(sbId, startLine)
         scope.launch {
             var endSt = "done"
@@ -609,7 +608,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 val finalRes = if (jobPair != null && initStatus !in listOf("completed", "succeeded", "ready", "failed", "error")) {
                     val (jid, isSurf) = jobPair
                     Backend.pollJob(jid, isSurf) { tick ->
-                        val tickLine = if (Lang.en) "Sandbox: $tick" else "الصندوق الرملي: $tick"
+                        val tickLine = Loc.pick("الصندوق الرملي: $tick", "Sandbox: $tick")
                         liveToolLabel = tickLine
                         WorkLive.lineOn(sbId, tickLine)
                         BgTasks.update(sbId, listOf(tickLine))
@@ -645,9 +644,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 }
                 val summaryText = parsed.summary.ifBlank {
                     if (parsed.ok) {
-                        if (Lang.en) "Project ran cleanly in the sandbox." else "المشروع اشتغل بالصندوق الرملي بنجاح."
+                        Loc.pick("المشروع اشتغل بالصندوق الرملي بنجاح.", "Project ran cleanly in the sandbox.")
                     } else {
-                        if (Lang.en) "Sandbox run hit an error — check the logs below." else "صار خطأ وقت تشغيل المشروع بالصندوق الرملي — شوف السجل تحت."
+                        Loc.pick("صار خطأ وقت تشغيل المشروع بالصندوق الرملي — شوف السجل تحت.", "Sandbox run hit an error — check the logs below.")
                     }
                 }
                 val det = usageDetail(usageObj)
@@ -779,7 +778,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                                 e.rethrowIfJobCancelled()
                                 android.widget.Toast.makeText(
                                     ctx,
-                                    if (Lang.en) "Couldn't apply that to the running task." else "ما قدرنا نطبّق توجيهك عالشغل الجاري.",
+                                    Loc.pick("ما قدرنا نطبّق توجيهك عالشغل الجاري.", "Couldn't apply that to the running task."),
                                     android.widget.Toast.LENGTH_SHORT,
                                 ).show()
                             }
@@ -962,12 +961,12 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             }
                             if (beType == "error" || beStatus == "error" || beStatus == "failed") {
                                 serverErrEvent = true
-                                val m = be.cleanStr("error") ?: be.cleanStr("message") ?: be.cleanStr(if (Lang.en) "en" else "ar")
+                                val m = be.cleanStr("error") ?: be.cleanStr("message") ?: be.cleanStr(Lang.serverCode)
                                 if (!m.isNullOrBlank()) serverErrMsg = brand(m)
                             }
                             // 230: never show a raw event type («app», «plan»…) or a bare stage word («خطة») as a step —
                             // that is what produced the lone «1 خطة» row and the stray «تطبيق» label.
-                            val line = buildStageLine((if (Lang.en) be.optString("en") else be.optString("ar")).trim())
+                            val line = buildStageLine((Loc.pick(be.optString("ar"), be.optString("en"))).trim())
                             if (line.isNotBlank()) {
                                 liveToolLabel = line
                                 BgTasks.update(liveId, listOf(line))
@@ -1115,9 +1114,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         val changeSummary = planSummaryText
                             ?: parsedUi.first.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(180)
                             ?: if (isEditReq) {
-                                if (Lang.en) "Updated $changedCount file(s)" else "تم تعديل $changedCount ملفات"
+                                Loc.pick("تم تعديل $changedCount ملفات", "Updated $changedCount file(s)")
                             } else {
-                                if (Lang.en) "Initial build complete" else "تم بناء التطبيق بنجاح"
+                                Loc.pick("تم بناء التطبيق بنجاح", "Initial build complete")
                             }
                         BuildPub.markBuildFinished(
                             c = ctx,
@@ -1139,17 +1138,9 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         val rawServerText = brand((serverErrMsg ?: parsedUi.first.ifBlank { finalOut }).trim())
                         val errText = when {
                             !serverErrMsg.isNullOrBlank() -> serverErrMsg!!
-                            rawServerText.isNotBlank() && isEditReq -> if (Lang.en) {
-                                "No files were changed on the server.\nServer response: $rawServerText"
-                            } else {
-                                "لم يتم تعديل أي ملف على السيرفر.\nرد السيرفر: $rawServerText"
-                            }
+                            rawServerText.isNotBlank() && isEditReq -> Loc.pick("لم يتم تعديل أي ملف على السيرفر.\nرد السيرفر: $rawServerText", "No files were changed on the server.\nServer response: $rawServerText")
                             rawServerText.isNotBlank() -> rawServerText
-                            else -> if (Lang.en) {
-                                "No files were written by the server. Please try rephrasing your request."
-                            } else {
-                                "لم يكتب السيرفر أي ملفات. جرّب إعادة صياغة الطلب بدقة أكثر."
-                            }
+                            else -> Loc.pick("لم يكتب السيرفر أي ملفات. جرّب إعادة صياغة الطلب بدقة أكثر.", "No files were written by the server. Please try rephrasing your request.")
                         }
                         val i = msgs.indexOfFirst { it.id == cur.id }
                         if (i >= 0) {
@@ -1214,7 +1205,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     WorkLive.ingest(ev, liveId)
                     SearchSourcesStore.ingestEvent(ev, msgId = cur.id, liveKey = liveId)
                     if (ev.optString("activity") == "surface.activity.searching" && liveToolLabel.isBlank()) {
-                        liveToolLabel = if (Lang.en) "Searching the web…" else "عم يبحث بالويب…"
+                        liveToolLabel = Loc.pick("عم يبحث بالويب…", "Searching the web…")
                     }
                     if (AgentUiFlags.anyEnabled) agentFeed.ingest(ev)
                     val taObj = ev.optJSONObject("toolActivity")
@@ -1439,7 +1430,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 val serverMission = j.optJSONObject("mission")
                 if (studio?.id == "agent" && autoStarted && serverMissionId != null) {
                     val launchText = r.optString("message").ifBlank { serverMission?.optString("liveStatus").orEmpty() }
-                        .ifBlank { if (Lang.en) "Started working on this in the background." else "بلّشنا نشتغل عليها بالخلفية." }
+                        .ifBlank { Loc.pick("بلّشنا نشتغل عليها بالخلفية.", "Started working on this in the background.") }
                     val launchMsg = Msg("assistant", launchText, media = media)
                     attachTurnComputer(launchMsg.id)
                     msgs.add(launchMsg)
@@ -1475,7 +1466,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                             }
                             persist()
                             if (lost) {
-                                msgs.add(Msg("assistant", if (Lang.en) "Lost contact with the running task. Check your connection and try again." else "انقطع الاتصال بالمهمة الجارية. تأكد من الشبكة وجرّب مرة ثانية.", "error"))
+                                msgs.add(Msg("assistant", Loc.pick("انقطع الاتصال بالمهمة الجارية. تأكد من الشبكة وجرّب مرة ثانية.", "Lost contact with the running task. Check your connection and try again."), "error"))
                             }
                             val pendingHeld = pullHeld()
                             // Website rule: a message queued while a job ran still gets answered.
@@ -1634,7 +1625,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                                 if (p.optString("missionTitle").isBlank()) p.put("missionTitle", t.take(60))
                             }
                             val launchText = r.optString("message").ifBlank { p.optString("launchMessage") }.ifBlank { p.optString("planSummary") }
-                                .ifBlank { if (Lang.en) "Started working on this in the background." else "بلّشنا نشتغل عليها بالخلفية." }
+                                .ifBlank { Loc.pick("بلّشنا نشتغل عليها بالخلفية.", "Started working on this in the background.") }
                             msgs.add(Msg("assistant", launchText))
                             p.put("_auto", true); val pm = Msg("assistant", p.optString("planSummary"), "proposal", proposal = p); msgs.add(pm); autoRun = pm.id
                         } else if ((p.optJSONArray("steps")?.length() ?: 0) == 0) msgs.add(Msg("assistant", p.optString("planSummary").takeIf { it.isNotBlank() }?.plus("\n\n").orEmpty() + tr(R.string.ag_empty_plan), "clarify", quick = listOf(tr(R.string.ag_try_again))))
@@ -1838,18 +1829,18 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         // The drop is often the network itself: keep looking for up to 3 min until it is back.
                         var found: JSONObject? = fresh(); val seek = System.currentTimeMillis() + 180_000
                         while (found == null && !stopReq && System.currentTimeMillis() < seek) {
-                            steps[i] = steps[i].copy(output = if (Lang.en) "Connection dropped — reconnecting to the build…" else "انقطع الاتصال — عم نرجع نتصل بالبناء…"); upd(steps.toList())
+                            steps[i] = steps[i].copy(output = Loc.pick("انقطع الاتصال — عم نرجع نتصل بالبناء…", "Connection dropped — reconnecting to the build…")); upd(steps.toList())
                             kotlinx.coroutines.delay(10_000); found = fresh() }
                         if (stopReq) cancelledByUser()
                         var proj: JSONObject = found ?: throw e
                         val until = System.currentTimeMillis() + 900_000
                         while (!built(proj) && !stopReq && System.currentTimeMillis() < until) {
-                            steps[i] = steps[i].copy(output = if (Lang.en) "Still building on the server…" else "البناء مكمّل على السيرفر…"); upd(steps.toList())
+                            steps[i] = steps[i].copy(output = Loc.pick("البناء مكمّل على السيرفر…", "Still building on the server…")); upd(steps.toList())
                             kotlinx.coroutines.delay(10_000); proj = fresh() ?: proj }
                         if (stopReq) cancelledByUser()
                         if (!built(proj)) throw e
                         BuildPub.adopt(ctx, proj, null); BuildView.url = proj.optString("preview_url").takeIf { it.startsWith("http") }
-                        JSONObject().put("output", JSONObject().put("projectName", proj.optString("name")).put("previewUrl", proj.optString("preview_url")).put("message", (if (Lang.en) "Site ready: " else "الموقع جاهز: ") + proj.optString("name")))
+                        JSONObject().put("output", JSONObject().put("projectName", proj.optString("name")).put("previewUrl", proj.optString("preview_url")).put("message", (Loc.pick("الموقع جاهز: ", "Site ready: ")) + proj.optString("name")))
                     } } else Backend.call("/api/agent/execute-tool", body(k2, note))
                     var attemptPoints = 0.0
                     val res = runCatchingCancellable {
@@ -1915,7 +1906,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 // A failed side step in an Agent mission doesn't stop the fullstack_engineer step after it.
                 val siteLater = isAgent && (i + 1 until steps.size).any { n -> wsteps.optJSONObject(n)?.optJSONArray("toolCalls")?.let { a2 -> (0 until a2.length()).any { a2.optJSONObject(it)?.optString("name") == "fullstack_engineer" } } == true }
                 if (!ok && siteLater) continue
-                if (!ok) { write(JSONObject().put("status", "failed")); upd(steps.toList(), (if (Lang.en) "The mission stopped at: ${steps[i].title}." else "توقّفت المهمة عند: ${steps[i].title}."), "error"); tagRemoteId(msgs, cur.id, remote("assistant", cur.text))
+                if (!ok) { write(JSONObject().put("status", "failed")); upd(steps.toList(), (Loc.pick("توقّفت المهمة عند: ${steps[i].title}.", "The mission stopped at: ${steps[i].title}.")), "error"); tagRemoteId(msgs, cur.id, remote("assistant", cur.text))
                     liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""; detached = false
                     busy = false; persist(); releaseHeld(true); return@launch }
             }
@@ -1994,7 +1985,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 missionPollJob?.cancel()
                 liveMission = null; activeMissionTitle = ""; activeMissionLiveStatus = ""
                 busy = false; cancellingMission = false; stopReq = false
-                msgs.add(Msg("assistant", if (Lang.en) "Stopped background execution as you asked." else "وقّفت الشغل بالخلفية بطلبك.", kind = "note"))
+                msgs.add(Msg("assistant", Loc.pick("وقّفت الشغل بالخلفية بطلبك.", "Stopped background execution as you asked."), kind = "note"))
                 persist()
             }
         }
@@ -2020,7 +2011,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 tab = agentTab,
                 resultsCount = agentArtifacts.size,
                 sourcesCount = agentSources.size,
-                runningTitle = if (liveMission != null) activeMissionTitle.ifBlank { if (Lang.en) "Running" else "شغّال" } else null,
+                runningTitle = if (liveMission != null) activeMissionTitle.ifBlank { Loc.pick("شغّال", "Running") } else null,
                 cancelling = cancellingMission,
                 onTab = { agentTab = it },
                 onCancel = cancelActiveMission,
@@ -2164,7 +2155,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             if (isDeveloper && workspaceId != null) AssistChip(
                 onClick = { runSandbox() },
                 enabled = !sandboxRunning && !busy,
-                label = { Text(if (sandboxRunning) (if (Lang.en) "Running…" else "عم يشتغل…") else (if (Lang.en) "Run Sandbox" else "شغّل المشروع")) },
+                label = { Text(if (sandboxRunning) (Loc.pick("عم يشتغل…", "Running…")) else (Loc.pick("شغّل المشروع", "Run Sandbox"))) },
                 leadingIcon = { Icon(Icons.Outlined.PlayArrow, null, Modifier.size(16.dp), tint = Color(0xFF10B981)) },
                 modifier = Modifier.padding(end = 6.dp),
             )
@@ -2191,7 +2182,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.Refresh, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(4.dp))
-                        Text((if (Lang.en) "Retry: " else "إعادة: ") + a.name.take(14), maxLines = 1, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
+                        Text((Loc.pick("إعادة: ", "Retry: ")) + a.name.take(14), maxLines = 1, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
                     }
                 }, trailingIcon = {
                     Icon(Icons.Outlined.Close, tr(R.string.s_eed790a8), Modifier.size(16.dp).clickable { attachUriMap.remove(a.id); attachments.removeAll { it.id == a.id } })
@@ -2288,16 +2279,16 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             }
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(link, { link = it }, Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(12.dp), placeholder = { Text(if (Lang.en) "https:// article" else "رابط المقال") })
+                    OutlinedTextField(link, { link = it }, Modifier.weight(1f), singleLine = true, shape = RoundedCornerShape(12.dp), placeholder = { Text(Loc.pick("رابط المقال", "https:// article")) })
                     TextButton({ if (preview) { sourceSnips.add(link to link); link = ""; return@TextButton }; adding = true; scope.launch {
                         runCatchingCancellable { Backend.sourceAdd(workspaceId, "url", link.trim(), null, null, null, null, link.trim()) }.onSuccess { keep(it, link.trim(), ""); link = "" }.onFailure { e -> e.rethrowIfJobCancelled(); attachErr = userFacingError(e) }; adding = false
-                    } }, enabled = !adding && link.trim().startsWith("http")) { Text(if (Lang.en) "Add" else "أضف") }
+                    } }, enabled = !adding && link.trim().startsWith("http")) { Text(Loc.pick("أضف", "Add")) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(paste, { paste = it }, Modifier.weight(1f), minLines = 1, maxLines = 3, shape = RoundedCornerShape(12.dp), placeholder = { Text(if (Lang.en) "Paste a passage" else "الصق مقطعاً") })
+                    OutlinedTextField(paste, { paste = it }, Modifier.weight(1f), minLines = 1, maxLines = 3, shape = RoundedCornerShape(12.dp), placeholder = { Text(Loc.pick("الصق مقطعاً", "Paste a passage")) })
                     TextButton({ if (preview) { sourceSnips.add("نص" to paste); paste = ""; return@TextButton }; adding = true; val body = paste.trim(); scope.launch {
-                        runCatchingCancellable { Backend.sourceAdd(workspaceId, "text", if (Lang.en) "Pasted text" else "نص ملصوق", body, null, null, null) }.onSuccess { keep(it, if (Lang.en) "Pasted text" else "نص ملصوق", body); paste = "" }.onFailure { e -> e.rethrowIfJobCancelled(); attachErr = userFacingError(e) }; adding = false
-                    } }, enabled = !adding && paste.isNotBlank()) { Text(if (Lang.en) "Save" else "احفظ") }
+                        runCatchingCancellable { Backend.sourceAdd(workspaceId, "text", Loc.pick("نص ملصوق", "Pasted text"), body, null, null, null) }.onSuccess { keep(it, Loc.pick("نص ملصوق", "Pasted text"), body); paste = "" }.onFailure { e -> e.rethrowIfJobCancelled(); attachErr = userFacingError(e) }; adding = false
+                    } }, enabled = !adding && paste.isNotBlank()) { Text(Loc.pick("احفظ", "Save")) }
                 }
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -2310,14 +2301,14 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                         onClick = { toggleStrictLock() },
                         label = {
                             Text(
-                                if (Lang.en) (if (strictLock) "Source lock · Locked" else "Source lock · Smart")
+                                if (!Lang.rtl) (if (strictLock) "Source lock · Locked" else "Source lock · Smart")
                                 else (if (strictLock) "قفل المصادر · مقفّل" else "قفل المصادر · ذكي"),
                             )
                         },
                         leadingIcon = {
                             Icon(
                                 if (strictLock) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                                contentDescription = if (Lang.en) "Source lock" else "قفل المصادر",
+                                contentDescription = Loc.pick("قفل المصادر", "Source lock"),
                                 modifier = Modifier.size(16.dp),
                             )
                         },
@@ -2373,13 +2364,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             tierChipLabel = if (isDeveloper) devTierChipLabel(tier.first, thinkingLevel) else null,
             onTierChipClick = if (isDeveloper) ({ showModelSheet = true }) else null,
             menu = when (studio?.id) {
-                "build" -> listOf(MenuGroup(null, listOf(MenuRow(GithubMark(), if (Lang.en) "Import from GitHub" else "استورد من GitHub",
-                    if (Lang.en) "Pick a repo and branch; Naje continues on it" else "اختار مستودع وفرع، وناجي بيكمّل عليه") { BuildPub.sheet = "gh-import" })))
+                "build" -> listOf(MenuGroup(null, listOf(MenuRow(GithubMark(), Loc.pick("استورد من GitHub", "Import from GitHub"),
+                    Loc.pick("اختار مستودع وفرع، وناجي بيكمّل عليه", "Pick a repo and branch; Naje continues on it")) { BuildPub.sheet = "gh-import" })))
                 "source" -> listOf(MenuGroup(null, listOf(MenuRow(
                     if (strictLock) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
-                    if (Lang.en) (if (strictLock) "Source lock (Locked)" else "Source lock (Smart)") else (if (strictLock) "قفل المصادر (مقفّل)" else "قفل المصادر (ذكي)"),
-                    if (strictLock) (if (Lang.en) "Answers stay strictly inside attached sources" else "الإجابة محصورة بالمصادر المرفقة بس")
-                    else (if (Lang.en) "Smart access: pulls sources when needed and answers general questions" else "وصول ذكي: بيسحب من المصادر وقت الحاجة وبيجاوب الأسئلة العامة"),
+                    if (!Lang.rtl) (if (strictLock) "Source lock (Locked)" else "Source lock (Smart)") else (if (strictLock) "قفل المصادر (مقفّل)" else "قفل المصادر (ذكي)"),
+                    if (strictLock) (Loc.pick("الإجابة محصورة بالمصادر المرفقة بس", "Answers stay strictly inside attached sources"))
+                    else (Loc.pick("وصول ذكي: بيسحب من المصادر وقت الحاجة وبيجاوب الأسئلة العامة", "Smart access: pulls sources when needed and answers general questions")),
                     on = strictLock,
                 ) { toggleStrictLock() })))
                 else -> emptyList()
@@ -2459,10 +2450,10 @@ data class MenuGroup(val title: String?, val rows: List<MenuRow>)
 
 /** Plain-language one-liners for the studio work modes shown in the + sheet. */
 fun modeSub(m: String): String = when (m) {
-    tr(R.string.s_8fc75cd7) -> if (Lang.en) "Naje lays out the steps and the price first" else "ناجي بيرتّب الخطوات والسعر قبل ما يبلّش"
-    tr(R.string.s_b9dae952) -> if (Lang.en) "Just talk it through, nothing runs" else "حكي ونقاش بس، بدون تنفيذ"
-    tr(R.string.s_7651effd) -> if (Lang.en) "Go straight to building" else "يبلّش يبني على طول"
-    tr(R.string.s_f73ee1fe) -> if (Lang.en) "Read and review your code" else "يقرأ كودك ويراجعه"
+    tr(R.string.s_8fc75cd7) -> Loc.pick("ناجي بيرتّب الخطوات والسعر قبل ما يبلّش", "Naje lays out the steps and the price first")
+    tr(R.string.s_b9dae952) -> Loc.pick("حكي ونقاش بس، بدون تنفيذ", "Just talk it through, nothing runs")
+    tr(R.string.s_7651effd) -> Loc.pick("يبلّش يبني على طول", "Go straight to building")
+    tr(R.string.s_f73ee1fe) -> Loc.pick("يقرأ كودك ويراجعه", "Read and review your code")
     else -> ""
 }
 
@@ -2482,7 +2473,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
     var showFullScreenCamera by remember { mutableStateOf(false) }
     val camPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) showFullScreenCamera = true
-        else android.widget.Toast.makeText(ctx, if (Lang.en) "Allow camera permission from Settings" else "لازم تسمح للكاميرا من الإعدادات", android.widget.Toast.LENGTH_SHORT).show()
+        else android.widget.Toast.makeText(ctx, Loc.pick("لازم تسمح للكاميرا من الإعدادات", "Allow camera permission from Settings"), android.widget.Toast.LENGTH_SHORT).show()
     }
     fun openCamera() {
         if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED) showFullScreenCamera = true
@@ -2544,9 +2535,9 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                     },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
                     placeholder = { if (!(buildBox && !hasText && (busy || liveHint.isNotBlank()))) Text(when {
-                        studio?.id == "build" -> if (Lang.en) "Write to build..." else "اكتب للبناء..."
-                        studio?.id == "uidesign" -> if (Lang.en) "Describe the UI to design..." else "صف الواجهة لتصميمها..."
-                        else -> studio?.inputLabel ?: (if (Lang.en) "Message Naje" else "اكتب لناجي")
+                        studio?.id == "build" -> Loc.pick("اكتب للبناء...", "Write to build...")
+                        studio?.id == "uidesign" -> Loc.pick("صف الواجهة لتصميمها...", "Describe the UI to design...")
+                        else -> studio?.inputLabel ?: (Loc.pick("اكتب لناجي", "Message Naje"))
                     }, color = mute) },
                     maxLines = Int.MAX_VALUE,
                     visualTransformation = interimVisual,
@@ -2582,9 +2573,9 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         }
                     }, contentAlignment = Alignment.Center) {
                         when {
-                            showStop -> Icon(LuSquare, if (Lang.en) "Stop" else "إيقاف", tint = sendFg, modifier = Modifier.size(12.dp))
-                            showTalk -> Icon(NajeCallWave, if (Lang.en) "Call" else "مكالمة", tint = sendFg, modifier = Modifier.size(18.dp))
-                            else -> Icon(if (buildBox) LuArrowUpBold else LuArrowUp, if (Lang.en) "Send" else "إرسال", tint = if (ready || buildBox) sendFg else Color.White, modifier = Modifier.size(if (buildBox) 16.dp else 18.dp))
+                            showStop -> Icon(LuSquare, Loc.pick("إيقاف", "Stop"), tint = sendFg, modifier = Modifier.size(12.dp))
+                            showTalk -> Icon(NajeCallWave, Loc.pick("مكالمة", "Call"), tint = sendFg, modifier = Modifier.size(18.dp))
+                            else -> Icon(if (buildBox) LuArrowUpBold else LuArrowUp, Loc.pick("إرسال", "Send"), tint = if (ready || buildBox) sendFg else Color.White, modifier = Modifier.size(if (buildBox) 16.dp else 18.dp))
                         }
                     }
                     }
@@ -2610,13 +2601,13 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                             onTap = { dictation.toggle() },
                                         )
                                     }
-                                    .semantics { contentDescription = if (micActive) (if (Lang.en) "Stop dictation" else "إيقاف الإملاء") else (if (Lang.en) "Voice dictation" else "إملاء صوتي") },
+                                    .semantics { contentDescription = if (micActive) (Loc.pick("إيقاف الإملاء", "Stop dictation")) else (Loc.pick("إملاء صوتي", "Voice dictation")) },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 when {
                                     micActive && dictation.connecting -> CircularProgressIndicator(Modifier.size(15.dp), color = Color.White, strokeWidth = 2.dp)
                                     micActive -> Icon(LuSquare, null, tint = Color.White, modifier = Modifier.size(12.dp))
-                                    else -> Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = if (IsDark) Color.White else W.zinc700, modifier = Modifier.size(18.dp))
+                                    else -> Icon(LuMic, Loc.pick("صوت", "Voice"), tint = if (IsDark) Color.White else W.zinc700, modifier = Modifier.size(18.dp))
                                 }
                             }
                         } else {
@@ -2633,19 +2624,19 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                             onTap = { dictation.toggle() },
                                         )
                                     }
-                                    .semantics { contentDescription = if (micActive) (if (Lang.en) "Stop dictation" else "إيقاف الإملاء") else (if (Lang.en) "Voice dictation" else "إملاء صوتي") },
+                                    .semantics { contentDescription = if (micActive) (Loc.pick("إيقاف الإملاء", "Stop dictation")) else (Loc.pick("إملاء صوتي", "Voice dictation")) },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 when {
                                     micActive && dictation.connecting -> CircularProgressIndicator(Modifier.size(15.dp), color = Color.White, strokeWidth = 2.dp)
                                     micActive -> Icon(LuSquare, null, tint = Color.White, modifier = Modifier.size(12.dp))
-                                    else -> Icon(LuMic, if (Lang.en) "Voice" else "صوت", tint = if (IsDark) Color.White else W.icon, modifier = Modifier.size(18.dp))
+                                    else -> Icon(LuMic, Loc.pick("صوت", "Voice"), tint = if (IsDark) Color.White else W.icon, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
                         if (micActive) {
                             Text(
-                                text = if (dictation.connecting) (if (Lang.en) "Connecting…" else "يتصل…") else (if (Lang.en) "Listening…" else "يستمع…"),
+                                text = if (dictation.connecting) (Loc.pick("يتصل…", "Connecting…")) else (Loc.pick("يستمع…", "Listening…")),
                                 color = Color(0xFFEF4444),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -2656,12 +2647,12 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                     Spacer(Modifier.weight(1f))
                     if (buildBox) {
                         // Build/UI Design pill then rounded-xl + button. Owner layout: these stay visual RIGHT.
-                        val planLabel = if (Lang.en) "Plan" else "تخطيط"
+                        val planLabel = Loc.pick("تخطيط", "Plan")
                         val isPlan = mode == planLabel || mode == tr(R.string.s_8fc75cd7)
-                        val primaryLabel = if (studio?.id == "uidesign") (if (Lang.en) "Design" else "تصميم") else (if (Lang.en) "Build" else "بناء")
+                        val primaryLabel = if (studio?.id == "uidesign") (Loc.pick("تصميم", "Design")) else (Loc.pick("بناء", "Build"))
                         // OWNER-EDITS-1206 #52: Build box offers Web / App (the project target) instead of Plan / Build. UI Design keeps Design / Plan.
                         val isBuildStudio = studio?.id != "uidesign"
-                        val lineLabel = if (Lang.en) "Work line" else "خط العمل"
+                        val lineLabel = Loc.pick("خط العمل", "Work line")
                         val isApp = workLine == "app" || workLine == "apk" || workLine == "aab"
                         val pillIcon = if (studio?.id == "uidesign") LuLayoutPanel else if (isApp) LuSmartphone else LuGlobe
                         var modeOpen by remember { mutableStateOf(false) }
@@ -2677,8 +2668,8 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                             }
                             DropdownMenu(modeOpen, { modeOpen = false }) {
                                 if (isBuildStudio) {
-                                    DropdownMenuItem({ Text(if (Lang.en) "App" else "تطبيق") }, { onWorkLine("app"); modeOpen = false })
-                                    DropdownMenuItem({ Text(if (Lang.en) "Website" else "موقع ويب") }, { onWorkLine("web"); modeOpen = false })
+                                    DropdownMenuItem({ Text(Loc.pick("تطبيق", "App")) }, { onWorkLine("app"); modeOpen = false })
+                                    DropdownMenuItem({ Text(Loc.pick("موقع ويب", "Website")) }, { onWorkLine("web"); modeOpen = false })
                                 } else {
                                     DropdownMenuItem({ Text(primaryLabel) }, { onMode(primaryLabel); modeOpen = false })
                                     DropdownMenuItem({ Text(planLabel) }, { onMode(planLabel); modeOpen = false })
@@ -2691,7 +2682,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                 .background(if (buildPlus) W.ink else (if (IsDark) Color(0xFF2F2F2F) else Color.White))
                                 .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7), RoundedCornerShape(12.dp))
                                 .clickable { buildPlus = !buildPlus }, contentAlignment = Alignment.Center) {
-                                Icon(LuPlus, if (Lang.en) "Options" else "خيارات", tint = if (buildPlus) W.inverse else if (IsDark) Color.White else W.zinc700, modifier = Modifier.size(18.dp).then(if (buildPlus) Modifier else Modifier))
+                                Icon(LuPlus, Loc.pick("خيارات", "Options"), tint = if (buildPlus) W.inverse else if (IsDark) Color.White else W.zinc700, modifier = Modifier.size(18.dp).then(if (buildPlus) Modifier else Modifier))
                             }
                             BuildPlusPopup(buildPlus, { buildPlus = false },
                                 onCamera = { buildPlus = false; openCamera() },
@@ -2715,7 +2706,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                             if (onTierChipClick == null) DropdownMenu(tierMenu, { tierMenu = false }) { tiers.forEach { t -> DropdownMenuItem({ Text(t.first) }, { onTier(t); tierMenu = false }) } }
                         }
                         Spacer(Modifier.width(2.dp))
-                        Box { WebTool({ sheet = true }) { Icon(LuPlus, if (Lang.en) "Options" else "خيارات", tint = W.ink, modifier = Modifier.size(20.dp)) }
+                        Box { WebTool({ sheet = true }) { Icon(LuPlus, Loc.pick("خيارات", "Options"), tint = W.ink, modifier = Modifier.size(20.dp)) }
                             if (picked) Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp).size(6.dp).clip(CircleShape).background(W.ink)) }
                     }
                 }
@@ -2736,21 +2727,21 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
         )
     }
     if (linkDlg) BuildLinkDialog(onConfirm = { url ->
-        val inj = if (Lang.en) "Draw from this reference URL and build a similar app: $url" else "استلهم واجهات وهيكل هذا الرابط وابنِ تطبيقاً مشابهاً: $url"
+        val inj = Loc.pick("استلهم واجهات وهيكل هذا الرابط وابنِ تطبيقاً مشابهاً: $url", "Draw from this reference URL and build a similar app: $url")
         onInput(if (input.isBlank()) inj else input.trimEnd() + "\n\n[رابط مرجعي للتصميم]: $url")
     }, onDismiss = { linkDlg = false })
     if (sheet) {
         val groups = buildList {
             add(MenuGroup(null, buildList {
-                add(MenuRow(Icons.Outlined.Image, if (Lang.en) "Upload image" else "رفع صورة", if (Lang.en) "From the album" else "من الألبوم") {
+                add(MenuRow(Icons.Outlined.Image, Loc.pick("رفع صورة", "Upload image"), Loc.pick("من الألبوم", "From the album")) {
                     sheet = false
                     galLauncher.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 })
-                add(MenuRow(Icons.Outlined.PhotoCamera, if (Lang.en) "Open the camera" else "فتح الكاميرا", if (Lang.en) "A photo from the camera" else "صورة من الكاميرا") {
+                add(MenuRow(Icons.Outlined.PhotoCamera, Loc.pick("فتح الكاميرا", "Open the camera"), Loc.pick("صورة من الكاميرا", "A photo from the camera")) {
                     sheet = false
                     openCamera()
                 })
-                add(MenuRow(LuPaperclip, if (Lang.en) "Attach a file" else "إرفاق ملف", if (Lang.en) "A document or media" else "مستند أو وسائط") {
+                add(MenuRow(LuPaperclip, Loc.pick("إرفاق ملف", "Attach a file"), Loc.pick("مستند أو وسائط", "A document or media")) {
                     sheet = false
                     onAttach()
                 })
@@ -2758,10 +2749,10 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                     add(najeComputerMenuRow(najeComputer, ctx, onSendPrompt = onSendComputerPrompt))
                 }
             }))
-            if (modeRows && modes.size > 1) add(MenuGroup(if (Lang.en) "How should Naje work?" else "كيف بدك ناجي يشتغل؟", (autoMode?.let { a -> listOf(MenuRow(LuSparkles, "$a (الافتراضي)".let { if (Lang.en) "$a (default)" else it },
-                if (Lang.en) "Naje picks plan, chat or run from your message" else "ناجي بيقرّر من رسالتك: خطة، محادثة، أو تنفيذ", on = mode == a) { onMode(a); sheet = false }) } ?: emptyList()) + modes.mapIndexed { k, m ->
+            if (modeRows && modes.size > 1) add(MenuGroup(Loc.pick("كيف بدك ناجي يشتغل؟", "How should Naje work?"), (autoMode?.let { a -> listOf(MenuRow(LuSparkles, "$a (الافتراضي)".let { if (!Lang.rtl) "$a (default)" else it },
+                Loc.pick("ناجي بيقرّر من رسالتك: خطة، محادثة، أو تنفيذ", "Naje picks plan, chat or run from your message"), on = mode == a) { onMode(a); sheet = false }) } ?: emptyList()) + modes.mapIndexed { k, m ->
                 MenuRow(when (m) { tr(R.string.s_8fc75cd7) -> Icons.Outlined.Checklist; tr(R.string.s_7651effd) -> Icons.Outlined.PlayArrow; tr(R.string.s_f73ee1fe) -> Icons.Outlined.RateReview; else -> Icons.Outlined.ChatBubbleOutline },
-                    m + if (k == 0 && autoMode == null) (if (Lang.en) " (default)" else " (الافتراضي)") else "", modeSub(m), on = m == mode) { onMode(m); sheet = false } }))
+                    m + if (k == 0 && autoMode == null) (Loc.pick(" (الافتراضي)", " (default)")) else "", modeSub(m), on = m == mode) { onMode(m); sheet = false } }))
             addAll(menu.map { g -> g.copy(rows = g.rows.map { r -> r.copy(onClick = { sheet = false; r.onClick() }) }) })
         }
         AttachPopover(groups, note) { sheet = false }
@@ -2861,7 +2852,7 @@ internal fun buildStageLine(raw: String): String {
     val t = raw.trim()
     return when (t.lowercase()) {
         "", "null", "app", "تطبيق", "plan_first", "execute", "brief", "file", "ui", "web", "apk", "aab" -> ""
-        "خطة", "plan" -> if (Lang.en) "Preparing the build plan" else "تجهيز خطة البناء"
+        "خطة", "plan" -> Loc.pick("تجهيز خطة البناء", "Preparing the build plan")
         else -> t
     }
 }
@@ -2907,7 +2898,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
             if (m.kind == "pending") {
                 Row(Modifier.padding(top = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Icons.Outlined.Schedule, null, Modifier.size(12.dp), tint = Muted)
-                    Text(if (Lang.en) "Pending…" else "بانتظار الإرسال…", color = Muted, fontSize = 11.sp)
+                    Text(Loc.pick("بانتظار الإرسال…", "Pending…"), color = Muted, fontSize = 11.sp)
                 }
                 QueuedMessageInline(m.text)
             }
@@ -2983,7 +2974,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                         onFav = onFav,
                         extra = listOfNotNull(
                             onVersions?.let { v -> Triple(LuRefreshCw, tr(R.string.s_70c71ac7), v) },
-                            onRunSandbox?.takeIf { !busy }?.let { run -> Triple(Icons.Outlined.PlayArrow, if (Lang.en) "Run in sandbox" else "شغّل بالصندوق الرملي", run) },
+                            onRunSandbox?.takeIf { !busy }?.let { run -> Triple(Icons.Outlined.PlayArrow, Loc.pick("شغّل بالصندوق الرملي", "Run in sandbox"), run) },
                         ),
                     )
                 },
@@ -3003,7 +2994,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         val docSlides = docData?.optJSONArray("slides")
         if (docSlides != null && docSlides.length() > 0) {
             DeckPreview(
-                title = docData.jsonStr("title").ifBlank { if (Lang.en) "Presentation" else "عرض تقديمي" },
+                title = docData.jsonStr("title").ifBlank { Loc.pick("عرض تقديمي", "Presentation") },
                 slides = docSlides,
                 theme = docData.optJSONObject("theme"),
                 modifier = Modifier.padding(top = 12.dp),
@@ -3039,8 +3030,8 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                         modifier = Modifier.size(16.dp),
                     )
                     Text(
-                        if (sb.ok) (if (Lang.en) "Sandbox ready" else "الصندوق الرملي جاهز")
-                        else (if (Lang.en) "Sandbox error" else "خطأ في الصندوق الرملي"),
+                        if (sb.ok) (Loc.pick("الصندوق الرملي جاهز", "Sandbox ready"))
+                        else (Loc.pick("خطأ في الصندوق الرملي", "Sandbox error")),
                         color = W.ink,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
@@ -3070,7 +3061,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Icon(LuEye, null, Modifier.size(14.dp), tint = W.inverse)
-                            Text(if (Lang.en) "Open preview" else "افتح المعاينة", color = W.inverse, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Text(Loc.pick("افتح المعاينة", "Open preview"), color = W.inverse, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     if (onRunSandbox != null) {
@@ -3086,7 +3077,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             Icon(Icons.Outlined.PlayArrow, null, Modifier.size(14.dp), tint = Color(0xFF10B981))
-                            Text(if (Lang.en) "Run again" else "شغّل مرة ثانية", color = W.ink, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                            Text(Loc.pick("شغّل مرة ثانية", "Run again"), color = W.ink, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -3107,7 +3098,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         // Visible-length check: raw m.text can hold extracted html/code, which showed a stray row.
         if (parseUi(stripRepeatedWelcomeBack(m.text)).first.length > 900) {
             TextButton({ scopeTop.launch { topReq.bringIntoView() } }, Modifier.padding(top = 4.dp)) {
-                Text(if (Lang.en) "Back to top of this reply" else "ارجع لأعلى الرد", fontSize = 12.sp, color = Muted)
+                Text(Loc.pick("ارجع لأعلى الرد", "Back to top of this reply"), fontSize = 12.sp, color = Muted)
             }
         }
         val msgSearchSources = SearchSourcesStore.forMessage(m.id)
@@ -3131,14 +3122,14 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
                 WIconBtn(LuThumbsUp, tr(R.string.s_d5ac0dd2), active = voted == "up", tint = if (voted == "up") W.ink else W.icon) { onVote("up") }
                 WIconBtn(LuThumbsDown, tr(R.string.s_d9fde492), active = voted == "down", tint = if (voted == "down") W.ink else W.icon) { onVote("down") } }
             val speaking = ReadAloud.current == m.id
-            WIconBtn(if (speaking) LuSquare else LuVolume2, if (speaking) (if (Lang.en) "Stop reading" else "وقّف القراءة") else (if (Lang.en) "Read aloud" else "اقرأ بصوت"), active = speaking) { ReadAloud.toggle(ctx, m.id, shareText) }
+            WIconBtn(if (speaking) LuSquare else LuVolume2, if (speaking) (Loc.pick("وقّف القراءة", "Stop reading")) else (Loc.pick("اقرأ بصوت", "Read aloud")), active = speaking) { ReadAloud.toggle(ctx, m.id, shareText) }
             WIconBtn(LuShare2, tr(R.string.s_81a50c9d)) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, shareText), tr(R.string.s_81a50c9d))) }
-            WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", active = more) { more = true } }
+            WIconBtn(LuEllipsisVertical, Loc.pick("المزيد", "More"), active = more) { more = true } }
             // Anchored under the row, aligned to its start (visual right in Arabic) like the web menu.
                 MsgMoreMenu(more, { more = false }, onBranch = onBranch, onRetry = onRegenerate, onSearch = onSearch, cost = m.cost, balance = balance, tokensIn = m.tokIn, tokensOut = m.tokOut, fav = fav, onFav = onFav,
                     extra = listOfNotNull(
                         onVersions?.let { v -> Triple(LuRefreshCw, tr(R.string.s_70c71ac7), v) },
-                        onRunSandbox?.takeIf { !busy }?.let { run -> Triple(Icons.Outlined.PlayArrow, if (Lang.en) "Run in sandbox" else "شغّل بالصندوق الرملي", run) },
+                        onRunSandbox?.takeIf { !busy }?.let { run -> Triple(Icons.Outlined.PlayArrow, Loc.pick("شغّل بالصندوق الرملي", "Run in sandbox"), run) },
                     ))
         }
     }
@@ -3152,7 +3143,7 @@ object ReadAloud {
     fun toggle(ctx: android.content.Context, id: Long, text: String) {
         if (current == id) { tts?.stop(); current = null; return }
         val plain = text.replace(Regex("```[\\s\\S]*?```"), " ").replace(Regex("[*_#`>|]"), " ").take(3900)
-        fun go(t: android.speech.tts.TextToSpeech) { t.language = if (Lang.en) java.util.Locale.ENGLISH else java.util.Locale("ar"); current = id; t.speak(plain, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, id.toString()) }
+        fun go(t: android.speech.tts.TextToSpeech) { t.language = Lang.locale; current = id; t.speak(plain, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, id.toString()) }
         tts?.let { go(it); return }
         var t: android.speech.tts.TextToSpeech? = null
         t = android.speech.tts.TextToSpeech(ctx.applicationContext) { st -> if (st == android.speech.tts.TextToSpeech.SUCCESS) t?.let { e ->
@@ -3246,11 +3237,11 @@ fun ClarifyCard(qs: JSONArray, busy: Boolean, onSend: (String) -> Unit, msgId: L
     fun finish() {
         done = true
         msgId?.let { clarifyDone[it] = true }
-        onSend(items.indices.joinToString("\n") { i -> "${items[i].optString("question")} ${answers[i]?.joinToString("، ") ?: default(items[i]) ?: if (Lang.en) "(your choice)" else "(على راحتك)"}" }) }
+        onSend(items.indices.joinToString("\n") { i -> "${items[i].optString("question")} ${answers[i]?.joinToString("، ") ?: default(items[i]) ?: Loc.pick("(على راحتك)", "(your choice)")}" }) }
     Column(Modifier.padding(top = 4.dp).fillMaxWidth().chatCard(14.dp).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (Lang.en) "Let me get this right for you" else "خليني أحدد لك التنفيذ المناسب", color = Ink, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-            if (n > 1 && !done) Text(if (Lang.en) "${(step + 1).coerceAtMost(n)} of $n" else "${(step + 1).coerceAtMost(n)} من $n", color = Muted, fontSize = 12.sp) }
+            Text(Loc.pick("خليني أحدد لك التنفيذ المناسب", "Let me get this right for you"), color = Ink, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            if (n > 1 && !done) Text(Loc.pick("${(step + 1).coerceAtMost(n)} من $n", "${(step + 1).coerceAtMost(n)} of $n"), color = Muted, fontSize = 12.sp) }
         if (done) { items.forEachIndexed { i, q -> Text("${q.optString("question")} · ${answers[i]?.joinToString("، ") ?: default(q) ?: "—"}", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }; return@Column }
         androidx.compose.animation.AnimatedContent(step.coerceIn(0, n - 1), transitionSpec = {
             (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(200)) { if (targetState > initialState) -it else it } + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200))) togetherWith
@@ -3267,22 +3258,22 @@ fun ClarifyCard(qs: JSONArray, busy: Boolean, onSend: (String) -> Unit, msgId: L
                                 else { rememberAnswer(i, listOf(o)); if (i < n - 1) step = i + 1 else finish() } }
                             .semantics { selected = on }.padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) { Text(o, color = if (on) Paper else Ink, fontSize = 14.sp) } }
                     Box(Modifier.heightIn(min = 36.dp).clip(RoundedCornerShape(12.dp)).background(Field).border(1.dp, Line, RoundedCornerShape(12.dp)).clickable(enabled = !busy) { other = "" }
-                        .padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) { Text(if (Lang.en) "Something else" else "اكتب شي ثاني", color = Muted, fontSize = 14.sp) }
+                        .padding(horizontal = 14.dp, vertical = 8.dp), contentAlignment = Alignment.Center) { Text(Loc.pick("اكتب شي ثاني", "Something else"), color = Muted, fontSize = 14.sp) }
                 }
                 other?.let { t -> OutlinedTextField(t, { other = it }, Modifier.fillMaxWidth().padding(top = 10.dp), singleLine = true, textStyle = LocalTextStyle.current.copy(fontSize = 14.sp),
-                    trailingIcon = { TextButton({ if (t.isNotBlank()) { rememberAnswer(i, listOf(t.trim())); other = null; if (i < n - 1) step = i + 1 else finish() } }) { Text(if (Lang.en) "OK" else "تمام") } }) }
+                    trailingIcon = { TextButton({ if (t.isNotBlank()) { rememberAnswer(i, listOf(t.trim())); other = null; if (i < n - 1) step = i + 1 else finish() } }) { Text(Loc.pick("تمام", "OK")) } }) }
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (i > 0) TextButton({ step = i - 1 }) { Text(if (Lang.en) "Back" else "رجوع") }
+                    if (i > 0) TextButton({ step = i - 1 }) { Text(Loc.pick("رجوع", "Back")) }
                     Spacer(Modifier.weight(1f))
-                    TextButton({ finish() }, enabled = !busy) { Text(if (Lang.en) "Continue with defaults" else "كمّل بالافتراضي") }
-                    if (multi && picked.isNotEmpty()) Button({ if (i < n - 1) step = i + 1 else finish() }, enabled = !busy, shape = RoundedCornerShape(10.dp)) { Text(if (i < n - 1) (if (Lang.en) "Next" else "التالي") else (if (Lang.en) "Send" else "إرسال")) }
+                    TextButton({ finish() }, enabled = !busy) { Text(Loc.pick("كمّل بالافتراضي", "Continue with defaults")) }
+                    if (multi && picked.isNotEmpty()) Button({ if (i < n - 1) step = i + 1 else finish() }, enabled = !busy, shape = RoundedCornerShape(10.dp)) { Text(if (i < n - 1) (Loc.pick("التالي", "Next")) else (Loc.pick("إرسال", "Send"))) }
                 }
             }
         }
     }
 }
 
-fun autoModeLabel() = if (Lang.en) "Auto" else "تلقائي"
+fun autoModeLabel() = Loc.pick("تلقائي", "Auto")
 @Deprecated("Mid-run intent is decided by Naje Lite (/v1/decide interrupt)") val stopWords = Regex("(?i)^\\s*(وقف|اوقف|أوقف|توقف|الغ|ألغ|إلغاء|stop|cancel|abort)")
 
 /** Follow a server-side mission (autonoma_missions/{id}) until it ends: live steps, outputs, artifacts. Survives reconnects. */
@@ -3315,10 +3306,10 @@ suspend fun watchMission(id: String, onUpdate: (List<Step>, String?, String?, Li
     val ink = MaterialTheme.colorScheme.onSurface; val line = MaterialTheme.colorScheme.outlineVariant; val err = MaterialTheme.colorScheme.error
     Column(Modifier.padding(top = 14.dp).fillMaxWidth().animateContentSize(spring(.9f, 400f))) {
         Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable { expanded = !expanded }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (Lang.en) "${steps.size} steps" else "${steps.size} خطوات", color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(Loc.pick("${steps.size} خطوات", "${steps.size} steps"), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(18.dp).padding(start = 2.dp), tint = Muted)
             Spacer(Modifier.weight(1f))
-            TextButton({ StepsSheetState.open = steps }) { Text(if (Lang.en) "Steps" else "الخطوات", fontSize = 12.sp, color = Muted) } }
+            TextButton({ StepsSheetState.open = steps }) { Text(Loc.pick("الخطوات", "Steps"), fontSize = 12.sp, color = Muted) } }
         AnimatedVisibility(expanded) {
             Column {
                 steps.forEachIndexed { i, s -> var open by remember { mutableStateOf(false) }; val lastNode = i == steps.lastIndex
@@ -3351,7 +3342,7 @@ object StepsSheetState { var open by mutableStateOf<List<Step>?>(null) }
     val steps = StepsSheetState.open ?: return
     ModalBottomSheet({ StepsSheetState.open = null }, containerColor = Bar) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 32.dp).verticalScroll(rememberScrollState())) {
-            Text(if (Lang.en) "Steps" else "الخطوات", style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(bottom = 12.dp))
+            Text(Loc.pick("الخطوات", "Steps"), style = MaterialTheme.typography.titleMedium, color = Ink, modifier = Modifier.padding(bottom = 12.dp))
             steps.forEachIndexed { i, s ->
                 Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
                     Text("${i + 1}.", color = Muted, modifier = Modifier.width(28.dp))
@@ -3411,7 +3402,7 @@ fun saveDataUrlToDownloads(ctx: Context, url: String, name: String) {
             java.io.File(ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), safe).writeBytes(bytes)
         }
     }.isSuccess
-    android.widget.Toast.makeText(ctx, if (ok) (if (Lang.en) "Saved to Downloads" else "انحفظ في التنزيلات") else (if (Lang.en) "Couldn't save the file" else "ما قدرنا نحفظ الملف"), android.widget.Toast.LENGTH_SHORT).show()
+    android.widget.Toast.makeText(ctx, if (ok) (Loc.pick("انحفظ في التنزيلات", "Saved to Downloads")) else (Loc.pick("ما قدرنا نحفظ الملف", "Couldn't save the file")), android.widget.Toast.LENGTH_SHORT).show()
 }
 
 /** Content Uri for a file:// media URL, or null outside the FileProvider roots. Never throws. */
@@ -3422,7 +3413,7 @@ fun fileUriForShare(ctx: Context, normUrl: String): Uri? = runCatching {
 
 fun openExternal(ctx: Context, uri: Uri) {
     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri)) }.onFailure {
-        android.widget.Toast.makeText(ctx, if (Lang.en) "No app can open this file" else "لا يوجد تطبيق لفتح هذا الملف", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(ctx, Loc.pick("لا يوجد تطبيق لفتح هذا الملف", "No app can open this file"), android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -3510,8 +3501,8 @@ fun MediaItem(url: String, voted: String? = null, fav: Boolean? = null, onVote: 
             val ratio = (measured ?: 1f).coerceIn(0.45f, 2.2f)
             if (failed) Box(Modifier.fillMaxWidth().height(180.dp).background(Field).clickable { failed = false; tick++ }, contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Outlined.Refresh, if (Lang.en) "Retry" else "أعد المحاولة", tint = Muted, modifier = Modifier.size(28.dp))
-                    Text(if (Lang.en) "Couldn't load — tap to retry" else "ما تحمّلت — اضغط لإعادة المحاولة", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                    Icon(Icons.Outlined.Refresh, Loc.pick("أعد المحاولة", "Retry"), tint = Muted, modifier = Modifier.size(28.dp))
+                    Text(Loc.pick("ما تحمّلت — اضغط لإعادة المحاولة", "Couldn't load — tap to retry"), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
                 }
             } else key(tick) {
                 Box(
@@ -3553,7 +3544,7 @@ fun MediaItem(url: String, voted: String? = null, fav: Boolean? = null, onVote: 
             IconButton({ edit(normUrl, null) }, Modifier.size(40.dp)) { Icon(Icons.Outlined.Edit, tr(R.string.s_b453ea20), Modifier.size(18.dp)) }
             IconButton({ paint = true }, Modifier.size(40.dp)) { Icon(Icons.Outlined.Brush, tr(R.string.s_5ecc1faf), Modifier.size(18.dp)) } }
         if (paint && edit != null) InpaintDialog(normUrl, { m -> paint = false; edit(normUrl, m) }) { paint = false }
-        if (isVideoUrl(normUrl)) { InlineVideo(normUrl); TextButton({ Viewer.open(normUrl) }) { Icon(Icons.Outlined.Fullscreen, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Full screen" else "ملء الشاشة") } } else if (isAudioUrl(normUrl)) InlineAudio(normUrl)
+        if (isVideoUrl(normUrl)) { InlineVideo(normUrl); TextButton({ Viewer.open(normUrl) }) { Icon(Icons.Outlined.Fullscreen, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(Loc.pick("ملء الشاشة", "Full screen")) } } else if (isAudioUrl(normUrl)) InlineAudio(normUrl)
         else if (normUrl.startsWith("file://") && !isImage(normUrl)) LocalFilePreview(normUrl)
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(fileIcon(normUrl), null, tint = Muted, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(10.dp))
@@ -3561,13 +3552,13 @@ fun MediaItem(url: String, voted: String? = null, fav: Boolean? = null, onVote: 
                 fileMeta(normUrl).takeIf { it.isNotBlank() }?.let { Text(it, color = Muted, fontSize = 11.sp) } }
             if (normUrl.startsWith("file://")) {
                 fun shareUri(): Uri? = fileUriForShare(ctx, normUrl).also { u ->
-                    if (u == null) android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't open this file" else "تعذّر فتح هذا الملف", android.widget.Toast.LENGTH_SHORT).show()
+                    if (u == null) android.widget.Toast.makeText(ctx, Loc.pick("تعذّر فتح هذا الملف", "Couldn't open this file"), android.widget.Toast.LENGTH_SHORT).show()
                 }
                 IconButton({ shareUri()?.let { u -> runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure {
-                    android.widget.Toast.makeText(ctx, if (Lang.en) "No app can open this file" else "لا يوجد تطبيق لفتح هذا الملف", android.widget.Toast.LENGTH_SHORT).show() } } }) { Icon(Icons.Outlined.OpenInNew, tr(R.string.s_b42b9ec2)) }
+                    android.widget.Toast.makeText(ctx, Loc.pick("لا يوجد تطبيق لفتح هذا الملف", "No app can open this file"), android.widget.Toast.LENGTH_SHORT).show() } } }) { Icon(Icons.Outlined.OpenInNew, tr(R.string.s_b42b9ec2)) }
                 IconButton({ saveToDownloads(ctx, normUrl) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e)) }
                 IconButton({ shareUri()?.let { u -> runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("*/*").putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), tr(R.string.s_81a50c9d))) }.onFailure {
-                    android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't share this file" else "تعذّرت مشاركة هذا الملف", android.widget.Toast.LENGTH_SHORT).show() } } }) { Icon(Icons.Outlined.Share, tr(R.string.s_81a50c9d)) } }
+                    android.widget.Toast.makeText(ctx, Loc.pick("تعذّرت مشاركة هذا الملف", "Couldn't share this file"), android.widget.Toast.LENGTH_SHORT).show() } } }) { Icon(Icons.Outlined.Share, tr(R.string.s_81a50c9d)) } }
             else { IconButton({ openExternal(ctx, Uri.parse(normUrl)) }) { Icon(Icons.Outlined.OpenInNew, tr(R.string.s_b42b9ec2)) }
             IconButton({ download(ctx, normUrl) }) { Icon(Icons.Outlined.Download, tr(R.string.s_99dae68e)) } }
         }
@@ -3633,14 +3624,14 @@ fun inpaintTargetSize(rawW: Float, rawH: Float, maxSide: Float = 2048f): Pair<In
             Button({
                 val r = imgRect()
                 if (r.width <= 0f || r.height <= 0f) {
-                    android.widget.Toast.makeText(ctx, if (Lang.en) "Image isn't ready yet" else "الصورة لسّا ما جهزت", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(ctx, Loc.pick("الصورة لسّا ما جهزت", "Image isn't ready yet"), android.widget.Toast.LENGTH_SHORT).show()
                     return@Button
                 }
                 val rawW = if (intrinsic.isSpecified) intrinsic.width else r.width
                 val rawH = if (intrinsic.isSpecified) intrinsic.height else r.height
                 val size = inpaintTargetSize(rawW, rawH)
                 if (size == null) {
-                    android.widget.Toast.makeText(ctx, if (Lang.en) "Image isn't ready yet" else "الصورة لسّا ما جهزت", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(ctx, Loc.pick("الصورة لسّا ما جهزت", "Image isn't ready yet"), android.widget.Toast.LENGTH_SHORT).show()
                     return@Button
                 }
                 val (iw, ih) = size
@@ -3663,7 +3654,7 @@ fun inpaintTargetSize(rawW: Float, rawH: Float, maxSide: Float = 2048f): Pair<In
                     }
                     working = false
                     if (b64.isNotBlank()) apply(b64)
-                    else android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't build the mask" else "ما قدرنا نجهّز القناع", android.widget.Toast.LENGTH_SHORT).show()
+                    else android.widget.Toast.makeText(ctx, Loc.pick("ما قدرنا نجهّز القناع", "Couldn't build the mask"), android.widget.Toast.LENGTH_SHORT).show()
                 }
             }, enabled = strokes.isNotEmpty() && !working, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color.White, contentColor = androidx.compose.ui.graphics.Color.Black, disabledContainerColor = androidx.compose.ui.graphics.Color(0x33FFFFFF), disabledContentColor = androidx.compose.ui.graphics.Color(0x99FFFFFF))) { Text(tr(R.string.s_97ac1be9)) } }
     }
@@ -3716,15 +3707,15 @@ internal fun realBuildServerError(e: Throwable): String {
             Spacer(Modifier.width(6.dp))
             val title = when {
                 summary != null && summary.filesChanged > 0 -> {
-                    val fTxt = if (Lang.en) {
+                    val fTxt = if (!Lang.rtl) {
                         if (summary.filesChanged == 1) "1 file" else "${summary.filesChanged} files"
                     } else {
                         if (summary.filesChanged == 1) "ملف واحد" else "${summary.filesChanged} ملفات"
                     }
                     val vTxt = if (summary.version > 0) " · v${summary.version}" else ""
-                    if (Lang.en) "Updated ($fTxt$vTxt)" else "تم التحديث ($fTxt$vTxt)"
+                    Loc.pick("تم التحديث ($fTxt$vTxt)", "Updated ($fTxt$vTxt)")
                 }
-                else -> if (Lang.en) "App built and updated" else "تم بناء التطبيق وتحديثه"
+                else -> Loc.pick("تم بناء التطبيق وتحديثه", "App built and updated")
             }
             Text(title, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
         }
@@ -3736,7 +3727,7 @@ internal fun realBuildServerError(e: Throwable): String {
                 contentAlignment = Alignment.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(LuEye, null, Modifier.size(14.dp), tint = W.inverse); Spacer(Modifier.width(6.dp))
-                    Text(if (Lang.en) "Live preview" else "معاينة حية (رؤية)", color = W.inverse, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(Loc.pick("معاينة حية (رؤية)", "Live preview"), color = W.inverse, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(12.dp))
@@ -3745,7 +3736,7 @@ internal fun realBuildServerError(e: Throwable): String {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     val codeFg = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A)
                     Icon(LuCode2, null, Modifier.size(14.dp), tint = codeFg); Spacer(Modifier.width(6.dp))
-                    Text(if (Lang.en) "Code files" else "شجرة ملفات الكود", color = codeFg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(Loc.pick("شجرة ملفات الكود", "Code files"), color = codeFg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -3862,7 +3853,7 @@ fun htmlRequestBlocked(scheme: String?, host: String?): Boolean {
     }
 }
 
-private fun pubAppName(): String = BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: BuildPub.name ?: if (Lang.en) "My app" else "تطبيقي"
+private fun pubAppName(): String = BuildPub.project?.optString("name")?.takeIf { it.isNotBlank() } ?: BuildPub.name ?: Loc.pick("تطبيقي", "My app")
 
 /** File path a media url points at: the decoded `p=` object path for proxied links like
  *  /api/media-gcs?p=generated_media%2F…mp4&u=…, otherwise the url without its query. */
@@ -3889,7 +3880,7 @@ fun isAudioUrl(u: String) = Regex("(?i)\\.(mp3|wav|m4a|ogg|aac)(\\?|$)").contain
         }
     }
     if (failed) {
-        Text(if (Lang.en) "Couldn't load this video" else "تعذّر تحميل هذا الفيديو", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
+        Text(Loc.pick("تعذّر تحميل هذا الفيديو", "Couldn't load this video"), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp))
         return
     }
     val src = playUrl
@@ -3906,7 +3897,7 @@ fun isAudioUrl(u: String) = Regex("(?i)\\.(mp3|wav|m4a|ogg|aac)(\\?|$)").contain
             setVideoURI(Uri.parse(src))
             setOnPreparedListener { seekTo(1) }
             setOnErrorListener { _, _, _ ->
-                android.widget.Toast.makeText(c, if (Lang.en) "Couldn't play this video" else "تعذّر تشغيل هذا الفيديو", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(c, Loc.pick("تعذّر تشغيل هذا الفيديو", "Couldn't play this video"), android.widget.Toast.LENGTH_SHORT).show()
                 true
             }
         } }, Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(androidx.compose.ui.graphics.Color.Black),
@@ -3967,37 +3958,37 @@ suspend fun mediaPlayablePath(ctx: Context, url: String): String? = withContext(
             loading = true
             scope.launch {
                 val src = mediaPlayablePath(ctx, url)
-                if (src == null) { fail(if (Lang.en) "Couldn't load this audio" else "تعذّر تحميل هذا الصوت"); return@launch }
+                if (src == null) { fail(Loc.pick("تعذّر تحميل هذا الصوت", "Couldn't load this audio")); return@launch }
                 val fresh = android.media.MediaPlayer()
                 if (!runCatching { fresh.setDataSource(src) }.isSuccess) {
                     runCatching { fresh.release() }; mp = null
-                    fail(if (Lang.en) "Couldn't play this audio" else "تعذّر تشغيل هذا الصوت")
+                    fail(Loc.pick("تعذّر تشغيل هذا الصوت", "Couldn't play this audio"))
                     return@launch
                 }
                 fresh.setOnPreparedListener { dur = it.duration; loading = false; it.start(); playing = true }
                 fresh.setOnCompletionListener { playing = false; pos = 0 }
                 fresh.setOnErrorListener { it, _, _ ->
                     runCatching { it.release() }; mp = null
-                    fail(if (Lang.en) "Couldn't play this audio" else "تعذّر تشغيل هذا الصوت")
+                    fail(Loc.pick("تعذّر تشغيل هذا الصوت", "Couldn't play this audio"))
                     true
                 }
                 mp = fresh
                 runCatching { fresh.prepareAsync() }.onFailure {
                     runCatching { fresh.release() }; mp = null
-                    fail(if (Lang.en) "Couldn't play this audio" else "تعذّر تشغيل هذا الصوت")
+                    fail(Loc.pick("تعذّر تشغيل هذا الصوت", "Couldn't play this audio"))
                 }
             }
         } else if (playing) { runCatching { p.pause() }; playing = false } else {
             if (loading) return
             runCatching { p.start() }.onSuccess { playing = true }.onFailure {
-                fail(if (Lang.en) "Couldn't play this audio" else "تعذّر تشغيل هذا الصوت")
+                fail(Loc.pick("تعذّر تشغيل هذا الصوت", "Couldn't play this audio"))
             }
         }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton({ toggle() }) {
             if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Ink)
-            else Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (playing) (if (Lang.en) "Pause" else "إيقاف مؤقت") else (if (Lang.en) "Play" else "تشغيل"), tint = Ink) }
+            else Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (playing) (Loc.pick("إيقاف مؤقت", "Pause")) else (Loc.pick("تشغيل", "Play")), tint = Ink) }
         LinearProgressIndicator({ if (dur > 0) pos / dur.toFloat() else 0f }, Modifier.weight(1f).padding(horizontal = 8.dp), color = Ink, trackColor = Line)
         Text(String.format(java.util.Locale.US, "%d:%02d", (if (playing || pos > 0) pos else dur) / 60000, ((if (playing || pos > 0) pos else dur) / 1000) % 60), color = Muted, fontSize = 12.sp)
     }
@@ -4109,7 +4100,7 @@ fun SourceLockHeaderToggle(strictLock: Boolean, onToggle: () -> Unit) {
             .clickable(onClick = onToggle)
             .semantics {
                 selected = strictLock
-                contentDescription = if (Lang.en) {
+                contentDescription = if (!Lang.rtl) {
                     if (strictLock) "Source lock: Locked" else "Source lock: Smart"
                 } else {
                     if (strictLock) "قفل المصادر: مقفّل" else "قفل المصادر: ذكي"
@@ -4126,7 +4117,7 @@ fun SourceLockHeaderToggle(strictLock: Boolean, onToggle: () -> Unit) {
             modifier = Modifier.size(14.dp),
         )
         Text(
-            if (Lang.en) "Source lock" else "قفل المصادر",
+            Loc.pick("قفل المصادر", "Source lock"),
             color = fg,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
@@ -4139,7 +4130,7 @@ fun SourceLockHeaderToggle(strictLock: Boolean, onToggle: () -> Unit) {
                 .padding(horizontal = 6.dp, vertical = 2.dp),
         ) {
             Text(
-                if (strictLock) (if (Lang.en) "Locked" else "مقفّل") else (if (Lang.en) "Smart" else "ذكي"),
+                if (strictLock) (Loc.pick("مقفّل", "Locked")) else (Loc.pick("ذكي", "Smart")),
                 color = badgeFg,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -4291,7 +4282,7 @@ fun DeckPreview(
             ) {
                 Text("✔", color = Color(0xFF10B981), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (Lang.en) "Presentation ready" else "تم بناء العرض",
+                    Loc.pick("تم بناء العرض", "Presentation ready"),
                     color = W.ink,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -4310,7 +4301,7 @@ fun DeckPreview(
             ) {
                 Icon(Icons.Outlined.Download, contentDescription = null, tint = W.ink, modifier = Modifier.size(15.dp))
                 Text(
-                    if (Lang.en) "Export PDF" else "تصدير PDF",
+                    Loc.pick("تصدير PDF", "Export PDF"),
                     color = W.ink,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -4335,14 +4326,14 @@ fun DeckPreview(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    if (Lang.en) Icons.Outlined.ChevronLeft else Icons.Outlined.ChevronRight,
-                    contentDescription = if (Lang.en) "Previous slide" else "الشريحة السابقة",
+                    if (!Lang.rtl) Icons.Outlined.ChevronLeft else Icons.Outlined.ChevronRight,
+                    contentDescription = Loc.pick("الشريحة السابقة", "Previous slide"),
                     tint = W.inverse,
                     modifier = Modifier.size(18.dp),
                 )
             }
             Text(
-                if (Lang.en) "Slide ${safeIndex + 1} of $total" else "شريحة ${safeIndex + 1} من $total",
+                Loc.pick("شريحة ${safeIndex + 1} من $total", "Slide ${safeIndex + 1} of $total"),
                 Modifier.padding(horizontal = 14.dp),
                 color = W.ink,
                 fontSize = 12.sp,
@@ -4357,8 +4348,8 @@ fun DeckPreview(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
-                    contentDescription = if (Lang.en) "Next slide" else "الشريحة التالية",
+                    if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
+                    contentDescription = Loc.pick("الشريحة التالية", "Next slide"),
                     tint = W.inverse,
                     modifier = Modifier.size(18.dp),
                 )
@@ -4402,7 +4393,7 @@ private fun DeckSlideStageView(
     val title = slide.jsonStr("slideTitle")
         .ifBlank { slide.jsonStr("title") }
         .ifBlank { content?.jsonStr("text").orEmpty() }
-        .ifBlank { if (Lang.en) "Slide ${index + 1}" else "شريحة ${index + 1}" }
+        .ifBlank { Loc.pick("شريحة ${index + 1}", "Slide ${index + 1}") }
     val subtitle = slide.jsonStr("slideSubtitle").ifBlank { slide.jsonStr("subtitle") }
     val eyebrow = slide.jsonStr("eyebrow")
     val text = content?.jsonStr("text").orEmpty()
@@ -4872,20 +4863,20 @@ private fun DevEmptyChat(modifier: Modifier, pick: (String) -> Unit, onZip: () -
     val label = if (IsDark) Color(0xFFAFAFAF) else Color(0xFF3F3F46)
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         // h2: text-xl font-serif font-normal tracking-tight zinc-900; p: text-xs font-medium zinc-500 mt-1.5; wrapper mb-3
-        Text(if (Lang.en) "Develop your current project" else "تطوير مشروعك الحالي", color = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B), fontSize = 20.sp, fontWeight = FontWeight.Normal, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, letterSpacing = (-0.4).sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Text(if (Lang.en) "Pick a starting point to fill the box, or upload a ZIP and talk it through with Naje" else "اختر نقطة بداية لتعبئة الصندوق، أو ارفع ملف ZIP وناقش ناجي مباشرة", color = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A), fontSize = 12.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp, start = 8.dp, end = 8.dp))
+        Text(Loc.pick("تطوير مشروعك الحالي", "Develop your current project"), color = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B), fontSize = 20.sp, fontWeight = FontWeight.Normal, fontFamily = androidx.compose.ui.text.font.FontFamily.Serif, letterSpacing = (-0.4).sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(Loc.pick("اختر نقطة بداية لتعبئة الصندوق، أو ارفع ملف ZIP وناقش ناجي مباشرة", "Pick a starting point to fill the box, or upload a ZIP and talk it through with Naje"), color = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A), fontSize = 12.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp, start = 8.dp, end = 8.dp))
         Spacer(Modifier.height(12.dp))
         // grid grid-cols-2 gap-1.5 max-w-[380px] py-1 px-1
         androidx.compose.foundation.layout.FlowRow(Modifier.widthIn(max = 380.dp).fillMaxWidth().padding(4.dp), maxItemsInEachRow = 2,
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             DEV_STARTERS.forEach { st ->
-                Row(Modifier.weight(1f).webStarterCard().clickable { pick(if (Lang.en) st.promptEn else st.promptAr) }.padding(horizontal = 10.dp, vertical = 6.dp),
+                Row(Modifier.weight(1f).webStarterCard().clickable { pick(Loc.pick(st.promptAr, st.promptEn)) }.padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(boxBg).border(1.dp, boxBorder, RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
                         Icon(st.icon, null, Modifier.size(12.dp), tint = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A))
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text(if (Lang.en) st.shortEn else st.shortAr, color = label, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(Loc.pick(st.shortAr, st.shortEn), color = label, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -4895,7 +4886,7 @@ private fun DevEmptyChat(modifier: Modifier, pick: (String) -> Unit, onZip: () -
             verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Upload, null, Modifier.size(14.dp), tint = if (IsDark) Color(0xFF34D399) else Color(0xFF059669))
             Spacer(Modifier.width(8.dp))
-            Text(if (Lang.en) "Attach a project ZIP for smart review" else "أرفق ملف مشروع ZIP للفحص الذكي", color = label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(Loc.pick("أرفق ملف مشروع ZIP للفحص الذكي", "Attach a project ZIP for smart review"), color = label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -4922,20 +4913,20 @@ private val AGENT_STARTERS get() = listOf(
 private fun AgentEmptyChat(modifier: Modifier, pick: (String) -> Unit, onSources: () -> Unit, sourcesCount: Int) {
     val label = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(if (Lang.en) "Naje Agent" else "وكيل ناجي", color = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B), fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Normal, letterSpacing = (-0.25).sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        Text(if (Lang.en) "Autonomous multi-agent team for planning, branding, web apps, and campaigns" else "فريق وكلاء متكامل للتخطيط وبناء الهوية والمواقع والحملات خطوة بخطوة",
+        Text(Loc.pick("وكيل ناجي", "Naje Agent"), color = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B), fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Normal, letterSpacing = (-0.25).sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(Loc.pick("فريق وكلاء متكامل للتخطيط وبناء الهوية والمواقع والحملات خطوة بخطوة", "Autonomous multi-agent team for planning, branding, web apps, and campaigns"),
             color = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A), fontSize = 12.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = Modifier.widthIn(max = 448.dp).padding(top = 6.dp))
         Spacer(Modifier.height(12.dp))
         androidx.compose.foundation.layout.FlowRow(Modifier.widthIn(max = 380.dp).fillMaxWidth().padding(4.dp), maxItemsInEachRow = 2,
             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             AGENT_STARTERS.forEach { st ->
-                Row(Modifier.weight(1f).webStarterCard().clickable { pick(if (Lang.en) st.pEn else st.pAr) }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).webStarterCard().clickable { pick(Loc.pick(st.pAr, st.pEn)) }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp)).background(if (IsDark) Color(0xFF2F2F2F) else Color.White).border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xCCE4E4E7), RoundedCornerShape(6.dp)), contentAlignment = Alignment.Center) {
                         Icon(st.icon, null, Modifier.size(12.dp), tint = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B))
                     }
                     Spacer(Modifier.width(8.dp))
-                    Text(if (Lang.en) st.en else st.ar, color = label, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(Loc.pick(st.ar, st.en), color = label, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -4944,7 +4935,7 @@ private fun AgentEmptyChat(modifier: Modifier, pick: (String) -> Unit, onSources
             verticalAlignment = Alignment.CenterVertically) {
             Icon(LuBookOpen, null, Modifier.size(14.dp), tint = label)
             Spacer(Modifier.width(8.dp))
-            Text(if (sourcesCount > 0) "${if (Lang.en) "Project sources" else "مصادر المشروع"} ($sourcesCount)" else (if (Lang.en) "Add project sources" else "إضافة مصادر للمشروع"),
+            Text(if (sourcesCount > 0) "${Loc.pick("مصادر المشروع", "Project sources")} ($sourcesCount)" else (Loc.pick("إضافة مصادر للمشروع", "Add project sources")),
                 color = if (IsDark) Color(0xFFE4E4E7) else Color(0xFF27272A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
     }
@@ -4960,12 +4951,12 @@ private fun UiDesignEmptyChat(modifier: Modifier) {
         Row(Modifier.clip(RoundedCornerShape(50)).background(sky.copy(alpha = .12f)).border(1.5.dp, sky.copy(alpha = .32f), RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(LuLayoutPanel, null, Modifier.size(14.dp), tint = sky)
-            Text(if (Lang.en) "UI and web design" else "واجهات وتصاميم", color = sky, fontSize = 12.sp, fontWeight = FontWeight.Black)
+            Text(Loc.pick("واجهات وتصاميم", "UI and web design"), color = sky, fontSize = 12.sp, fontWeight = FontWeight.Black)
         }
         Spacer(Modifier.height(10.dp))
-        Text(if (Lang.en) "Engineer and designer of interactive interfaces" else "مهندس ومصمم واجهات المستخدم التفاعلية", color = if (IsDark) Color.White else Color(0xFF111827), fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Black, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(Loc.pick("مهندس ومصمم واجهات المستخدم التفاعلية", "Engineer and designer of interactive interfaces"), color = if (IsDark) Color.White else Color(0xFF111827), fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Black, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(8.dp))
-        Text(if (Lang.en) "Design and build modern web and app screens with a live preview and clean code." else "تصميم وبناء واجهات ويب وتطبيقات عصرية مع معاينة حية فورية وتوليد كود نظيف.",
+        Text(Loc.pick("تصميم وبناء واجهات ويب وتطبيقات عصرية مع معاينة حية فورية وتوليد كود نظيف.", "Design and build modern web and app screens with a live preview and clean code."),
             color = if (IsDark) Color(0xFFD1D5DB) else Color(0xFF374151), fontSize = 12.sp, lineHeight = 19.5.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.widthIn(max = 512.dp))
     }
 }
@@ -4993,7 +4984,7 @@ fun WorkLineSheet(dismiss: () -> Unit, pick: (String) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                if (Lang.en) "Choose the work line" else "اختر خط العمل",
+                Loc.pick("اختر خط العمل", "Choose the work line"),
                 color = titleColor,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
@@ -5058,14 +5049,14 @@ fun WorkLineSheet(dismiss: () -> Unit, pick: (String) -> Unit) {
 
             opt(
                 LuSmartphone,
-                if (Lang.en) "App" else "تطبيق",
-                if (Lang.en) "Mobile app for Android" else "تطبيق هاتف للأندرويد",
+                Loc.pick("تطبيق", "App"),
+                Loc.pick("تطبيق هاتف للأندرويد", "Mobile app for Android"),
                 "app"
             )
             opt(
                 LuGlobe,
-                if (Lang.en) "Website" else "موقع ويب",
-                if (Lang.en) "A live site on the web" else "موقع حي على الويب",
+                Loc.pick("موقع ويب", "Website"),
+                Loc.pick("موقع حي على الويب", "A live site on the web"),
                 "web"
             )
         }

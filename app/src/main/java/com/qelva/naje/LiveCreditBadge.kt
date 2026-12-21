@@ -52,7 +52,7 @@ fun LiveCreditBadge(
     remaining: Double?,
     low: Boolean,
     modifier: Modifier = Modifier,
-    en: Boolean = Lang.en,
+    en: Boolean = !Lang.rtl,
 ) {
     val dark = IsDark
     val pillBg = if (dark) CreditDarkPillBg else CreditLightPillBg
@@ -70,10 +70,10 @@ fun LiveCreditBadge(
         val labelStyle = SpanStyle(color = labelColor, fontWeight = FontWeight.Medium)
         val numStyle = SpanStyle(color = numberColor, fontWeight = FontWeight.SemiBold)
         if (en) {
-            withStyle(labelStyle) { append("Used ") }
+            withStyle(labelStyle) { append(Loc.en("Used ")) }
             withStyle(numStyle) { append(usedStr) }
             if (remStr != null) {
-                withStyle(labelStyle) { append(" · Left ") }
+                withStyle(labelStyle) { append(Loc.en(" · Left ")) }
                 withStyle(numStyle) { append(remStr) }
             }
             withStyle(labelStyle) { append(" pts") }
@@ -112,7 +112,7 @@ fun LiveCreditBadge(
 fun LiveLowBalanceNotice(
     secondsLeft: Int?,
     modifier: Modifier = Modifier,
-    en: Boolean = Lang.en,
+    en: Boolean = !Lang.rtl,
 ) {
     val dark = IsDark
     val pillBg = if (dark) CreditDarkPillBg else CreditLightPillBg

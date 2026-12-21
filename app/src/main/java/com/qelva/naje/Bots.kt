@@ -108,7 +108,7 @@ import java.util.Locale
  * Naje Bots: named helpers with a shared Linux computer (Chrome inside), channels, routines,
  * files, permissions, library, connectors, skills, memory, audit log, and team room (/api/bots).
  */
-private fun b(ar: String, en: String) = if (Lang.en) en else ar
+private fun b(ar: String, en: String) = Loc.pick(ar, en)
 
 val BOT_COLORS get() = BOT_PALETTE.map { it.hex }
 private fun col(h: String) = botColor(h)
@@ -835,7 +835,7 @@ internal fun faceOf(bot: Bot): String = when (bot.tasks.firstOrNull()?.status) {
 
 internal fun clockTime(at: Long): String {
     if (at <= 0L) return ""
-    return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(at))
+    return SimpleDateFormat("HH:mm", Lang.locale).format(Date(at))
 }
 
 internal fun copyToClipboard(ctx: Context, label: String, text: String) {
@@ -1420,7 +1420,7 @@ fun BotScreen(
                                     greetingFor = saved.id to assistantGreeting(
                                         userName = currentUserDisplayName(),
                                         assistantName = saved.name,
-                                        en = Lang.en,
+                                        en = !Lang.rtl,
                                     )
                                 }
                                 bots = listOf(saved) + bots.filter { it.id != saved.id }
@@ -1602,7 +1602,7 @@ internal fun roleSuggestions(bot: Bot): List<Pair<String, String>> {
             "احفظ تقرير البحث كاملاً في صفحة بالمكتبة" to "Save the full research brief as a page in the library",
         )
         RX_ROLE_WRITER.containsMatchIn(profileText) -> listOf(
-            "اكتب مسودة رسالة رسمية واضحة ومختصرة بلغة احترافية" to "Draft a concise, professional formal message",
+            "اكتب مسودة رسالة رسمية واضحة ومختصرة بلغة احترافية" to Loc.en("Draft a concise, professional formal message"),
             "راجع هذا النص وحسّن الصياغة مع الحفاظ على المعنى" to "Edit and refine this draft while keeping its tone",
             "جهّز ٣ أفكار محتوى مناسبة للجمهور المستهدف" to "Prepare 3 tailored content drafts for our audience",
         )
@@ -2024,7 +2024,7 @@ private fun BotChat(
                                     .onSuccess { server -> tasks = mergeBotTasks(server, tasks) }
                             }
                             is BotApiResult.ComingSoon -> {
-                                err = if (Lang.en) res.messageEn else res.messageAr
+                                err = Loc.pick(res.messageAr, res.messageEn)
                             }
                             is BotApiResult.Error -> err = res.error.message()
                         }
@@ -2066,7 +2066,7 @@ private fun BotChat(
                                     .onSuccess { server -> tasks = mergeBotTasks(server, tasks) }
                             }
                             is BotApiResult.ComingSoon -> {
-                                err = if (Lang.en) res.messageEn else res.messageAr
+                                err = Loc.pick(res.messageAr, res.messageEn)
                             }
                             is BotApiResult.Error -> err = res.error.message()
                         }
@@ -2439,7 +2439,7 @@ internal fun BotRtlComposer(
 
                     // CENTER: Text input in natural locale direction
                     Box(Modifier.weight(1f).heightIn(min = 36.dp, max = 140.dp).verticalScroll(inputScroll).padding(horizontal = 8.dp, vertical = 6.dp)) {
-                        CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                        CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
                             BasicTextField(
                                 value = value,
                                 onValueChange = onValueChange,
@@ -3141,7 +3141,7 @@ private fun BotProfile(
             IconButton(onBack) {
                 Icon(
                     Icons.AutoMirrored.Outlined.ArrowBack,
-                    if (Lang.en) "Back" else "رجوع",
+                    Loc.pick("رجوع", "Back"),
                     tint = W.ink,
                 )
             }

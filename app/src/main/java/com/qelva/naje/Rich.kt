@@ -246,7 +246,7 @@ private fun NajeFollowUpPromptButton(text: String, onSelect: (String) -> Unit) {
     val credit = alt.substringAfter(" · ", "").trim()
     Column(Modifier.fillMaxWidth()) {
         AsyncImage(url, subject.ifBlank { null }, Modifier.fillMaxWidth().heightIn(max = 280.dp).clip(RoundedCornerShape(14.dp)).background(Field).border(1.dp, Line, RoundedCornerShape(14.dp)).clickable { zoom = true }, contentScale = ContentScale.Fit)
-        if (credit.isNotBlank()) Text(if (Lang.en) "Photo · $credit · Pexels" else "صورة · $credit · بيكسلز", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, start = 2.dp))
+        if (credit.isNotBlank()) Text(Loc.pick("صورة · $credit · بيكسلز", "Photo · $credit · Pexels"), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp, start = 2.dp))
     }
     if (zoom) DeckViewer(listOf(url), 0) { zoom = false }
 }
@@ -300,8 +300,8 @@ private val KW = Regex("\\b(fun|val|var|class|object|if|else|when|for|while|retu
                 Text(tr(R.string.rc_lines, code.lines().size), color = Muted.copy(alpha = .7f), fontSize = 11.sp)
                 val cctx = wrapCtx
                 IconButton({ wrap = !wrap }) { Icon(Icons.Outlined.WrapText, tr(R.string.cp_code_wrap), tint = if (wrap) Ink else Muted, modifier = Modifier.size(18.dp)) }
-                IconButton({ shareCode(cctx, code, lang) }) { Icon(Icons.Outlined.IosShare, if (Lang.en) "Share as file" else "شارك كملف", tint = Muted, modifier = Modifier.size(18.dp)) }
-                IconButton({ clip.setText(AnnotatedString(code)); copied = true; android.widget.Toast.makeText(cctx, if (Lang.en) "Copied · ${code.lines().size} lines" else "انسخ · ${code.lines().size} سطر", android.widget.Toast.LENGTH_SHORT).show() }) { Icon(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, tr(R.string.s_eb32f766), tint = Muted, modifier = Modifier.size(18.dp)) } }
+                IconButton({ shareCode(cctx, code, lang) }) { Icon(Icons.Outlined.IosShare, Loc.pick("شارك كملف", "Share as file"), tint = Muted, modifier = Modifier.size(18.dp)) }
+                IconButton({ clip.setText(AnnotatedString(code)); copied = true; android.widget.Toast.makeText(cctx, Loc.pick("انسخ · ${code.lines().size} سطر", "Copied · ${code.lines().size} lines"), android.widget.Toast.LENGTH_SHORT).show() }) { Icon(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, tr(R.string.s_eb32f766), tint = Muted, modifier = Modifier.size(18.dp)) } }
             NajeDivider()
             val scroll = rememberScrollState()
             val edge = Raised

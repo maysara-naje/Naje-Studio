@@ -53,7 +53,7 @@ import coil.compose.AsyncImage
  * the chat host owns the real API calls (see AssistantResultCards.kt).
  */
 
-private fun rc(ar: String, en: String): String = if (Lang.en) en else ar
+private fun rc(ar: String, en: String): String = Loc.pick(ar, en)
 
 /** Gold used only for the selected publish-domain option. */
 private val ResultCardGold = Color(0xFFC9A227)
@@ -66,7 +66,7 @@ fun AssistantResultCards(
 ) {
     if (cards.isEmpty()) return
     CompositionLocalProvider(
-        LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl,
+        LocalLayoutDirection provides Lang.layoutDirection,
     ) {
         Column(
             modifier = modifier.fillMaxWidth().widthIn(max = 360.dp),

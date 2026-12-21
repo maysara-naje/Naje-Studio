@@ -87,7 +87,7 @@ object StudioPrefill {
 }
 
 private fun rStr(resId: Int, ar: String, en: String): String =
-    tr(resId).ifBlank { if (Lang.en) en else ar }
+    tr(resId).ifBlank { Loc.pick(ar, en) }
 
 @Composable
 fun NajeRouteCards(
@@ -179,7 +179,7 @@ private fun RouteStudioCard(
         disabledElevation = 0.dp,
     )
     CompositionLocalProvider(
-        LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl,
+        LocalLayoutDirection provides Lang.layoutDirection,
     ) {
         Column(
             Modifier
@@ -257,21 +257,21 @@ fun NajeRouteParamsChip(
     onRegenerate: (NajeRoute, String, JSONArray?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val label = info.route.paramsChipText(Lang.en) ?: return
+    val label = info.route.paramsChipText(!Lang.rtl) ?: return
     val editable = info.route.canEditParams() && info.prompt.isNotBlank()
     var openSheet by remember(info.route.turnId, label) { mutableStateOf(false) }
     val shape = RoundedCornerShape(10.dp)
     val a11y = if (editable) {
         tr(R.string.route_params_a11y_edit, label).ifBlank {
-            if (Lang.en) "Generation settings: $label. Tap to change" else "إعدادات التوليد: $label. اضغط للتغيير"
+            Loc.pick("إعدادات التوليد: $label. اضغط للتغيير", "Generation settings: $label. Tap to change")
         }
     } else {
         tr(R.string.route_params_a11y_readonly, label).ifBlank {
-            if (Lang.en) "Generation settings: $label" else "إعدادات التوليد: $label"
+            Loc.pick("إعدادات التوليد: $label", "Generation settings: $label")
         }
     }
     CompositionLocalProvider(
-        LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl,
+        LocalLayoutDirection provides Lang.layoutDirection,
     ) {
         Row(
             modifier = modifier
@@ -325,7 +325,7 @@ fun NajeRouteParamsChip(
             dragHandle = { NajeGrabber() },
         ) {
             CompositionLocalProvider(
-                LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl,
+                LocalLayoutDirection provides Lang.layoutDirection,
             ) {
                 Column(
                     Modifier
@@ -386,9 +386,9 @@ fun NajeRouteParamsChip(
 
 @Composable
 internal fun NajeRouteCardsArabicDarkPreview() {
-    val prevLang = Lang.en
+    val prevLang = !Lang.rtl
     val prevBuild = Caps.build
-    Lang.en = false
+    !Lang.rtl = false
     Caps.build = true
     MaterialTheme(colorScheme = DarkC) {
         Column(
@@ -418,15 +418,15 @@ internal fun NajeRouteCardsArabicDarkPreview() {
             )
         }
     }
-    Lang.en = prevLang
+    !Lang.rtl = prevLang
     Caps.build = prevBuild
 }
 
 @Composable
 internal fun NajeRouteCardsEnglishLightPreview() {
-    val prevLang = Lang.en
+    val prevLang = !Lang.rtl
     val prevBuild = Caps.build
-    Lang.en = true
+    !Lang.rtl = true
     Caps.build = true
     MaterialTheme(colorScheme = LightC) {
         Column(
@@ -457,6 +457,6 @@ internal fun NajeRouteCardsEnglishLightPreview() {
             )
         }
     }
-    Lang.en = prevLang
+    !Lang.rtl = prevLang
     Caps.build = prevBuild
 }

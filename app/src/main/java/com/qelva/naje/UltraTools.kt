@@ -43,7 +43,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 
 /** Naje Imagine Ultra tools (owner t1450u), same actions as the website panel: POST /api/image/ultra. */
-private fun Lx(ar: String, en: String) = if (Lang.en) en else ar
+private fun Lx(ar: String, en: String) = Loc.pick(ar, en)
 
 private data class UltraAct(val id: String, val ar: String, val en: String, val needsImage: Boolean, val needsPrompt: Boolean, val sizes: List<String>)
 private val ULTRA_ACTS = listOf(
@@ -185,7 +185,7 @@ fun UltraToolsPanel(aspect: String, onClose: () -> Unit) {
                 row.forEach { a ->
                     val sel = a.id == act.id
                     Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(chip(sel)).border(1.dp, Color(0x33888888), RoundedCornerShape(10.dp)).clickable { act = a }.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                        Text(if (Lang.en) a.en else a.ar, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (sel) Color.White else Color.Unspecified)
+                        Text(Loc.pick(a.ar, a.en), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (sel) Color.White else Color.Unspecified)
                     }
                 }
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }

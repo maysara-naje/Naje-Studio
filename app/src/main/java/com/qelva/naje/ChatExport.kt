@@ -53,21 +53,21 @@ object ChatExport {
         .trim()
 
     fun markdown(msgs: List<Msg>, title: String): String = buildString {
-        append("# ").append(title.ifBlank { if (Lang.en) "Chat" else "محادثة" }).append("\n\n")
+        append("# ").append(title.ifBlank { Loc.pick("محادثة", "Chat") }).append("\n\n")
         envelope(msgs).forEach { m ->
-            append("**").append(if (m.role == "user") (if (Lang.en) "You" else "أنت") else "Naje").append("**\n\n")
+            append("**").append(if (m.role == "user") (Loc.pick("أنت", "You")) else "Naje").append("**\n\n")
             val body = clean(m.text)
             if (body.isNotBlank()) { append(body); append("\n\n") }
-            m.media.forEach { u -> append("- ").append(if (isImage(u)) "![" else "[").append(if (Lang.en) "attachment" else "مرفق").append("](").append(u).append(")\n") }
+            m.media.forEach { u -> append("- ").append(if (isImage(u)) "![" else "[").append(Loc.pick("مرفق", "attachment")).append("](").append(u).append(")\n") }
             if (m.media.isNotEmpty()) append("\n")
         }
     }.trimEnd() + "\n"
 
     fun plain(msgs: List<Msg>, title: String): String = buildString {
-        append(title.ifBlank { if (Lang.en) "Chat" else "محادثة" }).append("\n")
+        append(title.ifBlank { Loc.pick("محادثة", "Chat") }).append("\n")
         append("─".repeat(24)).append("\n\n")
         envelope(msgs).forEach { m ->
-            append(if (m.role == "user") (if (Lang.en) "You:" else "أنت:") else "Naje:").append("\n")
+            append(if (m.role == "user") (Loc.pick("أنت:", "You:")) else "Naje:").append("\n")
             val body = clean(m.text)
             if (body.isNotBlank()) { append(body); append("\n") }
             m.media.forEach { append("• ").append(it).append("\n") }
@@ -93,7 +93,7 @@ object ChatExport {
     }
 
     fun export(ctx: Context, req: Request, msgs: List<Msg>, format: Format) {
-        val title = req.title.ifBlank { if (Lang.en) "Chat" else "محادثة" }
+        val title = req.title.ifBlank { Loc.pick("محادثة", "Chat") }
         if (format == Format.PDF) { exportChatPdf(ctx, envelope(msgs), title); return }
         val body = if (format == Format.MARKDOWN) markdown(msgs, title) else plain(msgs, title)
         val ext = if (format == Format.MARKDOWN) "md" else "txt"
@@ -110,9 +110,9 @@ object ChatExport {
             val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
             val i = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, u)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            ctx.startActivity(Intent.createChooser(i, if (Lang.en) "Share chat" else "مشاركة المحادثة"))
+            ctx.startActivity(Intent.createChooser(i, Loc.pick("مشاركة المحادثة", "Share chat")))
         }.onFailure {
-            android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't prepare the file." else "ما قدرنا نجهّز الملف.", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(ctx, Loc.pick("ما قدرنا نجهّز الملف.", "Couldn't prepare the file."), android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 }
@@ -130,12 +130,12 @@ object ChatExport {
         containerColor = Bar,
     ) {
         Column(Modifier.navigationBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
-            Text(if (Lang.en) "Export chat" else "تصدير المحادثة", Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            Text(Loc.pick("تصدير المحادثة", "Export chat"), Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
                 color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             listOf(
-                Triple(ChatExport.Format.MARKDOWN, Icons.Outlined.Description, if (Lang.en) "Markdown (.md)" else "Markdown (‎.md‎)"),
-                Triple(ChatExport.Format.TEXT, Icons.Outlined.TextSnippet, if (Lang.en) "Plain text (.txt)" else "نص عادي (‎.txt‎)"),
-                Triple(ChatExport.Format.PDF, Icons.Outlined.PictureAsPdf, if (Lang.en) "PDF" else "PDF"),
+                Triple(ChatExport.Format.MARKDOWN, Icons.Outlined.Description, Loc.pick("Markdown (‎.md‎)", "Markdown (.md)")),
+                Triple(ChatExport.Format.TEXT, Icons.Outlined.TextSnippet, Loc.pick("نص عادي (‎.txt‎)", "Plain text (.txt)")),
+                Triple(ChatExport.Format.PDF, Icons.Outlined.PictureAsPdf, Loc.pick("PDF", "PDF")),
             ).forEach { (fmt, icon, label) ->
                 ExportRow(icon, label, enabled = !ChatExport.busy) {
                     ChatExport.pending = null
@@ -143,7 +143,7 @@ object ChatExport {
                     ChatExport.busy = true
                     scope.launch {
                         val msgs = runCatching { ChatExport.messagesFor(ctx, req.chatId) }.getOrDefault(emptyList())
-                        if (msgs.isEmpty()) android.widget.Toast.makeText(ctx, if (Lang.en) "Nothing to export yet." else "ما في محتوى للتصدير بعد.", android.widget.Toast.LENGTH_SHORT).show()
+                        if (msgs.isEmpty()) android.widget.Toast.makeText(ctx, Loc.pick("ما في محتوى للتصدير بعد.", "Nothing to export yet."), android.widget.Toast.LENGTH_SHORT).show()
                         else runCatching { ChatExport.export(ctx, req, msgs, fmt) }
                         ChatExport.busy = false
                     }
@@ -151,7 +151,7 @@ object ChatExport {
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Icon(Icons.Outlined.IosShare, null, Modifier.padding(end = 8.dp, top = 2.dp), tint = Muted)
-                Text(if (Lang.en) "Files open in the system share sheet and keep the Arabic order." else "الملف بيفتح بشاشة المشاركة وبيحافظ على ترتيب العربي.",
+                Text(Loc.pick("الملف بيفتح بشاشة المشاركة وبيحافظ على ترتيب العربي.", "Files open in the system share sheet and keep the Arabic order."),
                     color = Muted, fontSize = 12.sp, lineHeight = 17.sp)
             }
         }
@@ -170,7 +170,7 @@ object ChatExport {
 
 /** «تصدير» row for the chat actions sheet. */
 @Composable fun ChatExportActionRow(chatId: String?, title: String, close: () -> Unit) {
-    ChatMenuExtraRow(Icons.Outlined.IosShare, if (Lang.en) "Export" else "تصدير") {
+    ChatMenuExtraRow(Icons.Outlined.IosShare, Loc.pick("تصدير", "Export")) {
         ChatExport.pending = ChatExport.Request(chatId, title)
         close()
     }

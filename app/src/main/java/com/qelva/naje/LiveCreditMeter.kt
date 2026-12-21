@@ -63,10 +63,10 @@ internal fun liveIsInsufficientEndingFrame(j: JSONObject): Boolean =
 
 /** Inline one-time low-credit notice for both voice-call screens (AR/EN, Locale.US digits). */
 internal fun liveLowBalanceNoticeText(secondsLeft: Int?, en: Boolean): String {
-    val base = if (en) "Your credit is almost out" else "رصيدك قارب على النفاد"
+    val base = Loc.pick("رصيدك قارب على النفاد", "Your credit is almost out")
     if (secondsLeft == null || secondsLeft < 0) return base
     val sec = String.format(Locale.US, "%d", secondsLeft)
-    return if (en) "$base · ≈ ${sec}s left" else "$base · ≈ $sec ث"
+    return Loc.pick("$base · ≈ $sec ث", "$base · ≈ ${sec}s left")
 }
 
 /** Credit state tracked across turns inside [NajeLiveCallOverlay]. */

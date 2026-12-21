@@ -137,7 +137,7 @@ enum class NajeAvatarShape(val id: Int, val ar: String, val en: String) {
     CLOUD(7, "غيمة", "Cloud"),
     DROP(8, "قطرة", "Drop");
 
-    val title: String get() = if (Lang.en) en else ar
+    val title: String get() = Loc.pick(ar, en)
 
     companion object {
         fun of(id: Int) = values().firstOrNull { it.id == id } ?: CIRCLE
@@ -162,7 +162,7 @@ enum class NajeAvatarFace(val id: Int, val ar: String, val en: String) {
     UNIMPRESSED(15, "مش متأثر", "Unimpressed"),
     SLEEPY(16, "نعسان", "Sleepy");
 
-    val title: String get() = if (Lang.en) en else ar
+    val title: String get() = Loc.pick(ar, en)
 
     companion object {
         fun of(id: Int) = values().firstOrNull { it.id == id } ?: NEUTRAL
@@ -179,7 +179,7 @@ data class NajeAvatarColor(
     val edgeLight: Long,
     val edgeDark: Long,
 ) {
-    val title: String get() = if (Lang.en) en else ar
+    val title: String get() = Loc.pick(ar, en)
     fun body(darkTheme: Boolean): Long = if (darkTheme) dark else light
     fun edge(darkTheme: Boolean): Long = if (darkTheme) edgeDark else edgeLight
     fun hex(darkTheme: Boolean): String = hexOf(body(darkTheme))
@@ -244,7 +244,7 @@ enum class NajeMotion(val id: Int, val ar: String, val en: String) {
     WOBBLE(12, "ترنّح", "Wobble"),
     LOOK(13, "تلفّت", "Look");
 
-    val title: String get() = if (Lang.en) en else ar
+    val title: String get() = Loc.pick(ar, en)
 }
 
 enum class NajeAvatarStatus(val id: Int) {
@@ -256,11 +256,11 @@ enum class NajeAvatarStatus(val id: Int) {
 
     val title: String
         get() = when (this) {
-            IDLE -> if (Lang.en) "Idle" else "خامل"
-            THINKING -> if (Lang.en) "Thinking" else "يفكّر"
-            WORKING -> if (Lang.en) "Working" else "يشتغل"
-            DONE -> if (Lang.en) "Done" else "خلص"
-            ERROR -> if (Lang.en) "Error" else "خطأ"
+            IDLE -> Loc.pick("خامل", "Idle")
+            THINKING -> Loc.pick("يفكّر", "Thinking")
+            WORKING -> Loc.pick("يشتغل", "Working")
+            DONE -> Loc.pick("خلص", "Done")
+            ERROR -> Loc.pick("خطأ", "Error")
         }
 
     /** Status owns the face while a bot is doing something. */
@@ -1039,7 +1039,7 @@ object NajeAvatarExport {
             clipData = ClipData.newRawUri("", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val chooser = Intent.createChooser(send, if (Lang.en) "Share avatar" else "مشاركة الأفاتار").apply {
+        val chooser = Intent.createChooser(send, Loc.pick("مشاركة الأفاتار", "Share avatar")).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             if (ctx !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -1141,9 +1141,9 @@ fun NajeAvatarStudio(
     var status by remember { mutableStateOf<NajeAvatarStatus?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
     val tabs = listOf(
-        if (Lang.en) "Shape" else "شكل",
-        if (Lang.en) "Face" else "وجه",
-        if (Lang.en) "Colour" else "لون",
+        Loc.pick("شكل", "Shape"),
+        Loc.pick("وجه", "Face"),
+        Loc.pick("لون", "Colour"),
     )
 
     // One export at a time: rapid taps must not write the same file twice or open stacked choosers.
@@ -1157,7 +1157,7 @@ fun NajeAvatarStudio(
             try {
                 runCatching {
                     if (kind == 0) NajeAvatarExport.sharePng(ctx, spec, dark) else NajeAvatarExport.shareSvg(ctx, spec, dark)
-                }.onFailure { toast = if (Lang.en) "Could not export the avatar" else "ما قدرنا نصدّر الأفاتار" }
+                }.onFailure { toast = Loc.pick("ما قدرنا نصدّر الأفاتار", "Could not export the avatar") }
             } finally {
                 exporting = false
             }
@@ -1187,7 +1187,7 @@ fun NajeAvatarStudio(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (Lang.en) "Your assistant's look" else "شكل مساعدك",
+                    Loc.pick("شكل مساعدك", "Your assistant's look"),
                     color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                 )
                 Text(
@@ -1195,7 +1195,7 @@ fun NajeAvatarStudio(
                     color = W.muted, fontSize = 11.sp, fontFamily = FontFamily.Monospace,
                 )
             }
-            NajeStudioChip(if (Lang.en) "Surprise me" else "فاجئني", false) {
+            NajeStudioChip(Loc.pick("فاجئني", "Surprise me"), false) {
                 val next = NajeAvatarSpec.random()
                 onChange(next)
                 status = null
@@ -1228,7 +1228,7 @@ fun NajeAvatarStudio(
         }
 
         Text(
-            if (Lang.en) "Status" else "الحالة",
+            Loc.pick("الحالة", "Status"),
             color = W.muted, fontSize = 11.sp, letterSpacing = 1.2.sp,
             modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
         )
@@ -1242,7 +1242,7 @@ fun NajeAvatarStudio(
         }
 
         Text(
-            if (Lang.en) "Animation" else "حركة",
+            Loc.pick("حركة", "Animation"),
             color = W.muted, fontSize = 11.sp, letterSpacing = 1.2.sp,
             modifier = Modifier.padding(top = 12.dp, bottom = 6.dp),
         )
@@ -1261,7 +1261,7 @@ fun NajeAvatarStudio(
                     .clickable(enabled = !exporting) { export(0) }.padding(vertical = 11.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(if (Lang.en) "PNG 512" else "PNG ٥١٢", color = W.inverse, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text(Loc.pick("PNG ٥١٢", "PNG 512"), color = W.inverse, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             }
             Box(
                 Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(W.canvas)
@@ -1273,7 +1273,7 @@ fun NajeAvatarStudio(
             }
         }
         Text(
-            toast ?: if (Lang.en) "Transparent, ready to share." else "شفاف وجاهز للمشاركة.",
+            toast ?: Loc.pick("شفاف وجاهز للمشاركة.", "Transparent, ready to share."),
             color = if (toast == null) W.muted else W.rose,
             fontSize = 11.sp,
             modifier = Modifier.padding(top = 6.dp),

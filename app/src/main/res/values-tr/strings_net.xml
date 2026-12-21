@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ct_slow">Her zamankinden uzun sürüyor</string>
+    <string name="ct_stalled">90 saniye içinde yanıt gelmedi. Lütfen tekrar dene.</string>
+    <string name="ct_stopped">Yanıt durdu.</string>
+    <string name="ct_retry_btn">Tekrar dene</string>
+    <string name="ct_net_timeout">Sunucunun yanıt vermesi çok uzun sürdü. Lütfen tekrar dene.</string>
+    <string name="ct_net_error">Bağlanılamadı. İnternetini kontrol edip tekrar dene.</string>
+    <string name="ct_sse_stalled">Beklerken bağlantı koptu. Tekrar denemeden önce sonuç kontrol ediliyor.</string>
+</resources>

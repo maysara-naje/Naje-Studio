@@ -94,9 +94,9 @@ object VersionCheck {
     if (forced) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text(if (Lang.en) "Update required" else "لازم تحدّث ناجي", color = Ink) },
-            text = { Text(if (Lang.en) "This version is no longer supported. Update to keep your chats and work running." else "هالنسخة ما بقت مدعومة. حدّث التطبيق ليكمل شغلك ومحادثاتك.", color = Ink, lineHeight = 20.sp) },
-            confirmButton = { TextButton({ VersionCheck.openStore(ctx) }) { Text(if (Lang.en) "Update" else "حدّث", fontWeight = FontWeight.SemiBold) } },
+            title = { Text(Loc.pick("لازم تحدّث ناجي", "Update required"), color = Ink) },
+            text = { Text(Loc.pick("هالنسخة ما بقت مدعومة. حدّث التطبيق ليكمل شغلك ومحادثاتك.", "This version is no longer supported. Update to keep your chats and work running."), color = Ink, lineHeight = 20.sp) },
+            confirmButton = { TextButton({ VersionCheck.openStore(ctx) }) { Text(Loc.pick("حدّث", "Update"), fontWeight = FontWeight.SemiBold) } },
             containerColor = Tile,
         )
         return
@@ -108,12 +108,12 @@ object VersionCheck {
     ) {
         Icon(Icons.Outlined.SystemUpdate, null, Modifier.size(16.dp), tint = Ink)
         Text(
-            if (Lang.en) "A new update is available" else "في تحديث جديد",
+            Loc.pick("في تحديث جديد", "A new update is available"),
             Modifier.weight(1f).padding(horizontal = 8.dp), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
         )
-        TextButton({ VersionCheck.openStore(ctx) }) { Text(if (Lang.en) "Update" else "حدّث", color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+        TextButton({ VersionCheck.openStore(ctx) }) { Text(Loc.pick("حدّث", "Update"), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold) }
         IconButton({ dismissed = true; latest?.let { prefs.edit().putString("dismissed", it).apply() } }, Modifier.size(40.dp)) {
-            Icon(Icons.Outlined.Close, if (Lang.en) "Dismiss" else "إغلاق", Modifier.size(16.dp), tint = Muted)
+            Icon(Icons.Outlined.Close, Loc.pick("إغلاق", "Dismiss"), Modifier.size(16.dp), tint = Muted)
         }
     }
 }

@@ -191,12 +191,12 @@ fun Modifier.breathe(): Modifier = composed {
     }
     val ink = Ink; val ver = Color(0xFFE5482D)
     Column(Modifier.fillMaxSize().background(Paper).padding(20.dp)) {
-        Text("Motion frames", color = Ink, style = MaterialTheme.typography.titleMedium)
+        Text(Loc.en("Motion frames"), color = Ink, style = MaterialTheme.typography.titleMedium)
         row("Send → Stop") { sendStopFrame(it, ink) }
         row("Check writes itself") { checkFrame(it, ink) }
         row("Selection pulse (section accent)") { p -> drawRoundRect(ink.copy(alpha = .12f), cornerRadius = CornerRadius(size.height / 2)); pulseFrame(p.coerceIn(.01f, .99f), ver) }
         row("Breathing indicator") { p -> val s = .94f + .06f * p; drawCircle(ink.copy(alpha = .7f + .3f * p), size.minDimension / 2.6f * s) }
-        Text("Fill on select", color = Muted, fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp), modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+        Text(Loc.en("Fill on select"), color = Muted, fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp), modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
         Row(Modifier.fillMaxWidth().tile(16.dp).padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             fr.forEach { p -> Box(Modifier.size(52.dp).field(14.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.Folder, null, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - p }, tint = ink)

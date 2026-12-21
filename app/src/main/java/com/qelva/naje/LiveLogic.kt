@@ -129,9 +129,9 @@ internal fun liveCallCreditLine(
     val safeRem = remaining?.takeIf { it.isFinite() }?.coerceAtLeast(0.0)
     if (safeRem != null) {
         val remStr = String.format(Locale.US, "%.2f", safeRem)
-        return if (en) "Used $usedStr · Left $remStr pts" else "المستهلك $usedStr · المتبقي $remStr نقطة"
+        return Loc.pick("المستهلك $usedStr · المتبقي $remStr نقطة", "Used $usedStr · Left $remStr pts")
     }
-    return if (en) "Used $usedStr pts" else "المستهلك $usedStr نقطة"
+    return Loc.pick("المستهلك $usedStr نقطة", "Used $usedStr pts")
 }
 
 /**

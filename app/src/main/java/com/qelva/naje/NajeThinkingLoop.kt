@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun NajeThinkingLoop(size: Dp, modifier: Modifier = Modifier, stillOverride: Boolean = false) {
     val still = stillOverride || LocalStill.current || reducedMotion() || !MotionClock.foreground
-    val description = if (Lang.en) "Naje is thinking" else "ناجي يفكّر"
+    val description = Loc.pick("ناجي يفكّر", "Naje is thinking")
     Box(modifier.size(size).clip(RoundedCornerShape(20)).background(Color.Black)
         .semantics { contentDescription = description }) {
         if (!still && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

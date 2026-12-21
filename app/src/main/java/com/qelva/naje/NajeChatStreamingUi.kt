@@ -303,7 +303,7 @@ fun NajeThinkingShimmerText(
  */
 @Composable
 fun NajeThinkingBadge(
-    label: String = if (Lang.en) "Thinking" else "عم يفكّر",
+    label: String = Loc.pick("عم يفكّر", "Thinking"),
     subLabel: String? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -475,7 +475,7 @@ fun parseThoughtTimeline(
             if (matchedFile != null) {
                 addNode(
                     kind = TimelineNodeKind.FILE,
-                    text = "Creating $matchedFile",
+                    text = Loc.en("Creating $matchedFile"),
                     fileName = matchedFile,
                 )
             }
@@ -495,7 +495,7 @@ fun parseThoughtTimeline(
         }
         addNode(
             kind = TimelineNodeKind.FILE,
-            text = "Creating $fileLabel",
+            text = Loc.en("Creating $fileLabel"),
             fileName = fileLabel,
         )
     }
@@ -526,7 +526,7 @@ fun NajeReasoningIndicator(
 ) {
     val ctx = LocalContext.current
     val dark = IsDark
-    val en = Lang.en
+    val en = !Lang.rtl
     val isRtl = !en || LocalLayoutDirection.current == LayoutDirection.Rtl
     val still = LocalStill.current || reducedMotion()
 
@@ -567,9 +567,9 @@ fun NajeReasoningIndicator(
             }
         }
         when {
-            isDone -> if (en) "View thinking summary." else "عرض ملخص التفكير والخطوات."
-            chatType == "ui" -> if (en) "Architecting interactive interface." else "عم يبني ويهندس عناصر الواجهة التفاعلية."
-            else -> if (en) "Thinking" else "عم يفكّر"
+            isDone -> Loc.pick("عرض ملخص التفكير والخطوات.", "View thinking summary.")
+            chatType == "ui" -> Loc.pick("عم يبني ويهندس عناصر الواجهة التفاعلية.", "Architecting interactive interface.")
+            else -> Loc.pick("عم يفكّر", "Thinking")
         }
     }
 
@@ -638,7 +638,7 @@ fun NajeReasoningIndicator(
                 .padding(horizontal = 4.dp, vertical = 4.dp)
                 .semantics {
                     role = Role.Button
-                    contentDescription = if (en) "Click to view full thinking summary" else "اضغط لعرض ملخص التفكير الكامل"
+                    contentDescription = Loc.pick("اضغط لعرض ملخص التفكير الكامل", "Click to view full thinking summary")
                 },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -733,7 +733,7 @@ fun NajeReasoningIndicator(
                             .clickable { sheetOpen = false }
                             .semantics {
                                 role = Role.Button
-                                contentDescription = if (en) "Close summary" else "إغلاق الملخص"
+                                contentDescription = Loc.pick("إغلاق الملخص", "Close summary")
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -746,7 +746,7 @@ fun NajeReasoningIndicator(
                     }
 
                     Text(
-                        text = if (en) "Summary" else "ملخص التفكير",
+                        text = Loc.pick("ملخص التفكير", "Summary"),
                         color = headingCol,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
@@ -972,10 +972,10 @@ fun NajeReasoningIndicator(
                             )
                             Text(
                                 text = if (!isDone) {
-                                    if (en) "Naje is thinking..." else "ناجي عم يفكّر هلق..."
+                                    Loc.pick("ناجي عم يفكّر هلق...", "Naje is thinking...")
                                 } else {
                                     val count = timelineNodes.size.coerceAtLeast(1)
-                                    if (en) "$count steps completed" else "$count خطوات مكتملة"
+                                    Loc.pick("$count خطوات مكتملة", "$count steps completed")
                                 },
                                 color = if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA),
                                 fontSize = 12.sp,
@@ -1052,12 +1052,12 @@ fun parseAndCategorizeError(ctx: Context, rawError: String): FormattedError {
     // Finding 4: never surface the raw server/gateway string (may name vendors or leak HTML).
     val errStr = brand(rawError.ifBlank { "Unknown error" })
     val lower = errStr.lowercase(Locale.ROOT)
-    val en = Lang.en
+    val en = !Lang.rtl
 
     fun build(kind: String, icon: String, fallbackTitleAr: String, fallbackTitleEn: String, fallbackIntroAr: String, fallbackIntroEn: String): FormattedError {
-        val title = WebData.t(ctx, "chatui.err.$kind.title", if (en) fallbackTitleEn else fallbackTitleAr)
-        val intro = WebData.t(ctx, "chatui.err.$kind.intro", if (en) fallbackIntroEn else fallbackIntroAr)
-        val explanation = WebData.t(ctx, "chatui.err.$kind.explanation", if (en) "Please try again shortly." else "جرّب تعيد المحاولة بعد شوي.")
+        val title = WebData.t(ctx, "chatui.err.$kind.title", Loc.pick(fallbackTitleAr, fallbackTitleEn))
+        val intro = WebData.t(ctx, "chatui.err.$kind.intro", Loc.pick(fallbackIntroAr, fallbackIntroEn))
+        val explanation = WebData.t(ctx, "chatui.err.$kind.explanation", Loc.pick("جرّب تعيد المحاولة بعد شوي.", "Please try again shortly."))
         val sols = listOf(
             WebData.t(ctx, "chatui.err.$kind.s1", ""),
             WebData.t(ctx, "chatui.err.$kind.s2", ""),
@@ -1096,10 +1096,10 @@ fun parseAndCategorizeError(ctx: Context, rawError: String): FormattedError {
         listOf("capability_unknown", "profile_unavailable", "skill_revoked", "skill_unknown", "cost_approval_required", "validation_failed", "القدرة غير متاحة", "تأكيد وموافقة المستخدم").any { it in lower } ->
             FormattedError(
                 kind = "capability",
-                title = if (en) "Capability & package limits" else "حدود تشغيل القدرات والحزم التخصصية",
+                title = Loc.pick("حدود تشغيل القدرات والحزم التخصصية", "Capability & package limits"),
                 emoji = errorEmojiGlyph("shield"),
                 icon = "shield",
-                intro = if (en) "This tool was paused or blocked by safety policies or resource limits." else "توقّف تشغيل الأداة بسبب سياسات الأمان أو قيود الموارد.",
+                intro = Loc.pick("توقّف تشغيل الأداة بسبب سياسات الأمان أو قيود الموارد.", "This tool was paused or blocked by safety policies or resource limits."),
                 explanation = if (errStr.length > 200) errStr.take(200) + "..." else errStr,
                 solutions = if (en) listOf(
                     "Check that the capability package is enabled.",
@@ -1147,11 +1147,11 @@ fun NajeProgressLine(
 ) {
     val ctx = LocalContext.current
     val dark = IsDark
-    val en = Lang.en
+    val en = !Lang.rtl
     val still = LocalStill.current || reducedMotion()
 
     fun trKey(key: String, arFallback: String, enFallback: String): String =
-        WebData.t(ctx, key, if (en) enFallback else arFallback)
+        WebData.t(ctx, key, Loc.pick(arFallback, enFallback))
 
     var progress by remember(jobId) { mutableFloatStateOf(progressOverride ?: 0f) }
     var label by remember(jobId) {
@@ -1893,7 +1893,7 @@ suspend fun readNajeSse(
     onEvent: suspend (JSONObject) -> Unit,
     onRawFallback: (suspend (String) -> Unit)? = null,
 ) {
-    val body = res.body ?: throw ApiError(if (Lang.en) "No response from server." else "ما في رد من الخادم.")
+    val body = res.body ?: throw ApiError(Loc.pick("ما في رد من الخادم.", "No response from server."))
     readNajeSse(body.source(), onEvent, onRawFallback)
 }
 
@@ -1961,7 +1961,7 @@ suspend fun askNaje(
     opts: AskNajeOptions = AskNajeOptions(),
 ): String = withContext(Dispatchers.IO) {
     val token = fetchFirebaseIdToken(force = false)
-        ?: throw ApiError(if (Lang.en) "Sign in required" else "يلزم تسجيل الدخول", 401)
+        ?: throw ApiError(Loc.pick("يلزم تسجيل الدخول", "Sign in required"), 401)
     ensureActive()
 
     val filesArr = JSONArray().apply {
@@ -2031,7 +2031,7 @@ suspend fun askNaje(
                         // Findings 2/4: null-safe error read, scrubbed + humanized before surfacing.
                         // The raw-body fallback is branded too: gateway HTML may name vendors.
                         val errMsg = parsed?.optNonBlankString("error")?.let { brand(it) }
-                            ?: brand(raw.take(180)).ifBlank { if (Lang.en) "Couldn't reach Naje" else "تعذر التواصل مع ناجي" }
+                            ?: brand(raw.take(180)).ifBlank { Loc.pick("تعذر التواصل مع ناجي", "Couldn't reach Naje") }
                         throw ApiError(humanError(Exception(errMsg)), r.code)
                     }
                     val ctype = r.header("Content-Type").orEmpty()
@@ -2054,7 +2054,7 @@ suspend fun askNaje(
     try {
         invoke(token)
     } catch (err: Throwable) {
-        if (isAbortError(err)) throw CancellationException(if (Lang.en) "Stopped" else "تم الإيقاف")
+        if (isAbortError(err)) throw CancellationException(Loc.pick("تم الإيقاف", "Stopped"))
         if ((err as? ApiError)?.code == 401 && Backend.auth?.currentUser != null) {
             val fresh = fetchFirebaseIdToken(force = true)
             if (!fresh.isNullOrBlank()) return@withContext invoke(fresh)
@@ -2064,7 +2064,7 @@ suspend fun askNaje(
             try {
                 return@withContext invoke(token)
             } catch (retryErr: Throwable) {
-                if (isAbortError(retryErr)) throw CancellationException(if (Lang.en) "Stopped" else "تم الإيقاف")
+                if (isAbortError(retryErr)) throw CancellationException(Loc.pick("تم الإيقاف", "Stopped"))
                 throw retryErr
             }
         }
@@ -2157,7 +2157,7 @@ suspend fun streamNajeSse(
                     }.coerceIn(1, 30)
                     if (r.code == 429 && errCode == "in_flight") {
                         throw ApiError(
-                            if (Lang.en) "Still finishing the last request…" else "لسا بنخلّص الطلب السابق…",
+                            Loc.pick("لسا بنخلّص الطلب السابق…", "Still finishing the last request…"),
                             429,
                             "in_flight",
                             retryAfter,

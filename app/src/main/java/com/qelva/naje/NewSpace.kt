@@ -46,7 +46,7 @@ private val SPACE_TYPES get() = listOf(
     SpaceType("document", L("تحليل المستندات", "Documents"), L("ارفع ملف واسأل عنه، أو لخّصه", "Upload a file, ask about it or summarise it"), Icons.Outlined.Description, Color(0xFF52525B), Color(0xFFF4F4F5), Color(0xFF222222)),
 )
 
-private fun L(ar: String, en: String) = if (Lang.en) en else ar
+private fun L(ar: String, en: String) = Loc.pick(ar, en)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable fun NewSpaceSheet(onPick: (String) -> Unit, dismiss: () -> Unit) {
@@ -73,7 +73,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
                         Text(t.title, color = W.ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         Text(t.sub, color = W.muted, fontSize = 12.sp, maxLines = 2, lineHeight = 17.sp)
                     }
-                    Icon(if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = W.muted)
+                    Icon(if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = W.muted)
                 }
             }
         }

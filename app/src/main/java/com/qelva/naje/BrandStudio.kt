@@ -76,9 +76,9 @@ object BrandAccess {
 }
 
 private val BRAND_KINDS get() = listOf(
-    (if (Lang.en) "Logo" else "شعار") to "logo",
-    (if (Lang.en) "Ad" else "إعلان") to "ad",
-    (if (Lang.en) "Full identity" else "هوية كاملة") to "kit",
+    (Loc.pick("شعار", "Logo")) to "logo",
+    (Loc.pick("إعلان", "Ad")) to "ad",
+    (Loc.pick("هوية كاملة", "Full identity")) to "kit",
 )
 
 private fun brandImageModel(quote: JSONObject?) =
@@ -86,7 +86,7 @@ private fun brandImageModel(quote: JSONObject?) =
 
 private fun pts(v: Double): String {
     val s = if (v % 1.0 == 0.0) v.toLong().toString() else String.format(java.util.Locale.US, "%.1f", v)
-    return if (Lang.en) s else s.map { if (it in '0'..'9') ('٠' + (it - '0')) else if (it == '.') '٫' else it }.joinToString("")
+    return if (!Lang.rtl) s else s.map { if (it in '0'..'9') ('٠' + (it - '0')) else if (it == '.') '٫' else it }.joinToString("")
 }
 
 /** Normalised rectangle on the design (0..1), sent as `region` with an edit. */
@@ -99,7 +99,7 @@ private val BRAND_FILE_TYPES = arrayOf("image/png", "image/jpeg", "image/webp", 
 private fun brandMimeOk(m: String) = m in BRAND_FILE_TYPES || m.startsWith("text/")
 private fun JSONArray?.objs(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 
-private fun b(ar: String, en: String) = if (Lang.en) en else ar
+private fun b(ar: String, en: String) = Loc.pick(ar, en)
 
 /** Confirm flow: re-show the estimate whenever the new quote is missing its old baseline or moved up. */
 internal fun brandShouldReshowEstimate(oldMax: Double, newMax: Double): Boolean =
@@ -828,7 +828,7 @@ private object BrandSamples {
         val traitsArr = studio.optJSONArray("traits")
         if (traitsArr != null && traitsArr.length() > 0) {
             val tList = (0 until traitsArr.length()).mapNotNull { traitsArr.optString(it).takeIf { s -> s.isNotBlank() } }
-            if (tList.isNotEmpty()) lines.add(b("السمات: ", "Traits: ") + tList.joinToString(if (Lang.en) ", " else "، "))
+            if (tList.isNotEmpty()) lines.add(b("السمات: ", "Traits: ") + tList.joinToString(Loc.pick("، ", ", ")))
         }
         studio.optString("other_trait").takeIf { it.isNotBlank() }?.let {
             lines.add(b("سمات إضافية: ", "Additional traits: ") + it)
@@ -1305,7 +1305,7 @@ private class ShowcaseItem(val id: String, val ar: String, val en: String, val n
     onProject: (String) -> Unit,
     onPrompt: (String) -> Unit,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val primary = if (projects.isNotEmpty()) {
         projects.take(12).map { p ->
             val id = p.optString("id").ifBlank { p.hashCode().toString() }
@@ -1318,7 +1318,7 @@ private class ShowcaseItem(val id: String, val ar: String, val en: String, val n
             }
             CompactStudioCard(
                 key = "bp:$id",
-                title = p.optString("brief").trim().ifBlank { if (en) "Untitled" else "بدون اسم" },
+                title = p.optString("brief").trim().ifBlank { Loc.pick("بدون اسم", "Untitled") },
                 status = brandJobStatusLine(p.optString("status"), versionsArr?.length() ?: 0, versionsNum, p.optInt("version", 0), en),
                 imageUrl = p.optString("cover").takeIf { it.isNotBlank() && it != "null" },
                 icon = LuPalette,
@@ -1678,7 +1678,7 @@ private fun sizeLabel(n: Int) = if (n >= 1_000_000) String.format(java.util.Loca
         if (open) {
             lines.forEach { l ->
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    val label = if (Lang.en) l.optString("label_en") else l.optString("label_ar")
+                    val label = Loc.pick(l.optString("label_ar"), l.optString("label_en"))
                     val name = l.optString("name").takeIf { it.isNotBlank() && it != "null" }
                     Text(label, color = W.zinc700, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                     if (name != null) Text(" · $name", Modifier.weight(1f, fill = false), color = W.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

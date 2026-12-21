@@ -27,7 +27,7 @@ import org.json.JSONObject
     Row(Modifier.fillMaxWidth().pressScale(.98f).combinedClickable(onClick = onOpen, onLongClick = { hap.performHapticFeedback(HapticFeedbackType.LongPress); onMenu() })
         .heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) { Text(title, color = Ink, style = MaterialTheme.typography.bodyLarge, maxLines = 1); if (sub.isNotBlank()) Text(sub, color = Muted, fontSize = 13.sp) }
-        if (pinned) Text(if (Lang.en) "Pinned" else "مثبت", color = Muted, fontSize = 12.sp)
+        if (pinned) Text(Loc.pick("مثبت", "Pinned"), color = Muted, fontSize = 12.sp)
     }
 }
 
@@ -44,7 +44,7 @@ import org.json.JSONObject
     fun run(block: suspend () -> Unit) { if (busy) return; busy = true
         scope.launch { val r = runCatching { if (!preview) block() }; busy = false
             if (r.isSuccess) { changed(); dismiss() }
-            else android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't update the chat. Try again." else "ما زبط تعديل المحادثة، جرّب كمان مرة.", android.widget.Toast.LENGTH_SHORT).show() } }
+            else android.widget.Toast.makeText(ctx, Loc.pick("ما زبط تعديل المحادثة، جرّب كمان مرة.", "Couldn't update the chat. Try again."), android.widget.Toast.LENGTH_SHORT).show() } }
     ModalBottomSheet(dismiss, containerColor = Bar) { Column(Modifier.padding(bottom = 24.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium, color = Ink, maxLines = 1, modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp))
         when (mode) {
@@ -52,7 +52,7 @@ import org.json.JSONObject
                 if (!local) ListRow(WebData.t(ctx, if (pinned) "shell.unpinChat" else "shell.pinChat", if (pinned) "Unpin" else "Pin"), "", Icons.Outlined.PushPin, onClick = { run { Backend.fsPatch("chats", id, JSONObject().put("isPinned", !pinned)) } })
                 ListRow(WebData.t(ctx, "shell.renameChat", "Rename"), "", Icons.Outlined.Edit, onClick = { mode = "rename" })
                 val archived = rememberChatArchived(id)
-                ListRow(if (archived) (if (Lang.en) "Unarchive" else "إلغاء الأرشفة") else (if (Lang.en) "Archive" else "أرشفة"), "", if (archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
+                ListRow(if (archived) (Loc.pick("إلغاء الأرشفة", "Unarchive")) else (Loc.pick("أرشفة", "Archive")), "", if (archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
                     onClick = { run { ChatArchive.setArchived(ctx, id, !archived).getOrThrow() } })
                 if (!local) ListRow(WebData.t(ctx, "shell.moveChatProject", "Move to project"), "", Icons.Outlined.DriveFileMove, onClick = { mode = "move"
                     scope.launch { projects = runCatching { Backend.fsQuery("projects", mapOf("ownerId" to (Backend.uid ?: ""))) }.getOrDefault(emptyList()) } })
@@ -155,7 +155,7 @@ object PendingChatDelete {
         this.id = id; this.title = title
         val commit: suspend () -> Unit = {
             val ok = deleteNow(id, "text", ctx).isSuccess
-            if (!ok) ctx?.let { android.widget.Toast.makeText(it, if (Lang.en) "Couldn't delete the chat." else "ما زبط حذف المحادثة.", android.widget.Toast.LENGTH_SHORT).show() }
+            if (!ok) ctx?.let { android.widget.Toast.makeText(it, Loc.pick("ما زبط حذف المحادثة.", "Couldn't delete the chat."), android.widget.Toast.LENGTH_SHORT).show() }
         }
         pending = commit
         job = scope.launch {
@@ -176,7 +176,7 @@ object PendingChatDelete {
 @Composable fun PendingDeleteLine() {
     if (PendingChatDelete.id == null) return
     Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (Lang.en) "Chat deleted" else "انمسحت المحادثة", Modifier.weight(1f), color = Muted, fontSize = 12.sp)
-        Text(if (Lang.en) "Undo" else "تراجع", Modifier.clip(RoundedCornerShape(8.dp)).clickable { PendingChatDelete.undo() }.padding(horizontal = 10.dp, vertical = 8.dp), color = Ink, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+        Text(Loc.pick("انمسحت المحادثة", "Chat deleted"), Modifier.weight(1f), color = Muted, fontSize = 12.sp)
+        Text(Loc.pick("تراجع", "Undo"), Modifier.clip(RoundedCornerShape(8.dp)).clickable { PendingChatDelete.undo() }.padding(horizontal = 10.dp, vertical = 8.dp), color = Ink, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
     }
 }

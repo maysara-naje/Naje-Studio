@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="bill_login">まずサインインしてください。</string>
+  <string name="bill_unavailable">現在 Google Play に接続できませんでした。少ししてから再度お試しください。</string>
+  <string name="bill_no_play">Google Play はこのデバイスまたはアカウントでは利用できません。Play ストアを開き、サインイン済みで最新であることを確認してください。</string>
+  <string name="bill_not_from_play">購入はアプリが Google Play からインストールされている場合のみ動作します。ストアからインストールして再度お試しください。</string>
+  <string name="bill_not_found">このプランはまだ Google Play で有効ではありません。課金されていません。後でもう一度お試しください。</string>
+  <string name="bill_network">接続の問題。インターネットを確認して再度お試しください。</string>
+  <string name="bill_code">購入を開始できませんでした（コード %1$d）。課金されていません。もう一度お試しください。</string>
+  <string name="bill_failed">購入は完了しませんでした。課金されていません。</string>
+  <string name="bill_pending">支払い保留中です。完了するとポイントが届きます。</string>
+  <string name="bill_done">%1$d ポイント追加 ✓</string>
+  <string name="bill_retry">支払いを受け取りました。ポイントの追加を自動で終えています。</string>
+  <string name="bill_no_billing">Google Play はこのアカウントで支払いを受け付けません。通常、Play アカウントの国がアプリ内購入に対応していないか、支払い方法が設定されていません。Play → アカウント → お支払いと定期購入を開き、国と支払い方法を確認してください。</string>
+  <string name="bill_dev_error">このプランには当社側の設定エラーがあります。課金されていません。修正中です。</string>
+  <string name="bill_old_play">Play ストアが古すぎてこの購入ができません。Play ストアを更新して再度お試しください。</string>
+  <string name="bill_play_error">Google Play がエラーを返しました。課金されていません。少ししてから再度お試しください。</string>
+  <string name="bill_detail">Play コード：%1$d</string>
+  <string name="bill_no_sheet">Google Play 支払いシートが開きませんでした。課金されていません。Play ストアを開き、サインイン済みか確認してから再度お試しください。</string>
+  <string name="bill_no_activity">この画面から支払いを開始できませんでした。プランを閉じて再度開き、もう一度お試しください。</string>
+</resources>

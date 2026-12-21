@@ -56,7 +56,7 @@ import org.json.JSONObject
  * `brandSocialPack` / `brandCheck` (brandify) is on; 404 hides the surface.
  */
 
-private fun bs(ar: String, en: String) = if (Lang.en) en else ar
+private fun bs(ar: String, en: String) = Loc.pick(ar, en)
 
 internal data class BrandSocialSlide(
     val index: Int,
@@ -80,7 +80,7 @@ internal data class BrandSocialItem(
     val format: String,
     val slides: List<BrandSocialSlide> = emptyList(),
 ) {
-    val label get() = if (Lang.en && labelEn.isNotBlank()) labelEn else labelAr
+    val label get() = if (!Lang.rtl && labelEn.isNotBlank()) labelEn else labelAr
     val aspect get() = if (width > 0 && height > 0) width.toFloat() / height.toFloat() else null
     val dimension get() = if (width > 0 && height > 0) "$width×$height" else ""
     val previewUrl get() = url.ifBlank { slides.firstOrNull()?.url.orEmpty() }

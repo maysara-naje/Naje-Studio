@@ -77,14 +77,14 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
                     busy = false } } }
 
         NajeDivider(Modifier.padding(vertical = 10.dp))
-        Row2(Icons.Outlined.Psychology, if (Lang.en) "Memory" else "الذاكرة", if (Lang.en) "What Naje keeps across chats. Same list as the website." else "شو بيتذكّر ناجي بين المحادثات. نفس قائمة الموقع.") { form = if (form == "memory") "" else "memory"; msg = null }
+        Row2(Icons.Outlined.Psychology, Loc.pick("الذاكرة", "Memory"), Loc.pick("شو بيتذكّر ناجي بين المحادثات. نفس قائمة الموقع.", "What Naje keeps across chats. Same list as the website.")) { form = if (form == "memory") "" else "memory"; msg = null }
         if (form == "memory") Column(Modifier.padding(bottom = 8.dp)) { ChatMemoryPanel() }
         listOf(
             // DETAILS #153 — notification preferences per type
             Triple("pref_notify_realtime", tr(R.string.pf_push), Icons.Outlined.NotificationsActive),
-            Triple("pref_notify_runs", if (Lang.en) "Runs finished" else "تشغيلات جاهزة", Icons.Outlined.CheckCircle),
-            Triple("pref_notify_balance", if (Lang.en) "Low balance" else "رصيد منخفض", Icons.Outlined.AccountBalanceWallet),
-            Triple("pref_notify_offers", if (Lang.en) "Offers" else "عروض", Icons.Outlined.LocalOffer),
+            Triple("pref_notify_runs", Loc.pick("تشغيلات جاهزة", "Runs finished"), Icons.Outlined.CheckCircle),
+            Triple("pref_notify_balance", Loc.pick("رصيد منخفض", "Low balance"), Icons.Outlined.AccountBalanceWallet),
+            Triple("pref_notify_offers", Loc.pick("عروض", "Offers"), Icons.Outlined.LocalOffer),
             Triple("pref_email_digest", tr(R.string.pf_digest), Icons.Outlined.MarkEmailUnread),
             Triple("pref_auto_backup", tr(R.string.pf_backup), Icons.Outlined.CloudSync)).forEach { (k, l, ic) -> var on by remember { mutableStateOf(prefs.getBoolean(k, k != "pref_email_digest")) }
             Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -98,7 +98,7 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
     }
     // DETAILS #281 — typed confirmation on the final step
     var delConfirm by remember { mutableStateOf("") }
-    val needType = if (Lang.en) "DELETE" else "حذف"
+    val needType = Loc.pick("حذف", "DELETE")
     if (del > 0) AlertDialog({ del = 0; delConfirm = "" },
         title = { Text(if (del == 1) p(ctx, "deleteModalTitle") else p(ctx, "deleteFinalWarn"), fontWeight = FontWeight.Bold) },
         text = { Column {
@@ -106,7 +106,7 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
                 Text(p(ctx, "deleteModalBody")); Text(p(ctx, "deleteModalStrong"), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp)); Text(p(ctx, "deleteModalRest"), color = Muted, modifier = Modifier.padding(top = 8.dp))
             } else {
                 Text(p(ctx, "deleteFinalBody"))
-                Text(if (Lang.en) "Type $needType to confirm" else "اكتب $needType للتأكيد", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+                Text(Loc.pick("اكتب $needType للتأكيد", "Type $needType to confirm"), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
                 OutlinedTextField(delConfirm, { delConfirm = it }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, shape = RoundedCornerShape(12.dp))
             }
         } },

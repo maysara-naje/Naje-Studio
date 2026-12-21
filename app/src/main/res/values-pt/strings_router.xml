@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="route_card_build_title">Naje Build</string>
+  <string name="route_card_build_subtitle">Construa seu site ou aplicativo com prévia ao vivo e publicação</string>
+  <string name="route_card_build_action">Abrir Naje Build</string>
+  <string name="route_card_brand_title">Naje Brand</string>
+  <string name="route_card_brand_subtitle">Logotipo, identidade visual e anúncios</string>
+  <string name="route_card_brand_action">Abrir Naje Brand</string>
+  <string name="route_card_imagine_title">Naje Imagine</string>
+  <string name="route_card_imagine_subtitle">Criar e editar imagens em alta resolução</string>
+  <string name="route_card_video_title">Naje Video</string>
+  <string name="route_card_video_subtitle">Crie vídeos a partir do seu prompt</string>
+  <string name="route_card_voice_title">Naje Voice</string>
+  <string name="route_card_voice_subtitle">Transforme seu texto em áudio natural</string>
+  <string name="route_card_open">Abrir</string>
+  <string name="route_params_change">Mudar configurações</string>
+  <string name="route_params_regenerate">Regenerar com estas configurações</string>
+  <string name="route_params_cancel">Cancelar</string>
+  <string name="route_params_a11y_edit">Configurações de geração: %1$s. Toque para mudar</string>
+  <string name="route_params_a11y_readonly">Configurações de geração: %1$s</string>
+  <string name="route_chip_video">Vídeo</string>
+  <string name="route_chip_voice">Voz</string>
+  <string name="route_chip_two_voices">Duas vozes</string>
+  <string name="route_chip_sec_unit">s</string>
+  <string name="route_chip_delivery_default">Natural</string>
+  <string name="route_chip_delivery_conversational">Conversacional</string>
+  <string name="route_chip_delivery_warm">Calorosa</string>
+  <string name="route_chip_delivery_professional">Profissional</string>
+  <string name="route_chip_delivery_energetic">Enérgica</string>
+  <string name="route_chip_delivery_storytelling">Histórias</string>
+  <string name="route_chip_delivery_news">Notícias</string>
+  <string name="route_chip_delivery_calm">Calma</string>
+  <string name="route_chip_ultra_transparent">Transparente</string>
+  <string name="route_chip_ultra_cutout">Recortar</string>
+  <string name="route_chip_ultra_upscale">Upscale</string>
+  <string name="route_chip_ultra_layers">Camadas</string>
+  <string name="route_chip_ultra_svg">SVG</string>
+</resources>

@@ -123,16 +123,16 @@ data class BotUnifiedTask(
     val canResume: Boolean get() = status == BotTaskStatus.FAILED || status == BotTaskStatus.CANCELLED ||
         (!resumeToken.isNullOrBlank() && status != BotTaskStatus.RUNNING && status != BotTaskStatus.SUCCEEDED)
 
-    fun displayTitle(en: Boolean = Lang.en): String {
+    fun displayTitle(en: Boolean = !Lang.rtl): String {
         val clean = sanitizeBotCopy(title)
         if (clean.isNotBlank()) return clean
         return when (kind.lowercase()) {
-            "computer", "browser", "shell" -> if (en) "Naje Computer task" else "مهمة كمبيوتر ناجي"
-            "research", "deep_research" -> if (en) "Deep research" else "بحث عميق"
-            "build" -> if (en) "Build task" else "مهمة بناء"
-            "brand", "studio", "image", "video" -> if (en) "Studio task" else "مهمة استوديو"
-            "routine" -> if (en) "Scheduled routine" else "روتين مجدول"
-            else -> if (en) "Assistant task" else "مهمة مساعدك"
+            "computer", "browser", "shell" -> Loc.pick("مهمة كمبيوتر ناجي", "Naje Computer task")
+            "research", "deep_research" -> Loc.pick("بحث عميق", "Deep research")
+            "build" -> Loc.pick("مهمة بناء", "Build task")
+            "brand", "studio", "image", "video" -> Loc.pick("مهمة استوديو", "Studio task")
+            "routine" -> Loc.pick("روتين مجدول", "Scheduled routine")
+            else -> Loc.pick("مهمة مساعدك", "Assistant task")
         }
     }
 }
@@ -147,8 +147,8 @@ data class BotArabicError(
     val nextStepEn: String,
     val retryable: Boolean = true,
 ) {
-    fun message(en: Boolean = Lang.en): String = if (en) messageEn else messageAr
-    fun nextStep(en: Boolean = Lang.en): String = if (en) nextStepEn else nextStepAr
+    fun message(en: Boolean = !Lang.rtl): String = Loc.pick(messageAr, messageEn)
+    fun nextStep(en: Boolean = !Lang.rtl): String = Loc.pick(nextStepAr, nextStepEn)
 }
 
 object BotArabicErrors {
@@ -158,7 +158,7 @@ object BotArabicErrors {
             code = "timeout",
             messageAr = "انتهت المهلة قبل ما تكمّل الخطوة.",
             nextStepAr = "اضغط «استئناف» للمتابعة من نفس النقطة.",
-            messageEn = "The step timed out before finishing.",
+            messageEn = Loc.en("The step timed out before finishing."),
             nextStepEn = "Tap Resume to continue from this point.",
             retryable = true,
         ),
@@ -166,7 +166,7 @@ object BotArabicErrors {
             code = "insufficient_credits",
             messageAr = "رصيد النقاط ما بيكفي لإكمال المهمة.",
             nextStepAr = "اشحن رصيدك من الإعدادات ثم اضغط «استئناف».",
-            messageEn = "Not enough points to finish this task.",
+            messageEn = Loc.en("Not enough points to finish this task."),
             nextStepEn = "Top up your balance in Settings, then tap Resume.",
             retryable = true,
         ),
@@ -174,7 +174,7 @@ object BotArabicErrors {
             code = "provider_quota",
             messageAr = "في ضغط مؤقت على الخدمة الآن.",
             nextStepAr = "استنّ شوي وجرّب «استئناف» بعد لحظات.",
-            messageEn = "The service is temporarily busy.",
+            messageEn = Loc.en("The service is temporarily busy."),
             nextStepEn = "Wait a moment and tap Resume.",
             retryable = true,
         ),
@@ -182,7 +182,7 @@ object BotArabicErrors {
             code = "rate_limited",
             messageAr = "وصلت طلبات كتيرة بوقت قصير.",
             nextStepAr = "هدّي شوي وجرّب مرة ثانية خلال دقيقة.",
-            messageEn = "Too many requests in a short time.",
+            messageEn = Loc.en("Too many requests in a short time."),
             nextStepEn = "Please wait a moment and try again.",
             retryable = true,
         ),
@@ -190,7 +190,7 @@ object BotArabicErrors {
             code = "build_failed",
             messageAr = "تعذّر البناء بسبب خطأ برمجي.",
             nextStepAr = "اضغط «استئناف» ليحاول المساعد إصلاح الخطأ تلقائياً.",
-            messageEn = "Build failed due to a code error.",
+            messageEn = Loc.en("Build failed due to a code error."),
             nextStepEn = "Tap Resume so the assistant can attempt an automatic fix.",
             retryable = true,
         ),
@@ -198,7 +198,7 @@ object BotArabicErrors {
             code = "forbidden",
             messageAr = "هذه العملية غير مسموحة ضمن الصلاحيات الحالية.",
             nextStepAr = "راجع صلاحيات المساعد أو اطلب المهمة بطريقة مختلفة.",
-            messageEn = "This action is not permitted with current permissions.",
+            messageEn = Loc.en("This action is not permitted with current permissions."),
             nextStepEn = "Check assistant permissions or try a different approach.",
             retryable = false,
         ),
@@ -206,7 +206,7 @@ object BotArabicErrors {
             code = "unauthenticated",
             messageAr = "انتهت جلسة الدخول الخاصة بك.",
             nextStepAr = "سجّل دخولك مرة ثانية ثم أعد المحاولة.",
-            messageEn = "Your sign-in session expired.",
+            messageEn = Loc.en("Your sign-in session expired."),
             nextStepEn = "Sign in again and retry.",
             retryable = false,
         ),
@@ -214,7 +214,7 @@ object BotArabicErrors {
             code = "network_error",
             messageAr = "انقطع الاتصال بالإنترنت أثناء التشغيل.",
             nextStepAr = "تأكد من اتصالك بالشبكة ثم اضغط «استئناف».",
-            messageEn = "Connection was interrupted while running.",
+            messageEn = Loc.en("Connection was interrupted while running."),
             nextStepEn = "Check your internet connection and tap Resume.",
             retryable = true,
         ),
@@ -222,7 +222,7 @@ object BotArabicErrors {
             code = "endpoint_missing",
             messageAr = "هذه الميزة قريباً على حسابك.",
             nextStepAr = "رح تتفعّل تلقائياً فور جاهزيتها على الخادم.",
-            messageEn = "This feature is coming soon.",
+            messageEn = Loc.en("This feature is coming soon."),
             nextStepEn = "It will activate automatically once available.",
             retryable = false,
         ),
@@ -230,7 +230,7 @@ object BotArabicErrors {
             code = "invalid_response",
             messageAr = "رجع الخادم رداً غير صالح.",
             nextStepAr = "حدّث القائمة وتحقق قبل إعادة المحاولة.",
-            messageEn = "The server returned an invalid response.",
+            messageEn = Loc.en("The server returned an invalid response."),
             nextStepEn = "Refresh and verify before retrying.",
             retryable = false,
         ),
@@ -238,7 +238,7 @@ object BotArabicErrors {
             code = "tool_not_found",
             messageAr = "الأداة المطلوبة غير متوفرة حالياً.",
             nextStepAr = "جرّب إعادة صياغة الطلب أو استخدم أداة بديلة.",
-            messageEn = "The requested tool is not available right now.",
+            messageEn = Loc.en("The requested tool is not available right now."),
             nextStepEn = "Try rephrasing your request or using another tool.",
             retryable = false,
         ),
@@ -246,7 +246,7 @@ object BotArabicErrors {
             code = "tool_failed",
             messageAr = "تعذّر تنفيذ إحدى الأدوات أثناء المهمة.",
             nextStepAr = "اضغط «استئناف» لإعادة محاولة هذه الخطوة.",
-            messageEn = "A tool failed while running this task.",
+            messageEn = Loc.en("A tool failed while running this task."),
             nextStepEn = "Tap Resume to retry this step.",
             retryable = true,
         ),
@@ -254,7 +254,7 @@ object BotArabicErrors {
             code = "approval_denied",
             messageAr = "تم رفض الموافقة على تنفيذ الخطوة.",
             nextStepAr = "يمكنك تعديل الطلب وإرساله من جديد.",
-            messageEn = "Approval was declined for this step.",
+            messageEn = Loc.en("Approval was declined for this step."),
             nextStepEn = "You can adjust the request and send it again.",
             retryable = false,
         ),
@@ -262,7 +262,7 @@ object BotArabicErrors {
             code = "approval_expired",
             messageAr = "انتهت مهلة الموافقة قبل الرد.",
             nextStepAr = "اضغط «استئناف» لطلب موافقة جديدة والمتابعة.",
-            messageEn = "The approval request expired before a response.",
+            messageEn = Loc.en("The approval request expired before a response."),
             nextStepEn = "Tap Resume to request a fresh approval.",
             retryable = true,
         ),
@@ -270,7 +270,7 @@ object BotArabicErrors {
             code = "cancelled",
             messageAr = "تم إيقاف المهمة بناءً على طلبك.",
             nextStepAr = "يمكنك الضغط على «استئناف» متى أردت.",
-            messageEn = "The task was stopped as requested.",
+            messageEn = Loc.en("The task was stopped as requested."),
             nextStepEn = "You can tap Resume whenever you want.",
             retryable = true,
         ),
@@ -278,7 +278,7 @@ object BotArabicErrors {
             code = "computer_unavailable",
             messageAr = "كمبيوتر ناجي غير جاهز في هذه اللحظة.",
             nextStepAr = "انتظر ثوانٍ قليلة ثم اضغط «استئناف» لإيقاظه.",
-            messageEn = "Naje Computer is not ready right now.",
+            messageEn = Loc.en("Naje Computer is not ready right now."),
             nextStepEn = "Wait a few seconds and tap Resume to wake it.",
             retryable = true,
         ),
@@ -286,7 +286,7 @@ object BotArabicErrors {
             code = "quota_queued",
             messageAr = "الكمبيوتر القوي بالدور حالياً بسبب ضغط الموارد.",
             nextStepAr = "حجزنا لك مكانك بالدور وسيبدأ الجهاز تلقائياً فور توفر الموارد.",
-            messageEn = "Heavy computer is currently in queue due to regional capacity.",
+            messageEn = Loc.en("Heavy computer is currently in queue due to regional capacity."),
             nextStepEn = "Your spot is reserved and the machine will start automatically.",
             retryable = true,
         ),
@@ -302,7 +302,7 @@ object BotArabicErrors {
             code = "computer_held",
             messageAr = "الشاشة تحت تحكمك الآن فتوقّف المساعد بانتظارك.",
             nextStepAr = "رجّع السيطرة للمساعد ليكمّل الخطوات.",
-            messageEn = "You currently hold screen control, so the assistant paused.",
+            messageEn = Loc.en("You currently hold screen control, so the assistant paused."),
             nextStepEn = "Hand control back to the assistant to continue.",
             retryable = true,
         ),
@@ -310,7 +310,7 @@ object BotArabicErrors {
             code = "invalid_input",
             messageAr = "البيانات المطلوبة غير مكتملة أو غير صالحة.",
             nextStepAr = "تأكد من تفاصيل الطلب وجرّب مرة ثانية.",
-            messageEn = "The request details are incomplete or invalid.",
+            messageEn = Loc.en("The request details are incomplete or invalid."),
             nextStepEn = "Check the details and try again.",
             retryable = false,
         ),
@@ -318,7 +318,7 @@ object BotArabicErrors {
             code = "payload_too_large",
             messageAr = "حجم الملف أو البيانات أكبر من الحد المسموح.",
             nextStepAr = "قلّل حجم الملف أو قسّم الطلب لخطوات أصغر.",
-            messageEn = "The file or payload exceeds the size limit.",
+            messageEn = Loc.en("The file or payload exceeds the size limit."),
             nextStepEn = "Use a smaller file or split the request.",
             retryable = false,
         ),
@@ -326,7 +326,7 @@ object BotArabicErrors {
             code = "conflict",
             messageAr = "في تشغيل آخر شغّال حالياً لنفس المهمة.",
             nextStepAr = "استنّ يخلص التشغيل الحالي ثم أعد المحاولة.",
-            messageEn = "Another run is already in progress for this task.",
+            messageEn = Loc.en("Another run is already in progress for this task."),
             nextStepEn = "Wait for the current run to finish, then retry.",
             retryable = true,
         ),
@@ -334,7 +334,7 @@ object BotArabicErrors {
             code = "service_unavailable",
             messageAr = "الخدمة متوقفة مؤقتاً للصيانة أو التحديث.",
             nextStepAr = "جرّب «استئناف» بعد قليل.",
-            messageEn = "The service is temporarily unavailable.",
+            messageEn = Loc.en("The service is temporarily unavailable."),
             nextStepEn = "Try Resume again shortly.",
             retryable = true,
         ),
@@ -342,7 +342,7 @@ object BotArabicErrors {
             code = "unknown",
             messageAr = "تعذّر إكمال المهمة حالياً.",
             nextStepAr = "اضغط «استئناف» للمحاولة مرة ثانية.",
-            messageEn = "Could not complete the task right now.",
+            messageEn = Loc.en("Could not complete the task right now."),
             nextStepEn = "Tap Resume to try again.",
             retryable = true,
         ),
@@ -1258,21 +1258,21 @@ fun parseBotEvent(frame: BotSseFrame): BotEvent? {
 }
 
 /** Friendly Arabic/English label for internal bot tool names. */
-fun localizeBotToolName(toolName: String, en: Boolean = Lang.en): String {
+fun localizeBotToolName(toolName: String, en: Boolean = !Lang.rtl): String {
     val clean = toolName.trim().lowercase()
     if (clean.isEmpty()) return ""
     return when (clean) {
-        "shell", "exec", "run_command" -> if (en) "Terminal" else "الطرفية"
-        "files", "read_file", "write_file", "list_files" -> if (en) "Files" else "الملفات"
-        "browser", "browse", "open_url", "click", "type", "capture_screen" -> if (en) "Browser" else "المتصفح"
-        "web_search", "search", "deep_research" -> if (en) "Web search" else "بحث الويب"
-        "memory_save", "save_memory", "memory_recall" -> if (en) "Memory" else "الذاكرة"
-        "find_skill", "read_skill" -> if (en) "Skills" else "المهارات"
-        "schedule_routine" -> if (en) "Routine" else "روتين مجدول"
-        "handoff", "subagent" -> if (en) "Sub-assistant" else "مساعد فرعي"
-        "save_page", "page_write", "page_edit" -> if (en) "Pages" else "صفحات ناجي"
-        "artifact_write", "create_artifact", "compose_artifact" -> if (en) "Artifact" else "مخرج تفاعلي"
-        "todo_write", "todo_update" -> if (en) "Task list" else "قائمة المهام"
+        "shell", "exec", "run_command" -> Loc.pick("الطرفية", "Terminal")
+        "files", "read_file", "write_file", "list_files" -> Loc.pick("الملفات", "Files")
+        "browser", "browse", "open_url", "click", "type", "capture_screen" -> Loc.pick("المتصفح", "Browser")
+        "web_search", "search", "deep_research" -> Loc.pick("بحث الويب", "Web search")
+        "memory_save", "save_memory", "memory_recall" -> Loc.pick("الذاكرة", "Memory")
+        "find_skill", "read_skill" -> Loc.pick("المهارات", "Skills")
+        "schedule_routine" -> Loc.pick("روتين مجدول", "Routine")
+        "handoff", "subagent" -> Loc.pick("مساعد فرعي", "Sub-assistant")
+        "save_page", "page_write", "page_edit" -> Loc.pick("صفحات ناجي", "Pages")
+        "artifact_write", "create_artifact", "compose_artifact" -> Loc.pick("مخرج تفاعلي", "Artifact")
+        "todo_write", "todo_update" -> Loc.pick("قائمة المهام", "Task list")
         else -> sanitizeBotCopy(toolName.replace('_', ' '))
     }
 }

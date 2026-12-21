@@ -62,7 +62,7 @@ import org.json.JSONObject
  * - Local draft persistence via SharedPreferences
  */
 
-private fun pmText(ar: String, en: String) = if (Lang.en) en else ar
+private fun pmText(ar: String, en: String) = Loc.pick(ar, en)
 
 private const val PERSONALITY_PREFS = "naje_personality_prefs"
 private const val PERSONALITY_DRAFT_KEY = "naje_personality_answers_draft_v1"
@@ -286,7 +286,7 @@ fun NajePersonalityAssessmentModal(
     val ctx = LocalContext.current
     val dark = IsDark
     val still = LocalStill.current
-    val isRtl = !Lang.en
+    val isRtl = Lang.rtl
 
     var currentIndex by remember { mutableIntStateOf(0) }
     var showSummaryView by remember { mutableStateOf(false) }

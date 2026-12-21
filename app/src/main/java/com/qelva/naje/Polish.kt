@@ -199,9 +199,8 @@ object Outbox {
         Row(Modifier.fillMaxWidth().background(if (back) Ink else Field).padding(horizontal = 16.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
             Icon(if (back) Icons.Outlined.CloudDone else Icons.Outlined.CloudOff, null, Modifier.size(16.dp), tint = if (back) Paper else Ink)
             Spacer(Modifier.width(8.dp))
-            Text(if (back) (if (Lang.en) "Back online" else "رجع الاتصال")
-                else (if (Lang.en) "No connection. Text you send is kept and goes out when you're back. Pictures and video need the network."
-                else "لا يوجد اتصال. النص اللي بتبعتو بينحفظ وبيروح لما ترجع الشبكة. الصور والفيديو بدها نت."),
+            Text(if (back) (Loc.pick("رجع الاتصال", "Back online"))
+                else (Loc.pick("لا يوجد اتصال. النص اللي بتبعتو بينحفظ وبيروح لما ترجع الشبكة. الصور والفيديو بدها نت.", "No connection. Text you send is kept and goes out when you're back. Pictures and video need the network.")),
                 color = if (back) Paper else Ink, fontSize = 12.sp, lineHeight = 16.sp)
         }
     }
@@ -237,7 +236,7 @@ fun saveToDownloads(ctx: Context, url: String) { val f = java.io.File(url.remove
             ctx.contentResolver.openOutputStream(u)!!.use { o -> f.inputStream().use { it.copyTo(o) } }
             cv.clear(); cv.put(android.provider.MediaStore.Downloads.IS_PENDING, 0); ctx.contentResolver.update(u, cv, null, null) }
         else f.copyTo(java.io.File(ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), f.name), true) }.isSuccess
-    android.widget.Toast.makeText(ctx, if (ok) (if (Lang.en) "Saved to Downloads" else "انحفظ في التنزيلات") else (if (Lang.en) "Couldn't save the file" else "ما قدرنا نحفظ الملف"), android.widget.Toast.LENGTH_SHORT).show() }
+    android.widget.Toast.makeText(ctx, if (ok) (Loc.pick("انحفظ في التنزيلات", "Saved to Downloads")) else (Loc.pick("ما قدرنا نحفظ الملف", "Couldn't save the file")), android.widget.Toast.LENGTH_SHORT).show() }
 
 
 /** DETAILS §19: chat list has scrolled under the top bar. */
@@ -311,31 +310,29 @@ private val VENDOR_IN_ERROR = Regex(
 fun humanError(t: Throwable, fallbackAr: String = "صار شي غلط — جرّب مرة ثانية", fallbackEn: String = "Something went wrong — try again"): String {
     val m = (t as? ApiError)?.message ?: t.message.orEmpty()
     if (Regex("""(?i)billing account|outstanding balance|PERMISSION_DENIED|projects/\d{6,}""").containsMatchIn(m)) {
-        return if (Lang.en) "Image and video generation is temporarily paused for service maintenance. Your Naje balance was not charged."
-        else "توليد الصور والفيديو متوقّف مؤقتاً لصيانة الخدمة. رصيدك في ناجي ما انخصم."
+        return Loc.pick("توليد الصور والفيديو متوقّف مؤقتاً لصيانة الخدمة. رصيدك في ناجي ما انخصم.", "Image and video generation is temporarily paused for service maintenance. Your Naje balance was not charged.")
     }
     // Never surface bots_offline / VM-not-enabled as a chat "connection failed".
     if (m.contains("bots_offline", ignoreCase = true) ||
         Regex("""(?i)vms?\s+not\s+enabled|compute\s+not\s+enabled|الكمبيوتر غير متاح""").containsMatchIn(m)) {
-        return if (Lang.en) "Computer isn’t available yet." else "الكمبيوتر غير متاح بعد."
+        return Loc.pick("الكمبيوتر غير متاح بعد.", "Computer isn’t available yet.")
     }
     if ((t as? ApiError)?.code == 402 || m.contains("feature_locked", ignoreCase = true) || m.contains("plan_required", ignoreCase = true)) {
-        return if (Lang.en) "This feature is included in a higher plan. Open Plans to upgrade."
-        else "هذه الميزة متاحة في باقة أعلى. افتح «الباقات» للترقية."
+        return Loc.pick("هذه الميزة متاحة في باقة أعلى. افتح «الباقات» للترقية.", "This feature is included in a higher plan. Open Plans to upgrade.")
     }
     return when {
-        m.isBlank() -> if (Lang.en) fallbackEn else fallbackAr
+        m.isBlank() -> Loc.pick(fallbackAr, fallbackEn)
         // Bare machine codes (snake_case tokens) are never user-facing.
-        Regex("""^[a-z0-9]+(_[a-z0-9]+)+$""").matches(m.trim()) -> if (Lang.en) fallbackEn else fallbackAr
+        Regex("""^[a-z0-9]+(_[a-z0-9]+)+$""").matches(m.trim()) -> Loc.pick(fallbackAr, fallbackEn)
         // Raw HTML error pages (502 Bad Gateway, Cloud Run) are never user-facing.
-        m.trimStart().startsWith('<') || Regex("(?i)<(!doctype|html)\\b").containsMatchIn(m) -> if (Lang.en) fallbackEn else fallbackAr
-        m.contains('{') || m.contains("\"code\"") -> if (Lang.en) fallbackEn else fallbackAr
-        m.firstOrNull()?.isDigit() == true -> if (Lang.en) fallbackEn else fallbackAr
-        Regex("""(?i)^(error|code|http)\b""").containsMatchIn(m) -> if (Lang.en) fallbackEn else fallbackAr
+        m.trimStart().startsWith('<') || Regex("(?i)<(!doctype|html)\\b").containsMatchIn(m) -> Loc.pick(fallbackAr, fallbackEn)
+        m.contains('{') || m.contains("\"code\"") -> Loc.pick(fallbackAr, fallbackEn)
+        m.firstOrNull()?.isDigit() == true -> Loc.pick(fallbackAr, fallbackEn)
+        Regex("""(?i)^(error|code|http)\b""").containsMatchIn(m) -> Loc.pick(fallbackAr, fallbackEn)
         // Never surface a raw upstream line that names a model/provider (many
         // humanError callers show the result directly, without brand()).
-        VENDOR_IN_ERROR.containsMatchIn(m) -> if (Lang.en) fallbackEn else fallbackAr
-        else -> brand(m).takeIf { !VENDOR_IN_ERROR.containsMatchIn(it) } ?: if (Lang.en) fallbackEn else fallbackAr
+        VENDOR_IN_ERROR.containsMatchIn(m) -> Loc.pick(fallbackAr, fallbackEn)
+        else -> brand(m).takeIf { !VENDOR_IN_ERROR.containsMatchIn(it) } ?: Loc.pick(fallbackAr, fallbackEn)
     }
 }
 
@@ -570,7 +567,7 @@ fun NajeToastCard(
         ) {
             Icon(
                 imageVector = LuX,
-                contentDescription = if (Lang.en) "Close" else "إغلاق",
+                contentDescription = Loc.pick("إغلاق", "Close"),
                 modifier = Modifier.size(14.dp),
                 tint = if (closePressed) Color.White else NajeToastColors.closeIcon, // gray-400 -> white
             )
@@ -589,9 +586,9 @@ fun NajeToastContainer(
 ) {
     val shown = if (preview && NajeToastStore.items.isEmpty()) {
         listOf(
-            NajeToastItem("p1", if (Lang.en) "Saved successfully" else "انحفظ بنجاح", NajeToastType.SUCCESS),
-            NajeToastItem("p2", if (Lang.en) "Couldn't complete that" else "ما قدرنا نكمل الطلب", NajeToastType.ERROR),
-            NajeToastItem("p3", if (Lang.en) "Heads up" else "ملاحظة سريعة", NajeToastType.INFO),
+            NajeToastItem("p1", Loc.pick("انحفظ بنجاح", "Saved successfully"), NajeToastType.SUCCESS),
+            NajeToastItem("p2", Loc.pick("ما قدرنا نكمل الطلب", "Couldn't complete that"), NajeToastType.ERROR),
+            NajeToastItem("p3", Loc.pick("ملاحظة سريعة", "Heads up"), NajeToastType.INFO),
         )
     } else {
         NajeToastStore.items.toList()
@@ -690,8 +687,8 @@ fun NajeConfirmDialog(
     message: String,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
-    confirmLabel: String = if (Lang.en) "Confirm" else "تأكيد",
-    cancelLabel: String = if (Lang.en) "Cancel" else "إلغاء",
+    confirmLabel: String = Loc.pick("تأكيد", "Confirm"),
+    cancelLabel: String = Loc.pick("إلغاء", "Cancel"),
     preview: Boolean = false,
 ) {
     val active = visible || preview
@@ -878,10 +875,10 @@ fun NajeConfirmHost(preview: Boolean = false) {
     val s = NajeConfirmStore.state
     NajeConfirmDialog(
         visible = s.isOpen,
-        title = s.title.ifBlank { if (Lang.en) "Confirm action" else "تأكيد العملية" },
-        message = s.message.ifBlank { if (Lang.en) "Are you sure you want to continue?" else "متأكد بدك تكمّل؟" },
-        confirmLabel = s.confirmLabel ?: if (Lang.en) "Confirm" else "تأكيد",
-        cancelLabel = s.cancelLabel ?: if (Lang.en) "Cancel" else "إلغاء",
+        title = s.title.ifBlank { Loc.pick("تأكيد العملية", "Confirm action") },
+        message = s.message.ifBlank { Loc.pick("متأكد بدك تكمّل؟", "Are you sure you want to continue?") },
+        confirmLabel = s.confirmLabel ?: Loc.pick("تأكيد", "Confirm"),
+        cancelLabel = s.cancelLabel ?: Loc.pick("إلغاء", "Cancel"),
         onConfirm = { NajeConfirmStore.close(true) },
         onCancel = { NajeConfirmStore.close(false) },
         preview = preview && !s.isOpen,
@@ -927,9 +924,9 @@ fun NajeProseTable(
 ) {
     val data = if (preview && rows.isEmpty()) {
         listOf(
-            listOf(if (Lang.en) "Feature" else "الميزة", if (Lang.en) "Status" else "الحالة"),
-            listOf(if (Lang.en) "Fast reply" else "رد سريع", if (Lang.en) "Ready" else "جاهز"),
-            listOf(if (Lang.en) "Arabic RTL" else "عربي RTL", if (Lang.en) "Active" else "شغّال"),
+            listOf(Loc.pick("الميزة", "Feature"), Loc.pick("الحالة", "Status")),
+            listOf(Loc.pick("رد سريع", "Fast reply"), Loc.pick("جاهز", "Ready")),
+            listOf(Loc.pick("عربي RTL", "Arabic RTL"), Loc.pick("شغّال", "Active")),
         )
     } else rows
     if (data.isEmpty()) return
@@ -1059,14 +1056,14 @@ fun NajeAttachSheet(
     val displayRows = if (preview && rows.isEmpty()) {
         listOf(
             NajeAttachRow(
-                label = if (Lang.en) "Attach photo" else "إرفاق صورة",
-                hint = if (Lang.en) "From gallery" else "من المعرض",
+                label = Loc.pick("إرفاق صورة", "Attach photo"),
+                hint = Loc.pick("من المعرض", "From gallery"),
                 icon = Icons.Outlined.CheckCircle,
                 onClick = {},
             ),
             NajeAttachRow(
-                label = if (Lang.en) "Attach file" else "إرفاق ملف",
-                hint = if (Lang.en) "PDF or document" else "ملف أو مستند",
+                label = Loc.pick("إرفاق ملف", "Attach file"),
+                hint = Loc.pick("ملف أو مستند", "PDF or document"),
                 icon = Icons.Outlined.Info,
                 onClick = {},
             ),
@@ -1311,15 +1308,15 @@ fun NajeHoldSheet(
 
     val allActions = buildList {
         if (onCopy != null) {
-            add(NajeHoldAction(if (Lang.en) "Copy text" else "انسخ الكلام", onCopy))
+            add(NajeHoldAction(Loc.pick("انسخ الكلام", "Copy text"), onCopy))
         }
         if (onInterrupt != null) {
-            add(NajeHoldAction(if (Lang.en) "No, continue from here" else "لا، كمّل من هون", onInterrupt))
+            add(NajeHoldAction(Loc.pick("لا، كمّل من هون", "No, continue from here"), onInterrupt))
         }
         addAll(extraActions)
         if (preview && isEmpty()) {
-            add(NajeHoldAction(if (Lang.en) "Copy text" else "انسخ الكلام") {})
-            add(NajeHoldAction(if (Lang.en) "No, continue from here" else "لا، كمّل من هون") {})
+            add(NajeHoldAction(Loc.pick("انسخ الكلام", "Copy text")) {})
+            add(NajeHoldAction(Loc.pick("لا، كمّل من هون", "No, continue from here")) {})
         }
     }
 
@@ -1514,8 +1511,8 @@ fun NajeEmptyReturnButton(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NajeEmptyReturn(
-    message: String = if (Lang.en) "Nothing came back" else "ما رجّع شي",
-    actionLabel: String? = if (Lang.en) "Put the request back in the box" else "رجّع الطلب للصندوق",
+    message: String = Loc.pick("ما رجّع شي", "Nothing came back"),
+    actionLabel: String? = Loc.pick("رجّع الطلب للصندوق", "Put the request back in the box"),
     onAction: (() -> Unit)? = null,
     actions: List<Pair<String, () -> Unit>> = emptyList(),
     showRule: Boolean = true,
@@ -1636,7 +1633,7 @@ fun NajeTimeSeparator(
     ruleWidth: Dp = 24.dp,
     preview: Boolean = false,
 ) {
-    val shown = label.ifBlank { if (preview) (if (Lang.en) "Today" else "اليوم") else "" }
+    val shown = label.ifBlank { if (preview) (Loc.pick("اليوم", "Today")) else "" }
     if (shown.isBlank()) return
     CompositionLocalProvider(LocalContentColor provides color) {
         Row(

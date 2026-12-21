@@ -59,7 +59,7 @@ import org.json.JSONObject
  * is on; a 404 from `POST /brand/jobs/:id/logo-pack` hides the whole block. Never touches NAJE_CAPS.
  */
 
-private fun bp(ar: String, en: String) = if (Lang.en) en else ar
+private fun bp(ar: String, en: String) = Loc.pick(ar, en)
 
 internal object BrandLogoPackFlags {
     var on by mutableStateOf(false)

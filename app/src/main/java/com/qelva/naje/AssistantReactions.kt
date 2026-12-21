@@ -391,7 +391,7 @@ internal fun parseReactionResponse(
 
 // ── UI: flat pills + picker row ──────────────────────────────────────────────
 
-private fun r(ar: String, en: String) = if (Lang.en) en else ar
+private fun r(ar: String, en: String) = Loc.pick(ar, en)
 
 /**
  * Persisted reaction pills under a message. Flat: W.elevated fill (white in

@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import androidx.compose.ui.platform.LocalContext
 
-private fun L(ar: String, en: String) = if (Lang.en) en else ar
+private fun L(ar: String, en: String) = Loc.pick(ar, en)
 
 @Composable internal fun BsSeo(pid: String, preview: Boolean) {
     val ctx = LocalContext.current
@@ -25,9 +25,9 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
 
     val sample = JSONObject().apply {
         put("seo", JSONObject().apply {
-            put("title", if (Lang.en) "Jasmine Restaurant | Best Arabic Food" else "مطعم الياسمين | أفضل المأكولات العربية")
-            put("description", if (Lang.en) "Enjoy the finest Arabic dishes in a warm and comfortable atmosphere. Table reservations, menu, and delivery service." else "استمتع بأشهى الأطباق العربية في جو دافئ ومريح. حجز الطاولات، قائمة الطعام، وخدمة التوصيل.")
-            put("siteName", if (Lang.en) "Jasmine Restaurant" else "مطعم الياسمين")
+            put("title", Loc.pick("مطعم الياسمين | أفضل المأكولات العربية", "Jasmine Restaurant | Best Arabic Food"))
+            put("description", Loc.pick("استمتع بأشهى الأطباق العربية في جو دافئ ومريح. حجز الطاولات، قائمة الطعام، وخدمة التوصيل.", "Enjoy the finest Arabic dishes in a warm and comfortable atmosphere. Table reservations, menu, and delivery service."))
+            put("siteName", Loc.pick("مطعم الياسمين", "Jasmine Restaurant"))
             put("ogImage", "https://picsum.photos/id/1015/1200/630")
             put("themeColor", "#0F766E")
             put("noindex", false)
@@ -160,7 +160,7 @@ private fun L(ar: String, en: String) = if (Lang.en) en else ar
                 .padding(12.dp)
         ) {
             Text(siteName.ifBlank { L("اسم الموقع", "Site name") }, color = Color(0xFF1A0DAB), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(if (Lang.en) "https://example.com" else "https://example.com", color = Color(0xFF006621), fontSize = 12.sp)
+            Text(Loc.pick("https://example.com", "https://example.com"), color = Color(0xFF006621), fontSize = 12.sp)
             Text(title.ifBlank { L("عنوان الصفحة", "Page title") }, color = Color(0xFF1A0DAB), fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 2)
             Text(description.ifBlank { L("الوصف...", "Description...") }, color = Color(0xFF4D5156), fontSize = 13.sp, maxLines = 2, lineHeight = 18.sp)
         }

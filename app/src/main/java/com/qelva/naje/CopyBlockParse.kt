@@ -471,7 +471,7 @@ fun RenderCopyBlock(
     live: Boolean,
     defaultLabel: String? = null,
 ): Boolean {
-    val fallbackLabel = defaultLabel ?: if (Lang.en) "Writing" else "الكتابة"
+    val fallbackLabel = defaultLabel ?: Loc.pick("الكتابة", "Writing")
     val previousText = LocalPreviousAssistantText.current
     val parsed = remember(raw) { parseCopyBlock(raw) }
 
@@ -479,7 +479,7 @@ fun RenderCopyBlock(
         if (live) {
             CopyCardStreamingPlaceholder(
                 label = parsed.label ?: fallbackLabel,
-                statusText = if (Lang.en) "Preparing copy card..." else "جاري تجهيز البطاقة...",
+                statusText = Loc.pick("جاري تجهيز البطاقة...", "Preparing copy card..."),
             )
             return true
         }
@@ -578,7 +578,7 @@ fun NajeCopyBlockCard(
     val primaryColor = if (dark) CopyCardDarkText else Ink
     val secondaryColor = if (dark) CopyCardDarkSecondary else Muted
 
-    val effectiveLabel = label.trim().ifBlank { if (Lang.en) "Writing" else "الكتابة" }
+    val effectiveLabel = label.trim().ifBlank { Loc.pick("الكتابة", "Writing") }
     val effectiveTitle = title?.trim()?.takeIf {
         it.isNotBlank() && !it.equals(effectiveLabel, ignoreCase = true)
     }
@@ -603,7 +603,7 @@ fun NajeCopyBlockCard(
         justCopied = true
         android.widget.Toast.makeText(
             ctx,
-            if (Lang.en) "Copied" else "تم النسخ",
+            Loc.pick("تم النسخ", "Copied"),
             android.widget.Toast.LENGTH_SHORT,
         ).show()
     }
@@ -615,7 +615,7 @@ fun NajeCopyBlockCard(
                     Intent(Intent.ACTION_SEND)
                         .setType("text/plain")
                         .putExtra(Intent.EXTRA_TEXT, cleanClipboardText),
-                    if (Lang.en) "Share" else "مشاركة",
+                    Loc.pick("مشاركة", "Share"),
                 ),
             )
         }
@@ -662,7 +662,7 @@ fun NajeCopyBlockCard(
             ) {
                 Icon(
                     imageVector = if (justCopied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
-                    contentDescription = if (Lang.en) "Copy" else "نسخ",
+                    contentDescription = Loc.pick("نسخ", "Copy"),
                     tint = if (justCopied) primaryColor else secondaryColor,
                     modifier = Modifier.size(17.dp),
                 )
@@ -677,7 +677,7 @@ fun NajeCopyBlockCard(
             ) {
                 Icon(
                     imageVector = Icons.Outlined.IosShare,
-                    contentDescription = if (Lang.en) "Share" else "مشاركة",
+                    contentDescription = Loc.pick("مشاركة", "Share"),
                     tint = secondaryColor,
                     modifier = Modifier.size(17.dp),
                 )
@@ -692,7 +692,7 @@ fun NajeCopyBlockCard(
             ) {
                 Icon(
                     imageVector = Icons.Outlined.OpenInFull,
-                    contentDescription = if (Lang.en) "Expand" else "توسيع",
+                    contentDescription = Loc.pick("توسيع", "Expand"),
                     tint = secondaryColor,
                     modifier = Modifier.size(16.dp),
                 )
@@ -742,9 +742,9 @@ fun NajeCopyBlockCard(
         if (isVeryLong) {
             Text(
                 text = if (expanded) {
-                    if (Lang.en) "Show less" else "اعرض أقل"
+                    Loc.pick("اعرض أقل", "Show less")
                 } else {
-                    if (Lang.en) "Show all" else "اعرض الكل"
+                    Loc.pick("اعرض الكل", "Show all")
                 },
                 color = secondaryColor,
                 fontSize = 12.5.sp,
@@ -777,7 +777,7 @@ fun NajeCopyBlockCard(
                     IconButton(onClick = { openFullscreen = false }) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
-                            contentDescription = if (Lang.en) "Close" else "إغلاق",
+                            contentDescription = Loc.pick("إغلاق", "Close"),
                             tint = primaryColor,
                         )
                     }
@@ -793,14 +793,14 @@ fun NajeCopyBlockCard(
                     IconButton(onClick = { copyClean() }) {
                         Icon(
                             imageVector = if (justCopied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
-                            contentDescription = if (Lang.en) "Copy" else "نسخ",
+                            contentDescription = Loc.pick("نسخ", "Copy"),
                             tint = primaryColor,
                         )
                     }
                     IconButton(onClick = { shareClean() }) {
                         Icon(
                             imageVector = Icons.Outlined.IosShare,
-                            contentDescription = if (Lang.en) "Share" else "مشاركة",
+                            contentDescription = Loc.pick("مشاركة", "Share"),
                             tint = primaryColor,
                         )
                     }

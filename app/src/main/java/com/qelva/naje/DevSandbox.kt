@@ -53,7 +53,7 @@ data class NajeTierOption(
     val descAr: String,
     val descEn: String,
 ) {
-    val desc get() = if (Lang.en) descEn else descAr
+    val desc get() = Loc.pick(descAr, descEn)
 }
 
 val NAJE_TIER_OPTIONS = listOf(
@@ -72,8 +72,8 @@ data class ThinkingOption(
     val descAr: String,
     val descEn: String,
 ) {
-    val label get() = if (Lang.en) labelEn else labelAr
-    val desc get() = if (Lang.en) descEn else descAr
+    val label get() = Loc.pick(labelAr, labelEn)
+    val desc get() = Loc.pick(descAr, descEn)
 }
 
 val THINKING_LEVELS = listOf(
@@ -103,9 +103,9 @@ fun devTierChipLabel(tierName: String, thinkingLevel: String): String {
 
 fun sourceTierChipLabel(strictLock: Boolean, thinkingLevel: String): String {
     val badge = if (strictLock) {
-        if (Lang.en) "Source-locked" else "مقفّل بالمصادر"
+        Loc.pick("مقفّل بالمصادر", "Source-locked")
     } else {
-        if (Lang.en) "Smart access" else "وصول ذكي"
+        Loc.pick("وصول ذكي", "Smart access")
     }
     return "$badge · ${thinkingOption(thinkingLevel).label}"
 }
@@ -253,17 +253,13 @@ fun devSandboxErrorMessage(e: Throwable): String {
     val code = (e as? ApiError)?.code
     return when {
         code == 404 || msg.contains("workspace", ignoreCase = true) && msg.contains("not found", ignoreCase = true) ->
-            if (Lang.en) "Workspace expired or not found — upload the ZIP again."
-            else "مساحة المشروع مش موجودة أو انتهت صلاحيتها — ارفع ملف الـ ZIP من جديد."
+            Loc.pick("مساحة المشروع مش موجودة أو انتهت صلاحيتها — ارفع ملف الـ ZIP من جديد.", "Workspace expired or not found — upload the ZIP again.")
         msg.contains("timeout", ignoreCase = true) ->
-            if (Lang.en) "Sandbox run timed out — check for an infinite loop or heavy build."
-            else "طوّل التشغيل بالصندوق الرملي ووقف — تأكّد ما في حلقة لا نهائية أو بناء ثقيل."
+            Loc.pick("طوّل التشغيل بالصندوق الرملي ووقف — تأكّد ما في حلقة لا نهائية أو بناء ثقيل.", "Sandbox run timed out — check for an infinite loop or heavy build.")
         msg.isNotBlank() ->
-            if (Lang.en) "Couldn't run the sandbox: ${humanError(e)}"
-            else "ما قدرنا نشغّل الصندوق الرملي: ${humanError(e)}"
+            Loc.pick("ما قدرنا نشغّل الصندوق الرملي: ${humanError(e)}", "Couldn't run the sandbox: ${humanError(e)}")
         else ->
-            if (Lang.en) "Couldn't run the project in the sandbox right now — try again."
-            else "ما قدرنا نشغّل المشروع بالصندوق الرملي هلق — جرّب كمان مرة."
+            Loc.pick("ما قدرنا نشغّل المشروع بالصندوق الرملي هلق — جرّب كمان مرة.", "Couldn't run the project in the sandbox right now — try again.")
     }
 }
 
@@ -278,7 +274,7 @@ fun previewSandboxSample(): JSONObject = DevSandboxResult(
     stdout = "vite v5.4.1 building for production...\n✓ 42 modules transformed.\ndist/index.html   0.48 kB\ndist/assets/index.js  148.20 kB\n✓ built in 1.84s",
     stderr = "",
     durationMs = 1840L,
-    summary = if (Lang.en) "Project built and started cleanly in the sandbox." else "المشروع انبنى واشتغل بالصندوق الرملي بدون أخطاء.",
+    summary = Loc.pick("المشروع انبنى واشتغل بالصندوق الرملي بدون أخطاء.", "Project built and started cleanly in the sandbox."),
     error = "",
 ).toJson()
 
@@ -288,18 +284,18 @@ fun localizedDevToolName(rawName: String, path: String = "", query: String = "")
     val p = path.substringAfterLast('/').ifBlank { path }
     return when (rawName) {
         "list_project_files" ->
-            if (Lang.en) "Listing project files" else "عم بستعرض ملفات المشروع"
+            Loc.pick("عم بستعرض ملفات المشروع", "Listing project files")
         "search_project_files" ->
-            if (Lang.en) (if (query.isNotBlank()) "Searching \"$query\"" else "Searching project files")
+            if (!Lang.rtl) (if (query.isNotBlank()) "Searching \"$query\"" else "Searching project files")
             else (if (query.isNotBlank()) "عم بدوّر على \"$query\"" else "عم بدوّر بملفات المشروع")
         "read_project_file" ->
-            if (Lang.en) (if (p.isNotBlank()) "Reading $p" else "Reading project file")
+            if (!Lang.rtl) (if (p.isNotBlank()) "Reading $p" else "Reading project file")
             else (if (p.isNotBlank()) "عم بقرأ $p" else "عم بقرأ ملف بالمشروع")
         "apply_file_patch" ->
-            if (Lang.en) (if (p.isNotBlank()) "Patching $p" else "Applying file patch")
+            if (!Lang.rtl) (if (p.isNotBlank()) "Patching $p" else "Applying file patch")
             else (if (p.isNotBlank()) "عم بطبّق تعديل على $p" else "عم بطبّق تعديل على ملف")
         "run_sandbox" ->
-            if (Lang.en) "Running project in sandbox" else "عم بشغّل المشروع بالصندوق الرملي"
+            Loc.pick("عم بشغّل المشروع بالصندوق الرملي", "Running project in sandbox")
         else ->
             rawName.replace('_', ' ')
     }
@@ -407,7 +403,7 @@ fun extractDevToolEvents(ev: JSONObject): List<DevToolEvent> {
                 kind = "snapshot",
                 tool = "snapshot",
                 path = "",
-                summary = snapObj.str("summary").ifBlank { if (Lang.en) "Safety snapshot saved" else "نقطة أمان محفوظة" },
+                summary = snapObj.str("summary").ifBlank { Loc.pick("نقطة أمان محفوظة", "Safety snapshot saved") },
                 snapshotId = sid,
             )
         }
@@ -417,7 +413,7 @@ fun extractDevToolEvents(ev: JSONObject): List<DevToolEvent> {
             out += DevToolEvent(
                 kind = "snapshot",
                 tool = "snapshot",
-                summary = if (Lang.en) "Safety snapshot saved" else "نقطة أمان محفوظة",
+                summary = Loc.pick("نقطة أمان محفوظة", "Safety snapshot saved"),
                 snapshotId = topSid,
             )
         }
@@ -461,7 +457,7 @@ fun DevSandboxHeaderButton(running: Boolean, enabled: Boolean, onClick: () -> Un
             .border(1.dp, borderCol, RoundedCornerShape(10.dp))
             .clickable(enabled = enabled && !running, onClick = onClick)
             .semantics {
-                contentDescription = if (Lang.en) "Run project in sandbox" else "شغّل المشروع بالصندوق الرملي"
+                contentDescription = Loc.pick("شغّل المشروع بالصندوق الرملي", "Run project in sandbox")
             }
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -473,8 +469,8 @@ fun DevSandboxHeaderButton(running: Boolean, enabled: Boolean, onClick: () -> Un
             Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(16.dp))
         }
         Text(
-            if (running) (if (Lang.en) "Running…" else "عم يشتغل…")
-            else (if (Lang.en) "Run Sandbox" else "شغّل المشروع"),
+            if (running) (Loc.pick("عم يشتغل…", "Running…"))
+            else (Loc.pick("شغّل المشروع", "Run Sandbox")),
             color = fg,
             fontSize = 11.5.sp,
             fontWeight = FontWeight.Bold,
@@ -536,14 +532,14 @@ fun DevSandboxCard(
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    if (Lang.en) "Sandbox Result" else "نتيجة الصندوق الرملي",
+                    Loc.pick("نتيجة الصندوق الرملي", "Sandbox Result"),
                     color = W.ink,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                 )
                 val metaParts = buildList {
-                    add(if (res.ok) (if (Lang.en) "Succeeded" else "اشتغل تمام") else (if (Lang.en) "Failed" else "صار خطأ بالتشغيل"))
+                    add(if (res.ok) (Loc.pick("اشتغل تمام", "Succeeded")) else (Loc.pick("صار خطأ بالتشغيل", "Failed")))
                     if (res.runtime.isNotBlank()) add(res.runtime)
                     if (res.exitCode != null) add("exit ${res.exitCode}")
                     if (res.durationMs != null) {
@@ -555,7 +551,7 @@ fun DevSandboxCard(
             }
             if (onRunAgain != null) {
                 IconButton(onClick = onRunAgain, enabled = !busy, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = if (Lang.en) "Run again" else "شغّل كمان مرة", tint = W.icon, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Refresh, contentDescription = Loc.pick("شغّل كمان مرة", "Run again"), tint = W.icon, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -612,7 +608,7 @@ fun DevSandboxCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Icon(Icons.Outlined.OpenInNew, null, Modifier.size(14.dp), tint = W.inverse)
-                        Text(if (Lang.en) "Open Preview" else "افتح المعاينة", color = W.inverse, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(Loc.pick("افتح المعاينة", "Open Preview"), color = W.inverse, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
                 if (hasHtml) {
@@ -628,8 +624,8 @@ fun DevSandboxCard(
                     ) {
                         Icon(LuEye, null, Modifier.size(14.dp), tint = W.ink)
                         Text(
-                            if (htmlOpen) (if (Lang.en) "Hide Preview" else "أخفِ المعاينة")
-                            else (if (Lang.en) "Inline Preview" else "معاينة فورية"),
+                            if (htmlOpen) (Loc.pick("أخفِ المعاينة", "Hide Preview"))
+                            else (Loc.pick("معاينة فورية", "Inline Preview")),
                             color = W.ink,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -645,11 +641,7 @@ fun DevSandboxCard(
                             .border(1.dp, Color(0xFFEF4444).copy(alpha = .4f), RoundedCornerShape(10.dp))
                             .clickable(enabled = !busy) {
                                 val snippet = (res.stderr.ifBlank { res.error }.ifBlank { combinedLogs }).take(2500)
-                                val fixPrompt = if (Lang.en) {
-                                    "Fix this sandbox error in the project and patch the affected files:\n```\n$snippet\n```"
-                                } else {
-                                    "صلّح هذا الخطأ اللي طلع بتشغيل الصندوق الرملي وعدّل الملفات المطلوبة:\n```\n$snippet\n```"
-                                }
+                                val fixPrompt = Loc.pick("صلّح هذا الخطأ اللي طلع بتشغيل الصندوق الرملي وعدّل الملفات المطلوبة:\n```\n$snippet\n```", "Fix this sandbox error in the project and patch the affected files:\n```\n$snippet\n```")
                                 onFixError?.invoke(fixPrompt)
                             }
                             .padding(horizontal = 12.dp),
@@ -658,7 +650,7 @@ fun DevSandboxCard(
                     ) {
                         Icon(LuSparkles, null, Modifier.size(14.dp), tint = Color(0xFFEF4444))
                         Text(
-                            if (Lang.en) "Fix with Naje" else "صلّح الخطأ مع ناجي",
+                            Loc.pick("صلّح الخطأ مع ناجي", "Fix with Naje"),
                             color = Color(0xFFEF4444),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -685,7 +677,7 @@ fun DevSandboxCard(
                 Icon(LuCode2, null, Modifier.size(15.dp), tint = Muted)
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    if (Lang.en) "Sandbox logs" else "سجل التشغيل",
+                    Loc.pick("سجل التشغيل", "Sandbox logs"),
                     color = W.ink,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -704,7 +696,7 @@ fun DevSandboxCard(
                 ) {
                     Icon(if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy, null, Modifier.size(13.dp), tint = Muted)
                     Text(
-                        if (copied) (if (Lang.en) "Copied" else "اننسخ") else (if (Lang.en) "Copy" else "نسخ"),
+                        if (copied) (Loc.pick("اننسخ", "Copied")) else (Loc.pick("نسخ", "Copy")),
                         color = Muted,
                         fontSize = 11.sp,
                     )
@@ -786,11 +778,11 @@ fun DevActivityCard(
             Spacer(Modifier.width(8.dp))
             val headline = when {
                 patched.isNotEmpty() ->
-                    if (Lang.en) "${patched.size} project file(s) updated" else "اتعدّل ${patched.size} ملف بالمشروع"
+                    Loc.pick("اتعدّل ${patched.size} ملف بالمشروع", "${patched.size} project file(s) updated")
                 snapshots.isNotEmpty() ->
-                    if (Lang.en) "Safety snapshot saved" else "نقطة أمان محفوظة"
+                    Loc.pick("نقطة أمان محفوظة", "Safety snapshot saved")
                 else ->
-                    if (Lang.en) "${events.size} workspace tool action(s)" else "أدوات المشروع (${events.size})"
+                    Loc.pick("أدوات المشروع (${events.size})", "${events.size} workspace tool action(s)")
             }
             Text(headline, color = W.ink, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             if (otherTools.isNotEmpty() || patched.isNotEmpty()) {
@@ -841,7 +833,7 @@ fun DevActivityCard(
                 Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (Lang.en) "Automatic safety snapshot" else "نقطة أمان تلقائية محفوظة",
+                        Loc.pick("نقطة أمان تلقائية محفوظة", "Automatic safety snapshot"),
                         color = W.ink,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -854,7 +846,7 @@ fun DevActivityCard(
                         enabled = !busy,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     ) {
-                        Text(if (Lang.en) "Rollback" else "رجوع للنسخة", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(Loc.pick("رجوع للنسخة", "Rollback"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -921,7 +913,7 @@ fun NajeModelThinkingSheet(
         ) {
             // Section 1: Model Tier (Lite-only with badge for Source; Lite/Core/Max/Ultra for Developer)
             Text(
-                if (Lang.en) "Model" else "النموذج",
+                Loc.pick("النموذج", "Model"),
                 color = W.muted,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
@@ -941,8 +933,7 @@ fun NajeModelThinkingSheet(
                         Column(Modifier.weight(1f)) {
                             Text("Naje Lite", color = W.ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                if (Lang.en) "Naje Source runs on Naje Lite for accurate, fast grounding."
-                                else "ناجي المصادر شغّال دايماً على Naje Lite عشان الدقة والسرعة بالمصادر.",
+                                Loc.pick("ناجي المصادر شغّال دايماً على Naje Lite عشان الدقة والسرعة بالمصادر.", "Naje Source runs on Naje Lite for accurate, fast grounding."),
                                 color = W.muted,
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,
@@ -965,8 +956,8 @@ fun NajeModelThinkingSheet(
                                 modifier = Modifier.size(13.dp),
                             )
                             Text(
-                                if (strictLock) (if (Lang.en) "Source-locked" else "مقفّل بالمصادر")
-                                else (if (Lang.en) "Smart access" else "وصول ذكي"),
+                                if (strictLock) (Loc.pick("مقفّل بالمصادر", "Source-locked"))
+                                else (Loc.pick("وصول ذكي", "Smart access")),
                                 color = if (strictLock) W.inverse else W.ink,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1007,7 +998,7 @@ fun NajeModelThinkingSheet(
                 Icon(Icons.Outlined.Psychology, contentDescription = null, tint = W.muted, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    if (Lang.en) "Thinking depth" else "قوة التفكير",
+                    Loc.pick("قوة التفكير", "Thinking depth"),
                     color = W.muted,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,

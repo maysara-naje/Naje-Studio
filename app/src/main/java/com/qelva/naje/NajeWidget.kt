@@ -43,7 +43,7 @@ class NajeWidget : AppWidgetProvider() {
 
         internal fun updateOne(ctx: Context, mgr: AppWidgetManager, id: Int) {
             val localized = L10n.wrap(ctx)
-            val rtl = L10n.code(ctx) != "en"
+            val rtl = L10n.code(ctx) == "ar"
             val views = RemoteViews(ctx.packageName, R.layout.widget_naje)
             views.setInt(R.id.widget_root, "setLayoutDirection", if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR)
             views.setTextViewText(R.id.widget_ask, localized.getString(R.string.sys_widget_ask))

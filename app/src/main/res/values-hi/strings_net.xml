@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="ct_slow">सामान्य से अधिक समय लग रहा है</string>
+  <string name="ct_stalled">90 सेकंड के भीतर कोई उत्तर नहीं आया। कृपया फिर कोशिश करें।</string>
+  <string name="ct_stopped">उत्तर रुक गया।</string>
+  <string name="ct_retry_btn">फिर कोशिश करें</string>
+  <string name="ct_net_timeout">सर्वर को उत्तर देने में बहुत समय लगा। कृपया फिर कोशिश करें।</string>
+  <string name="ct_net_error">कनेक्ट नहीं हो सका। अपना इंटरनेट जाँचकर फिर कोशिश करें।</string>
+  <string name="ct_sse_stalled">प्रतीक्षा के दौरान कनेक्शन टूट गया। फिर कोशिश करने से पहले परिणाम जाँचा जा रहा है।</string>
+</resources>

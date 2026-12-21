@@ -139,7 +139,7 @@ data class BotMemoryItem(
         "conversation", "chat" -> if (en) "Chat" else "محادثة"
         "brand_dna", "brand" -> if (en) "Brand DNA" else "هوية العلامة"
         "agent_memory", "lesson", "lessons" -> if (en) "Agent lessons" else "دروس سابقة"
-        "bot", "memory_save", "save_memory" -> if (en) "Saved by Naje Bot" else "حفظها ناجي بوت"
+        "bot", "memory_save", "save_memory" -> if (en) "Saved by Assistant" else "حفظها مساعدك"
         else -> sanitizeBotCopy(source).ifBlank { if (en) "Memory" else "الذاكرة" }
     }
 
@@ -740,7 +740,7 @@ fun BotMemoryScreenSheet(
                         lineHeight = 20.sp,
                     )
                     Text(
-                        text = bm("رح يختفي هذا العنصر من استرجاع البوت فوراً.", "This item will disappear from bot recall immediately."),
+                        text = bm("رح يختفي هذا العنصر من استرجاع المساعد فوراً.", "This item will disappear from assistant recall immediately."),
                         color = W.muted,
                         fontSize = 12.sp,
                     )
@@ -839,7 +839,7 @@ fun BotMemoryScreenContent(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = bm("كل ما يحفظه ناجي بوت عنك — عدّل أو احذف أو صدّر في أي وقت.", "Everything Naje Bot remembers — edit, delete, or export anytime."),
+                    text = bm("كل ما يحفظه مساعدك عنك — عدّل أو احذف أو صدّر في أي وقت.", "Everything Assistant remembers — edit, delete, or export anytime."),
                     color = W.muted,
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
@@ -957,7 +957,7 @@ fun BotMemoryScreenContent(
             comingSoon -> {
                 BotComingSoonCard(
                     messageAr = comingSoonMsg?.first ?: "شاشة «شو بتعرف عني» والذاكرة المصنّفة قريباً على حسابك.",
-                    messageEn = comingSoonMsg?.second ?: "Structured Bot Memory is coming soon to your account.",
+                    messageEn = comingSoonMsg?.second ?: "Structured Assistant Memory is coming soon to your account.",
                 )
             }
             !loading && filtered.isEmpty() -> {
@@ -1754,8 +1754,8 @@ fun sampleBotTodos(): List<BotTodoItem> = listOf(
 fun BotTodosPanel(
     todos: List<BotTodoItem>,
     modifier: Modifier = Modifier,
-    titleAr: String = "قائمة مهام البوت",
-    titleEn: String = "Bot task checklist",
+    titleAr: String = "قائمة مهام المساعد",
+    titleEn: String = "Assistant task checklist",
     collapsible: Boolean = true,
     initiallyExpanded: Boolean = true,
 ) {
@@ -2060,7 +2060,7 @@ fun sampleBotTasksForFilters(): List<BotUnifiedTask> = listOf(
         title = "إرسال عرض الأسعار إلى المورّد بالبريد",
         status = BotTaskStatus.WAITING_APPROVAL,
         progress = 80,
-        approvalReasonAr = "يحتاج البوت لموافقتك قبل إرسال البريد الإلكتروني.",
+        approvalReasonAr = "يحتاج المساعد لموافقتك قبل إرسال البريد الإلكتروني.",
         updatedAt = 2_500L,
     ),
     BotUnifiedTask(
@@ -2104,7 +2104,7 @@ fun BotTasksEntryBanner(
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = bm("مهام ناجي بوت والطوابير", "Naje Bot tasks & queues"),
+                text = bm("مهام مساعدك والطوابير", "Assistant tasks & queues"),
                 color = Ink,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -2432,7 +2432,7 @@ fun BotTasksScreenContent(
             comingSoon -> {
                 BotComingSoonCard(
                     messageAr = comingSoonMsg?.first ?: "شاشة المهام والطوابير قريباً على حسابك.",
-                    messageEn = comingSoonMsg?.second ?: "Bot Tasks & Queues screen is coming soon.",
+                    messageEn = comingSoonMsg?.second ?: "Assistant Tasks & Queues screen is coming soon.",
                 )
             }
             !loading && filtered.isEmpty() -> {
@@ -2444,7 +2444,7 @@ fun BotTasksScreenContent(
                     BotTaskFilter.FAILED -> bm("لا توجد مهام فاشلة", "No failed tasks") to
                         bm("كل المهام تعمل بسلاسة الآن.", "Everything is running smoothly.")
                     BotTaskFilter.ALL -> bm("لا توجد مهام مسجّلة بعد", "No tasks yet") to
-                        bm("مهام ناجي بوت والطوابير الخلفية تظهر هنا.", "Naje Bot tasks and background queues appear here.")
+                        bm("مهام مساعدك والطوابير الخلفية تظهر هنا.", "Assistant tasks and background queues appear here.")
                 }
                 EmptyState(
                     icon = Icons.Outlined.TaskAlt,

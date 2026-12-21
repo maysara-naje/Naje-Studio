@@ -112,7 +112,7 @@ object CheaperModel {
         )
         Text(
             when {
-                botUsage != null -> if (Lang.en) "Bot plan usage: ${botUsage.toInt()}%" else "استخدام باقة البوت: ${botUsage.toInt()}٪"
+                botUsage != null -> if (Lang.en) "Assistant plan usage: ${botUsage.toInt()}%" else "استخدام باقة المساعد: ${botUsage.toInt()}٪"
                 estimate > 0.0 -> if (Lang.en) "Your balance covers ${(coverage * 100).toInt()}% of this request." else "رصيدك بغطي ${(coverage * 100).toInt()}٪ من تكلفة هالطلب."
                 else -> if (Lang.en) "Your current balance is shown above." else "رصيدك الحالي مكتوب فوق."
             },

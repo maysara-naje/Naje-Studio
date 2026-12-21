@@ -407,7 +407,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         onCamera = { SystemEntry.afterLeave { SystemEntry.requestCamera(); newChat("text") } },
         onSettings = { go(Tab.Account) },
         onMemory = { go(Tab.Account); SystemEntry.requestMemory() },
-        onBot = { botOpen = null to "new" },
+        onBot = { BotListNav.back = false; botOpen = null to "list" }, // «مساعدك»: old bot links open the unified assistant
         onFocus = { SystemEntry.afterLeave { newChat("text") } },
         onHome = { botOpen = null; studioId = null; studioChatId = null; openChatId = null; openChatType = null; liveChatId = null; restoredChatId = null; tabName = Tab.Chat.name },
         onOpenText = { id, ty -> openSaved(id, ty) },
@@ -457,8 +457,8 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 onQuick = { type -> newChat(type) },
                 onAllChats = { chatsSheet = true; RunsDot.has = false; scope.launch { drawer.close() } },
                 runs = { BackgroundRuns(preview) { id -> openSaved(id, "agent") } },
-                // «ناجي بوت» sidebar section: Ultra plan only (owner 12/07: removed from all plans except Ultra — supersedes the earlier admin-only gate). Rank 4 = Ultra (naje-qv src/lib/bot/plans.ts).
-                bots = { if (UserTier.known && UserTier.rank >= 4) BotsSection(preview, onOpen = { if (it.id == "__list__") botOpen = null to "list" else botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
+                // «مساعدك» sidebar section: free for every signed-in user (unified Assistant).
+                bots = { BotsSection(preview, onOpen = { if (it.id == "__list__") botOpen = null to "list" else botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
                 history = { HistoryScreen(preview, inline = true, reload = drawer.isOpen, onDeleted = { delId ->
                     if (openChatId == delId || liveChatId == delId || studioChatId == delId || CurrentChat.id == delId) {
                         newChat(chatType)
@@ -482,7 +482,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         OfflineStrip(preview, forced = if (preview && a.screen == "offline") true else null)
         UpdateBanner(preview)
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
-        botOpen?.let { (bt, v) -> if (v == "list") { BotsListScreen(preview, onClose = { botOpen = null }, onOpen = { b2 -> BotListNav.back = true; botOpen = b2 to "chat" }, onNew = { BotListNav.back = false; botOpen = null to "new" }); return@Column }; key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = if (BotListNav.back) null to "list" else null } }; return@Column }
+        botOpen?.let { (bt, v) -> if (v == "list") { AssistantEntryGate(preview, onOpen = { b2 -> BotListNav.back = false; botOpen = b2 to "chat" }, onNew = { BotListNav.back = false; botOpen = null to "new" }, onFallback = { botOpen = null to "all" }); return@Column }; if (v == "all") { BotsListScreen(preview, onClose = { botOpen = null }, onOpen = { b2 -> BotListNav.back = true; botOpen = b2 to "chat" }, onNew = { BotListNav.back = false; botOpen = null to "new" }); return@Column }; key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat") { botOpen = if (BotListNav.back) null to "list" else null } }; return@Column }
         if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, currentType = chatType, onNotif = { notif = true }, onNewChat = { t -> newChat(t) })
         WideLayout.WideColumn(Modifier.weight(1f), enabled = tab == Tab.Chat && studio == null) {
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = {
@@ -1227,11 +1227,12 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         if (UserFlags.admin && !focusCredits && !focusStore) {
             SetLabel(if (Lang.en) "Admin" else "الإدارة")
             SetCard { SetRow(if (Lang.en) "Charge a plan to a user" else "شحن باقة لمستخدم", Icons.Outlined.CardGiftcard, if (Lang.en) "By their Naje account email" else "بإيميل حسابه بالتطبيق") { adminGrant = true } } }
-        // Experimental Naje Bot entry: hidden unless the server enables at least one NAJE_BOT_* flag for this user.
+        // «مساعدك» settings: memory, skills, routines, connectors, vault, approvals, channels and usage stay reachable here
+        // (they hold user data). Hidden unless the server enables at least one NAJE_BOT_* flag for this user.
         if (BotFeatureFlags.anyBotFlagEnabled && !focusCredits && !focusStore) {
-            SetLabel(if (Lang.en) "Experimental" else "تجريبي")
+            SetLabel(if (Lang.en) "Your Assistant" else "مساعدك")
             SetCard {
-                SetRow(if (Lang.en) "Naje Bot (Beta)" else "ناجي بوت (تجريبي)", Icons.Outlined.AutoAwesome, if (Lang.en) "Live tasks and event stream" else "المهام المباشرة وبث الأحداث") { botBetaOpen = true }
+                SetRow(if (Lang.en) "Live tasks (Beta)" else "المهام المباشرة (تجريبي)", Icons.Outlined.AutoAwesome, if (Lang.en) "Live tasks and event stream" else "المهام المباشرة وبث الأحداث") { botBetaOpen = true }
                 if (BotFeatureFlags.memoryEnabled) {
                     SetDivider()
                     SetRow(if (Lang.en) "What you know about me" else "شو بتعرف عني", Icons.Outlined.Psychology, if (Lang.en) "Typed memory, edit, delete & export" else "الذاكرة المصنّفة، التعديل، الحذف والتصدير") { botMemoryOpen = true }
@@ -1262,7 +1263,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 }
                 if (BotFeatureFlags.channelsHubEnabled) {
                     SetDivider()
-                    SetRow(if (Lang.en) "Channels, quiet hours & voice" else "القنوات وساعات الهدوء والصوت", Icons.Outlined.Send, if (Lang.en) "Link Telegram, notification categories & voice memo" else "ربط تيليجرام، فئات الإشعارات، ومذكرة صوتية للبوت") { botChannelsOpen = true }
+                    SetRow(if (Lang.en) "Channels, quiet hours & voice" else "القنوات وساعات الهدوء والصوت", Icons.Outlined.Send, if (Lang.en) "Link Telegram, notification categories & voice memo" else "ربط تيليجرام، فئات الإشعارات، ومذكرة صوتية للمساعد") { botChannelsOpen = true }
                 }
                 if (BotFeatureFlags.pagesHubEnabled) {
                     SetDivider()
@@ -1271,14 +1272,14 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 if (BotFeatureFlags.billingHubEnabled) {
                     SetDivider()
                     SetRow(
-                        if (Lang.en) "Bot usage & plan limits" else "استخدام البوت والحدود",
+                        if (Lang.en) "Assistant usage & plan limits" else "استخدام المساعد والحدود",
                         Icons.Outlined.Analytics,
                         if (BotUsageAlertBadge.softStopped || BotUsageAlertBadge.activeLevel != BotBudgetAlertLevel.OK) {
                             BotUsageAlertBadge.activeLevel.label(Lang.en)
                         } else if (Lang.en) {
-                            "Per day, bot & feature + budget alerts"
+                            "Per day, assistant & feature + budget alerts"
                         } else {
-                            "حسب اليوم والبوت والميزة + تنبيهات الميزانية"
+                            "حسب اليوم والمساعد والميزة + تنبيهات الميزانية"
                         },
                     ) { botUsageOpen = true }
                 }

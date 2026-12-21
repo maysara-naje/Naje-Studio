@@ -106,8 +106,8 @@ enum class BotSkillQuarantineStatus(
         wire = "published",
         labelAr = "معتمدة",
         labelEn = "Approved",
-        detailAr = "اجتازت فحص الأمان وجاهزة للاستخدام في ناجي بوت.",
-        detailEn = "Passed security review and ready for Naje Bot.",
+        detailAr = "اجتازت فحص الأمان وجاهزة للاستخدام في مساعدك.",
+        detailEn = "Passed security review and ready for Assistant.",
     ),
     QUARANTINED(
         wire = "quarantined",
@@ -1638,8 +1638,8 @@ fun BotSkillsCatalogContent(
         when {
             comingSoon -> {
                 BotComingSoonCard(
-                    messageAr = comingSoonMsg?.first ?: "كتالوج مهارات ناجي بوت قريباً على حسابك.",
-                    messageEn = comingSoonMsg?.second ?: "Naje Bot skills catalog is coming soon.",
+                    messageAr = comingSoonMsg?.first ?: "كتالوج مهارات مساعدك قريباً على حسابك.",
+                    messageEn = comingSoonMsg?.second ?: "Your Assistant skills catalog is coming soon.",
                 )
             }
             !loading && filtered.isEmpty() -> {

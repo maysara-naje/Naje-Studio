@@ -114,6 +114,8 @@ import kotlin.math.roundToInt
  * - POST /api/computer/session/:id/confirm
  * - POST /api/computer/stop
  */
+const val USER_DESKTOP_TAKEOVER_ENABLED: Boolean = false
+
 private fun nc(ar: String, en: String): String = if (Lang.en) en else ar
 
 fun hasNajeComputerAccess(now: Long = System.currentTimeMillis()): Boolean {
@@ -2481,7 +2483,7 @@ private fun NajeComputerDesktopScreen(
                                 ) {
                                     Icon(Icons.Outlined.Keyboard, null, Modifier.size(16.dp), tint = Color.White)
                                     Text(nc("لوحة المفاتيح", "Keyboard"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                                    if (!isControl && isStreamLive) {
+                                    if (USER_DESKTOP_TAKEOVER_ENABLED && !isControl && isStreamLive) {
                                         Text(
                                             nc("تولَّ السيطرة للكتابة", "Take control to type"),
                                             color = Color(0xFFFBBF24),
@@ -2702,47 +2704,49 @@ private fun NajeComputerDesktopScreen(
                     )
 
                     // Primary Take / Return Control toggle pill (wired to Bot held endpoint when NAJE_BOT_* enabled)
-                    if (botControlsEnabled) {
-                        BotHoldControlPill(
-                            held = isControl || botHeld,
-                            busy = busyAction == "takeover" || busyAction == "handback" || busyAction == "hold",
-                            enabled = busyAction == null,
-                            darkOverlay = true,
-                            onToggle = { handleBotHoldToggle() },
-                        )
-                    } else {
-                        val controlReady = isStreamLive && busyAction == null
-                        Box(
-                            Modifier
-                                .clip(CircleShape)
-                                .background(
-                                    when {
-                                        !controlReady -> Color.White.copy(alpha = 0.14f)
-                                        isControl -> Color(0xFF10B981)
-                                        else -> Color.White
-                                    },
-                                )
-                                .clickable(enabled = controlReady) {
-                                    if (isControl) handleHandback() else handleTakeover()
-                                }
-                                .padding(horizontal = 13.dp, vertical = 9.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = when {
-                                    busyAction == "takeover" || busyAction == "handback" -> "…"
-                                    isControl -> nc("كمّل · إرجاع", "Return")
-                                    else -> nc("تولَّ السيطرة", "Take control")
-                                },
-                                color = when {
-                                    !controlReady -> Color.White.copy(alpha = 0.5f)
-                                    isControl -> Color.White
-                                    else -> Color(0xFF121212)
-                                },
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
+                    if (USER_DESKTOP_TAKEOVER_ENABLED || isControl || (botControlsEnabled && botHeld)) {
+                        if (botControlsEnabled) {
+                            BotHoldControlPill(
+                                held = isControl || botHeld,
+                                busy = busyAction == "takeover" || busyAction == "handback" || busyAction == "hold",
+                                enabled = busyAction == null,
+                                darkOverlay = true,
+                                onToggle = { handleBotHoldToggle() },
                             )
+                        } else {
+                            val controlReady = isStreamLive && busyAction == null
+                            Box(
+                                Modifier
+                                    .clip(CircleShape)
+                                    .background(
+                                        when {
+                                            !controlReady -> Color.White.copy(alpha = 0.14f)
+                                            isControl -> Color(0xFF10B981)
+                                            else -> Color.White
+                                        },
+                                    )
+                                    .clickable(enabled = controlReady) {
+                                        if (isControl) handleHandback() else handleTakeover()
+                                    }
+                                    .padding(horizontal = 13.dp, vertical = 9.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = when {
+                                        busyAction == "takeover" || busyAction == "handback" -> "…"
+                                        isControl -> nc("كمّل · إرجاع", "Return")
+                                        else -> nc("تولَّ السيطرة", "Take control")
+                                    },
+                                    color = when {
+                                        !controlReady -> Color.White.copy(alpha = 0.5f)
+                                        isControl -> Color.White
+                                        else -> Color(0xFF121212)
+                                    },
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                            }
                         }
                     }
                 }
@@ -2778,13 +2782,15 @@ private fun NajeComputerDesktopScreen(
                         }
                         Text(conf.explanation, color = Color.White.copy(alpha = 0.82f), fontSize = 13.5.sp, lineHeight = 20.sp)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { handleConfirmDecision("takeover") },
-                                colors = ButtonDefaults.buttonColors(Color.White, Color(0xFF121212)),
-                                shape = CircleShape,
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Text(nc("تولَّ السيطرة", "Take control"), fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                            if (USER_DESKTOP_TAKEOVER_ENABLED) {
+                                Button(
+                                    onClick = { handleConfirmDecision("takeover") },
+                                    colors = ButtonDefaults.buttonColors(Color.White, Color(0xFF121212)),
+                                    shape = CircleShape,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(nc("تولَّ السيطرة", "Take control"), fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                             if (conf.reason != "credential_entry") {
                                 Button(

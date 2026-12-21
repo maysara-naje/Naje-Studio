@@ -2266,10 +2266,10 @@ private fun BotChat(
                 err?.let {
                     Text(it, color = W.rose, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                 }
-                BotRtlComposer(
+                AssistantComposer(
                     value = input,
                     onValueChange = { if (dictation.active || dictation.interimText.isNotBlank()) dictation.cancel(); input = it },
-                    placeholder = b("اسأل ${bot.name}", "Ask ${bot.name}"),
+                    placeholder = assistantComposerPlaceholder(bot.name),
                     attachments = attachedItems.map { att ->
                         if (att.imageDataUrl != null) {
                             ComposerAttachmentItem.Image(id = att.id, src = att.imageDataUrl, title = att.name)
@@ -2292,7 +2292,7 @@ private fun BotChat(
                     },
                     onMic = { dictation.toggle() },
                     micActive = dictation.active,
-                    onAttach = { attachFile.launch("*/*") },
+                    onFiles = { attachFile.launch("*/*") },
                     onGallery = { pickGallery.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     onCamera = {
                         runCatching {

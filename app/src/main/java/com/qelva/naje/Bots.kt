@@ -2199,7 +2199,7 @@ private fun BotChat(
                     if (greeting != null) {
                         AssistantGreetingBubble(
                             text = greeting,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 100.dp),
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 90.dp),
                         )
                     }
                     // G10-017: Role-based empty state (64dp BotMark, 16sp semibold name, 12sp muted role, 3 profile-aware starter cards)
@@ -2215,7 +2215,7 @@ private fun BotChat(
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(Unit) { detectTapGestures { if (activeBubbleBar.value != null) activeBubbleBar.value = null } },
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 96.dp, bottom = dockH + 16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 88.dp, bottom = dockH + 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(thread, key = { it.id }) { t ->

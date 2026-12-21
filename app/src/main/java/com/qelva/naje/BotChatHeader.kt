@@ -58,7 +58,7 @@ import androidx.compose.ui.zIndex
  * D5 — minimal flat assistant top bar (spec §7, "Assistant Top Bar Layout").
  *
  * RTL start: sidebar/drawer button. Center: the floating spaceship with the
- * robot inside (48–56dp, AssistantRobot); tapping the ship opens assistant
+ * robot inside (compact 50dp, ~ the 48dp side buttons; AssistantRobot); tapping the ship opens assistant
  * settings. RTL end: new-chat button + ⋮ flat dropdown (عرض الملف الشخصي،
  * إعادة التسمية، البحث في الدردشة، مشاركة كقالب...، إعدادات المساعد).
  * No name label around the avatar. Flat W theme only — dark #000 canvas,
@@ -92,7 +92,7 @@ internal fun BotChatHeader(
     val openSettings = onOpenSettings ?: onProfile
 
     Box(
-        Modifier.fillMaxWidth().height(100.dp).zIndex(2f)
+        Modifier.fillMaxWidth().height(92.dp).zIndex(2f)
             // No solid full-width bar: a soft top-edge fade lets the chat scroll
             // cleanly underneath the floating controls.
             .background(
@@ -124,7 +124,7 @@ internal fun BotChatHeader(
 
         // Center: floating 3D robot/spaceship (GLB, no extra frame) with the
         // live 2–3 word activity pill tucked directly underneath.
-        Box(Modifier.align(Alignment.TopCenter).padding(top = 2.dp)) {
+        Box(Modifier.align(Alignment.TopCenter).padding(top = 3.dp)) {
             AssistantSpaceship(
                 bot = bot,
                 running = running,
@@ -136,7 +136,7 @@ internal fun BotChatHeader(
             AssistantActivityPillView(
                 activity = activity,
                 onClick = openSettings,
-                modifier = Modifier.align(Alignment.TopCenter).offset(y = 44.dp),
+                modifier = Modifier.align(Alignment.TopCenter).offset(y = 46.dp),
             )
         }
 
@@ -225,7 +225,7 @@ private fun AssistantSpaceship(
 ) {
     Box(
         modifier
-            .size(56.dp)
+            .size(50.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
@@ -235,7 +235,7 @@ private fun AssistantSpaceship(
     ) {
         AssistantRobot(
             variant = AssistantVariant.resolve(bot.variant, bot.color, IsDark),
-            size = 56.dp,
+            size = 50.dp,
             working = running,
             typing = typing,
             typingState = typingState,

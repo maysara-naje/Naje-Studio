@@ -51,9 +51,17 @@ internal fun BotChatHeader(
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, if (Lang.en) "Back" else "رجوع", tint = W.ink, modifier = Modifier.size(24.dp)) }
 
-        // middle: face + name pill
+        // middle: 3D robot (D2/D3 variant from the bot colour; BotMark fallback
+        // inside AssistantRobot) + name pill. D5 restyles this bar later.
         Column(Modifier.align(Alignment.TopCenter), horizontalAlignment = Alignment.CenterHorizontally) {
-            BotMark(bot.avatar, bot.color, 56.dp, state = if (running) "thinking" else "idle", spec = bot.avatarSpec)
+            AssistantRobot(
+                variant = AssistantVariant.resolve(bot.variant, bot.color, IsDark),
+                size = 56.dp,
+                working = running,
+                fallbackKind = bot.avatar,
+                fallbackColor = bot.color,
+                fallbackSpec = bot.avatarSpec,
+            )
             Text(
                 bot.name.ifBlank { if (Lang.en) "Bot" else "بوت" },
                 color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis,

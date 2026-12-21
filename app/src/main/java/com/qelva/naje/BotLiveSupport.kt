@@ -127,6 +127,10 @@ internal fun botTaskVisualKey(t: BotTask): String =
         // D7: reaction changes must refresh the thread on poll.
         t.userReactions.joinToString(",") { "${it.emoji}:${it.count}:${it.mine}" },
         t.assistantReactions.joinToString(",") { "${it.emoji}:${it.count}:${it.mine}" },
+        // D9: card changes (progress, workers, approval state) refresh on poll.
+        t.cards.joinToString(",") {
+            "${it.dedupeKey}:${it.status}:${it.progressPercent}:${it.runningCount}/${it.workerCount}:${it.verified}"
+        },
     ).joinToString("\u001f")
 
 internal fun botTasksUnchanged(a: List<BotTask>, b: List<BotTask>): Boolean {

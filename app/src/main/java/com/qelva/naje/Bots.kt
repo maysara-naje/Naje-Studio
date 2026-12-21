@@ -175,6 +175,8 @@ data class BotTask(
     val userReactions: List<MessageReaction> = emptyList(),
     /** D7 tapbacks on the assistant's reply; empty on old tasks. */
     val assistantReactions: List<MessageReaction> = emptyList(),
+    /** D9 result cards (build/publish/studios/sub-agents); empty on old tasks. */
+    val cards: List<AssistantResultCard> = emptyList(),
 )
 
 data class BotRoutine(
@@ -369,6 +371,7 @@ internal fun JSONObject.toBotTask(): BotTask {
         usageCharged = charged,
         userReactions = userReactions,
         assistantReactions = assistantReactions,
+        cards = parseAssistantCards(this),
     )
 }
 
@@ -1911,6 +1914,160 @@ private fun BotChat(
         }
     }
 
+    // D9 result-card actions: wired to the real endpoints that exist today
+    // (open/copy, BotApi approvals + subagent cancel, build publish/domain
+    // verify). Anything the server cannot confirm yet degrades to honest
+    // guidance in `err`/`toast` — never a faked success.
+    fun handleCardAction(task: BotTask, action: AssistantCardAction) {
+        when (action) {
+            is AssistantCardAction.OpenUrl -> {
+                if (action.url.startsWith("https://")) {
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(action.url))) }
+                        .onFailure { err = b("ما قدرنا نفتح الرابط.", "Couldn’t open the link.") }
+                }
+            }
+            is AssistantCardAction.CopyText -> {
+                copyToClipboard(ctx, bot.name, action.text)
+                toast = b("اننسخ", "Copied")
+            }
+            is AssistantCardAction.PublishChoice -> {
+                val card = action.card
+                when {
+                    action.optionId == "custom" -> {
+                        err = b(
+                            "النطاق الخاص بينربط من إعدادات النشر: اختار «النطاق المخصص» وضيف سجلات DNS.",
+                            "Connect your own domain from publish settings: choose “Custom domain” and add the DNS records.",
+                        )
+                    }
+                    preview -> toast = b("معاينة بس — ما اننشر إشي.", "Preview only — nothing was published.")
+                    card.projectId.isBlank() || card.slug.isBlank() -> {
+                        err = b(
+                            "هالبطاقة ما فيها مشروع مرتبط عشان ننشره من هون. انشر من شاشة النشر.",
+                            "This card has no linked project to publish from here. Publish from the publish screen.",
+                        )
+                    }
+                    else -> scope.launch {
+                        // Existing publish endpoint; `domain` is forwarded for
+                        // the dual-domain server work (not yet confirmed in
+                        // the web mirror) — success is only what the server
+                        // returns, and the toast names the returned URL.
+                        runCatching {
+                            Backend.call(
+                                "/v1/build/projects/${card.projectId}/publish",
+                                JSONObject().put("slug", card.slug).put("domain", action.optionId),
+                            )
+                        }.onSuccess { res ->
+                            val publishedUrl = res.optJSONObject("published")?.optString("url")
+                                ?.takeIf { it.isNotBlank() }
+                                ?: res.optString("url").takeIf { it.isNotBlank() }
+                            toast = if (publishedUrl != null) {
+                                b("اننشر: $publishedUrl", "Published: $publishedUrl")
+                            } else {
+                                b("اننشر التطبيق.", "App published.")
+                            }
+                            runCatching { Bots.botTasks(bot.id) }
+                                .onSuccess { server -> tasks = mergeBotTasks(server, tasks) }
+                        }.onFailure { err = it.message }
+                    }
+                }
+            }
+            is AssistantCardAction.VerifyDomain -> {
+                val card = action.card
+                when {
+                    preview -> toast = b("معاينة بس — ما تحقّقنا من إشي.", "Preview only — nothing was verified.")
+                    card.projectId.isBlank() -> {
+                        err = b(
+                            "هالبطاقة ما فيها مشروع مرتبط عشان نتحقق من النطاق من هون. تحقّق من إعدادات النشر.",
+                            "This card has no linked project to verify the domain from here. Verify from publish settings.",
+                        )
+                    }
+                    else -> scope.launch {
+                        runCatching {
+                            Backend.call("/v1/build/projects/${card.projectId}/domain/verify", JSONObject())
+                        }.onSuccess { res ->
+                            toast = if (res.optBoolean("verified", false)) {
+                                b("النطاق موثّق وجاهز.", "Domain verified and ready.")
+                            } else {
+                                b(
+                                    "لسا السجلات ما ظهرت كلها. تأكد منها وحاول بعد شوية.",
+                                    "The records are not all visible yet. Check them and try again in a bit.",
+                                )
+                            }
+                            runCatching { Bots.botTasks(bot.id) }
+                                .onSuccess { server -> tasks = mergeBotTasks(server, tasks) }
+                        }.onFailure { err = it.message }
+                    }
+                }
+            }
+            is AssistantCardAction.ApprovalDecision -> {
+                val card = action.card
+                when {
+                    preview -> toast = b("معاينة بس — ما تسجّل قرار.", "Preview only — no decision was recorded.")
+                    card.approvalId.isNotBlank() -> scope.launch {
+                        val decision = if (action.approve) BotApprovalDecision.APPROVE else BotApprovalDecision.DENY
+                        when (val res = BotApi.decideApproval(card.approvalId, decision)) {
+                            is BotApiResult.Success -> {
+                                toast = if (action.approve) {
+                                    b("تمت الموافقة.", "Approved.")
+                                } else {
+                                    b("تم الرفض.", "Declined.")
+                                }
+                                runCatching { Bots.botTasks(bot.id) }
+                                    .onSuccess { server -> tasks = mergeBotTasks(server, tasks) }
+                            }
+                            is BotApiResult.ComingSoon -> {
+                                err = if (Lang.en) res.messageEn else res.messageAr
+                            }
+                            is BotApiResult.Error -> err = res.error.message()
+                        }
+                    }
+                    task.status == "needs_permission" && task.permission != null -> {
+                        // No approval id: this is the task's own permission
+                        // gate, decided through the existing task route.
+                        scope.launch {
+                            runCatching {
+                                Bots.decide(bot.id, task.id, if (action.approve) "allow" else "deny")
+                            }.onFailure { err = it.message }
+                        }
+                    }
+                    else -> {
+                        err = b(
+                            "هالبطاقة ما فيها طلب موافقة قابل للتنفيذ من هون.",
+                            "This card has no actionable approval request here.",
+                        )
+                    }
+                }
+            }
+            is AssistantCardAction.CancelWorker -> {
+                if (preview) {
+                    toast = b("معاينة بس — ما توقّف إشي.", "Preview only — nothing was stopped.")
+                } else {
+                    scope.launch {
+                        when (val res = BotApi.cancelSubagent(action.worker.id)) {
+                            is BotApiResult.Success -> {
+                                // Only claim success when the server confirms.
+                                if (res.data.cancelled) {
+                                    toast = b("تم إيقاف المساعد الفرعي.", "Sub-assistant stopped.")
+                                } else {
+                                    err = b(
+                                        "لسا المساعد الفرعي شغّال؛ الإيقاف ما تأكد.",
+                                        "The sub-assistant is still running; the stop was not confirmed.",
+                                    )
+                                }
+                                runCatching { Bots.botTasks(bot.id) }
+                                    .onSuccess { server -> tasks = mergeBotTasks(server, tasks) }
+                            }
+                            is BotApiResult.ComingSoon -> {
+                                err = if (Lang.en) res.messageEn else res.messageAr
+                            }
+                            is BotApiResult.Error -> err = res.error.message()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fun copyLatestNote() {
         val text = tasks.firstNotNullOfOrNull { t ->
             if (t.status == "completed") humanNote(t.note.ifBlank { t.summary }).takeIf { it.isNotBlank() } else null
@@ -2074,6 +2231,7 @@ private fun BotChat(
                             },
                             reactionsEnabled = reactionsEnabled && !t.id.startsWith("local_"),
                             onToggleReaction = { target, emoji -> toggleReaction(t, target, emoji) },
+                            onCardAction = { action -> handleCardAction(t, action) },
                             onRetry = { send(t.goal) },
                             onEdit = { input = t.goal },
                             onSaveSkill = {
@@ -2298,6 +2456,7 @@ private fun BotTaskTurn(
     onSaveSkill: () -> Unit,
     reactionsEnabled: Boolean = false,
     onToggleReaction: (ReactionTarget, String) -> Unit = { _, _ -> },
+    onCardAction: (AssistantCardAction) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -2486,7 +2645,18 @@ private fun BotTaskTurn(
 
                 Insufficient.parse(task.insufficientJson)?.let { InsufficientCard(it) }
 
-                task.links.filter { it.url.startsWith("https://") || it.url.startsWith("naje://") }.forEach { link ->
+                // D9: assistant result cards (build/publish/studios/sub-agents).
+                if (task.cards.isNotEmpty()) {
+                    AssistantResultCards(cards = task.cards, onAction = onCardAction)
+                }
+                // Links already shown as a result card are not repeated below.
+                val cardLinkUrls = task.cards.flatMap { listOf(it.url, it.alternateUrl) }
+                    .filter { it.isNotEmpty() }.toSet()
+
+                task.links.filter {
+                    (it.url.startsWith("https://") || it.url.startsWith("naje://")) &&
+                        it.url !in cardLinkUrls
+                }.forEach { link ->
                     val pageId = if (BotFeatureFlags.pagesEnabled) extractBotPageIdFromUrl(link.url) else null
                     val artifactId = if (BotFeatureFlags.artifactsEnabled) extractBotArtifactIdFromUrl(link.url) else null
                     val isPageLink = BotFeatureFlags.pagesEnabled && (link.kind.equals("page", true) || pageId != null)

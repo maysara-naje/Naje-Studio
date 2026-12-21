@@ -1,3 +1,11 @@
+> ## 🌍 Muse — NAJE 5-language localization workspace
+> **Start here: [MUSE_BRIEF.md](./MUSE_BRIEF.md)** — full brief for localizing the NAJE Android app into Arabic, English, French, Spanish and Turkish, with automatic system-language matching.
+>
+> Base: `maysara-naje/Naje-Studio` `master` @ `05e61c1a0406c3757715c3bd60564e09516be4e8` (2026-12-21 20:10 Gaza time, "Merge pull request #98").
+> Work branch: `feat/i18n-5-languages` → Pull Request into `master`. Never force-push, never delete branches.
+
+---
+
 # Naje Studio
 
 **Single source of truth** for the Naje Android app (`com.qelva.naje`).

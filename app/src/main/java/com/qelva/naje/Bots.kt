@@ -38,6 +38,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.layout.*
@@ -2097,7 +2099,28 @@ private fun BotChat(
     }
 
     val openDrawer = LocalOpenDrawer.current
-    Column(Modifier.fillMaxSize().background(W.canvas)) {
+    // GLB robot: shared stage between the header dock robot and the flight overlay.
+    val robotStage = remember { AssistantRobotStage() }
+    var lastComposerEditMs by remember { mutableLongStateOf(0L) }
+    var robotNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(input) {
+        lastComposerEditMs = if (input.isBlank()) 0L else System.currentTimeMillis()
+        robotNowMs = System.currentTimeMillis()
+    }
+    LaunchedEffect(input.isBlank()) {
+        // Heartbeat only while text is present, to flip typing → paused ~800 ms after the last key.
+        while (input.isNotBlank()) {
+            delay(150L)
+            robotNowMs = System.currentTimeMillis()
+        }
+    }
+    val robotTypingState = resolveRobotTypingState(input, lastComposerEditMs, robotNowMs)
+    CompositionLocalProvider(LocalAssistantRobotStage provides robotStage) {
+    Box(
+        Modifier.fillMaxSize().background(W.canvas)
+            .onGloballyPositioned { robotStage.overlayBounds = it.boundsInWindow() },
+    ) {
+    Column(Modifier.fillMaxSize()) {
         // D5 flat top bar: drawer at RTL start (app drawer via
         // LocalOpenDrawer, workspace nav as fallback), spaceship centre
         // (tap = settings), new chat + menu at RTL end. Typing peeks.
@@ -2105,6 +2128,7 @@ private fun BotChat(
             bot = bot,
             running = running,
             typing = input.isNotBlank(),
+            typingState = robotTypingState,
             onBack = onBack,
             onNewChat = onStartPrimaryChat,
             onProfile = onProfile,
@@ -2267,6 +2291,7 @@ private fun BotChat(
                     Text(it, color = W.rose, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                 }
                 BotRtlComposer(
+                    modifier = Modifier.onGloballyPositioned { robotStage.composerBounds = it.boundsInWindow() },
                     value = input,
                     onValueChange = { if (dictation.active || dictation.interimText.isNotBlank()) dictation.cancel(); input = it },
                     placeholder = b("اسأل ${bot.name}", "Ask ${bot.name}"),
@@ -2307,6 +2332,15 @@ private fun BotChat(
         }
         }
     }
+    // Flight overlay: the real GLB Core flies out of the header spaceship over the chat.
+    AssistantRobotFlightOverlay(
+        stage = robotStage,
+        variant = AssistantVariant.resolve(bot.variant, bot.color, IsDark),
+        working = running,
+        typingState = robotTypingState,
+    )
+    }
+    }
 
     // G10-020: Exact ThinkSheet modal with stepTitle translation and pulsing live dot
     summaryTask?.let { t ->
@@ -2323,6 +2357,7 @@ private fun BotChat(
  */
 @Composable
 internal fun BotRtlComposer(
+    modifier: Modifier = Modifier,
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
@@ -2346,7 +2381,7 @@ internal fun BotRtlComposer(
         }
     }
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .najeComposerGlass(radius = 24.dp),
     ) {

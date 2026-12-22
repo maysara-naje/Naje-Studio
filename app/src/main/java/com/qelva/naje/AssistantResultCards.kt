@@ -57,6 +57,8 @@ enum class AssistantCardKind(val wire: String) {
     IMAGINE_RESULT("imagine_result"),
     AUDIO_RESULT("audio_result"),
     SUBAGENTS("subagents"),
+    QUESTION("question"),
+    CONNECTOR("connector"),
 }
 
 /** One DNS record row of a domain_records card (web domainOut shape). */
@@ -119,6 +121,10 @@ data class AssistantResultCard(
     val workers: List<AssistantWorker> = emptyList(),
     val runningWorkers: Int? = null,
     val totalWorkers: Int? = null,
+    /** Question-card choices (server-sent labels; tapping sends the label). */
+    val choices: List<String> = emptyList(),
+    /** Connector-card target id/name when the server names one. */
+    val connectorId: String = "",
 ) {
     /** Workers actually running: explicit list wins, else the server count. */
     val runningCount: Int
@@ -170,6 +176,12 @@ sealed class AssistantCardAction {
 
     /** Cancel one background worker via BotApi.cancelSubagent. */
     data class CancelWorker(val card: AssistantResultCard, val worker: AssistantWorker) : AssistantCardAction()
+
+    /** Question-card answer: host sends [text] as the user's real reply. */
+    data class AnswerQuestion(val card: AssistantResultCard, val text: String) : AssistantCardAction()
+
+    /** Connector card: host opens the real connectors sheet to link/manage. */
+    data class OpenConnectors(val card: AssistantResultCard) : AssistantCardAction()
 }
 
 // ── Kind normalization ───────────────────────────────────────────────────────
@@ -225,6 +237,13 @@ private val CARD_KIND_ALIASES: Map<String, AssistantCardKind> = mapOf(
     "subagent_status" to AssistantCardKind.SUBAGENTS,
     "workers" to AssistantCardKind.SUBAGENTS,
     "background_agents" to AssistantCardKind.SUBAGENTS,
+    "question" to AssistantCardKind.QUESTION,
+    "question_card" to AssistantCardKind.QUESTION,
+    "ask_user" to AssistantCardKind.QUESTION,
+    "choice" to AssistantCardKind.QUESTION,
+    "connector" to AssistantCardKind.CONNECTOR,
+    "connector_card" to AssistantCardKind.CONNECTOR,
+    "connect" to AssistantCardKind.CONNECTOR,
 )
 
 /** Normalize a raw card type/kind/object string; null = not a result card. */
@@ -540,6 +559,12 @@ fun parseAssistantCard(json: JSONObject): AssistantResultCard? {
         },
         costPoints = cost?.takeIf { it >= 0 },
         workers = workers,
+        choices = if (kind == AssistantCardKind.QUESTION) parseChoices(scopes) else emptyList(),
+        connectorId = if (kind == AssistantCardKind.CONNECTOR) {
+            scopes.str("connectorId", "connector_id", "connector", "provider", "service").take(64)
+        } else {
+            ""
+        },
         runningWorkers = scopes.doubleOrNull(
             "runningWorkers", "running_workers", "runningCount", "activeCount", "active",
         )?.toInt()?.coerceAtLeast(0),
@@ -561,6 +586,8 @@ fun parseAssistantCard(json: JSONObject): AssistantResultCard? {
             card.url.isNotEmpty() || card.thumbnailUrl.isNotEmpty() || card.title.isNotEmpty()
         AssistantCardKind.SUBAGENTS ->
             card.workers.isNotEmpty() || (card.runningWorkers ?: 0) > 0 || (card.totalWorkers ?: 0) > 0
+        AssistantCardKind.QUESTION -> card.choices.isNotEmpty() && card.title.isNotEmpty()
+        AssistantCardKind.CONNECTOR -> card.title.isNotEmpty() || card.connectorId.isNotEmpty()
     }
     return if (renderable) card else null
 }
@@ -655,4 +682,27 @@ fun parseAssistantCards(json: JSONObject): List<AssistantResultCard> {
     }
 
     return out.distinctBy { it.dedupeKey }.take(8)
+}
+
+/** Question choices: array of strings or {label/text/value} objects. */
+private fun parseChoices(scopes: List<JSONObject>): List<String> {
+    for (scope in scopes) {
+        for (key in listOf("choices", "options", "answers", "buttons")) {
+            val arr = scope.optJSONArray(key) ?: continue
+            val out = mutableListOf<String>()
+            for (i in 0 until arr.length()) {
+                val item = arr.opt(i)
+                val label = when (item) {
+                    is String -> item
+                    is JSONObject -> listOf("label", "text", "value", "title", "labelAr")
+                        .firstNotNullOfOrNull { k -> item.optString(k).takeIf { it.isNotBlank() } } ?: ""
+                    else -> ""
+                }.trim().take(80)
+                if (label.isNotEmpty() && label !in out) out += label
+                if (out.size >= 6) break
+            }
+            if (out.isNotEmpty()) return out
+        }
+    }
+    return emptyList()
 }

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EnhancedEncryption
+import androidx.compose.material.icons.outlined.Face
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Hub
@@ -396,9 +397,8 @@ private fun SettingsSectionLabel(text: String) {
         color = W.muted,
         fontSize = 11.sp,
         letterSpacing = 1.76.sp,
-        modifier = Modifier.padding(top = 26.dp, bottom = 8.dp),
+        modifier = Modifier.padding(top = 22.dp, bottom = 8.dp, start = 6.dp),
     )
-    HorizontalDivider(thickness = 1.dp, color = W.line)
 }
 
 @Composable
@@ -413,9 +413,12 @@ private fun SettingsRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(bottom = 2.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(W.groupedCard)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .heightIn(min = 56.dp)
-            .padding(vertical = 10.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -431,7 +434,6 @@ private fun SettingsRow(
             Text(Loc.pick("‹", "›"), color = W.muted, fontSize = 18.sp)
         }
     }
-    HorizontalDivider(thickness = 1.dp, color = W.line)
 }
 
 @Composable
@@ -444,7 +446,7 @@ private fun SettingsToggleRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp).clip(RoundedCornerShape(20.dp)).background(W.groupedCard).heightIn(min = 58.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -697,7 +699,7 @@ fun ProposeComputerSpecChangeCard(
 // ── D6: unified assistant settings screen ───────────────────────────────────
 
 private enum class AssistantSettingsDestination {
-    CHANNELS, ACCOUNT, PRIVACY, CONNECTORS, VAULT, NOTIFICATIONS, ROUTINES, MEMORY, APPEARANCE, HELP, START_SCREEN,
+    CHANNELS, ACCOUNT, PRIVACY, CONNECTORS, VAULT, NOTIFICATIONS, ROUTINES, MEMORY, APPEARANCE, HELP, START_SCREEN, PERSONALITY,
 }
 
 /**
@@ -725,6 +727,7 @@ fun AssistantSettingsScreen(
     var startScreen by remember { mutableStateOf(AssistantStartScreenPrefs.read(settingsCtx)) }
     var destination by remember { mutableStateOf<AssistantSettingsDestination?>(null) }
     var askDelete by remember { mutableStateOf(false) }
+    var askRestart by remember { mutableStateOf(false) }
     var askSignOut by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
@@ -788,7 +791,7 @@ fun AssistantSettingsScreen(
         ?: a("Naje Free", "Naje Free")
     val computerLocked = !preview && computerSpecLocked(UserTier.rank, UserFlags.admin || UserTier.isAdmin)
 
-    Column(Modifier.fillMaxSize().background(W.canvas).testTag("assistant_settings_screen")) {
+    Column(Modifier.fillMaxSize().background(W.groupedBg).testTag("assistant_settings_screen")) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -809,25 +812,32 @@ fun AssistantSettingsScreen(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp).padding(bottom = 48.dp),
         ) {
-            // Assistant identity → profile editor (rename / avatar / colour).
-            Row(
-                Modifier.fillMaxWidth().clickable(onClick = onEditProfile).padding(vertical = 14.dp)
+            // Assistant identity: the real robot model centred, name under
+            // it (approved composition); tapping edits name/avatar/colour.
+            Column(
+                Modifier.fillMaxWidth().clickable(onClick = onEditProfile)
+                    .padding(top = 8.dp, bottom = 4.dp)
                     .testTag("assistant_settings_profile"),
-                verticalAlignment = Alignment.CenterVertically,
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                BotMark(bot.avatar, bot.color, 48.dp, spec = bot.avatarSpec)
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(bot.name, color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        a("الاسم والأفاتار واللون", "Name, avatar and colour"),
-                        color = W.muted,
-                        fontSize = 12.sp,
-                    )
-                }
-                Icon(Icons.Outlined.Edit, contentDescription = null, tint = W.muted, modifier = Modifier.size(18.dp))
+                AssistantRobot(
+                    variant = AssistantVariant.resolve(bot.variant, bot.color, IsDark),
+                    size = 56.dp,
+                    fallbackKind = bot.avatar,
+                    fallbackColor = bot.color,
+                    fallbackSpec = bot.avatarSpec,
+                )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    bot.name, color = W.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    a("الاسم والأفاتار واللون", "Name, avatar and colour"),
+                    color = W.muted, fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
             }
-            HorizontalDivider(thickness = 1.dp, color = W.line)
 
             SettingsSectionLabel(a("قنوات المساعد", "Assistant channels"))
             SettingsRow(
@@ -853,8 +863,8 @@ fun AssistantSettingsScreen(
 
             SettingsSectionLabel(a("الأدوات", "Tools"))
             SettingsRow(
-                icon = Icons.Outlined.Hub,
-                title = a("الموصلات", "Connectors"),
+                icon = LuPlug,
+                title = a("إضافاتك", "Your add-ons"),
                 subtitle = connectorCount?.let {
                     a("$it موصل مرتبط", "$it connected")
                 } ?: a("حساباتك كأدوات للمساعد", "Your accounts as assistant tools"),
@@ -872,6 +882,12 @@ fun AssistantSettingsScreen(
                 subtitle = a("جدولة ومهام متكررة للمساعد", "Schedules and recurring assistant work"),
                 tag = "assistant_settings_routines",
             ) { destination = AssistantSettingsDestination.ROUTINES }
+            SettingsRow(
+                icon = Icons.Outlined.Face,
+                title = a("الشخصية", "Personality"),
+                subtitle = a("الأسلوب والنبرة والتعليمات المخصصة", "Style, tone and custom instructions"),
+                tag = "assistant_settings_personality",
+            ) { destination = AssistantSettingsDestination.PERSONALITY }
             SettingsRow(
                 icon = Icons.Outlined.Psychology,
                 title = a("ذاكرة المساعد", "Assistant memory"),
@@ -921,6 +937,12 @@ fun AssistantSettingsScreen(
             }
 
             SettingsSectionLabel(a("إعدادات كمبيوتر المساعد", "Assistant computer settings"))
+            SettingsRow(
+                icon = LuRefreshCw,
+                title = a("إعادة تشغيل الكمبيوتر", "Restart computer"),
+                subtitle = a("يعيد بناء الكمبيوتر مع الحفاظ على ملفاتك", "Rebuilds the computer, keeping your files"),
+                tag = "assistant_computer_restart",
+            ) { askRestart = true }
             AssistantComputerSettingsSection(
                 current = computerSpec,
                 ratePointsPerMinute = computerRatePointsPerMinute,
@@ -1004,6 +1026,11 @@ fun AssistantSettingsScreen(
         )
         AssistantSettingsDestination.CONNECTORS ->
             BotConnectorsScreenSheet(preview = preview) { destination = null }
+        AssistantSettingsDestination.PERSONALITY -> AssistantPersonalityScreen(
+            preview = preview,
+            bot = bot,
+            onDismiss = { destination = null },
+        )
         AssistantSettingsDestination.VAULT ->
             BotVaultScreenSheet(preview = preview) { destination = null }
         AssistantSettingsDestination.NOTIFICATIONS -> BotChannelsScreenSheet(
@@ -1050,6 +1077,35 @@ fun AssistantSettingsScreen(
         null -> Unit
     }
 
+    if (askRestart) {
+        AlertDialog(
+            onDismissRequest = { askRestart = false },
+            confirmButton = {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        askRestart = false
+                        if (preview) {
+                            notice = a("إعادة التشغيل غير متاحة في المعاينة.", "Restart is not available in preview.")
+                        } else {
+                            busy = true
+                            scope.launch {
+                                when (val res = BotApi.repairComputer()) {
+                                    is BotApiResult.Success -> notice = a("بدأت إعادة تشغيل الكمبيوتر.", "Computer restart started.")
+                                    is BotApiResult.ComingSoon -> notice = a(res.messageAr, res.messageEn)
+                                    is BotApiResult.Error -> err = res.error.message(!Lang.rtl)
+                                }
+                                busy = false
+                            }
+                        }
+                    },
+                ) { Text(a("إعادة تشغيل", "Restart"), color = W.ink, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = { TextButton({ askRestart = false }) { Text(a("إلغاء", "Cancel")) } },
+            title = { Text(a("إعادة تشغيل الكمبيوتر؟", "Restart the computer?")) },
+            text = { Text(a("رح ينعاد بناء كمبيوتر المساعد مع الحفاظ على ملفاتك. المهام الجارية رح توقف.", "The assistant computer will be rebuilt, keeping your files. Running tasks will stop.")) },
+        )
+    }
     if (askDelete) {
         AlertDialog(
             onDismissRequest = { askDelete = false },
@@ -1217,10 +1273,10 @@ private fun AssistantPrivacyDestination(onDismiss: () -> Unit) {
                     Text(a("الخصوصية", "Privacy"), color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                 }
                 // Reused as-is; account deletion keeps its existing two-step flow.
-                PrivacyControls.Section {
+                PrivacyControls.Section(onDeleteAccount = {
                     onDismiss()
                     PrivacyControls.requestDelete()
-                }
+                })
             }
         }
     }
@@ -1326,6 +1382,74 @@ internal fun AssistantStartScreenDestination(
                         lineHeight = 18.sp,
                         modifier = Modifier.padding(top = 16.dp),
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Entry from app settings into the separate assistant-settings screen.
+ * Resolves the user's real assistant (pinned first); with none yet, or when
+ * the list cannot load, it says so instead of opening a dead screen.
+ * Profile editing reuses the real [BotProfile] editor.
+ */
+@Composable
+fun AssistantSettingsFromApp(
+    preview: Boolean,
+    theme: String,
+    setTheme: (String) -> Unit,
+    onSignOut: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var bot by remember { mutableStateOf<Bot?>(if (preview) Bots.samples.firstOrNull() else null) }
+    var state by remember { mutableStateOf(if (preview) "ready" else "loading") }
+    var editing by remember { mutableStateOf(false) }
+    LaunchedEffect(preview) {
+        if (preview) return@LaunchedEffect
+        val mine = runCatching { Bots.snapshot().bots }.getOrNull()
+        when {
+            mine == null -> state = "error"
+            mine.isEmpty() -> state = "none"
+            else -> { bot = pickAssistant(mine); state = "ready" }
+        }
+    }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Surface(Modifier.fillMaxSize(), color = W.groupedBg) {
+            val cur = bot
+            when {
+                editing && cur != null -> BotProfile(
+                    preview = preview, start = cur, isNew = false,
+                    onBack = { editing = false },
+                    onSaved = { bot = it; editing = false },
+                    onLive = { editing = false },
+                    onDeleted = onDismiss,
+                )
+                state == "ready" && cur != null -> AssistantSettingsScreen(
+                    preview = preview, bot = cur, theme = theme, setTheme = setTheme,
+                    onBack = onDismiss,
+                    onEditProfile = { editing = true },
+                    onDeleted = onDismiss,
+                    onSignOut = onSignOut,
+                )
+                else -> Column(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        when (state) {
+                            "none" -> Loc.pick("ما عندك مساعد بعد. أنشئه من «مساعدك» أول.", "You don't have an assistant yet. Create one from Your Assistant first.")
+                            "error" -> Loc.pick("ما قدرنا نحمّل مساعدك.", "Couldn't load your assistant.")
+                            else -> Loc.pick("عم نحمّل…", "Loading…")
+                        },
+                        color = W.ink, fontSize = 15.sp, textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    TextButton(onClick = onDismiss) { Text(Loc.pick("إغلاق", "Close"), color = W.ink) }
                 }
             }
         }

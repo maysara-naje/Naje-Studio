@@ -78,7 +78,7 @@ object PrivacyControls {
     }
 
     @Composable
-    fun Section(onDeleteAccount: () -> Unit) {
+    fun Section(onDeleteAccount: () -> Unit, showDelete: Boolean = true) {
         val ctx = LocalContext.current
         val scope = rememberCoroutineScope()
         var busy by androidx.compose.runtime.remember { mutableStateOf(false) }
@@ -108,6 +108,7 @@ object PrivacyControls {
                     busy = false
                 }
             }
+            if (showDelete) {
             SetDivider()
             SetRow(
                 tr(R.string.pf_danger),
@@ -115,6 +116,7 @@ object PrivacyControls {
                 Loc.pick("نفس التأكيد على خطوتين", "The same two-step confirmation"),
                 onClick = onDeleteAccount,
             )
+            }
         }
     }
 }

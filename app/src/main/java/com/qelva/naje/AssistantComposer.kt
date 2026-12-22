@@ -142,8 +142,8 @@ private object AssistantComposerColors {
     val button @Composable get() = if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF2F2F2)
     val popover @Composable get() = if (IsDark) Color(0xFF2A2A2A) else Color.White
     val border @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color.Transparent
-    val solid @Composable get() = if (IsDark) Color.White else Color.Black
-    val onSolid @Composable get() = if (IsDark) Color.Black else Color.White
+    val solid @Composable get() = NajeAccent.color
+    val onSolid @Composable get() = NajeAccent.onColor
     val glyph @Composable get() = if (IsDark) Color.White else Color(0xFF111111)
     val placeholder @Composable get() = if (IsDark) Color(0xFF8E8E8E) else Color(0xFF9A9A9A)
     val ink @Composable get() = if (IsDark) Color.White else Color(0xFF111111)

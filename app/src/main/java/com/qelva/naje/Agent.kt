@@ -431,7 +431,7 @@ fun previewSampleArtifacts(): List<AgentArtifactItem> = listOf(
     ),
 )
 
-/** Compact segmented sub-tab bar for Naje Agent (الدردشة · النتائج · المصادر) + quiet Cancel pill when background mission runs. */
+/** Compact segmented sub-tab bar for Your Assistant (الدردشة · النتائج · المصادر) + quiet Cancel pill when background mission runs. */
 @Composable
 fun AgentSubTabBar(
     tab: String,
@@ -764,8 +764,8 @@ fun AgentSourcesTabView(
             }
             Text(
                 al(
-                    "أي ملف، صورة، شعار، رابط، أو موجز بترفعُه هون بيقرأه وكيل ناجي تلقائياً وهو عم يشتغل على مشروعك.",
-                    "Any file, image, logo, link, or brief you add here is read automatically by Naje Agent while building your project."
+                    "أي ملف، صورة، شعار، رابط، أو موجز بترفعُه هون بيقرأه مساعدك تلقائياً وهو عم يشتغل على مشروعك.",
+                    "Any file, image, logo, link, or brief you add here is read automatically by Your Assistant while building your project."
                 ),
                 color = W.muted,
                 fontSize = 12.sp,
@@ -1109,8 +1109,8 @@ fun AgentResultsTabView(
                     )
                     Text(
                         al(
-                            "اطلب من وكيل ناجي بالدردشة يبنيلك هوية، موقع، فيديو، أو حملة، وكل المخرجات بتتجمّع هون تلقائياً.",
-                            "Ask Naje Agent in Chat to create a brand, site, video, or campaign — all deliverables aggregate here automatically."
+                            "اطلب من مساعدك بالدردشة يبنيلك هوية، موقع، فيديو، أو حملة، وكل المخرجات بتتجمّع هون تلقائياً.",
+                            "Ask Your Assistant in Chat to create a brand, site, video, or campaign — all deliverables aggregate here automatically."
                         ),
                         color = W.muted,
                         fontSize = 12.5.sp,

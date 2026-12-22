@@ -28,7 +28,7 @@ import java.io.File
 private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
 
 /** Port of Profile.tsx: credentials (password/email), preferences, data export, account deletion. */
-@Composable fun ProfileExtras(preview: Boolean, onOut: () -> Unit) {
+@Composable fun ProfileExtras(preview: Boolean, onOut: () -> Unit, showDelete: Boolean = true) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val prefs = remember { ctx.getSharedPreferences("naje", Context.MODE_PRIVATE) }
     var msg by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
@@ -77,7 +77,7 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
                     busy = false } } }
 
         NajeDivider(Modifier.padding(vertical = 10.dp))
-        Row2(Icons.Outlined.Psychology, Loc.pick("الذاكرة", "Memory"), Loc.pick("شو بيتذكّر ناجي بين المحادثات. نفس قائمة الموقع.", "What Naje keeps across chats. Same list as the website.")) { form = if (form == "memory") "" else "memory"; msg = null }
+        Row2(Icons.Outlined.Psychology, Loc.pick("ذاكرة المحادثات", "Chat memory"), Loc.pick("شو بيتذكّر ناجي بين المحادثات. نفس قائمة الموقع.", "What Naje keeps across chats. Same list as the website.")) { form = if (form == "memory") "" else "memory"; msg = null }
         if (form == "memory") Column(Modifier.padding(bottom = 8.dp)) { ChatMemoryPanel() }
         listOf(
             // DETAILS #153 — notification preferences per type
@@ -94,7 +94,7 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
         NajeDivider(Modifier.padding(vertical = 10.dp))
         Row2(Icons.Outlined.Download, tr(R.string.pf_export), tr(R.string.pf_export_sub)) { if (busy || preview) return@Row2; busy = true
             scope.launch { runCatching { exportAll(ctx) }.onSuccess { msg = p(ctx, "exportOk") to true }.onFailure { msg = p(ctx, "exportFail") to false }; busy = false } }
-        Row2(Icons.Outlined.DeleteForever, tr(R.string.pf_danger), p(ctx, "deleteModalRest"), danger = true) { del = 1 }
+        if (showDelete) Row2(Icons.Outlined.DeleteForever, tr(R.string.pf_danger), p(ctx, "deleteModalRest"), danger = true) { del = 1 }
     }
     // DETAILS #281 — typed confirmation on the final step
     var delConfirm by remember { mutableStateOf("") }

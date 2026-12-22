@@ -35,8 +35,6 @@ private data class SpaceType(val id: String, val title: String, val sub: String,
 private val SPACE_TYPES get() = listOf(
     SpaceType("text", L("دردشة نصية", "Text chat"), L("اكتب، اسأل، أو حلّل مستند", "Write, ask, or analyse a document"), Icons.Outlined.ChatBubbleOutline, Color(0xFFD97706), Color(0xFFFFF7ED), Color(0xFF2A1F12)),
     SpaceType("build", L("ناجي بيلد", "Naje Build"), L("ابني موقع أو تطبيق كامل وانشره على qelva.site", "Build a full site or app and publish to qelva.site"), LuHammer, Color(0xFF111111), Color(0xFFF4F4F5), Color(0xFF222222), mark = true),
-    SpaceType("agent", L("وكيل ناجي", "Naje Agent"), L("مهام مستقلة متعددة الخطوات بأدوات حقيقية ومصادر", "Autonomous multi-step missions with real tools and sources"), LuBotIcon, Color(0xFF4F46E5), Color(0xFFEEF2FF), Color(0xFF17182A)),
-    SpaceType("developer", L("ناجي المطوّر", "Naje Developer"), L("افحص وعدّل كود مشروعك وشغّله في الساندبوكس", "Inspect and edit your project code and run in sandbox"), LuCode2, Color(0xFF059669), Color(0xFFECFDF5), Color(0xFF10241C)),
     SpaceType("uidesign", L("تصميم الواجهات", "UI Design"), L("صمّم واجهة موقع أو تطبيق تفاعلي بمعاينة حية", "Design a site or app interface with live preview"), LuLayoutPanel, Color(0xFF0284C7), Color(0xFFF0F9FF), Color(0xFF10202A)),
     SpaceType("image", L("دردشة إنشاء صور", "Image chat"), L("صمّم صورة أو شعار بدقة عالية", "Design an image or logo in high quality"), Icons.Outlined.Image, Color(0xFFE11D48), Color(0xFFFFF1F2), Color(0xFF2A1418)),
     SpaceType("video", L("دردشة إنشاء فيديوهات", "Video chat"), L("حوّل فكرتك لفيديو سينمائي", "Turn your idea into a cinematic video"), Icons.Outlined.Movie, Color(0xFFDC2626), Color(0xFFFEF2F2), Color(0xFF2A1414)),

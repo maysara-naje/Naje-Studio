@@ -326,6 +326,34 @@ private fun AssistantResultCardView(
                 }
             }
         }
+        AssistantCardKind.QUESTION -> CardShell(card, LuMessageSquare) {
+            var answered by remember(card.dedupeKey) { mutableStateOf<String?>(null) }
+            card.choices.forEach { choice ->
+                val picked = answered == choice
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(if (picked) NajeAccent.color else W.zinc100)
+                        .clickable(enabled = answered == null) {
+                            answered = choice
+                            onAction(AssistantCardAction.AnswerQuestion(card, choice))
+                        }
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                ) {
+                    Text(
+                        sanitizeBotCopy(choice),
+                        color = if (picked) NajeAccent.onColor else W.ink,
+                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+        AssistantCardKind.CONNECTOR -> CardShell(card, LuPlug) {
+            ActionRow {
+                PrimaryAction(rc("اربط", "Connect")) {
+                    onAction(AssistantCardAction.OpenConnectors(card))
+                }
+            }
+        }
         AssistantCardKind.APPROVAL -> CardShell(card, LuCheck) {
             card.costPoints?.takeIf { it > 0 }?.let { cost ->
                 Text(
@@ -411,8 +439,8 @@ private fun SubagentsPill(
         Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(W.elevated)
-            .border(1.dp, W.line, shape)
+            .background(W.groupedCard)
+            .border(1.dp, W.line.copy(alpha = .6f), shape)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -609,6 +637,8 @@ private fun defaultCardTitle(kind: AssistantCardKind): String = when (kind) {
     AssistantCardKind.IMAGINE_RESULT -> rc("الصورة جاهزة", "Your image is ready")
     AssistantCardKind.AUDIO_RESULT -> rc("الصوت جاهز", "Your audio is ready")
     AssistantCardKind.SUBAGENTS -> rc("مساعدون فرعيون", "Sub-assistants")
+    AssistantCardKind.QUESTION -> rc("سؤال من مساعدك", "A question from your assistant")
+    AssistantCardKind.CONNECTOR -> rc("اربط حسابك", "Connect your account")
 }
 
 @Composable
@@ -701,13 +731,13 @@ private fun PrimaryAction(label: String, onClick: () -> Unit) {
         Modifier
             .heightIn(min = 40.dp)
             .clip(shape)
-            .background(W.ink)
+            .background(NajeAccent.color)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label; role = Role.Button }
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = W.inverse, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, color = NajeAccent.onColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

@@ -124,18 +124,20 @@ fun BotMark(
     state: String = if (busy) "thinking" else "idle",
     spec: String = "",
 ) {
-    val naje = NajeAvatarSpec.parse(spec)
-    if (naje != null) {
-        val status = when (state) {
-            "thinking" -> NajeAvatarStatus.THINKING
-            "working" -> NajeAvatarStatus.WORKING
-            "done" -> NajeAvatarStatus.DONE
-            "error" -> NajeAvatarStatus.ERROR
-            else -> null
+    // The assistant's icon is the new 3D robot only — no legacy bot mark
+    // anywhere. Small sizes scale the real model down into the slot.
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        val scale = (size.value / 56f).coerceAtMost(1f)
+        Box(Modifier.graphicsLayer { scaleX = scale; scaleY = scale }) {
+            AssistantRobot(
+                variant = AssistantVariant.resolve("", color, IsDark),
+                size = 56.dp,
+                working = state == "thinking" || state == "working",
+                fallbackKind = kind,
+                fallbackColor = color,
+                fallbackSpec = spec,
+            )
         }
-        NajeAvatar(naje, size, modifier, status = status, motion = NajeMotion.IDLE)
-    } else {
-        BotAvatar(kind, col(color), size, modifier, state = if (state == "speaking") "talking" else state)
     }
 }
 
@@ -972,18 +974,22 @@ internal fun BotsSidebarContent(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = b("ناجي بوت", "NAJE BOT"),
+            text = b("مساعدك", "Your Assistant"),
             color = W.muted,
             fontSize = 11.sp,
             letterSpacing = 1.54.sp,
             modifier = Modifier.weight(1f),
         )
-        Text(
-            text = b("جديد", "New"),
-            color = W.ink,
-            fontSize = 13.sp,
-            modifier = Modifier.clickable(onClick = onNewBot).padding(horizontal = 4.dp, vertical = 4.dp),
-        )
+        // One personal assistant only: creation is offered only until the
+        // assistant exists; afterwards it is customised, not multiplied.
+        if (bots.isEmpty()) {
+            Text(
+                text = b("جديد", "New"),
+                color = W.ink,
+                fontSize = 13.sp,
+                modifier = Modifier.clickable(onClick = onNewBot).padding(horizontal = 4.dp, vertical = 4.dp),
+            )
+        }
     }
 
     Spacer(Modifier.height(12.dp))
@@ -1758,6 +1764,7 @@ private fun BotChat(
     var renameOn by remember { mutableStateOf(false) }
     var renameText by remember(bot.id) { mutableStateOf(bot.name) }
     var summaryTask by remember { mutableStateOf<BotTask?>(null) }
+    var cardConnectorsOpen by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
     var tasks by remember(bot.id) {
@@ -2045,6 +2052,13 @@ private fun BotChat(
                         )
                     }
                 }
+            }
+            is AssistantCardAction.AnswerQuestion -> {
+                // Real reply through the same send path as typing it.
+                send(action.text)
+            }
+            is AssistantCardAction.OpenConnectors -> {
+                cardConnectorsOpen = true
             }
             is AssistantCardAction.CancelWorker -> {
                 if (preview) {
@@ -2354,6 +2368,7 @@ private fun BotChat(
     summaryTask?.let { t ->
         val latestTask = tasks.firstOrNull { it.id == t.id } ?: t
         BotTaskThinkSheet(task = latestTask, onClose = { summaryTask = null })
+        if (cardConnectorsOpen) BotConnectorsScreenSheet(preview) { cardConnectorsOpen = false }
     }
 }
 
@@ -2423,7 +2438,7 @@ internal fun BotRtlComposer(
                             .size(36.dp)
                             .pressScale(.92f)
                             .clip(CircleShape)
-                            .background(W.ink)
+                            .background(NajeAccent.color)
                             .clickable(onClick = if (ready) onSend else onMic),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -2977,7 +2992,7 @@ internal fun BotTaskThinkSheet(task: BotTask, onClose: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BotProfile(
+internal fun BotProfile(
     preview: Boolean,
     start: Bot,
     isNew: Boolean,
@@ -3132,7 +3147,7 @@ private fun BotProfile(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(W.canvas)) {
+    Column(Modifier.fillMaxSize().background(if (isNew) W.groupedBg else W.canvas)) {
         // Header matching NajeBot.tsx Profile header
         Row(
             Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
@@ -3164,10 +3179,13 @@ private fun BotProfile(
             }
             Text(
                 text = if (busy) "…" else if (isNew) b("إنشاء", "Create") else b("حفظ", "Save"),
-                color = if (busy || name.isBlank()) W.muted.copy(alpha = 0.4f) else W.ink,
+                color = if (isNew) W.inverse else if (busy || name.isBlank()) W.muted.copy(alpha = 0.4f) else W.ink,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable(enabled = !busy && name.isNotBlank(), onClick = ::save).padding(horizontal = 12.dp, vertical = 8.dp),
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .then(if (isNew) Modifier.clip(RoundedCornerShape(20.dp)).background(if (busy || name.isBlank()) W.muted.copy(alpha = 0.4f) else W.ink) else Modifier)
+                    .clickable(enabled = !busy && name.isNotBlank(), onClick = ::save)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
 
@@ -3185,19 +3203,35 @@ private fun BotProfile(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
-                        Modifier.width(168.dp).height(104.dp)
-                            .clip(RoundedCornerShape(52.dp))
-                            .background(W.elevated)
-                            .border(1.dp, W.line, RoundedCornerShape(52.dp)),
+                        Modifier.size(148.dp)
+                            .clip(CircleShape)
+                            .background(W.groupedCard)
+                            .border(1.dp, W.line.copy(alpha = .6f), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         AssistantRobot(
                             variant = variant,
-                            size = 56.dp,
+                            size = 96.dp,
                             fallbackKind = av,
                             fallbackColor = color,
                             fallbackSpec = spec.code,
                         )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    // Moon/sun: real white/black body themes of the robot variant.
+                    Row(
+                        Modifier.clip(RoundedCornerShape(20.dp)).background(W.groupedCard)
+                            .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(20.dp)).padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        listOf(AssistantBody.WHITE to Icons.Outlined.LightMode, AssistantBody.BLACK to Icons.Outlined.DarkMode).forEach { (body, icon) ->
+                            val on = variant.body == body
+                            Box(
+                                Modifier.size(36.dp).clip(CircleShape).background(if (on) W.ink else Color.Transparent)
+                                    .clickable { variant = AssistantVariant(body, variant.accent); color = variant.toBotColorHex() },
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(icon, null, Modifier.size(17.dp), tint = if (on) W.inverse else W.muted) }
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     Text(
@@ -3222,6 +3256,7 @@ private fun BotProfile(
                 value = name,
                 onValueChange = { name = capAssistantNameInput(it) },
                 placeholder = b("يزن", "Yazan"),
+                pill = isNew,
             )
             if (isNew) {
                 Text(
@@ -3252,7 +3287,9 @@ private fun BotProfile(
             )
             HorizontalDivider(thickness = 1.dp, color = W.line)
             Spacer(Modifier.height(14.dp))
-            NajeAvatarStudio(spec, ::applySpec)
+            Box(Modifier.fillMaxWidth().then(if (isNew) Modifier.clip(RoundedCornerShape(18.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(18.dp)).padding(14.dp) else Modifier)) {
+                NajeAvatarStudio(spec, ::applySpec)
+            }
             // D3: 20 robot colour variants (10 accents x white/black body),
             // previewed live on the robot; saved as variant id + accent hex.
             Text(
@@ -3276,13 +3313,15 @@ private fun BotProfile(
                 Text(variant.title, color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
             Spacer(Modifier.height(14.dp))
-            AssistantVariantPicker(
-                selected = variant,
-                onSelect = { picked ->
-                    variant = picked
-                    color = picked.toBotColorHex()
-                },
-            )
+            Box(Modifier.fillMaxWidth().then(if (isNew) Modifier.clip(RoundedCornerShape(18.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(18.dp)).padding(14.dp) else Modifier)) {
+                AssistantVariantPicker(
+                    selected = variant,
+                    onSelect = { picked ->
+                        variant = picked
+                        color = picked.toBotColorHex()
+                    },
+                )
+            }
             if (isNew) {
                 Text(
                     text = b("أو ابدأ من قالب جاهز", "Or start from a ready-made template"),
@@ -3609,6 +3648,7 @@ internal fun BotField(
     onValueChange: (String) -> Unit,
     placeholder: String,
     area: Boolean = false,
+    pill: Boolean = false,
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 20.dp)) {
         Text(
@@ -3618,7 +3658,23 @@ internal fun BotField(
             letterSpacing = 1.54.sp,
             modifier = Modifier.padding(bottom = 4.dp),
         )
-        BotUnderlineInput(
+        if (pill) {
+            // White pill input (assistant creation reference style).
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(W.groupedCard)
+                    .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(28.dp))
+                    .padding(horizontal = 18.dp, vertical = 4.dp),
+            ) {
+                BotUnderlineInput(
+                    value = value,
+                    onValueChange = onValueChange,
+                    placeholder = placeholder,
+                    minLines = 1,
+                    fontSize = 16.sp,
+                    divider = false,
+                )
+            }
+        } else BotUnderlineInput(
             value = value,
             onValueChange = onValueChange,
             placeholder = placeholder,
@@ -3636,6 +3692,7 @@ internal fun BotUnderlineInput(
     minLines: Int = 1,
     fontSize: androidx.compose.ui.unit.TextUnit = 15.sp,
     modifier: Modifier = Modifier,
+    divider: Boolean = true,
 ) {
     Column(modifier.fillMaxWidth()) {
         BasicTextField(
@@ -3655,7 +3712,7 @@ internal fun BotUnderlineInput(
                 }
             },
         )
-        HorizontalDivider(thickness = 1.dp, color = W.line)
+        if (divider) HorizontalDivider(thickness = 1.dp, color = W.line)
     }
 }
 
@@ -4415,7 +4472,9 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                 onClick = { if (control) drawer = "keys" },
                 enabled = control,
             ) { Icon(Icons.Outlined.Keyboard, b("لوحة المفاتيح", "Keyboard"), tint = if (control) Color.White else Color.White.copy(alpha = 0.35f), modifier = Modifier.size(20.dp)) }
-            FilterChip(
+            // Owner decision: no user takeover entry in BotLive (same gate as the
+            // computer surfaces); «return control» stays reachable if control is on.
+            if (USER_DESKTOP_TAKEOVER_ENABLED || control) FilterChip(
                 selected = control,
                 onClick = {
                     val next = !control

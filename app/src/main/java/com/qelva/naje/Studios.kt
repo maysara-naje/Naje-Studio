@@ -49,22 +49,6 @@ val STUDIOS get() = listOf(
         Loc.pick("صف الموقع أو التطبيق اللي بدك تبنيه…", "Describe the site or app to build…"),
         "Full-stack web app builder with Next.js project export and qelva.site publishing.",
         listOf(Loc.pick("ابنِ متجراً إلكترونياً مع سلة ودفع", "Build a shop with cart and checkout"), Loc.pick("موقع حجوزات لعيادة مع تقويم", "Booking calendar for a clinic"), Loc.pick("موقع معرض أعمال لمصمم", "Portfolio site for a designer"), Loc.pick("موقع مطعم مع قائمة طعام وحجز طاولات", "Restaurant website with menu and reservations")), group = tr(R.string.s_5c7d4545)),
-    // 2. Naje Agent — autonomous multi-step agent & missions (Chat / Results / Sources).
-    Studio("agent", Loc.pick("وكيل ناجي", "Naje Agent"), "/naje-agent-core",
-        Loc.pick("وكيل مهام مستقل متعدد الخطوات للهوية والإعلانات والبحث والمشاريع المتكاملة.", "Autonomous multi-step missions for brand identity, ads, research and projects."),
-        LuBotIcon, "chat",
-        listOf(tr(R.string.s_8fc75cd7), tr(R.string.s_b9dae952), tr(R.string.s_7651effd)),
-        tr(R.string.s_2e4ff434),
-        "Autonomous multi-step mission agent with tools, sources and persistent memory.",
-        listOf(Loc.pick("أنشئ هوية بصرية وحملة إطلاق كاملة لمحمصة قهوة مختصة", "Launch a full brand identity and social campaign for a coffee roastery"), Loc.pick("ابحث في السوق والمنافسين وجهّز لي تقريراً تنفيذياً", "Research top competitors and prepare an executive report"), Loc.pick("جهّز حملة إعلانية متكاملة بالصور والنصوص لمنتج جديد", "Create a promotional launch campaign with visuals and copy"), Loc.pick("خطّط ونفّذ حزمة إطلاق مشروع كامل خطوة بخطوة", "Plan and build a multi-step product launch kit")), group = tr(R.string.s_5c7d4545)),
-    // 3. Naje Developer — code/dev workspace, ZIP unpack, snapshots, rollback & sandbox.
-    Studio("developer", Loc.pick("ناجي المطوّر", "Naje Developer"), "/naje-developer",
-        Loc.pick("افحص، عدّل، راجع وشغّل كود مشروعك في بيئة ساندبوكس معزولة.", "Inspect, edit, audit and run your project codebase in an isolated sandbox."),
-        LuCode2, "chat",
-        listOf(tr(R.string.s_b9dae952), tr(R.string.s_f73ee1fe), tr(R.string.s_7651effd)),
-        tr(R.string.s_303b7b1f),
-        "Senior software engineer. Inspect uploaded ZIP workspaces, patch files, audit security and run in sandbox.",
-        listOf(Loc.pick("افحصلي المشروع الحالي فحصاً شاملاً للأخطاء والأمان والأداء", "Audit the uploaded project for bugs, security and performance"), Loc.pick("اكتب برومبت إصلاح وتطوير منظم داخل ملف NAJE_FIX_PROMPT.md", "Write a structured fix prompt in NAJE_FIX_PROMPT.md"), Loc.pick("استعرض شجرة ملفات المشروع واشرح المعمارية", "Explain the project file tree and architecture"), Loc.pick("عدّل أو طوّر ميزة داخل مشروعي الحالي", "Modify or upgrade a feature in my project")), group = tr(R.string.s_5c7d4545)),
     // 4. UI Design — interactive UI designer (pure HTML/CSS/JS live preview & code).
     Studio("uidesign", Loc.pick("تصميم الواجهات", "UI Design"), "/ui-design",
         Loc.pick("صمّم واجهات مواقع وتطبيقات تفاعلية مع معاينة حية على الجوال واللابتوب وكود نظيف.", "Design interactive web and app interfaces with live device preview and clean code."),
@@ -871,7 +855,7 @@ object BuildMore {
     if (menu) {
         val g = listOf(
             MenuGroup(Loc.pick("أدوات الوكيل", "Agent tools"), listOf(
-                MenuRow(Icons.Outlined.FolderOpen, Loc.pick("المصادر", "Sources"), Loc.pick("الملفات والروابط اللي بيشتغل منها وكيل ناجي", "Files and links Naje Agent works from")) { menu = false; BuildMore.fire("sources") },
+                MenuRow(Icons.Outlined.FolderOpen, Loc.pick("المصادر", "Sources"), Loc.pick("الملفات والروابط اللي بيشتغل منها مساعدك", "Files and links your assistant works from")) { menu = false; BuildMore.fire("sources") },
                 MenuRow(Icons.Outlined.Psychology, Loc.pick("الذاكرة", "Memory"), Loc.pick("شو بيتذكّر ناجي عن مشاريعك", "What Naje remembers about your projects")) { menu = false; BuildMore.fire("memory") },
                 MenuRow(Icons.Outlined.AutoAwesome, Loc.pick("صانع المهارات", "Skill creator"), Loc.pick("حوّل هالشغل لمهارة بتتكرر", "Turn this chat into a reusable skill")) { menu = false; BuildMore.fire("skill-creator") },
             )),

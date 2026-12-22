@@ -233,6 +233,7 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
                     )
                 }
                 UsageTotals(UsageStore.summary)
+                UsageBreakdown(UsageStore.summary)
                 HorizontalDivider(color = W.line, modifier = Modifier.padding(top = 12.dp))
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     when {
@@ -277,6 +278,7 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
 fun UsageSettingsSection(onOpen: () -> Unit) {
     LaunchedEffect(Unit) { UsageStore.loadIfStale() }
     UsageTotals(UsageStore.summary)
+    UsageBreakdown(UsageStore.summary)
     SetDivider()
     SetRow(
         Loc.pick("السجل والتفاصيل", "History & breakdown"),

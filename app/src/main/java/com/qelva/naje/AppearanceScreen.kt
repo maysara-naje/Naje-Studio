@@ -170,10 +170,12 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
         }
 
         AppLock.SettingsSection(preview)
-        PrivacyControls.Section {
+        // Delete-account lives once, at the end of app settings (and in
+        // assistant privacy); not duplicated inside Appearance.
+        PrivacyControls.Section(onDeleteAccount = {
             onDismiss()
             PrivacyControls.requestDelete()
-        }
+        }, showDelete = false)
     }
 }
 

@@ -121,6 +121,9 @@ object W {
     val rose500 = Color(0xFFF43F5E)
     val terracotta = Color(0xFFD96548)
     val emerald = Color(0xFF10B981)
+    /** Grouped settings/drawer surfaces (owner-approved clean style): light-grey page, white cards. */
+    val groupedBg @Composable get() = if (IsDark) Color.Black else Color(0xFFF4F4F5)
+    val groupedCard @Composable get() = if (IsDark) Color(0xFF212121) else Color.White
 }
 
 /**
@@ -425,8 +428,7 @@ val W_MODES get() = listOf(
     "studio:uidesign" to (Loc.pick("تصميم الواجهات", "UI Design")),
     "image" to (Loc.pick("توليد صور", "Create Images")),
     "video" to (Loc.pick("توليد فيديو", "Generate Video")),
-    "studio:agent" to (Loc.pick("وكيل ناجي", "Naje Agent")),
-    "studio:developer" to (Loc.pick("طور مشروع الحالي", "Develop current project")),
+    "studio:agent" to (Loc.pick("مساعدك", "Your Assistant")),
     "studio:source" to (Loc.pick("من مصادرك", "From Sources")),
     "studio:brand" to (Loc.pick("ناجي براند", "Naje Brand")),
     "studio:creative" to (Loc.pick("الاستوديو الإبداعي", "Creative Studio")),
@@ -1614,7 +1616,7 @@ fun sameTypeStartLabel(type: String?, en: Boolean = !Lang.rtl): String = when (t
     "developer", "dev", "najeDeveloper" -> Loc.pick("بدء دردشة مطور ناجي", "Start Developer Chat", en)
     "source", "najeSource" -> Loc.pick("بدء دردشة ناجي من مصادرك", "Start Source Chat", en)
     "prompt", "najePrompt" -> Loc.pick("بدء دردشة هندسة الأوامر", "Start Prompt Chat", en)
-    "agent" -> Loc.pick("بدء دردشة وكيل ناجي", "Start Naje Agent", en)
+    "agent" -> Loc.pick("بدء دردشة مساعدك", "Start Your Assistant", en)
     "brand", "najeBrand" -> Loc.pick("بدء دردشة الهوية البصرية", "Start Brand Identity", en)
     else -> Loc.pick("بدء دردشة نصية", "Start Text Chat", en)
 }
@@ -2411,10 +2413,10 @@ private fun toastPinResult(ctx: android.content.Context, res: PinShortcutResult)
 
 // ───────────────────────── Drawer ─────────────────────────
 @Composable fun WDrawerRow(icon: @Composable () -> Unit, label: String, selected: Boolean = false, bold: Boolean = false, onClick: () -> Unit) =
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (selected) W.zinc100 else Color.Transparent).clickable(onClick = onClick).height(36.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        icon(); Spacer(Modifier.width(10.dp)); Text(label, color = if (bold) W.ink else W.row, fontSize = 12.sp, fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Medium, maxLines = 1) }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (selected) W.zinc100 else Color.Transparent).clickable(onClick = onClick).heightIn(min = 44.dp).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        icon(); Spacer(Modifier.width(10.dp)); Text(label, color = if (bold) W.ink else W.row, fontSize = 14.sp, fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Medium, maxLines = 1) }
 
-@Composable fun WDrawerIcon(i: ImageVector, tint: Color = W.icon) = Icon(i, null, Modifier.size(16.dp), tint = tint)
+@Composable fun WDrawerIcon(i: ImageVector, tint: Color = W.icon) = Icon(i, null, Modifier.size(19.dp), tint = tint)
 
 @Composable fun WStudioTile(i: ImageVector, brand: Color) = Box(Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(brand.copy(alpha = .1f)).border(1.dp, brand.copy(alpha = .2f), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
     Icon(i, null, Modifier.size(14.dp), tint = brand) }
@@ -2431,7 +2433,7 @@ private fun toastPinResult(ctx: android.content.Context, res: PinShortcutResult)
     // streams, purchases and deductions push fresh values via LiveBalance.set, so no polling loop.
     val bal: Double? = if (preview) (LiveBalance.value ?: 9880.0) else LiveBalance.value
     LaunchedEffect(open) { if (!preview && open) LiveBalance.refreshIfStale() }
-    Row(Modifier.fillMaxWidth().najeGlass(16.dp, 6.dp).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(16.dp)).clickable(onClick = onClick).heightIn(min = 52.dp).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box { Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFF27272A)), contentAlignment = Alignment.Center) { Text(name.take(1).uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold) }
             Box(Modifier.align(Alignment.BottomEnd).offset(2.dp, 2.dp).size(8.dp).clip(CircleShape).background(Color.White).padding(1.dp).clip(CircleShape).background(W.emerald)) }
         Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {

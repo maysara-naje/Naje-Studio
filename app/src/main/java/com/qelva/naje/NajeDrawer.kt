@@ -91,10 +91,13 @@ fun NajeDrawer(
                         Icon(icon, null, Modifier.size(14.dp), tint = W.ink); Spacer(Modifier.width(4.dp)); Text(label, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } }
             }
             Spacer(Modifier.height(10.dp))
-            Column(Modifier.fillMaxWidth().najeGlass(16.dp, 4.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(16.dp)).padding(vertical = 4.dp)) {
                 Compact(LuFolder, Loc.pick("مشاريعك", "Projects")) { onStudio("projects") }
+                Box(Modifier.fillMaxWidth().padding(start = 42.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
                 Compact(LuImage, Loc.pick("المكتبة", "Library")) { onFiles() }
+                Box(Modifier.fillMaxWidth().padding(start = 42.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
                 Compact(LuStar, Loc.pick("المفضلة", "Favorites")) { onStudio("favorites") }
+                Box(Modifier.fillMaxWidth().padding(start = 42.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
                 Compact(LuSparkles, Loc.pick("صانع المهارات", "Skill creator")) { onSkill() }
             }
             Spacer(Modifier.height(14.dp))
@@ -105,11 +108,6 @@ fun NajeDrawer(
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Bento(Modifier.weight(1f), BUILD_NAME, Loc.pick("مواقع وتطبيقات", "Sites & apps"), "Build", { NajeAgentMark("build", 26.dp) }) { onStudio("build") }
-                Bento(Modifier.weight(1f), Loc.pick("وكيل ناجي", "Naje Agent"), Loc.pick("مهام مستقلة", "Autonomous missions"), "Agent", { NajeAgentMark("agent", 26.dp) }) { onStudio("agent") }
-            }
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Bento(Modifier.weight(1f), Loc.pick("ناجي المطوّر", "Naje Developer"), Loc.pick("كود وساندبوكس", "Code & sandbox"), "Dev", { NajeAgentMark("developer", 26.dp) }) { onStudio("developer") }
                 Bento(Modifier.weight(1f), Loc.pick("تصميم الواجهات", "UI Design"), Loc.pick("واجهات تفاعلية", "Interactive UI"), "UI", { Pod(LuLayoutPanel) }) { onStudio("uidesign") }
             }
             Spacer(Modifier.height(8.dp))
@@ -123,10 +121,13 @@ fun NajeDrawer(
                 Bento(Modifier.weight(1f), Loc.pick("ناجي برو", "Naje Pro"), Loc.pick("المساعد الفائق", "Super assistant"), "Pro", { Pod(Icons.Outlined.AutoAwesome) }) { onStudio("pro") }
             }
             Spacer(Modifier.height(8.dp))
-            Column(Modifier.fillMaxWidth().najeGlass(16.dp, 4.dp)) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(16.dp)).padding(vertical = 4.dp)) {
                 Compact(Icons.Outlined.Badge, Loc.pick("السيرة الذاتية", "CV")) { onStudio("cv") }
+                Box(Modifier.fillMaxWidth().padding(start = 42.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
                 Compact(Icons.Outlined.MenuBook, Loc.pick("تعلّم", "Learn")) { onStudio("learn") }
+                Box(Modifier.fillMaxWidth().padding(start = 42.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
                 Compact(Icons.Outlined.EditNote, Loc.pick("برومبت", "Prompt")) { onStudio("prompt") }
+                Box(Modifier.fillMaxWidth().padding(start = 42.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
                 Compact(Icons.Outlined.MenuBook, Loc.pick("المصادر", "Sources")) { onStudio("source") }
                 if (UserFlags.motion) Compact(LuFilm, "Naje Motion") { onStudio("ident") }
             }
@@ -150,7 +151,7 @@ fun NajeDrawer(
 }
 
 @Composable private fun Bento(modifier: Modifier, title: String, sub: String, badge: String, mark: @Composable () -> Unit, onClick: () -> Unit) =
-    Column(modifier.height(74.dp).najeGlass(16.dp, 4.dp).clickable(onClick = onClick).padding(10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+    Column(modifier.height(74.dp).clip(RoundedCornerShape(16.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(10.dp), verticalArrangement = Arrangement.SpaceBetween) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             mark()
             Text(badge, color = W.muted, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)

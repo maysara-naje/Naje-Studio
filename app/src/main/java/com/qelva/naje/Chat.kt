@@ -4908,12 +4908,12 @@ private val AGENT_STARTERS get() = listOf(
     AgentStarter("متجر إلكتروني متكامل", "Full e-commerce", "بناء موقع تجارة إلكترونية كامل مع هوية البراند وتصاميم الإعلانات", "Build a full e-commerce site with brand identity and ad designs", LuLayoutPanel),
 )
 
-/** Exact port of NajeAgent.tsx empty chat (tab 'chat'): serif h2 «وكيل ناجي», subtitle, 2-col starter grid (max-w 380), sources button. */
+/** Exact port of NajeAgent.tsx empty chat (tab 'chat'): serif h2 «مساعدك», subtitle, 2-col starter grid (max-w 380), sources button. */
 @Composable
 private fun AgentEmptyChat(modifier: Modifier, pick: (String) -> Unit, onSources: () -> Unit, sourcesCount: Int) {
     val label = if (IsDark) Color(0xFFD4D4D8) else Color(0xFF3F3F46)
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(Loc.pick("وكيل ناجي", "Naje Agent"), color = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B), fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Normal, letterSpacing = (-0.25).sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Text(Loc.pick("مساعدك", "Your Assistant"), color = if (IsDark) Color(0xFFF4F4F5) else Color(0xFF18181B), fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Normal, letterSpacing = (-0.25).sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Text(Loc.pick("فريق وكلاء متكامل للتخطيط وبناء الهوية والمواقع والحملات خطوة بخطوة", "Autonomous multi-agent team for planning, branding, web apps, and campaigns"),
             color = if (IsDark) Color(0xFFA1A1AA) else Color(0xFF71717A), fontSize = 12.sp, lineHeight = 19.5.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = Modifier.widthIn(max = 448.dp).padding(top = 6.dp))

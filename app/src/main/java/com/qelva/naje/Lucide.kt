@@ -28,6 +28,7 @@ val LuChartColumn: ImageVector by lazy { lu("chart-column", "M3 3v16a2 2 0 0 0 2
 /** web NajePersonalityIcon (TextChatPanel): persona contour, split line, inner and awake eyes, harmony arc. */
 val LuNajePerson: ImageVector by lazy { lu("naje-person", "M3.5 10.5C3.5 6.4 7.3 3 12 3s8.5 3.4 8.5 7.5c0 4.2-3.3 7.8-7.5 8.4V21h-2v-2.1c-4.2-.6-7.5-4.2-7.5-8.4z", "M12 3v16", "M6.8 10c.8-.9 1.8-.9 2.6 0", "M13.8 9.8a1.2 1.2 0 1 0 2.4 0a1.2 1.2 0 1 0 -2.4 0", "M9 14.5c1.7 1.1 4.3 1.1 6 0") }
 val LuPlus: ImageVector by lazy { lu("plus", "M5 12h14", "M12 5v14") }
+val LuPlug: ImageVector by lazy { lu("plug", "M12 22v-5", "M9 8V2", "M15 8V2", "M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z") }
 val LuMic: ImageVector by lazy { lu("mic", "M12 19v3", "M19 10v2a7 7 0 0 1-14 0v-2", "M12 2H12A3 3 0 0 1 15 5V12A3 3 0 0 1 12 15H12A3 3 0 0 1 9 12V5A3 3 0 0 1 12 2z") }
 val LuArrowUp: ImageVector by lazy { lu("arrow-up", "m5 12 7-7 7 7", "M12 19V5") }
 val LuCopy: ImageVector by lazy { lu("copy", "M10 8H20A2 2 0 0 1 22 10V20A2 2 0 0 1 20 22H10A2 2 0 0 1 8 20V10A2 2 0 0 1 10 8z", "M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2") }

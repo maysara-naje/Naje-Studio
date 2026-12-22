@@ -1033,19 +1033,7 @@ fun BotVaultScreenSheet(
     var editorError by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf<BotVaultItem?>(null) }
     var busyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-
-    // Auto-lock the vault if the app moves to the background.
-    DisposableEffect(lifecycleOwner, preview) {
-        if (preview) return@DisposableEffect onDispose {}
-        val obs = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                unlocked = false
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(obs)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
-    }
-
+    var importMsg by remember { mutableStateOf<String?>(null) }
     fun loadVault() {
         if (preview) return
         scope.launch {
@@ -1064,6 +1052,40 @@ fun BotVaultScreenSheet(
             }
             loading = false
         }
+    }
+
+    val importCtx = androidx.compose.ui.platform.LocalContext.current
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val text = runCatching {
+                importCtx.contentResolver.openInputStream(uri)?.bufferedReader()?.readText().orEmpty()
+            }.getOrDefault("")
+            val drafts = parseVaultCsv(text)
+            if (drafts.isEmpty()) {
+                importMsg = bv("ما لقينا تسجيلات دخول بالملف.", "No logins found in that file.")
+                return@launch
+            }
+            var ok = 0
+            for (draft in drafts) {
+                if (preview) { ok++; continue }
+                if (BotApi.createVaultItem(draft) is BotApiResult.Success) ok++
+            }
+            importMsg = bv("استوردنا $ok من ${drafts.size} تسجيل دخول.", "Imported $ok of ${drafts.size} logins.")
+            if (!preview && ok > 0) loadVault()
+        }
+    }
+
+    // Auto-lock the vault if the app moves to the background.
+    DisposableEffect(lifecycleOwner, preview) {
+        if (preview) return@DisposableEffect onDispose {}
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                unlocked = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
 
     val authenticate = rememberBotVaultAuthenticator { result ->
@@ -1120,6 +1142,9 @@ fun BotVaultScreenSheet(
                     IconButton(onClick = { editorError = null; editingItem = null; editorOpen = true }, modifier = Modifier.testTag("bot_vault_add_btn")) {
                         Icon(Icons.Outlined.Add, contentDescription = bv("إضافة عنصر", "Add item"), tint = Ink)
                     }
+                    IconButton(onClick = { importLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain")) }, modifier = Modifier.testTag("bot_vault_import_btn")) {
+                        Icon(Icons.Outlined.UploadFile, contentDescription = bv("استيراد CSV", "Import CSV"), tint = Ink)
+                    }
                     IconButton(onClick = { loadVault() }, enabled = !loading && !preview) {
                         Icon(Icons.Outlined.Refresh, contentDescription = bv("تحديث", "Refresh"), tint = Ink)
                     }
@@ -1141,6 +1166,7 @@ fun BotVaultScreenSheet(
                     },
                 )
             } else {
+                importMsg?.let { Text(it, color = W.muted, fontSize = 12.sp) }
                 BotVaultContent(
                     items = items,
                     filter = filter,
@@ -2444,4 +2470,54 @@ fun BotSecureFormSheet(
             )
         }
     }
+}
+
+/**
+ * Parse a password-manager CSV export (name/title, url/website, username,
+ * password columns, any order) into login drafts. Rows without a password
+ * or without name+username are skipped; nothing is invented.
+ */
+internal fun parseVaultCsv(text: String): List<BotVaultItemDraft> {
+    val rows = text.lines().filter { it.isNotBlank() }.map { splitCsvLine(it) }
+    if (rows.size < 2) return emptyList()
+    val header = rows.first().map { it.trim().lowercase(java.util.Locale.ROOT) }
+    fun col(vararg names: String) = header.indexOfFirst { it in names }
+    val nameI = col("name", "title", "label")
+    val urlI = col("url", "website", "site", "web site", "login_uri")
+    val userI = col("username", "user", "login", "email", "login_username")
+    val passI = col("password", "pass", "login_password")
+    if (passI < 0 || (nameI < 0 && userI < 0)) return emptyList()
+    return rows.drop(1).mapNotNull { r ->
+        fun v(i: Int) = if (i in r.indices) r[i].trim() else ""
+        val password = v(passI)
+        val label = v(nameI).ifBlank { v(urlI) }
+        if (password.isEmpty() || (label.isBlank() && v(userI).isBlank())) null
+        else BotVaultItemDraft(
+            kind = BotVaultItemKind.LOGIN,
+            label = label,
+            site = v(urlI),
+            username = v(userI),
+            password = password,
+            websites = listOf(v(urlI)).filter { it.isNotBlank() },
+        )
+    }
+}
+
+private fun splitCsvLine(line: String): List<String> {
+    val out = mutableListOf<String>()
+    val cur = StringBuilder()
+    var quoted = false
+    var i = 0
+    while (i < line.length) {
+        val c = line[i]
+        when {
+            quoted && c == '"' && i + 1 < line.length && line[i + 1] == '"' -> { cur.append('"'); i++ }
+            c == '"' -> quoted = !quoted
+            c == ',' && !quoted -> { out += cur.toString(); cur.clear() }
+            else -> cur.append(c)
+        }
+        i++
+    }
+    out += cur.toString()
+    return out
 }

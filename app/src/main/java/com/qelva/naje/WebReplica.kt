@@ -91,7 +91,7 @@ fun WebTierChip(tierId: String, thinking: String, open: Boolean, modifier: Modif
 /** Opens above the chip; RTL: right edge aligned with the chip, LTR: left edge; 12px viewport margin (updatePosition()). */
 private class WebTierPosition(val gapPx: Int, val marginPx: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-        val rawX = if (!Lang.en) anchorBounds.right - popupContentSize.width else anchorBounds.left
+        val rawX = if (Lang.rtl) anchorBounds.right - popupContentSize.width else anchorBounds.left
         val x = rawX.coerceIn(marginPx, (windowSize.width - popupContentSize.width - marginPx).coerceAtLeast(marginPx))
         val above = anchorBounds.top - popupContentSize.height - gapPx
         val y = if (above >= marginPx) above else (anchorBounds.bottom + gapPx)
@@ -116,7 +116,7 @@ private fun Modifier.webMenuSurface(dark: Boolean): Modifier {
 fun WebTierPopup(
     tierId: String,
     thinking: String,
-    title: String = if (Lang.en) "Choose the model" else "اختر نموذج المعالجة",
+    title: String = Loc.pick("اختر نموذج المعالجة", "Choose the model"),
     tiers: List<WebTier> = WEB_TEXT_TIERS,
     onPickTier: (String) -> Unit,
     onPickTierWithThinking: (String, String) -> Unit,
@@ -130,7 +130,7 @@ fun WebTierPopup(
         popupPositionProvider = with(density) { WebTierPosition(8.dp.roundToPx(), 12.dp.roundToPx()) },
         onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true),
-    ) { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides (if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl)) {
+    ) { androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides (Lang.layoutDirection)) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Column(Modifier.width(214.dp).webMenuSurface(dark), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 // Header: px-2.5 py-1 border-b zinc-100 / zinc-800/80, text-[11px] font-semibold zinc-500 / zinc-400, Cpu 3.5
@@ -166,7 +166,7 @@ fun WebTierPopup(
                             ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(t.label, color = if (selected) (if (dark) Color.White else Zn.z950) else (if (dark) Color.White else Zn.z800), fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(if (Lang.en) t.badgeEn else t.badgeAr, color = if (dark) Color(0xFFAFAFAF) else Zn.z500, fontSize = 10.sp, lineHeight = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                                    Text(Loc.pick(t.badgeAr, t.badgeEn), color = if (dark) Color(0xFFAFAFAF) else Zn.z500, fontSize = 10.sp, lineHeight = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                                 }
                                 if (selected) Icon(LuCheck, null, Modifier.size(14.dp), tint = if (dark) Color(0xFFFBBF24) else Zn.z900)
                             }
@@ -179,7 +179,7 @@ fun WebTierPopup(
                                     .clickable { sideTier = if (sideOpen) null else t.id },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(if (Lang.en) LuChevronRight else LuChevronLeft, if (Lang.en) "${t.label} strength" else "قوة التفكير لنموذج ${t.label}", Modifier.size(14.dp),
+                                Icon(if (!Lang.rtl) LuChevronRight else LuChevronLeft, Loc.pick("قوة التفكير لنموذج ${t.label}", "${t.label} strength"), Modifier.size(14.dp),
                                     tint = if (sideOpen) (if (dark) Color.Black else Color.White) else (if (dark) Color.White else Zn.z600))
                             }
                         }
@@ -196,7 +196,7 @@ fun WebTierPopup(
                     // header: px-2 py-1 border-b, text-[10.5px] font-bold zinc-500; end: font-mono text-[10px] zinc-400 tier short label
                     Column {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (Lang.en) "Strength" else "قوة التفكير", Modifier.weight(1f), color = if (dark) Color(0xFFAFAFAF) else Zn.z500, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                            Text(Loc.pick("قوة التفكير", "Strength"), Modifier.weight(1f), color = if (dark) Color(0xFFAFAFAF) else Zn.z500, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             Text(WEB_TEXT_TIERS.firstOrNull { it.id == st }?.short ?: st, color = if (dark) Color(0xFF8E8E8E) else Zn.z400, fontSize = 10.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
                         }
                         Box(Modifier.fillMaxWidth().height(1.dp).background(if (dark) Color(0xFF3A3A3A) else Zn.z100))
@@ -219,7 +219,7 @@ fun WebTierPopup(
                                 val fg = if (active) (if (dark) Color.Black else Color.White) else (if (dark) Color.White else Zn.z800)
                                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(opt.short, color = fg, fontSize = 11.sp, lineHeight = 11.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    Text(if (Lang.en) opt.en else opt.ar, color = if (active) fg.copy(alpha = .8f) else (if (dark) Color(0xFFAFAFAF) else Zn.z500), fontSize = 10.sp, lineHeight = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(Loc.pick(opt.ar, opt.en), color = if (active) fg.copy(alpha = .8f) else (if (dark) Color(0xFFAFAFAF) else Zn.z500), fontSize = 10.sp, lineHeight = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 if (active) Icon(LuCheck, null, Modifier.size(12.dp), tint = fg)
                             }

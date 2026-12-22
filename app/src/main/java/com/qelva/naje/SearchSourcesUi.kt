@@ -248,17 +248,17 @@ fun normalizeSearchSourceEntry(
         cleanRawTitle.isEmpty() -> when {
             !domain.isNullOrBlank() -> domain
             !isRedirect && !SEARCH_VENDOR_NAME_RE.containsMatchIn(cleanUrl) -> cleanUrl
-            else -> if (Lang.en) "Web site" else "موقع ويب"
+            else -> Loc.pick("موقع ويب", "Web site")
         }
         isRedirect && SEARCH_VENDOR_NAME_RE.containsMatchIn(cleanRawTitle) ->
-            domain ?: if (Lang.en) "Web site" else "موقع ويب"
+            domain ?: Loc.pick("موقع ويب", "Web site")
         else -> {
             val branded = brand(cleanRawTitle).trim()
             if (SEARCH_VENDOR_NAME_RE.containsMatchIn(branded)) {
-                SEARCH_VENDOR_NAME_RE.replace(branded, if (Lang.en) "Naje" else "ناجي").trim()
+                SEARCH_VENDOR_NAME_RE.replace(branded, Loc.pick("ناجي", "Naje")).trim()
             } else {
                 branded
-            }.ifBlank { domain ?: if (Lang.en) "Web site" else "موقع ويب" }
+            }.ifBlank { domain ?: Loc.pick("موقع ويب", "Web site") }
         }
     }.take(MAX_TITLE_LENGTH)
 
@@ -375,7 +375,7 @@ fun searchDisplaySubtitle(entry: SearchSourceEntry): String {
 }
 
 /** Chip label under finished answers: Arabic `N مواقع` (grammatical) / English `N sites`. */
-fun formatSitesChipLabel(count: Int, en: Boolean = Lang.en): String {
+fun formatSitesChipLabel(count: Int, en: Boolean = !Lang.rtl): String {
     val n = count.coerceAtLeast(1)
     if (en) return if (n == 1) "1 site" else "$n sites"
     return when {
@@ -387,12 +387,12 @@ fun formatSitesChipLabel(count: Int, en: Boolean = Lang.en): String {
 }
 
 /** Prepositional count for thinking screen: "يبحث في N مواقع" / "تم البحث في N مواقع". */
-fun formatThinkingSearchLabel(count: Int, isDone: Boolean, en: Boolean = Lang.en): String {
+fun formatThinkingSearchLabel(count: Int, isDone: Boolean, en: Boolean = !Lang.rtl): String {
     if (count <= 0) {
         return if (isDone) {
-            if (en) "Searched the web" else "تم البحث في الويب"
+            Loc.pick("تم البحث في الويب", "Searched the web", en)
         } else {
-            if (en) "Searching the web…" else "يبحث في الويب…"
+            Loc.pick("يبحث في الويب…", "Searching the web…", en)
         }
     }
     if (en) {
@@ -850,7 +850,7 @@ fun LiveSearchSitesStream(
 ) {
     val ctx = LocalContext.current
     val dark = IsDark
-    val en = Lang.en
+    val en = !Lang.rtl
     val still = LocalStill.current || reducedMotion()
     val cardBg = if (dark) Color(0xFF141417) else Color(0xFFFAFAFA)
     val cardBorder = if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)
@@ -952,7 +952,7 @@ fun LiveSearchSitesStream(
                     if (!isStreaming) {
                         Icon(
                             imageVector = LuExternalLink,
-                            contentDescription = if (en) "Open in browser" else "فتح في المتصفح",
+                            contentDescription = Loc.pick("فتح في المتصفح", "Open in browser"),
                             tint = titleCol,
                             modifier = Modifier.size(13.dp),
                         )
@@ -964,7 +964,7 @@ fun LiveSearchSitesStream(
         val hiddenCount = sources.size - visible.size
         if (hiddenCount > 0 && onOpenAll != null) {
             Text(
-                text = if (en) "+$hiddenCount more sites" else "+$hiddenCount مواقع أخرى",
+                text = Loc.pick("+$hiddenCount مواقع أخرى", "+$hiddenCount more sites"),
                 color = titleCol,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Medium,
@@ -988,7 +988,7 @@ fun ThinkingSearchTimelineSection(
 ) {
     val ctx = LocalContext.current
     val dark = IsDark
-    val en = Lang.en
+    val en = !Lang.rtl
     val railLine = if (dark) Color(0xFF27272A) else Color(0xFFE5E3DD)
     val headingCol = if (dark) Color(0xFFFAF9F5) else Color(0xFF141413)
     val subCol = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A)
@@ -1135,7 +1135,7 @@ fun ThinkingSearchTimelineSection(
                             }
                             Icon(
                                 imageVector = LuExternalLink,
-                                contentDescription = if (en) "Open in browser" else "فتح في المتصفح",
+                                contentDescription = Loc.pick("فتح في المتصفح", "Open in browser"),
                                 tint = subCol,
                                 modifier = Modifier.size(14.dp),
                             )
@@ -1158,7 +1158,7 @@ fun SearchSourcesFooterChip(
 ) {
     if (sources.isEmpty()) return
     val dark = IsDark
-    val en = Lang.en
+    val en = !Lang.rtl
     val isRtl = !en || LocalLayoutDirection.current == LayoutDirection.Rtl
     val siteCount = remember(sources) { uniqueSiteCount(sources) }
     val label = remember(siteCount, en) { formatSitesChipLabel(siteCount, en) }
@@ -1179,7 +1179,7 @@ fun SearchSourcesFooterChip(
             .padding(horizontal = 12.dp, vertical = 7.dp)
             .semantics {
                 role = Role.Button
-                contentDescription = if (en) "$label — tap to view sources" else "$label — اضغط لعرض المصادر"
+                contentDescription = Loc.pick("$label — اضغط لعرض المصادر", "$label — tap to view sources")
             },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1220,7 +1220,7 @@ fun SearchSourcesBottomSheet(
 ) {
     val ctx = LocalContext.current
     val dark = IsDark
-    val en = Lang.en
+    val en = !Lang.rtl
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val siteCount = remember(sources) { uniqueSiteCount(sources) }
     val countLabel = remember(siteCount, en) { formatSitesChipLabel(siteCount, en) }
@@ -1268,7 +1268,7 @@ fun SearchSourcesBottomSheet(
                         .clickable(onClick = onDismiss)
                         .semantics {
                             role = Role.Button
-                            contentDescription = if (en) "Close sources" else "إغلاق المصادر"
+                            contentDescription = Loc.pick("إغلاق المصادر", "Close sources")
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1281,7 +1281,7 @@ fun SearchSourcesBottomSheet(
                 }
 
                 Text(
-                    text = if (en) "Sources" else "المصادر",
+                    text = Loc.pick("المصادر", "Sources"),
                     color = headingCol,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -1386,7 +1386,7 @@ fun SearchSourcesBottomSheet(
                         ) {
                             Icon(
                                 imageVector = LuExternalLink,
-                                contentDescription = if (en) "Open in browser" else "فتح في المتصفح",
+                                contentDescription = Loc.pick("فتح في المتصفح", "Open in browser"),
                                 tint = subCol,
                                 modifier = Modifier.size(15.dp),
                             )

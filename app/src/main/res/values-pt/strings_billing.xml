@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="bill_login">Faça login primeiro.</string>
+  <string name="bill_unavailable">Não foi possível conectar ao Google Play agora. Tente novamente em breve.</string>
+  <string name="bill_no_play">O Google Play não está disponível neste dispositivo ou conta. Abra a Play Store, certifique-se de estar conectado e de que ela está atualizada.</string>
+  <string name="bill_not_from_play">As compras só funcionam quando o aplicativo é instalado pelo Google Play. Instale-o pela loja e tente novamente.</string>
+  <string name="bill_not_found">Este plano ainda não está ativo no Google Play. Você não foi cobrado; tente novamente mais tarde.</string>
+  <string name="bill_network">Problema de conexão. Verifique sua internet e tente novamente.</string>
+  <string name="bill_code">Não foi possível iniciar a compra (código %1$d). Você não foi cobrado; tente novamente.</string>
+  <string name="bill_failed">A compra não foi concluída. Você não foi cobrado.</string>
+  <string name="bill_pending">O pagamento está pendente; os pontos chegam quando ele for concluído.</string>
+  <string name="bill_done">%1$d pontos adicionados ✓</string>
+  <string name="bill_retry">Pagamento recebido; estamos terminando de adicionar seus pontos automaticamente.</string>
+  <string name="bill_no_billing">O Google Play não aceita pagamentos nesta conta. Geralmente o país da conta Play não suporta compras no aplicativo, ou nenhum método de pagamento está definido. Abra Play → Conta → Pagamentos e assinaturas e verifique o país e o método de pagamento.</string>
+  <string name="bill_dev_error">Há um erro de configuração deste plano do nosso lado. Você não foi cobrado; estamos corrigindo.</string>
+  <string name="bill_old_play">Sua Play Store está muito antiga para esta compra. Atualize a Play Store e tente novamente.</string>
+  <string name="bill_play_error">O Google Play retornou um erro. Você não foi cobrado; tente novamente em breve.</string>
+  <string name="bill_detail">Código Play: %1$d</string>
+  <string name="bill_no_sheet">A folha de pagamento do Google Play não abriu. Você não foi cobrado. Abra a Play Store, certifique-se de estar conectado e tente novamente.</string>
+  <string name="bill_no_activity">Não foi possível iniciar o pagamento desta tela. Feche Planos, reabra e tente novamente.</string>
+</resources>

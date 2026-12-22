@@ -214,20 +214,20 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
         return
     }
 
-    val dir = if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl
+    val dir = Lang.layoutDirection
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Tile, dragHandle = { NajeGrabber() }) {
         CompositionLocalProvider(LocalLayoutDirection provides dir) {
             Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (Lang.en) "Usage" else "الاستخدام",
+                        Loc.pick("الاستخدام", "Usage"),
                         Modifier.weight(1f),
                         color = Ink,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        if (Lang.en) "Last 30 days" else "آخر 30 يوم",
+                        Loc.pick("آخر 30 يوم", "Last 30 days"),
                         color = W.muted,
                         fontSize = 11.sp,
                     )
@@ -238,14 +238,14 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
                     when {
                         loading && rows.isEmpty() -> SkeletonList(5, Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
                         error && rows.isEmpty() -> ErrorRetry(
-                            if (Lang.en) "Couldn't load usage." else "ما قدرنا نحمّل الاستخدام.",
+                            Loc.pick("ما قدرنا نحمّل الاستخدام.", "Couldn't load usage."),
                             onRetry = { scope.launch { refresh() } },
                             modifier = Modifier.padding(top = 10.dp),
                         )
                         rows.isEmpty() -> EmptyState(
                             icon = Icons.Outlined.History,
-                            title = if (Lang.en) "No usage yet" else "ما في استخدام مسجّل بعد",
-                            body = if (Lang.en) "Every metered reply shows up here with its breakdown." else "كل رد محسوب بيظهر هون مع تفاصيل تكلفته.",
+                            title = Loc.pick("ما في استخدام مسجّل بعد", "No usage yet"),
+                            body = Loc.pick("كل رد محسوب بيظهر هون مع تفاصيل تكلفته.", "Every metered reply shows up here with its breakdown."),
                         )
                         else -> androidx.compose.material3.pulltorefresh.PullToRefreshBox(
                             isRefreshing = refreshing,
@@ -255,7 +255,7 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
                                 items(rows, key = { it.id }) { row -> UsageHistoryRowView(row) { openCost = row.cost } }
                                 if (loadingMore) item(key = "more") {
                                     Text(
-                                        if (Lang.en) "Loading…" else "عم نحمّل…",
+                                        Loc.pick("عم نحمّل…", "Loading…"),
                                         Modifier.fillMaxWidth().padding(14.dp),
                                         color = W.muted,
                                         fontSize = 12.sp,
@@ -279,9 +279,9 @@ fun UsageSettingsSection(onOpen: () -> Unit) {
     UsageTotals(UsageStore.summary)
     SetDivider()
     SetRow(
-        if (Lang.en) "History & breakdown" else "السجل والتفاصيل",
+        Loc.pick("السجل والتفاصيل", "History & breakdown"),
         Icons.Outlined.History,
-        if (Lang.en) "Every reply with its points and exact lines" else "كل رد بنقاطه وتفاصيله",
+        Loc.pick("كل رد بنقاطه وتفاصيله", "Every reply with its points and exact lines"),
         onClick = onOpen,
     )
 }
@@ -292,9 +292,9 @@ private fun UsageTotals(summary: UsageSummary?) {
         Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        UsageTotalCell(if (Lang.en) "Today" else "اليوم", summary?.today, summary?.todayUsd, Modifier.weight(1f))
-        UsageTotalCell(if (Lang.en) "Week" else "الأسبوع", summary?.week, summary?.weekUsd, Modifier.weight(1f))
-        UsageTotalCell(if (Lang.en) "Month" else "الشهر", summary?.month, summary?.monthUsd, Modifier.weight(1f))
+        UsageTotalCell(Loc.pick("اليوم", "Today"), summary?.today, summary?.todayUsd, Modifier.weight(1f))
+        UsageTotalCell(Loc.pick("الأسبوع", "Week"), summary?.week, summary?.weekUsd, Modifier.weight(1f))
+        UsageTotalCell(Loc.pick("الشهر", "Month"), summary?.month, summary?.monthUsd, Modifier.weight(1f))
     }
 }
 
@@ -313,7 +313,7 @@ private fun UsageTotalCell(label: String, points: Double?, usd: Double?, modifie
             overflow = TextOverflow.Ellipsis,
         )
         Text(
-            usd?.takeIf { it > 0 }?.let { fmtCostUsd(it) } ?: (if (Lang.en) "pts" else "نقطة"),
+            usd?.takeIf { it > 0 }?.let { fmtCostUsd(it) } ?: (Loc.pick("نقطة", "pts")),
             color = W.muted,
             fontSize = 10.sp,
             maxLines = 1,
@@ -344,7 +344,7 @@ private fun UsageHistoryRowView(row: UsageHistoryRow, onOpen: () -> Unit) {
             if (meta.isNotBlank()) Text(meta, color = W.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(
-            if (Lang.en) "${fmtCostPoints(row.points)} pts" else "${fmtCostPoints(row.points)} نقطة",
+            Loc.pick("${fmtCostPoints(row.points)} نقطة", "${fmtCostPoints(row.points)} pts"),
             color = Ink,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,

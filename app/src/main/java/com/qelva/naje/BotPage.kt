@@ -40,7 +40,7 @@ fun BotPage(bot: Bot, onBack: () -> Unit, onEdit: () -> Unit, onComputer: () -> 
     var toast by remember { mutableStateOf<String?>(null) }
     val bg = Color(0xFFF4F4F4)
     val card = Color(0xFFFCFCFC)
-    val en = Lang.en
+    val en = !Lang.rtl
     Column(Modifier.fillMaxSize().background(bg).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = W.ink) }
@@ -53,15 +53,15 @@ fun BotPage(bot: Bot, onBack: () -> Unit, onEdit: () -> Unit, onComputer: () -> 
                         trailingIcon = { Icon(icon, null, tint = W.ink, modifier = Modifier.size(24.dp)) },
                         onClick = { menu = false; go() }, modifier = Modifier.height(56.dp),
                     )
-                    item(if (en) "Edit instructions" else "تعديل التعليمات", Icons.Outlined.Edit, onEdit)
-                    item(if (en) "Replace the main assistant…" else "استبدال الـ Assistant الرئيسي…", Icons.Outlined.SwapHoriz) {
+                    item(Loc.pick("تعديل التعليمات", "Edit instructions"), Icons.Outlined.Edit, onEdit)
+                    item(Loc.pick("استبدال الـ Assistant الرئيسي…", "Replace the main assistant…"), Icons.Outlined.SwapHoriz) {
                         scope.launch {
                             runCatching { Bots.update(bot.id, JSONObject().put("pinned", true)) }
                                 .onSuccess { res -> onChanged(res.optJSONObject("bot")?.toBot() ?: bot.copy(pinned = true)) }
                                 .onFailure { toast = it.message }
                         }
                     }
-                    item(if (en) "Copy ID" else "نسخ المعرّف", Icons.Outlined.ContentCopy) { copyToClipboard(ctx, bot.name, bot.id); toast = if (en) "ID copied" else "اننسخ المعرّف" }
+                    item(Loc.pick("نسخ المعرّف", "Copy ID"), Icons.Outlined.ContentCopy) { copyToClipboard(ctx, bot.name, bot.id); toast = Loc.pick("اننسخ المعرّف", "ID copied") }
                 }
             }
         }
@@ -73,12 +73,12 @@ fun BotPage(bot: Bot, onBack: () -> Unit, onEdit: () -> Unit, onComputer: () -> 
                 }
             }
             Spacer(Modifier.height(20.dp))
-            Text(bot.name.ifBlank { if (en) "Bot" else "مساعد" }, color = W.ink, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Text(bot.name.ifBlank { Loc.pick("مساعد", "Bot") }, color = W.ink, fontSize = 22.sp, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(16.dp))
-            Text(if (en) "Edit" else "تعديل", color = W.ink, fontSize = 17.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFE9E9EA)).clickable(onClick = onEdit).padding(horizontal = 28.dp, vertical = 14.dp))
+            Text(Loc.pick("تعديل", "Edit"), color = W.ink, fontSize = 17.sp, modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFE9E9EA)).clickable(onClick = onEdit).padding(horizontal = 28.dp, vertical = 14.dp))
             Spacer(Modifier.height(28.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                listOf("activity" to (if (en) "Activity" else "نشاط"), "library" to (if (en) "Library" else "المكتبة")).forEach { (id, label) ->
+                listOf("activity" to (Loc.pick("نشاط", "Activity")), "library" to (Loc.pick("المكتبة", "Library"))).forEach { (id, label) ->
                     val on = tab == id
                     Text(label, color = if (on) W.ink else W.muted, fontSize = 17.sp, textAlign = TextAlign.Center,
                         modifier = Modifier.clip(RoundedCornerShape(50)).background(if (on) Color.White else Color.Transparent).clickable { tab = id }.padding(horizontal = 26.dp, vertical = 12.dp))
@@ -91,27 +91,27 @@ fun BotPage(bot: Bot, onBack: () -> Unit, onEdit: () -> Unit, onComputer: () -> 
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(36.dp)).background(card).clickable(onClick = onEdit).padding(horizontal = 24.dp, vertical = 30.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Schedule, null, tint = W.ink, modifier = Modifier.size(28.dp))
                     Spacer(Modifier.width(14.dp))
-                    Text(if (en) "Routines" else "الروتينات", color = W.ink, fontSize = 19.sp, modifier = Modifier.weight(1f))
+                    Text(Loc.pick("الروتينات", "Routines"), color = W.ink, fontSize = 19.sp, modifier = Modifier.weight(1f))
                     if (bot.routines.isNotEmpty()) Text("${bot.routines.size}", color = W.muted, fontSize = 15.sp)
                     Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = W.muted)
                 }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(36.dp)).background(card).clickable(onClick = onComputer).padding(24.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(if (en) "Assistant computer" else "حاسوب المساعد", color = W.ink, fontSize = 19.sp)
-                        Text(if (bot.machine == "sleeping") (if (en) "Asleep" else "نائم") else (if (en) "Awake" else "مستيقظ"), color = W.muted, fontSize = 15.sp)
+                        Text(Loc.pick("حاسوب المساعد", "Assistant computer"), color = W.ink, fontSize = 19.sp)
+                        Text(if (bot.machine == "sleeping") (Loc.pick("نائم", "Asleep")) else (Loc.pick("مستيقظ", "Awake")), color = W.muted, fontSize = 15.sp)
                     }
                     Box(Modifier.width(120.dp).height(76.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFBDBDBD)))
                 }
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(36.dp)).background(card).padding(horizontal = 24.dp, vertical = 22.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (en) "Alerts" else "التنبيهات", color = W.ink, fontSize = 19.sp, modifier = Modifier.weight(1f))
+                        Text(Loc.pick("التنبيهات", "Alerts"), color = W.ink, fontSize = 19.sp, modifier = Modifier.weight(1f))
                         Switch(checked = alerts, onCheckedChange = { alerts = it }, colors = SwitchDefaults.colors(checkedTrackColor = Color.Black, checkedThumbColor = Color.White, uncheckedTrackColor = Color.Black, uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Black, checkedBorderColor = Color.Black))
                     }
                 }
-                Text(if (en) "Get a notification when this assistant finishes or is waiting for you" else "احصل على إشعار عندما ينتهي هذا المساعد أو ينتظرك", color = W.muted, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 12.dp))
+                Text(Loc.pick("احصل على إشعار عندما ينتهي هذا المساعد أو ينتظرك", "Get a notification when this assistant finishes or is waiting for you"), color = W.muted, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 12.dp))
             } else {
                 val skills = bot.skills
-                if (skills.isEmpty()) Text(if (en) "Nothing in the library yet" else "المكتبة فاضية حالياً", color = W.muted, fontSize = 15.sp, modifier = Modifier.padding(12.dp))
+                if (skills.isEmpty()) Text(Loc.pick("المكتبة فاضية حالياً", "Nothing in the library yet"), color = W.muted, fontSize = 15.sp, modifier = Modifier.padding(12.dp))
                 skills.forEach { s -> Text(s, color = W.ink, fontSize = 17.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(card).padding(24.dp)) }
             }
             toast?.let { Text(it, color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp)) }

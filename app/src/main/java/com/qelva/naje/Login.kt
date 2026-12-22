@@ -157,9 +157,9 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
                     Row(Modifier.fillMaxWidth().height(40.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.AlternateEmail, null, Modifier.size(14.dp), tint = muted)
                         Spacer(Modifier.width(6.dp))
-                        Text(if (Lang.en) "Email sign-in is temporarily disabled" else "تسجيل الدخول بالبريد معطل حالياً", fontSize = 13.sp, color = muted)
+                        Text(Loc.pick("تسجيل الدخول بالبريد معطل حالياً", "Email sign-in is temporarily disabled"), fontSize = 13.sp, color = muted)
                         Spacer(Modifier.width(10.dp))
-                        Text(if (Lang.en) "Admin sign-in" else "دخول المشرف", fontSize = 13.sp, color = ink,
+                        Text(Loc.pick("دخول المشرف", "Admin sign-in"), fontSize = 13.sp, color = ink,
                             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(enabled = !busy) { if (guard()) onEmail() }.padding(horizontal = 6.dp, vertical = 2.dp))
                     }
                 }
@@ -176,7 +176,7 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
                     }
                 }
                 androidx.compose.animation.AnimatedVisibility(warn && !agreed) {
-                    Text(if (Lang.en) "Please agree to the Terms and Privacy Policy first" else "لازم توافق على شروط الخدمة وسياسة الخصوصية أولاً",
+                    Text(Loc.pick("لازم توافق على شروط الخدمة وسياسة الخصوصية أولاً", "Please agree to the Terms and Privacy Policy first"),
                         color = MaterialTheme.colorScheme.error, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
                 }
                 err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
@@ -196,8 +196,7 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
         if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = fg) else icon()
         Spacer(Modifier.width(12.dp)); Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = fg) }
 
-/** App-wide language flag (kept here; PR #58 dropped it with the old login art). */
-object Lang { var en by mutableStateOf(false) }
+/** Lang now lives in L10n.kt (5 languages + system mode). */
 
 @Preview(name = "Login — Dark", showBackground = true, backgroundColor = 0xFF000000)
 @Composable private fun LoginScreenDarkPreview() {

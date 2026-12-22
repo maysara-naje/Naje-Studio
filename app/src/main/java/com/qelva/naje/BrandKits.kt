@@ -63,7 +63,7 @@ internal const val BRAND_KITS_EMPTY_AR = "ما عندك طقم بعد. احفظ 
 /** Shown when extraction is off (BRAND_EXTRACT_READY = false): no extract promise. */
 internal const val BRAND_KITS_EMPTY_NO_EXTRACT_AR = "ما عندك طقم بعد. احفظ هوية من نتائجك."
 
-private fun bk(ar: String, en: String) = if (Lang.en) en else ar
+private fun bk(ar: String, en: String) = Loc.pick(ar, en)
 
 internal object BrandKitFlags {
     var kits by mutableStateOf(false)

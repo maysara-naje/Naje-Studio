@@ -74,7 +74,7 @@ fun BlackBubbleActionBar(
 ) {
     val ctx = LocalContext.current
     val clip = LocalClipboardManager.current
-    val en = Lang.en
+    val en = !Lang.rtl
     val ic = if (inside) Color.White.copy(alpha = .72f) else W.icon
     val icOn = if (inside) Color.White else W.ink
     var copied by remember { mutableStateOf(false) }
@@ -102,16 +102,16 @@ fun BlackBubbleActionBar(
             ) {
                 WIconBtn(
                     if (copied) LuCheck else LuCopy,
-                    if (en) "Copy" else "نسخ",
+                    Loc.pick("نسخ", "Copy"),
                     tint = if (copied) W.emerald else ic,
                 ) {
                     clip.setText(AnnotatedString(copyText))
                     copied = true
-                    android.widget.Toast.makeText(ctx, if (en) "Copied" else "تم النسخ", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(ctx, Loc.pick("تم النسخ", "Copied"), android.widget.Toast.LENGTH_SHORT).show()
                 }
                 WIconBtn(
                     LuThumbsUp,
-                    if (en) "Helpful" else "مفيد",
+                    Loc.pick("مفيد", "Helpful"),
                     active = effVote == "up",
                     tint = if (effVote == "up") icOn else ic,
                 ) {
@@ -120,7 +120,7 @@ fun BlackBubbleActionBar(
                 }
                 WIconBtn(
                     LuThumbsDown,
-                    if (en) "Not helpful" else "غير مفيد",
+                    Loc.pick("غير مفيد", "Not helpful"),
                     active = effVote == "down",
                     tint = if (effVote == "down") icOn else ic,
                 ) {
@@ -129,16 +129,16 @@ fun BlackBubbleActionBar(
                 }
                 WIconBtn(
                     LuShare2,
-                    if (en) "Share" else "مشاركة",
+                    Loc.pick("مشاركة", "Share"),
                     tint = ic,
                 ) {
                     if (onShare != null) onShare()
-                    else ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, copyText), if (en) "Share" else "مشاركة"))
+                    else ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, copyText), Loc.pick("مشاركة", "Share")))
                     onDismissBar()
                 }
                 WIconBtn(
                     LuEllipsisVertical,
-                    if (en) "More" else "المزيد",
+                    Loc.pick("المزيد", "More"),
                     tint = ic,
                     active = more,
                 ) { more = true }
@@ -213,11 +213,11 @@ fun firstEmojiGrapheme(raw: String): String? {
     onRemove: (() -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val title = if (isNajeOnUser) {
-        if (en) "NAJE reacted to your message with $emoji" else "قام ناجي بالتفاعل على رسالتك بـ $emoji"
+        Loc.pick("قام ناجي بالتفاعل على رسالتك بـ $emoji", "NAJE reacted to your message with $emoji")
     } else {
-        if (en) "Reaction: $emoji" else "التفاعل على الرسالة بـ $emoji"
+        Loc.pick("التفاعل على الرسالة بـ $emoji", "Reaction: $emoji")
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -251,7 +251,7 @@ fun firstEmojiGrapheme(raw: String): String? {
             )
             if (isNajeOnUser) {
                 Text(
-                    text = if (en) "NAJE adds quick emoji reactions to follow your conversation naturally." else "ناجي بيتفاعل مع رسائلك بالإيموجي بشكل تلقائي وطبيعي.",
+                    text = Loc.pick("ناجي بيتفاعل مع رسائلك بالإيموجي بشكل تلقائي وطبيعي.", "NAJE adds quick emoji reactions to follow your conversation naturally."),
                     color = Tw.muted,
                     fontSize = 13.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -267,7 +267,7 @@ fun firstEmojiGrapheme(raw: String): String? {
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
                     ) {
-                        Text(if (en) "Change emoji" else "تغيير الإيموجي", color = Tw.ink, fontWeight = FontWeight.SemiBold)
+                        Text(Loc.pick("تغيير الإيموجي", "Change emoji"), color = Tw.ink, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 if (onRemove != null) {
@@ -276,7 +276,7 @@ fun firstEmojiGrapheme(raw: String): String? {
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
                     ) {
-                        Text(if (en) "Remove" else "إزالة", color = W.rose, fontWeight = FontWeight.SemiBold)
+                        Text(Loc.pick("إزالة", "Remove"), color = W.rose, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -291,7 +291,7 @@ fun firstEmojiGrapheme(raw: String): String? {
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     var custom by remember { mutableStateOf("") }
     val parsedCustom = remember(custom) { firstEmojiGrapheme(custom) }
     ModalBottomSheet(
@@ -308,7 +308,7 @@ fun firstEmojiGrapheme(raw: String): String? {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                if (en) "Choose any emoji" else "اختر أي إيموجي",
+                Loc.pick("اختر أي إيموجي", "Choose any emoji"),
                 color = Tw.ink,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
@@ -325,7 +325,7 @@ fun firstEmojiGrapheme(raw: String): String? {
                     modifier = Modifier.weight(1f),
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
-                    placeholder = { Text(if (en) "Type any emoji from keyboard…" else "اكتب أي إيموجي من لوحة المفاتيح…", fontSize = 13.sp) },
+                    placeholder = { Text(Loc.pick("اكتب أي إيموجي من لوحة المفاتيح…", "Type any emoji from keyboard…"), fontSize = 13.sp) },
                 )
                 Button(
                     onClick = { parsedCustom?.let { onPick(it); onDismiss() } },
@@ -333,7 +333,7 @@ fun firstEmojiGrapheme(raw: String): String? {
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
                 ) {
-                    Text(parsedCustom ?: (if (en) "Use" else "اختيار"), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(parsedCustom ?: (Loc.pick("اختيار", "Use")), fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Column(
@@ -345,7 +345,7 @@ fun firstEmojiGrapheme(raw: String): String? {
                 EMOJI_PICKER_GROUPS.forEach { (titles, emojis) ->
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            if (en) titles.second else titles.first,
+                            Loc.pick(titles.first, titles.second),
                             color = Tw.muted,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -440,7 +440,7 @@ fun firstEmojiGrapheme(raw: String): String? {
                         verticalAlignment = Alignment.CenterVertically) {
                         REACTIONS.forEach { e -> val on = Reactions.map[m.id] == e
                             Box(Modifier.size(38.dp).pressScale(.85f).clip(CircleShape).background(if (on) Tw.ink.copy(alpha = .08f) else Color.Transparent).clickable { Reactions.set(ctx, m, if (on) null else e); react = false }, contentAlignment = Alignment.Center) { Text(e, fontSize = 21.sp) } }
-                        Box(Modifier.size(38.dp).clip(CircleShape).clickable { react = false; emojiPickerOpen = true }, contentAlignment = Alignment.Center) { Icon(LuPlus, if (Lang.en) "More emojis" else "المزيد من الإيموجي", Modifier.size(18.dp), tint = Tw.ink) }
+                        Box(Modifier.size(38.dp).clip(CircleShape).clickable { react = false; emojiPickerOpen = true }, contentAlignment = Alignment.Center) { Icon(LuPlus, Loc.pick("المزيد من الإيموجي", "More emojis"), Modifier.size(18.dp), tint = Tw.ink) }
                         Box(Modifier.size(38.dp).clip(CircleShape).clickable { react = false; sheet = true }, contentAlignment = Alignment.Center) { Text("⋯", fontSize = 20.sp, color = Tw.muted) }
                     }
                 }
@@ -455,12 +455,12 @@ fun firstEmojiGrapheme(raw: String): String? {
                         Icon(ic, l, tint = Tw.ink, modifier = Modifier.size(16.dp)) }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (user) {
-                        onEdit?.let { iconBtn(Icons.Outlined.Edit, if (Lang.en) "Edit" else "تعديل", it) }
-                        iconBtn(Icons.Outlined.ContentCopy, if (Lang.en) "Copy" else "نسخ") { clip.setText(AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, if (Lang.en) "Copied" else "انتسخ", android.widget.Toast.LENGTH_SHORT).show() }
+                        onEdit?.let { iconBtn(Icons.Outlined.Edit, Loc.pick("تعديل", "Edit"), it) }
+                        iconBtn(Icons.Outlined.ContentCopy, Loc.pick("نسخ", "Copy")) { clip.setText(AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, Loc.pick("انتسخ", "Copied"), android.widget.Toast.LENGTH_SHORT).show() }
                     } else {
-                        chip(Icons.Outlined.ContentCopy, if (Lang.en) "Copy" else "نسخ") { clip.setText(AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, if (Lang.en) "Copied" else "انتسخ", android.widget.Toast.LENGTH_SHORT).show() }
-                        chip(Icons.Outlined.Share, if (Lang.en) "Share" else "مشاركة") { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), null)) }
-                        onRegenerate?.let { chip(Icons.Outlined.Refresh, if (Lang.en) "Retry" else "إعادة", it) }
+                        chip(Icons.Outlined.ContentCopy, Loc.pick("نسخ", "Copy")) { clip.setText(AnnotatedString(m.text)); android.widget.Toast.makeText(ctx, Loc.pick("انتسخ", "Copied"), android.widget.Toast.LENGTH_SHORT).show() }
+                        chip(Icons.Outlined.Share, Loc.pick("مشاركة", "Share")) { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, m.text), null)) }
+                        onRegenerate?.let { chip(Icons.Outlined.Refresh, Loc.pick("إعادة", "Retry"), it) }
                         chip(Icons.AutoMirrored.Outlined.Reply, tr(R.string.ix_reply)) { onReply(m) }
                     }
                 }
@@ -508,7 +508,7 @@ fun firstEmojiGrapheme(raw: String): String? {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             REACTIONS.forEach { e -> val on = Reactions.map[m.id] == e
                 Box(Modifier.size(40.dp).pressScale(.85f).clip(CircleShape).background(if (on) Tw.ink.copy(alpha = .08f) else Tw.surface900).border(1.dp, if (on) Tw.ink else Tw.border90, CircleShape).clickable { Reactions.set(ctx, m, e); dismiss() }, contentAlignment = Alignment.Center) { Text(e, fontSize = 20.sp) } }
-            Box(Modifier.size(40.dp).pressScale(.85f).clip(CircleShape).background(Tw.surface900).border(1.dp, Tw.border90, CircleShape).clickable(onClick = onMoreEmojis), contentAlignment = Alignment.Center) { Icon(LuPlus, if (Lang.en) "Any emoji" else "أي إيموجي", Modifier.size(18.dp), tint = Tw.ink) }
+            Box(Modifier.size(40.dp).pressScale(.85f).clip(CircleShape).background(Tw.surface900).border(1.dp, Tw.border90, CircleShape).clickable(onClick = onMoreEmojis), contentAlignment = Alignment.Center) { Icon(LuPlus, Loc.pick("أي إيموجي", "Any emoji"), Modifier.size(18.dp), tint = Tw.ink) }
         }
         @Composable fun act(ic: androidx.compose.ui.graphics.vector.ImageVector, l: String, lead: Boolean = false, go: () -> Unit) {
             if (!lead) NajeDivider()
@@ -556,7 +556,7 @@ suspend fun deleteRemoteMessages(dropped: List<Msg>) {
 @Composable fun EditUndoChip(visible: Boolean, onUndo: () -> Unit) = AnimatedVisibility(visible, enter = expandVertically(spring(.8f)) + fadeIn(tween(240, easing = MotionEaseOut)), exit = shrinkVertically(tween(200, easing = MotionEaseOut)) + fadeOut(tween(180, easing = MotionEaseOut))) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            if (Lang.en) "Editing this message will delete all following messages" else "تعديل هذه الرسالة سيؤدي لحذف كل الرسائل التالية",
+            Loc.pick("تعديل هذه الرسالة سيؤدي لحذف كل الرسائل التالية", "Editing this message will delete all following messages"),
             color = Tw.muted,
             fontSize = 11.sp,
             lineHeight = 15.sp,
@@ -565,7 +565,7 @@ suspend fun deleteRemoteMessages(dropped: List<Msg>) {
         )
         Row(Modifier.pressScale(.97f).clip(RoundedCornerShape(999.dp)).background(Tw.surface900).border(1.dp, Tw.border90, RoundedCornerShape(999.dp)).clickable(onClick = onUndo).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.AutoMirrored.Outlined.Undo, null, tint = Tw.ink, modifier = Modifier.size(16.dp))
-            Text(if (Lang.en) "Undo edit" else "تراجع عن التعديل", color = Tw.ink, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
+            Text(Loc.pick("تراجع عن التعديل", "Undo edit"), color = Tw.ink, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
         }
     }
 }
@@ -610,7 +610,7 @@ suspend fun deleteRemoteMessages(dropped: List<Msg>) {
 
 /** Floating jump-to-latest. */
 @Composable fun BoxScope.JumpDown(visible: Boolean, unread: Int = 0, go: () -> Unit) = AnimatedVisibility(visible, Modifier.align(Alignment.BottomEnd).padding(16.dp), enter = scaleIn(spring(.6f)) + fadeIn(tween(200, easing = MotionEaseOut)), exit = scaleOut(tween(160, easing = MotionEaseOut)) + fadeOut(tween(160, easing = MotionEaseOut))) {
-    Box { Box(Modifier.size(48.dp).pressScale(.95f).clip(CircleShape).background(Tw.surface900).border(1.dp, Tw.border90, CircleShape).clickable { go() }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ArrowDownward, if (Lang.en) "Jump to latest" else "انزل لآخر رسالة", tint = Tw.ink, modifier = Modifier.size(20.dp)) }
+    Box { Box(Modifier.size(48.dp).pressScale(.95f).clip(CircleShape).background(Tw.surface900).border(1.dp, Tw.border90, CircleShape).clickable { go() }, contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ArrowDownward, Loc.pick("انزل لآخر رسالة", "Jump to latest"), tint = Tw.ink, modifier = Modifier.size(20.dp)) }
         if (unread > 0) androidx.compose.material3.Text(if (unread > 9) "9+" else "$unread", Modifier.align(Alignment.TopEnd).clip(CircleShape).background(Tw.ink).padding(horizontal = 6.dp, vertical = 1.dp), color = Tw.inkInverse, fontSize = 10.sp) } }
 
 
@@ -629,9 +629,9 @@ fun dayLabel(at: Long): String {
     that.set(java.util.Calendar.HOUR_OF_DAY, 0); that.set(java.util.Calendar.MINUTE, 0); that.set(java.util.Calendar.SECOND, 0); that.set(java.util.Calendar.MILLISECOND, 0)
     val diff = ((today.timeInMillis - that.timeInMillis) / 86_400_000L).toInt()
     return when (diff) {
-        0 -> if (Lang.en) "Today" else "اليوم"
-        1 -> if (Lang.en) "Yesterday" else "أمس"
+        0 -> Loc.pick("اليوم", "Today")
+        1 -> Loc.pick("أمس", "Yesterday")
         // DETAILS #198 — device locale month names; #194 Latin digits
-        else -> keepLatn(java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(at)))
+        else -> keepLatn(java.text.SimpleDateFormat("d MMM", Lang.locale).format(java.util.Date(at)))
     }
 }

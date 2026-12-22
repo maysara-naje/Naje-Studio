@@ -68,10 +68,10 @@ import kotlin.math.roundToInt
  * Never touches NAJE_CAPS and never shows a live cost chip.
  */
 
-private fun bm(ar: String, en: String) = if (Lang.en) en else ar
+private fun bm(ar: String, en: String) = Loc.pick(ar, en)
 
 private fun moNum(v: Int): String =
-    if (Lang.en) v.toString() else v.toString().map { if (it in '0'..'9') ('٠' + (it - '0')) else it }.joinToString("")
+    if (!Lang.rtl) v.toString() else v.toString().map { if (it in '0'..'9') ('٠' + (it - '0')) else it }.joinToString("")
 
 internal object BrandMotionFlags {
     var motionPack by mutableStateOf(false)

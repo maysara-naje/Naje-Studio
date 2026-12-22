@@ -79,7 +79,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - Zero AI model or vendor names appear in any user-visible copy.
  */
 
-private fun bc(ar: String, en: String): String = if (Lang.en) en else ar
+private fun bc(ar: String, en: String): String = Loc.pick(ar, en)
 
 private fun JSONObject.cStr(vararg keys: String): String {
     for (k in keys) {
@@ -96,10 +96,10 @@ enum class BotChannelKind(val wire: String) {
     WHATSAPP("whatsapp"),
     EMAIL("email");
 
-    fun label(en: Boolean = Lang.en): String = when (this) {
-        TELEGRAM -> if (en) "Telegram" else "تيليجرام"
-        WHATSAPP -> if (en) "WhatsApp Business" else "واتساب للأعمال"
-        EMAIL -> if (en) "Assistant Email" else "إيميل المساعد"
+    fun label(en: Boolean = !Lang.rtl): String = when (this) {
+        TELEGRAM -> Loc.pick("تيليجرام", "Telegram", en)
+        WHATSAPP -> Loc.pick("واتساب للأعمال", "WhatsApp Business", en)
+        EMAIL -> Loc.pick("إيميل المساعد", "Assistant Email", en)
     }
 
     fun icon(): ImageVector = when (this) {
@@ -124,11 +124,11 @@ enum class BotChannelStatus(val wire: String) {
     DISCONNECTED("disconnected"),
     ERROR("error");
 
-    fun label(en: Boolean = Lang.en): String = when (this) {
-        CONNECTED -> if (en) "Linked & verified" else "متصل وموثّق"
-        AWAITING_IDENTITY -> if (en) "Needs identity code" else "بانتظار كود الهوية"
-        DISCONNECTED -> if (en) "Not linked" else "غير مربوط"
-        ERROR -> if (en) "Needs attention" else "يحتاج مراجعة"
+    fun label(en: Boolean = !Lang.rtl): String = when (this) {
+        CONNECTED -> Loc.pick("متصل وموثّق", "Linked & verified", en)
+        AWAITING_IDENTITY -> Loc.pick("بانتظار كود الهوية", "Needs identity code", en)
+        DISCONNECTED -> Loc.pick("غير مربوط", "Not linked", en)
+        ERROR -> Loc.pick("يحتاج مراجعة", "Needs attention", en)
     }
 
     @Composable
@@ -164,13 +164,13 @@ data class BotChannelAccount(
     val errorAr: String = "",
     val errorEn: String = "",
 ) {
-    fun displayName(en: Boolean = Lang.en): String {
+    fun displayName(en: Boolean = !Lang.rtl): String {
         val handle = sanitizeBotCopy(botUsername).ifBlank { sanitizeBotCopy(label) }
         return if (handle.isNotBlank()) handle else channel.label(en)
     }
 
-    fun errorMessage(en: Boolean = Lang.en): String =
-        sanitizeBotCopy(if (en) errorEn.ifBlank { errorAr } else errorAr.ifBlank { errorEn })
+    fun errorMessage(en: Boolean = !Lang.rtl): String =
+        sanitizeBotCopy(Loc.pick(errorAr, errorEn, en))
 }
 
 data class BotIdentityLinkCode(
@@ -366,7 +366,7 @@ fun parseBotTelegramLinkResult(
             linkCode = null,
             savedToVault = false,
             messageAr = "ما قدرنا نأكد الربط، جرّب تحديث الحالة.",
-            messageEn = "Couldn't confirm the link, try refreshing.",
+            messageEn = Loc.en("Couldn't confirm the link, try refreshing."),
         )
     }
     val channel = parsed ?: BotChannelAccount(
@@ -430,22 +430,22 @@ enum class BotNotificationCategory(
     VOICE_MEMOS("voice_memos", "pref_bot_notif_voice_memos", defaultEnabled = true),
     DIGEST("digest", "pref_bot_notif_digest", defaultEnabled = true);
 
-    fun title(en: Boolean = Lang.en): String = when (this) {
-        APPROVALS -> if (en) "Approvals & sensitive actions" else "الموافقات والإجراءات الحساسة"
-        ROUTINES -> if (en) "Routines & triggers" else "الروتينات والمحفّزات"
-        TASKS -> if (en) "Tasks & queues" else "المهام والطوابير"
-        CHANNELS -> if (en) "External channel replies" else "رسائل القنوات الخارجية"
-        VOICE_MEMOS -> if (en) "Voice memo results" else "نتائج المذكرات الصوتية"
-        DIGEST -> if (en) "Periodic digests" else "الملخصات الدورية"
+    fun title(en: Boolean = !Lang.rtl): String = when (this) {
+        APPROVALS -> Loc.pick("الموافقات والإجراءات الحساسة", "Approvals & sensitive actions", en)
+        ROUTINES -> Loc.pick("الروتينات والمحفّزات", "Routines & triggers", en)
+        TASKS -> Loc.pick("المهام والطوابير", "Tasks & queues", en)
+        CHANNELS -> Loc.pick("رسائل القنوات الخارجية", "External channel replies", en)
+        VOICE_MEMOS -> Loc.pick("نتائج المذكرات الصوتية", "Voice memo results", en)
+        DIGEST -> Loc.pick("الملخصات الدورية", "Periodic digests", en)
     }
 
-    fun subtitle(en: Boolean = Lang.en): String = when (this) {
-        APPROVALS -> if (en) "Outgoing messages, drafts, and «help me» requests" else "الرسائل الطالعة، المسودات، وطلبات «بدي مساعدتك»"
-        ROUTINES -> if (en) "Scheduled runs, watches, and webhook triggers" else "التشغيلات المجدولة، المراقبات، ومحفّزات Webhook"
-        TASKS -> if (en) "Task completions, failures, and subagent updates" else "اكتمال المهام، الأخطاء، وتحديثات المساعدين"
-        CHANNELS -> if (en) "Telegram alerts and identity link notices" else "تنبيهات تيليجرام وإشعارات ربط الهوية"
-        VOICE_MEMOS -> if (en) "When a voice memo finishes transcribing or replying" else "عند انتهاء تفريغ المذكرة الصوتية أو جاهزية الرد"
-        DIGEST -> if (en) "Daily or weekly Arabic summaries" else "الملخصات اليومية والأسبوعية بالعربي"
+    fun subtitle(en: Boolean = !Lang.rtl): String = when (this) {
+        APPROVALS -> Loc.pick("الرسائل الطالعة، المسودات، وطلبات «بدي مساعدتك»", "Outgoing messages, drafts, and «help me» requests", en)
+        ROUTINES -> Loc.pick("التشغيلات المجدولة، المراقبات، ومحفّزات Webhook", "Scheduled runs, watches, and webhook triggers", en)
+        TASKS -> Loc.pick("اكتمال المهام، الأخطاء، وتحديثات المساعدين", "Task completions, failures, and subagent updates", en)
+        CHANNELS -> Loc.pick("تنبيهات تيليجرام وإشعارات ربط الهوية", "Telegram alerts and identity link notices", en)
+        VOICE_MEMOS -> Loc.pick("عند انتهاء تفريغ المذكرة الصوتية أو جاهزية الرد", "When a voice memo finishes transcribing or replying", en)
+        DIGEST -> Loc.pick("الملخصات اليومية والأسبوعية بالعربي", "Daily or weekly Arabic summaries", en)
     }
 
     fun icon(): ImageVector = when (this) {
@@ -511,14 +511,14 @@ data class BotQuietHoursConfig(
         return !(urgent && allowUrgentBypass)
     }
 
-    fun startLabel(en: Boolean = Lang.en): String = formatMinuteOfDay(startMinuteOfDay, en)
-    fun endLabel(en: Boolean = Lang.en): String = formatMinuteOfDay(endMinuteOfDay, en)
+    fun startLabel(en: Boolean = !Lang.rtl): String = formatMinuteOfDay(startMinuteOfDay, en)
+    fun endLabel(en: Boolean = !Lang.rtl): String = formatMinuteOfDay(endMinuteOfDay, en)
 
-    fun rangeSummary(en: Boolean = Lang.en): String =
+    fun rangeSummary(en: Boolean = !Lang.rtl): String =
         if (!enabled) {
-            if (en) "Quiet hours off" else "ساعات الهدوء متوقفة"
+            Loc.pick("ساعات الهدوء متوقفة", "Quiet hours off", en)
         } else {
-            if (en) "${startLabel(true)} – ${endLabel(true)}" else "من ${startLabel(false)} إلى ${endLabel(false)}"
+            Loc.pick("من ${startLabel(false)} إلى ${endLabel(false)}", "${startLabel(true)} – ${endLabel(true)}", en)
         }
 
     companion object {
@@ -670,7 +670,7 @@ object BotNotificationPrefs {
         val arr = runCatching { JSONArray(p.getString(KEY_DEFERRED_QUEUE, "[]") ?: "[]") }.getOrDefault(JSONArray())
         val item = JSONObject()
             .put("id", "def_${nowMs}_${title.hashCode()}")
-            .put("title", sanitizeBotCopy(title).ifBlank { if (Lang.en) "NAJE" else "ناجي" })
+            .put("title", sanitizeBotCopy(title).ifBlank { Loc.pick("ناجي", "NAJE") })
             .put("body", sanitizeBotCopy(body))
             .put("category", category)
             .put("link", link.orEmpty())
@@ -1104,10 +1104,10 @@ enum class BotChannelsTab {
     NOTIFICATIONS,
     VOICE_MEMO;
 
-    fun label(en: Boolean = Lang.en): String = when (this) {
-        TELEGRAM -> if (en) "Telegram" else "تيليجرام"
-        NOTIFICATIONS -> if (en) "Quiet hours" else "ساعات الهدوء"
-        VOICE_MEMO -> if (en) "Voice memo" else "مذكرة صوتية"
+    fun label(en: Boolean = !Lang.rtl): String = when (this) {
+        TELEGRAM -> Loc.pick("تيليجرام", "Telegram", en)
+        NOTIFICATIONS -> Loc.pick("ساعات الهدوء", "Quiet hours", en)
+        VOICE_MEMO -> Loc.pick("مذكرة صوتية", "Voice memo", en)
     }
 
     fun icon(): ImageVector = when (this) {
@@ -1171,7 +1171,7 @@ fun BotChannelsEntryBanner(
                 )
             }
             Icon(
-                imageVector = if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
+                imageVector = if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
                 contentDescription = null,
                 tint = W.muted,
                 modifier = Modifier.size(20.dp),
@@ -1550,7 +1550,7 @@ fun BotChannelsScreenSheet(
                                 voiceComingSoon = r.messageAr to r.messageEn
                             }
                             is BotApiResult.Error -> {
-                                voiceError = r.error.message(Lang.en)
+                                voiceError = r.error.message(!Lang.rtl)
                             }
                         }
                         voiceUploading = false
@@ -1632,7 +1632,7 @@ fun BotChannelsContent(
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
-                        text = tab.label(Lang.en),
+                        text = tab.label(!Lang.rtl),
                         color = if (selected) W.inverse else W.icon,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1743,8 +1743,8 @@ private fun BotTelegramSection(
                 Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = W.rose, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(err.message(Lang.en), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text(err.nextStep(Lang.en), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    Text(err.message(!Lang.rtl), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(err.nextStep(!Lang.rtl), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                 }
             }
         }
@@ -1776,7 +1776,7 @@ private fun BotTelegramSection(
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = telegram.displayName(Lang.en),
+                            text = telegram.displayName(!Lang.rtl),
                             color = Ink,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
@@ -1793,7 +1793,7 @@ private fun BotTelegramSection(
                     }
                     val stColor = telegram.status.color()
                     Text(
-                        text = telegram.status.label(Lang.en),
+                        text = telegram.status.label(!Lang.rtl),
                         color = stColor,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -2068,7 +2068,7 @@ fun BotTelegramSecureLinkCard(
             onClick = {
                 val v = validateTelegramBotToken(token)
                 if (!v.valid) {
-                    localError = if (Lang.en) v.errorsEn.firstOrNull() else v.errorsAr.firstOrNull()
+                    localError = Loc.pick(v.errorsAr.firstOrNull() ?: "", v.errorsEn.firstOrNull() ?: "").ifBlank { null }
                     return@Button
                 }
                 val cleanToken = token.trim()
@@ -2201,7 +2201,7 @@ fun BotIdentityLinkCodeCard(
         }
 
         Text(
-            text = if (Lang.en) {
+            text = if (!Lang.rtl) {
                 linkCode.instructionsEn.ifBlank {
                     "Send this one-time code to your Telegram bot to prove ownership. Messages from unlinked senders cannot run assistant tools."
                 }
@@ -2226,7 +2226,7 @@ fun BotIdentityLinkCodeCard(
                         label = "Naje Link Code",
                         value = linkCode.telegramCommand,
                         toastAr = "تم نسخ أمر الربط (${linkCode.code})",
-                        toastEn = "Link command copied (${linkCode.code})",
+                        toastEn = Loc.en("Link command copied (${linkCode.code})"),
                     )
                 },
                 enabled = !expired,
@@ -2316,7 +2316,7 @@ fun BotNotificationSettingsContent(
                         }
                     }
                     Text(
-                        text = "${qh.rangeSummary(Lang.en)} · ${qh.timezoneId}",
+                        text = "${qh.rangeSummary(!Lang.rtl)} · ${qh.timezoneId}",
                         color = W.muted,
                         fontSize = 12.sp,
                         maxLines = 1,
@@ -2340,7 +2340,7 @@ fun BotNotificationSettingsContent(
                 ) {
                     QuietTimeStepper(
                         title = bc("البداية", "Start"),
-                        valueLabel = qh.startLabel(Lang.en),
+                        valueLabel = qh.startLabel(!Lang.rtl),
                         onMinus = {
                             onSettingsChanged(
                                 settings.copy(
@@ -2363,7 +2363,7 @@ fun BotNotificationSettingsContent(
                     )
                     QuietTimeStepper(
                         title = bc("النهاية", "End"),
-                        valueLabel = qh.endLabel(Lang.en),
+                        valueLabel = qh.endLabel(!Lang.rtl),
                         onMinus = {
                             onSettingsChanged(
                                 settings.copy(
@@ -2490,7 +2490,7 @@ fun BotNotificationSettingsContent(
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(cat.title(Lang.en), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text(cat.title(!Lang.rtl), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                             if (cat.isUrgentByDefault) {
                                 Text(
                                     text = bc("عاجل", "Urgent"),
@@ -2504,7 +2504,7 @@ fun BotNotificationSettingsContent(
                                 )
                             }
                         }
-                        Text(cat.subtitle(Lang.en), color = W.muted, fontSize = 11.sp, lineHeight = 16.sp)
+                        Text(cat.subtitle(!Lang.rtl), color = W.muted, fontSize = 11.sp, lineHeight = 16.sp)
                     }
                     Spacer(Modifier.width(8.dp))
                     Switch(
@@ -2974,7 +2974,7 @@ fun BotVoiceMemoContent(
                             stopPlayback()
                             val v = validateBotVoiceMemo(memo.bytes.size, memo.durationMs)
                             if (!v.valid) {
-                                localError = if (Lang.en) v.errorsEn.firstOrNull() else v.errorsAr.firstOrNull()
+                                localError = Loc.pick(v.errorsAr.firstOrNull() ?: "", v.errorsEn.firstOrNull() ?: "").ifBlank { null }
                                 return@Button
                             }
                             onUpload(memo, wantAudioReply)
@@ -3089,7 +3089,7 @@ fun BotVoiceMemoContent(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = bc(if (playingReplyAudio) "إيقاف الرد الصوتي" else "تشغيل الرد الصوتي", if (playingReplyAudio) "Stop spoken reply" else "Play spoken reply"),
+                            text = bc(if (playingReplyAudio) "إيقاف الرد الصوتي" else "تشغيل الرد الصوتي", if (playingReplyAudio) Loc.en("Stop spoken reply") else Loc.en("Play spoken reply")),
                             color = Ink,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,

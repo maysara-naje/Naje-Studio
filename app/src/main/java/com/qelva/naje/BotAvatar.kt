@@ -162,7 +162,7 @@ private fun DrawScope.drawMascot(d: ShortArray, s: Int, body: List<Path>, color:
                     .border(1.dp, if (on) W.ink else W.line.copy(alpha = .9f), RoundedCornerShape(12.dp)).clickable { onColor(p.hex) }
                     .padding(horizontal = 9.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(14.dp).clip(CircleShape).background(botColor(p.hex)))
-                    Text(if (Lang.en) p.en else p.ar, Modifier.padding(start = 6.dp), color = if (on) W.ink else W.zinc700, fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
+                    Text(Loc.pick(p.ar, p.en), Modifier.padding(start = 6.dp), color = if (on) W.ink else W.zinc700, fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)
                 }
             }
         }

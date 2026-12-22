@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="ct_slow">Demorando mais que o habitual</string>
+  <string name="ct_stalled">Nenhuma resposta chegou em 90 segundos. Tente novamente.</string>
+  <string name="ct_stopped">Resposta parada.</string>
+  <string name="ct_retry_btn">Tentar novamente</string>
+  <string name="ct_net_timeout">O servidor demorou demais para responder. Tente novamente.</string>
+  <string name="ct_net_error">Não foi possível conectar. Verifique sua internet e tente novamente.</string>
+  <string name="ct_sse_stalled">A conexão caiu enquanto aguardava. Verificando o resultado antes de tentar novamente.</string>
+</resources>

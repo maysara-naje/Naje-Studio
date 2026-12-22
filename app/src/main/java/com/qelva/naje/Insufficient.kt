@@ -22,7 +22,7 @@ data class Insufficient(
     val stopped: Boolean, val spent: Double, val kept: String?, val feature: String?,
     val messageAr: String, val messageEn: String,
 ) {
-    val message: String get() = if (Lang.en) messageEn.ifBlank { fallbackEn() } else messageAr.ifBlank { fallbackAr() }
+    val message: String get() = if (!Lang.rtl) messageEn.ifBlank { fallbackEn() } else messageAr.ifBlank { fallbackAr() }
     private fun fallbackAr() = if (stopped)
         "وقّفت المهمة لأنو رصيدك خلص. صرفنا ${fmtPts(spent)} نقطة وحفظنا الشغل اللي خلص لهلأ. باقي المهمة بدها تقريباً ${fmtPts(estimate)} نقطة، ورصيدك ${fmtPts(balance)} نقطة. اشحن رصيدك وكمّل من مكان ما وقفنا."
     else
@@ -75,7 +75,7 @@ data class Insufficient(
     Column(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Raised).padding(14.dp)) {
         Text(ins.message, color = Ink, style = MaterialTheme.typography.bodyLarge)
         Button({ PayGate.reason = ins; PayGate.show = true }, Modifier.padding(top = 10.dp).heightIn(min = 44.dp)) {
-            Text(if (Lang.en) "Top up" else "اشحن رصيدك")
+            Text(Loc.pick("اشحن رصيدك", "Top up"))
         }
     }
 }

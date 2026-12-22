@@ -137,12 +137,13 @@ object WebData {
     private var i18n: JSONObject? = null; private var i18nLang = ""
     /** Web i18n key lookup (flattened ar/en packs from the site). */
     fun t(ctx: Context, key: String, fallback: String = key): String {
-        val lg = if (Lang.en) "en" else "ar"
+        val lg = if (Lang.code == "ar") "ar" else "en"
         if (i18n == null || i18nLang != lg) { i18n = runCatching { JSONObject(ctx.assets.open("web/i18n_$lg.json").bufferedReader().readText()) }.getOrNull(); i18nLang = lg }
-        return i18n?.optString(key)?.takeIf { it.isNotBlank() } ?: fallback
+        val hit = i18n?.optString(key)?.takeIf { it.isNotBlank() } ?: return fallback
+        return if (Lang.code == "ar" || Lang.code == "en") hit else Loc.en(hit)
     }
 }
-fun JSONObject.label(): String = if (Lang.en) optString("labelEn", optString("nameEn", optString("labelAr"))) else optString("labelAr", optString("nameAr", optString("labelEn")))
+fun JSONObject.label(): String = Loc.pick(optString("labelAr", optString("nameAr")), optString("labelEn", optString("nameEn")))
 
 /** Canonical client paths for the standalone Creatively studio backend (CI contract: CreativelyLogicTest pins these). */
 internal object CreativelyEndpoints {
@@ -180,7 +181,7 @@ internal fun scrubServerError(raw: String?): String? {
     if (t.contains('{') || t.contains("\"code\"")) return null
     if (t.firstOrNull()?.isDigit() == true) return null
     if (TECHNICAL_ERROR_REGEX.containsMatchIn(t)) return null
-    val replacement = if (Lang.en) "Naje AI" else "نظام ناجي الذكي"
+    val replacement = Loc.pick("نظام ناجي الذكي", "Naje AI")
     return SERVER_PROVIDER_REGEX.replace(t, replacement).trim().takeIf { it.isNotBlank() }
 }
 
@@ -568,7 +569,7 @@ internal suspend fun pollCreativelyVideo(
 ): VideoPollResult = coroutineScope {
     if (operationName.isBlank()) {
         return@coroutineScope VideoPollResult(
-            error = WebData.t(ctx, "creative.m296", if (Lang.en) "Failed to generate video." else "فشل إنشاء الفيديو.")
+            error = WebData.t(ctx, "creative.m296", Loc.pick("فشل إنشاء الفيديو.", "Failed to generate video."))
         )
     }
     val pollStartMs = 5_000L
@@ -608,7 +609,7 @@ internal suspend fun pollCreativelyVideo(
                     WebData.t(
                         ctx,
                         "creative.videoTimeout",
-                        if (Lang.en) "Video generation took longer than expected. Please try again." else "توليد الفيديو أخد وقت أطول من المتوقع. جرّب مرة ثانية.",
+                        Loc.pick("توليد الفيديو أخد وقت أطول من المتوقع. جرّب مرة ثانية.", "Video generation took longer than expected. Please try again."),
                     )
                 )
             }
@@ -621,14 +622,14 @@ internal suspend fun pollCreativelyVideo(
                 if (isFatalVideoStatusError(e)) {
                     simJob.cancel()
                     return@coroutineScope failLocked(
-                        scrubServerError(e.message) ?: WebData.t(ctx, "creative.m296", if (Lang.en) "Failed to generate video." else "فشل إنشاء الفيديو.")
+                        scrubServerError(e.message) ?: WebData.t(ctx, "creative.m296", Loc.pick("فشل إنشاء الفيديو.", "Failed to generate video."))
                     )
                 }
                 consecutiveErrors++
                 if (consecutiveErrors >= 5) {
                     simJob.cancel()
                     return@coroutineScope failLocked(
-                        scrubServerError(e.message) ?: WebData.t(ctx, "creative.m296", if (Lang.en) "Failed to generate video." else "فشل إنشاء الفيديو.")
+                        scrubServerError(e.message) ?: WebData.t(ctx, "creative.m296", Loc.pick("فشل إنشاء الفيديو.", "Failed to generate video."))
                     )
                 }
                 null
@@ -637,7 +638,7 @@ internal suspend fun pollCreativelyVideo(
                 if (consecutiveErrors >= 5) {
                     simJob.cancel()
                     return@coroutineScope failLocked(
-                        WebData.t(ctx, "creative.m296", if (Lang.en) "Failed to generate video." else "فشل إنشاء الفيديو.")
+                        WebData.t(ctx, "creative.m296", Loc.pick("فشل إنشاء الفيديو.", "Failed to generate video."))
                     )
                 }
                 null
@@ -661,7 +662,7 @@ internal suspend fun pollCreativelyVideo(
             if ((errText != null && !isDone) || state == "FAILED") {
                 simJob.cancel()
                 return@coroutineScope failLocked(
-                    scrubServerError(errText) ?: WebData.t(ctx, "creative.m296", if (Lang.en) "Failed to generate video." else "فشل إنشاء الفيديو.")
+                    scrubServerError(errText) ?: WebData.t(ctx, "creative.m296", Loc.pick("فشل إنشاء الفيديو.", "Failed to generate video."))
                 )
             }
 
@@ -696,11 +697,11 @@ private suspend fun downloadVideoBlob(ctx: Context, operationName: String): Vide
         videoBlobHttp.newCall(reqBuilder.build()).execute().use { resp ->
             if (!resp.isSuccessful) {
                 return@withContext VideoPollResult(
-                    error = WebData.t(ctx, "creative.videoFileFail", if (Lang.en) "Failed to load the final video file." else "فشل تحميل ملف الفيديو النهائي.")
+                    error = WebData.t(ctx, "creative.videoFileFail", Loc.pick("فشل تحميل ملف الفيديو النهائي.", "Failed to load the final video file."))
                 )
             }
             val body = resp.body ?: return@withContext VideoPollResult(
-                error = WebData.t(ctx, "creative.videoFileFail", if (Lang.en) "Failed to load the final video file." else "فشل تحميل ملف الفيديو النهائي.")
+                error = WebData.t(ctx, "creative.videoFileFail", Loc.pick("فشل تحميل ملف الفيديو النهائي.", "Failed to load the final video file."))
             )
             val outFile = File(ctx.cacheDir, "creative_video_${System.currentTimeMillis()}.mp4")
             body.byteStream().use { input ->
@@ -709,7 +710,7 @@ private suspend fun downloadVideoBlob(ctx: Context, operationName: String): Vide
             if (outFile.length() == 0L) {
                 runCatching { outFile.delete() }
                 return@withContext VideoPollResult(
-                    error = WebData.t(ctx, "creative.videoFileFail", if (Lang.en) "Failed to load the final video file." else "فشل تحميل ملف الفيديو النهائي.")
+                    error = WebData.t(ctx, "creative.videoFileFail", Loc.pick("فشل تحميل ملف الفيديو النهائي.", "Failed to load the final video file."))
                 )
             }
             cleanupOldCreativeVideos(ctx.cacheDir)
@@ -719,7 +720,7 @@ private suspend fun downloadVideoBlob(ctx: Context, operationName: String): Vide
         throw ce
     } catch (_: Exception) {
         VideoPollResult(
-            error = WebData.t(ctx, "creative.videoDownloadError", if (Lang.en) "Something went wrong while downloading the video." else "صار غلط أثناء تنزيل الفيديو.")
+            error = WebData.t(ctx, "creative.videoDownloadError", Loc.pick("صار غلط أثناء تنزيل الفيديو.", "Something went wrong while downloading the video."))
         )
     }
 }
@@ -735,10 +736,10 @@ internal fun VideoProcessingBar(progress: Int, modifier: Modifier = Modifier) {
         label = "videoProg",
     )
     val label = if (shown > 0) {
-        WebData.t(ctx, "creative.videoProcessing", if (Lang.en) "Processing video ($shown%)..." else "جاري معالجة الفيديو ($shown%)...")
+        WebData.t(ctx, "creative.videoProcessing", Loc.pick("جاري معالجة الفيديو ($shown%)...", "Processing video ($shown%)..."))
             .replace("{{progress}}", "$shown")
     } else {
-        if (Lang.en) "Processing video..." else "جاري معالجة الفيديو..."
+        Loc.pick("جاري معالجة الفيديو...", "Processing video...")
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -813,9 +814,9 @@ private val BRAND_KIT_ITEMS: List<BrandKitItemSpec> = listOf(
     BrandKitItemSpec(
         id = "brand_guidelines",
         labelAr = "الدليل الإرشادي (Brand Guidelines)",
-        labelEn = "Brand Guidelines Document",
+        labelEn = Loc.en("Brand Guidelines Document"),
         descAr = "كتيب متكامل يشرح قواعد استخدام الشعار والألوان والخطوط لبناء هوية ثابتة.",
-        descEn = "Comprehensive rulebook for logo usage, typography, and color palette.",
+        descEn = Loc.en("Comprehensive rulebook for logo usage, typography, and color palette."),
         icon = Icons.Outlined.AutoAwesome,
         defaultDimension = "16:9 Landscape Layout",
         defaultQuality = "Ultra HD 4K (2160p)",
@@ -839,9 +840,9 @@ private val BRAND_KIT_ITEMS: List<BrandKitItemSpec> = listOf(
     BrandKitItemSpec(
         id = "logo",
         labelAr = "الشعار الرئيسي للعلامة (Logo)",
-        labelEn = "Main Brand Logo Icon",
+        labelEn = Loc.en("Main Brand Logo Icon"),
         descAr = "شعار أيقوني يدرس فلسفة المشروع كرمز فريد ومستقل.",
-        descEn = "Iconic custom symbol embedding project philosophy.",
+        descEn = Loc.en("Iconic custom symbol embedding project philosophy."),
         icon = Icons.Outlined.CropFree,
         defaultDimension = "1:1 Square (1024x1024)",
         defaultQuality = "Vector Sharp Format",
@@ -867,9 +868,9 @@ private val BRAND_KIT_ITEMS: List<BrandKitItemSpec> = listOf(
     BrandKitItemSpec(
         id = "horizontal_logo",
         labelAr = "الشعار الرئيسي الأفقي (Horizontal)",
-        labelEn = "Main Horizontal Logo",
+        labelEn = Loc.en("Main Horizontal Logo"),
         descAr = "تنسيق أفقي للشعار مع النص لسهولة وضعه في المواقع والمطبوعات.",
-        descEn = "Horizontal layout optimized for website headers and letterheads.",
+        descEn = Loc.en("Horizontal layout optimized for website headers and letterheads."),
         icon = Icons.Outlined.AutoFixHigh,
         defaultDimension = "16:9 Presentation Format",
         defaultQuality = "Ultra HD 4K (2160p)",
@@ -885,9 +886,9 @@ private val BRAND_KIT_ITEMS: List<BrandKitItemSpec> = listOf(
     BrandKitItemSpec(
         id = "business_card",
         labelAr = "بطاقة الأعمال الشخصية (Business Card)",
-        labelEn = "Professional Business Card",
+        labelEn = Loc.en("Professional Business Card"),
         descAr = "تصميم بطاقة أعمال فخمة ومميزة تحتوي على معلومات التواصل.",
-        descEn = "Premium double-sided layout for commercial networking.",
+        descEn = Loc.en("Premium double-sided layout for commercial networking."),
         icon = Icons.Outlined.Badge,
         defaultDimension = "9x5 cm Standard",
         defaultQuality = "Print Ready (300 DPI)",
@@ -924,9 +925,9 @@ private val BRAND_KIT_ITEMS: List<BrandKitItemSpec> = listOf(
     BrandKitItemSpec(
         id = "letterhead_envelope",
         labelAr = "الورق الرسمي والظروف المطبوعة (Stationery)",
-        labelEn = "Official Letterhead & Stationery",
+        labelEn = Loc.en("Official Letterhead & Stationery"),
         descAr = "تصميم ورق المراسلات الرسمي والظرف المطبوع لهيبة المراسلات.",
-        descEn = "Elegant corporate letterhead header and envelope mockups.",
+        descEn = Loc.en("Elegant corporate letterhead header and envelope mockups."),
         icon = Icons.Outlined.AccountBalance,
         defaultDimension = "A4 Format (210x297 mm)",
         defaultQuality = "Print Ready (300 DPI)",
@@ -949,9 +950,9 @@ private val BRAND_KIT_ITEMS: List<BrandKitItemSpec> = listOf(
     BrandKitItemSpec(
         id = "whatsapp_channel",
         labelAr = "غلاف وصورة قناة واتس آب (WhatsApp Channel Cover)",
-        labelEn = "WhatsApp Channel Cover Art",
+        labelEn = Loc.en("WhatsApp Channel Cover Art"),
         descAr = "صورة غلاف وغطاء متناسقة ومصممة بألوان الهوية لقناتك.",
-        descEn = "Custom brand cover layout designed perfectly for WhatsApp.",
+        descEn = Loc.en("Custom brand cover layout designed perfectly for WhatsApp."),
         icon = Icons.Outlined.Groups,
         defaultDimension = "16:9 aspect ratio",
         defaultQuality = "High Definition HD (1080p)",
@@ -969,9 +970,9 @@ private val BRAND_KIT_ITEMS: List<BrandKitItemSpec> = listOf(
     BrandKitItemSpec(
         id = "youtube_cover",
         labelAr = "غلاف القناة وصور اليوتيوب (YouTube Banner)",
-        labelEn = "YouTube Channel Cover Graphic",
+        labelEn = Loc.en("YouTube Channel Cover Graphic"),
         descAr = "غلاف يوتيوب احترافي يربط المتابعين بالهوية البصرية للمشروع.",
-        descEn = "Stunning widescreen cover banner to captivate audiences.",
+        descEn = Loc.en("Stunning widescreen cover banner to captivate audiences."),
         icon = Icons.Outlined.Image,
         defaultDimension = "2560x1440 px",
         defaultQuality = "Ultra HD 4K (2160p)",
@@ -991,9 +992,9 @@ private val BRAND_KIT_ITEMS: List<BrandKitItemSpec> = listOf(
     BrandKitItemSpec(
         id = "social_post",
         labelAr = "قالب منشورات السوشال ميديا (Social Post)",
-        labelEn = "Social Media Template Post",
+        labelEn = Loc.en("Social Media Template Post"),
         descAr = "قالب إعلاني مذهل وتفاعلي لنشر المنتجات والعروض على المنصات.",
-        descEn = "Eye-catching social visual template aligned with the style.",
+        descEn = Loc.en("Eye-catching social visual template aligned with the style."),
         icon = Icons.Outlined.Photo,
         defaultDimension = "1080x1080 px Square",
         defaultQuality = "High Definition HD (1080p)",
@@ -1023,9 +1024,9 @@ private val BRAND_KIT_ITEMS: List<BrandKitItemSpec> = listOf(
     BrandKitItemSpec(
         id = "story",
         labelAr = "تصميم ستوري / ريلز (Vertical Story)",
-        labelEn = "WhatsApp & Instagram Story Graphic",
+        labelEn = Loc.en("WhatsApp & Instagram Story Graphic"),
         descAr = "تصميم طولي عمودي احترافي للإعلانات اليومية على المنصات.",
-        descEn = "Vertical dynamic template designed for stories or reels.",
+        descEn = Loc.en("Vertical dynamic template designed for stories or reels."),
         icon = Icons.Outlined.Movie,
         defaultDimension = "1080x1920 px (9:16)",
         defaultQuality = "High Definition HD (1080p)",
@@ -1048,9 +1049,9 @@ private val BRAND_KIT_ITEMS: List<BrandKitItemSpec> = listOf(
     BrandKitItemSpec(
         id = "packaging_mockup",
         labelAr = "غلاف المنتجات وتطبيقات الهوية (Packaging & Mugs)",
-        labelEn = "Corporate Mug & Packaging Mockup",
+        labelEn = Loc.en("Corporate Mug & Packaging Mockup"),
         descAr = "تطبيق الهوية البصرية والشعار على الأكياس، الأكواب، أو الهدايا.",
-        descEn = "Stunning representation on tangible mockups like bags & mugs.",
+        descEn = Loc.en("Stunning representation on tangible mockups like bags & mugs."),
         icon = Icons.Outlined.Business,
         defaultDimension = "16:9 Presentation Format",
         defaultQuality = "Ultra HD 4K (2160p)",
@@ -1189,7 +1190,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
         if (mode == "for_you") {
             val tpl = forYouTemplate(fuTemplateId) ?: return ""
             if (tpl.fields.none { (fuValues[it.id] ?: "").isNotBlank() }) return ""
-            return buildForYouPrompt(tpl, fuValues.toMap(), Lang.en)
+            return buildForYouPrompt(tpl, fuValues.toMap(), !Lang.rtl)
         }
         val base = buildCreativeBasePrompt(fields, df.toMap(), prompt, logoName) { it.label() }
 
@@ -1214,7 +1215,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
 
     /** The structured request the Brand chat receives from the embedded studio (`studio` on /v1/brand/brief). */
     fun studioPayload(): JSONObject = buildStudioPayload(
-        mode = mode, entityType = entity, lang = if (Lang.en) "en" else "ar", prompt = buildPrompt(), modelTier = genTier,
+        mode = mode, entityType = entity, lang = Lang.serverCode, prompt = buildPrompt(), modelTier = genTier,
         logoFormat = logoFmt, identityFormat = idFmt, logoName = logoName.trim(), traits = traits.toList(), otherTrait = otherTrait.trim(),
         fieldsConfig = fields, values = df.toMap(), labelOf = { it.label() },
         images = refs.map { (nm, _) -> nm to (st.refRoles[nm] ?: "product") })
@@ -1223,8 +1224,8 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
     fun generate(concept: String? = null, overridePrompt: String? = null, isEditAction: Boolean = false) {
         if (busy || !genGuard.compareAndSet(false, true)) return
         if (mode == "for_you" && concept == null && overridePrompt == null) {
-            if (forYouTemplate(fuTemplateId) == null) { genGuard.set(false); err = if (Lang.en) "Please pick a design type from the For You library first." else "يرجى اختيار أحد أنواع التصاميم من مكتبة «من أجلك» أولاً."; return }
-            if (forYouTemplate(fuTemplateId)!!.fields.none { (fuValues[it.id] ?: "").isNotBlank() }) { genGuard.set(false); err = if (Lang.en) "Please fill in at least one field to generate." else "يرجى تعبئة حقل واحد على الأقل لتوليد التصميم."; return }
+            if (forYouTemplate(fuTemplateId) == null) { genGuard.set(false); err = Loc.pick("يرجى اختيار أحد أنواع التصاميم من مكتبة «من أجلك» أولاً.", "Please pick a design type from the For You library first."); return }
+            if (forYouTemplate(fuTemplateId)!!.fields.none { (fuValues[it.id] ?: "").isNotBlank() }) { genGuard.set(false); err = Loc.pick("يرجى تعبئة حقل واحد على الأقل لتوليد التصميم.", "Please fill in at least one field to generate."); return }
         }
         val p = concept ?: overridePrompt ?: buildPrompt()
         if (p.isBlank()) { genGuard.set(false); err = WebData.t(ctx, "creative.errorInputCompanyDetails"); return }
@@ -1258,7 +1259,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                 if (mode == "for_you") forYouTemplate(fuTemplateId)?.let { b.put("aspectRatio", it.defaultAspectRatio) }
                 concept?.let { b.put("selectedConceptPrompt", it) }
                 baseImagePayload?.let { b.put("baseImage", it) }
-                b.put("entityType", entity).put("lang", if (Lang.en) "en" else "ar").put("selectedTraits", JSONArray(traits.toList())).put("otherTrait", otherTrait)
+                b.put("entityType", entity).put("lang", Lang.serverCode).put("selectedTraits", JSONArray(traits.toList())).put("otherTrait", otherTrait)
                     .put("productImages", JSONArray(refs.map { it.second })).put("useCreativePro", genTier == "pro").put("complexity", when (genTier) { "lite" -> "low"; "pro" -> "high"; else -> "medium" })
                 val d = Backend.creatively(b)
                 when {
@@ -1359,7 +1360,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         ) {
                             Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(15.dp), tint = CreativeTw.Amber500)
                             Text(
-                                if (Lang.en) "Creative AI Pro" else "المساعد الفائق Pro",
+                                Loc.pick("المساعد الفائق Pro", "Creative AI Pro"),
                                 color = if (dark) CreativeTw.Amber300 else CreativeTw.Amber800,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1379,7 +1380,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         ) {
                             Icon(Icons.Outlined.History, null, Modifier.size(15.dp), tint = CreativeTw.Amber500)
                             Text(
-                                WebData.t(ctx, "creative.m272", if (Lang.en) "My Library" else "مكتبتي الفنية"),
+                                WebData.t(ctx, "creative.m272", Loc.pick("مكتبتي الفنية", "My Library")),
                                 color = twInk,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1411,7 +1412,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         ) {
                             Icon(Icons.Outlined.Settings, null, Modifier.size(15.dp), tint = if (dark) CreativeTw.Zinc300 else CreativeTw.Zinc700)
                             Text(
-                                WebData.t(ctx, "creative.m192", if (Lang.en) "Settings" else "الإعدادات"),
+                                WebData.t(ctx, "creative.m192", Loc.pick("الإعدادات", "Settings")),
                                 color = twInk,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1451,7 +1452,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
             ) {
                 // Quiet open — 7-click secret trigger on header title opens Admin Panel (G9-035)
                 Text(
-                    WebData.t(ctx, "creative.workspaceTitle", if (Lang.en) "What are you making?" else "شو بدك تصمّم؟"),
+                    WebData.t(ctx, "creative.workspaceTitle", Loc.pick("شو بدك تصمّم؟", "What are you making?")),
                     color = twInk,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1463,7 +1464,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                     ),
                 )
                 Text(
-                    WebData.t(ctx, "creative.workspaceSub", if (Lang.en) "Pick a type, fill in the details, then create." else "اختر النوع، عبّي التفاصيل، واضغط إنشاء."),
+                    WebData.t(ctx, "creative.workspaceSub", Loc.pick("اختر النوع، عبّي التفاصيل، واضغط إنشاء.", "Pick a type, fill in the details, then create.")),
                     Modifier.padding(top = 6.dp, bottom = 14.dp),
                     color = twMuted,
                     fontSize = 14.sp,
@@ -1485,7 +1486,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         ) {
                             Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp), tint = if (dark) CreativeTw.Amber400 else CreativeTw.Amber600)
                             Text(
-                                text = if (Lang.en) "Models coming soon" else "النماذج قريباً",
+                                text = Loc.pick("النماذج قريباً", "Models coming soon"),
                                 color = if (dark) CreativeTw.Amber300 else CreativeTw.Amber800,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
@@ -1497,10 +1498,10 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                 // 2×2 mode grid with exact Tailwind accent colors (G9-077)
                 data class ModeCardSpec(val id: String, val icon: ImageVector, val titleKey: String, val titleFb: String, val descFb: String, val accentLight: Color, val accentDark: Color)
                 val modes = listOf(
-                    ModeCardSpec("logo", Icons.Outlined.Image, "creative.logoCardTitle", if (Lang.en) "Logo" else "شعار", if (Lang.en) "A mark for your name or product." else "علامة لاسمك أو منتجك.", CreativeTw.Blue600, CreativeTw.Blue400),
-                    ModeCardSpec("identity", Icons.Outlined.Tag, "creative.identityCardTitle", if (Lang.en) "Identity" else "هوية", if (Lang.en) "Posts, covers, cards — one look." else "منشورات وبطاقات بنفس الروح.", CreativeTw.Purple600, CreativeTw.Purple400),
-                    ModeCardSpec("video_ad", Icons.Outlined.Movie, "creative.videoCardTitle", if (Lang.en) "Video ad" else "إعلان فيديو", if (Lang.en) "A short promotional clip." else "مقطع ترويجي قصير.", CreativeTw.Rose600, CreativeTw.Rose400),
-                    ModeCardSpec("for_you", Icons.Outlined.FavoriteBorder, "creative.forYouCardTitle", if (Lang.en) "For You" else "من أجلك", if (Lang.en) "Tailored custom designs" else "تصاميم مخصّصة جاهزة", CreativeTw.Emerald600, CreativeTw.Emerald400),
+                    ModeCardSpec("logo", Icons.Outlined.Image, "creative.logoCardTitle", Loc.pick("شعار", "Logo"), Loc.pick("علامة لاسمك أو منتجك.", "A mark for your name or product."), CreativeTw.Blue600, CreativeTw.Blue400),
+                    ModeCardSpec("identity", Icons.Outlined.Tag, "creative.identityCardTitle", Loc.pick("هوية", "Identity"), Loc.pick("منشورات وبطاقات بنفس الروح.", "Posts, covers, cards — one look."), CreativeTw.Purple600, CreativeTw.Purple400),
+                    ModeCardSpec("video_ad", Icons.Outlined.Movie, "creative.videoCardTitle", Loc.pick("إعلان فيديو", "Video ad"), Loc.pick("مقطع ترويجي قصير.", "A short promotional clip."), CreativeTw.Rose600, CreativeTw.Rose400),
+                    ModeCardSpec("for_you", Icons.Outlined.FavoriteBorder, "creative.forYouCardTitle", Loc.pick("من أجلك", "For You"), Loc.pick("تصاميم مخصّصة جاهزة", "Tailored custom designs"), CreativeTw.Emerald600, CreativeTw.Emerald400),
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     modes.chunked(2).forEach { row ->
@@ -1578,12 +1579,12 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                     }
                     when (mode) {
                         "logo" -> {
-                            Text(WebData.t(ctx, "creative.selectLogoType", if (Lang.en) "Logo format" else "نوع الشعار"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+                            Text(WebData.t(ctx, "creative.selectLogoType", Loc.pick("نوع الشعار", "Logo format")), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
                             Seg(LOGO_FORMATS.map { (id, k) -> id to WebData.t(ctx, k, id) }, logoFmt) { logoFmt = it }
                         }
                         "identity", "brand_kit" -> {
-                            Text(WebData.t(ctx, "creative.selectIdentityType", if (Lang.en) "Format" else "الصيغة"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
-                            val idOpts = ID_FORMATS.map { it.first to WebData.t(ctx, it.second, it.first) } + ("brand_kit" to WebData.t(ctx, "creative.welcome.card.app_brand_kit.name", if (Lang.en) "Brand kit" else "طقم الهوية"))
+                            Text(WebData.t(ctx, "creative.selectIdentityType", Loc.pick("الصيغة", "Format")), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+                            val idOpts = ID_FORMATS.map { it.first to WebData.t(ctx, it.second, it.first) } + ("brand_kit" to WebData.t(ctx, "creative.welcome.card.app_brand_kit.name", Loc.pick("طقم الهوية", "Brand kit")))
                             Seg(idOpts, if (mode == "brand_kit") "brand_kit" else idFmt) { id ->
                                 if (id == "brand_kit") mode = "brand_kit" else { mode = "identity"; idFmt = id }; df.clear()
                             }
@@ -1615,23 +1616,23 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(nm.take(16), Modifier.width(92.dp), color = Muted, fontSize = 11.sp, maxLines = 1)
                                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    listOf("product" to (if (Lang.en) "Product" else "منتج"), "logo" to (if (Lang.en) "Old logo" else "شعار قديم"), "reference" to (if (Lang.en) "Reference" else "مرجع"), "other" to (if (Lang.en) "Other" else "آخر")).forEach { (r, l) ->
+                                    listOf("product" to (Loc.pick("منتج", "Product")), "logo" to (Loc.pick("شعار قديم", "Old logo")), "reference" to (Loc.pick("مرجع", "Reference")), "other" to (Loc.pick("آخر", "Other"))).forEach { (r, l) ->
                                         CChip(role == r, l) { st.refRoles[nm] = r } } }
                             }
                         }
                     }
-                    Text(if (Lang.en) "Plain backgrounds work best" else "الخلفيات البسيطة أفضل", color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+                    Text(Loc.pick("الخلفيات البسيطة أفضل", "Plain backgrounds work best"), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                     // Step 1 — who (skipped for «من أجلك», matches the website)
                     if (mode != "for_you") {
-                    Text(if (Lang.en) "1 · Who is this for?" else "١ · لمين التصميم؟", Modifier.padding(top = 18.dp, bottom = 8.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(Loc.pick("١ · لمين التصميم؟", "1 · Who is this for?"), Modifier.padding(top = 18.dp, bottom = 8.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Seg(listOf("company", "individual", "non_profit", "government").map { it to WebData.t(ctx, "creative.entity.$it") }, entity) { entity = it }
                     }
                     // Step 2 — what (skipped for «من أجلك», matches the website)
                     if (mode != "for_you") {
-                    Text(if (Lang.en) "2 · What should it say?" else "٢ · شو المحتوى؟", Modifier.padding(top = 18.dp, bottom = 8.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                    Text(Loc.pick("٢ · شو المحتوى؟", "2 · What should it say?"), Modifier.padding(top = 18.dp, bottom = 8.dp), color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     if (fields == null) {
                         OutlinedTextField(prompt, { prompt = it }, Modifier.fillMaxWidth().heightIn(min = 110.dp), placeholder = { Text(WebData.t(ctx, if (mode == "identity" && idFmt == "logo_and_identity") "creative.ph.logoIdentity" else "creative.ph.logo"), fontSize = 13.sp) }, shape = RoundedCornerShape(12.dp))
-                        CBox { Text(WebData.t(ctx, "creative.logoNameQuestion"), color = Ink, fontSize = 12.sp); OutlinedTextField(logoName, { logoName = it }, Modifier.fillMaxWidth().padding(top = 6.dp), placeholder = { Text(if (Lang.en) "Enter name here..." else "اكتب الاسم هنا...", fontSize = 13.sp) }, singleLine = true, shape = RoundedCornerShape(10.dp)) }
+                        CBox { Text(WebData.t(ctx, "creative.logoNameQuestion"), color = Ink, fontSize = 12.sp); OutlinedTextField(logoName, { logoName = it }, Modifier.fillMaxWidth().padding(top = 6.dp), placeholder = { Text(Loc.pick("اكتب الاسم هنا...", "Enter name here..."), fontSize = 13.sp) }, singleLine = true, shape = RoundedCornerShape(10.dp)) }
                         if (mode == "logo") CBox { Text(WebData.t(ctx, if (logoFmt == "app_icon") "creative.traitsQuestionIcon" else "creative.traitsQuestionLogo"), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(bottom = 6.dp))
                             FlowRow(maxItemsInEachRow = 3) { (0..26).forEach { i -> val l = WebData.t(ctx, "creative.trait.$i"); val on = l in traits
                                 Row(Modifier.weight(1f).clickable { if (on) traits.remove(l) else traits.add(l) }.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1682,7 +1683,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
 
                     if (mode != "video_ad") {
                         Text(
-                            if (embed != null) (if (Lang.en) "Quality" else "الجودة") else WebData.t(ctx, "creative.chooseModel"),
+                            if (embed != null) (Loc.pick("الجودة", "Quality")) else WebData.t(ctx, "creative.chooseModel"),
                             Modifier.padding(top = 12.dp, bottom = 6.dp),
                             color = if (dark) CreativeTw.Zinc300 else CreativeTw.Zinc700,
                             fontSize = 12.sp,
@@ -1690,9 +1691,9 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(
-                                Triple("lite", if (embed != null) (if (Lang.en) "Lite" else "لايت") else "Naje Imagine Lite", "0.5"),
-                                Triple("standard", if (embed != null) (if (Lang.en) "Standard" else "عادي") else "Naje Imagine", "1"),
-                                Triple("pro", if (embed != null) (if (Lang.en) "Pro" else "برو") else "Naje Imagine Pro", "1.5"),
+                                Triple("lite", if (embed != null) (Loc.pick("لايت", "Lite")) else "Naje Imagine Lite", "0.5"),
+                                Triple("standard", if (embed != null) (Loc.pick("عادي", "Standard")) else "Naje Imagine", "1"),
+                                Triple("pro", if (embed != null) (Loc.pick("برو", "Pro")) else "Naje Imagine Pro", "1.5"),
                             ).forEach { (id, n, _) ->
                                 val on = genTier == id
                                 Surface(
@@ -1769,7 +1770,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         ) {
                             Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp))
                             Text(
-                                if (embed != null) (if (Lang.en) "Create" else "إنشاء")
+                                if (embed != null) (Loc.pick("إنشاء", "Create"))
                                 else WebData.t(ctx, "creative.startInnovatingBtn", tr(R.string.s_a761ed65)),
                                 fontWeight = FontWeight.Black,
                                 fontSize = 14.sp,
@@ -1786,7 +1787,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                             if (mode == "video_ad" || videoPolling) {
                                 VideoProcessingBar(progress = progress)
                                 Spacer(Modifier.height(10.dp))
-                                InkPlaceholder("video", 16f / 9f, if (progress > 0) "$progress%" else (if (Lang.en) "Processing video..." else "جاري معالجة الفيديو..."))
+                                InkPlaceholder("video", 16f / 9f, if (progress > 0) "$progress%" else (Loc.pick("جاري معالجة الفيديو...", "Processing video...")))
                             } else {
                                 InkPlaceholder("image", 1f, tr(R.string.s_3c7255bc))
                             }
@@ -1834,15 +1835,11 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                                 }
                             },
                             onRedesign = {
-                                val note = if (Lang.en) {
-                                    "\n\n[REDESIGN - DEEP BRAINSTORM]: Please strictly maintain the user's original concept, core requests, and selected options with absolute precision and dedication. Re-architect and redesign this with spectacular new colors, ground-breaking creative concepts, and a completely refreshed, highly refined visual layout detailed down to every single pixel, while keeping the original brand identity, function, name, and elements fully intact."
-                                } else {
-                                    "\n\n[إعادة التصميم - عصف ذهني متعمق]: يرجى الحفاظ على الفكرة الأساسية وطلب المستخدم الأصلي والخيارات المحددة بدقة تامة وبأعلى درجات الالتزام. أعد ابتكار التصميم بمفهوم جديد كلياً وألوان مذهلة وتفاصيل فائقة الجودة في كل بكسل، ولكن دون نسيان أو تجاهل الهوية الأصلية والوظيفة والاسم وعناصر العلامة التجارية."
-                                }
+                                val note = Loc.pick("\n\n[إعادة التصميم - عصف ذهني متعمق]: يرجى الحفاظ على الفكرة الأساسية وطلب المستخدم الأصلي والخيارات المحددة بدقة تامة وبأعلى درجات الالتزام. أعد ابتكار التصميم بمفهوم جديد كلياً وألوان مذهلة وتفاصيل فائقة الجودة في كل بكسل، ولكن دون نسيان أو تجاهل الهوية الأصلية والوظيفة والاسم وعناصر العلامة التجارية.", "\n\n[REDESIGN - DEEP BRAINSTORM]: Please strictly maintain the user's original concept, core requests, and selected options with absolute precision and dedication. Re-architect and redesign this with spectacular new colors, ground-breaking creative concepts, and a completely refreshed, highly refined visual layout detailed down to every single pixel, while keeping the original brand identity, function, name, and elements fully intact.")
                                 generate(overridePrompt = lastPromptUsed.ifBlank { buildPrompt() } + note)
                             },
                             onApplyEdit = { editRequest ->
-                                val tag = if (Lang.en) "\n\nRequested revisions to update design:\n" else "\n\nالتعديلات المطلوبة لتحديث التصميم:\n"
+                                val tag = Loc.pick("\n\nالتعديلات المطلوبة لتحديث التصميم:\n", "\n\nRequested revisions to update design:\n")
                                 val newP = lastPromptUsed.ifBlank { buildPrompt() } + tag + editRequest
                                 generate(overridePrompt = newP, isEditAction = true)
                             },
@@ -1899,7 +1896,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                         ) {
                             Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(
-                                    WebData.t(ctx, "creative.m019", if (Lang.en) "Video successfully generated!" else "تم تجهيز الفيديو بنجاح!"),
+                                    WebData.t(ctx, "creative.m019", Loc.pick("تم تجهيز الفيديو بنجاح!", "Video successfully generated!")),
                                     color = twInk,
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Black,
@@ -1917,7 +1914,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                                     ) {
                                         Icon(Icons.Outlined.Download, null, Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
-                                        Text(WebData.t(ctx, "creative.m018", if (Lang.en) "Download Video" else "تحميل الفيديو"), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text(WebData.t(ctx, "creative.m018", Loc.pick("تحميل الفيديو", "Download Video")), fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                     }
                                     OutlinedButton(
                                         onClick = { videoUrl = null; result = null; prompt = ""; refs.clear() },
@@ -1927,7 +1924,7 @@ private fun CreativelyBody(preview: Boolean, onBack: () -> Unit = {}, embed: Cre
                                     ) {
                                         Icon(Icons.Outlined.Add, null, Modifier.size(16.dp), tint = twInk)
                                         Spacer(Modifier.width(6.dp))
-                                        Text(WebData.t(ctx, "creative.newBtn", if (Lang.en) "New" else "جديد"), color = twInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                        Text(WebData.t(ctx, "creative.newBtn", Loc.pick("جديد", "New")), color = twInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                     }
                                 }
                             }
@@ -2009,7 +2006,7 @@ internal fun CreativeConceptsGrid(
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = if (Lang.en) "5 Unique Creative Concepts Synthesized for Your Brand:" else "5 مفاهيم إبداعية فريدة تم استنباطها لعلامتك:",
+                text = Loc.pick("5 مفاهيم إبداعية فريدة تم استنباطها لعلامتك:", "5 Unique Creative Concepts Synthesized for Your Brand:"),
                 color = Ink,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Black,
@@ -2017,7 +2014,7 @@ internal fun CreativeConceptsGrid(
                 modifier = Modifier.fillMaxWidth(),
             )
             Text(
-                text = if (Lang.en) "Select the creative philosophy that best fits your vision to generate your design:" else "اختر المفهوم الفلسفي الأنسب لرؤيتك ورح يولّد الاستوديو التصميم فوراً:",
+                text = Loc.pick("اختر المفهوم الفلسفي الأنسب لرؤيتك ورح يولّد الاستوديو التصميم فوراً:", "Select the creative philosophy that best fits your vision to generate your design:"),
                 color = Muted,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
@@ -2028,7 +2025,7 @@ internal fun CreativeConceptsGrid(
                 val title = c.optString("philosophyName")
                     .ifBlank { c.optString("title") }
                     .ifBlank { c.optString("name") }
-                    .ifBlank { WebData.t(ctx, "creative.conceptFallback", if (Lang.en) "Concept ${idx + 1}" else "مفهوم ${idx + 1}").replace("{{n}}", "${idx + 1}") }
+                    .ifBlank { WebData.t(ctx, "creative.conceptFallback", Loc.pick("مفهوم ${idx + 1}", "Concept ${idx + 1}")).replace("{{n}}", "${idx + 1}") }
                 val artMovement = c.optString("artMovementUsed").takeIf { it.isNotBlank() }
                 val synthesisPrinciple = c.optString("synthesisPrincipleUsed").takeIf { it.isNotBlank() }
                 val desc = c.optString("whyItWorks")
@@ -2108,7 +2105,7 @@ internal fun CreativeConceptsGrid(
                             Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(15.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                text = if (Lang.en) "Generate This Design" else "توليد هذا التصميم الآن",
+                                text = Loc.pick("توليد هذا التصميم الآن", "Generate This Design"),
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
                             )
@@ -2168,9 +2165,9 @@ private fun CreativeImageResultCard(
         ) {
             Text(
                 text = if (mode == "logo") {
-                    WebData.t(ctx, "creative.resultLogoHeader", if (Lang.en) "Your Logo" else "الشعار الخاص بك")
+                    WebData.t(ctx, "creative.resultLogoHeader", Loc.pick("الشعار الخاص بك", "Your Logo"))
                 } else {
-                    WebData.t(ctx, "creative.resultIdentityHeader", if (Lang.en) "Your Visual Identity" else "الهوية البصرية الخاصة بك")
+                    WebData.t(ctx, "creative.resultIdentityHeader", Loc.pick("الهوية البصرية الخاصة بك", "Your Visual Identity"))
                 },
                 color = Ink,
                 fontSize = 20.sp,
@@ -2209,7 +2206,7 @@ private fun CreativeImageResultCard(
             ) {
                 AsyncImage(
                     model = ImageRequest.Builder(ctx).data(imageUrl).crossfade(true).build(),
-                    contentDescription = "Generated Design",
+                    contentDescription = Loc.en("Generated Design"),
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = maxImgHeight)
@@ -2240,7 +2237,7 @@ private fun CreativeImageResultCard(
                             ) {
                                 Icon(Icons.Outlined.Fullscreen, contentDescription = null, modifier = Modifier.size(18.dp), tint = Color.White)
                                 Text(
-                                    text = if (Lang.en) "Full View" else "عرض كامل",
+                                    text = Loc.pick("عرض كامل", "Full View"),
                                     color = Color.White,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
@@ -2255,12 +2252,12 @@ private fun CreativeImageResultCard(
                 TextButton({ IdentSeed.url = imageUrl; IdentSeed.name = logoName; OpenStudio.id = "ident" }) {
                     Icon(Icons.Outlined.Brush, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (Lang.en) "Use as Ident" else "استخدم كمعرّف")
+                    Text(Loc.pick("استخدم كمعرّف", "Use as Ident"))
                 }
             }
 
             // Action Buttons: Download PNG, Download SVG, Redesign, Edit Design, New
-            val dlLabel = if (Lang.en) "Download" else "تحميل"
+            val dlLabel = Loc.pick("تحميل", "Download")
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
@@ -2303,7 +2300,7 @@ private fun CreativeImageResultCard(
                     ) {
                         Icon(Icons.Outlined.AutoFixHigh, null, Modifier.size(15.dp), tint = Ink)
                         Spacer(Modifier.width(5.dp))
-                        Text(WebData.t(ctx, "creative.redesignBtn", if (Lang.en) "Re-design" else "إعادة التصميم"), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(WebData.t(ctx, "creative.redesignBtn", Loc.pick("إعادة التصميم", "Re-design")), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     OutlinedButton(
                         onClick = { isEditing = !isEditing },
@@ -2316,8 +2313,8 @@ private fun CreativeImageResultCard(
                         Icon(Icons.Outlined.AutoFixHigh, null, Modifier.size(15.dp), tint = Ink)
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            if (isEditing) WebData.t(ctx, "creative.cancelEditBtn", if (Lang.en) "Cancel Edit" else "إلغاء التعديل")
-                            else WebData.t(ctx, "creative.editDesignBtn", if (Lang.en) "Edit Design" else "تعديل التصميم"),
+                            if (isEditing) WebData.t(ctx, "creative.cancelEditBtn", Loc.pick("إلغاء التعديل", "Cancel Edit"))
+                            else WebData.t(ctx, "creative.editDesignBtn", Loc.pick("تعديل التصميم", "Edit Design")),
                             color = Ink,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -2333,7 +2330,7 @@ private fun CreativeImageResultCard(
                     ) {
                         Icon(Icons.Outlined.Add, null, Modifier.size(15.dp), tint = Ink)
                         Spacer(Modifier.width(4.dp))
-                        Text(WebData.t(ctx, "creative.newBtn", if (Lang.en) "New" else "جديد"), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text(WebData.t(ctx, "creative.newBtn", Loc.pick("جديد", "New")), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }
@@ -2353,7 +2350,7 @@ private fun CreativeImageResultCard(
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            WebData.t(ctx, "creative.editLabel", if (Lang.en) "Write your edit requests" else "اكتب طلبات التعديل الخاصة بك"),
+                            WebData.t(ctx, "creative.editLabel", Loc.pick("اكتب طلبات التعديل الخاصة بك", "Write your edit requests")),
                             color = Ink,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
@@ -2364,7 +2361,7 @@ private fun CreativeImageResultCard(
                             modifier = Modifier.fillMaxWidth().heightIn(min = 112.dp),
                             placeholder = {
                                 Text(
-                                    WebData.t(ctx, "creative.editPlaceholder", if (Lang.en) "Example: Make the colors closer to blue, the concept is great but I want it to look more corporate..." else "مثال: اجعل الألوان أقرب للأزرق، الفكرة ممتازة لكن أريدها أن تبدو رسمية أكثر..."),
+                                    WebData.t(ctx, "creative.editPlaceholder", Loc.pick("مثال: اجعل الألوان أقرب للأزرق، الفكرة ممتازة لكن أريدها أن تبدو رسمية أكثر...", "Example: Make the colors closer to blue, the concept is great but I want it to look more corporate...")),
                                     fontSize = 12.sp,
                                 )
                             },
@@ -2389,8 +2386,8 @@ private fun CreativeImageResultCard(
                             ),
                         ) {
                             Text(
-                                if (busy) WebData.t(ctx, "creative.m015", if (Lang.en) "Revising design..." else "جاري تعديل التصميم...")
-                                else WebData.t(ctx, "creative.applyEditBtn", if (Lang.en) "Apply Edits" else "تطبيق التعديلات"),
+                                if (busy) WebData.t(ctx, "creative.m015", Loc.pick("جاري تعديل التصميم...", "Revising design..."))
+                                else WebData.t(ctx, "creative.applyEditBtn", Loc.pick("تطبيق التعديلات", "Apply Edits")),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
                             )
@@ -2413,7 +2410,7 @@ private fun CreativeImageResultCard(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        WebData.t(ctx, "creative.m014", if (Lang.en) "What do you think of this design?" else "شو رأيك بهاد التصميم؟"),
+                        WebData.t(ctx, "creative.m014", Loc.pick("شو رأيك بهاد التصميم؟", "What do you think of this design?")),
                         color = Ink,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
@@ -2452,7 +2449,7 @@ private fun CreativeImageResultCard(
                     }
                     if (isRated) {
                         Text(
-                            WebData.t(ctx, "creative.m013", if (Lang.en) "Thank you for your feedback!" else "شكراً لتقييمك! نحنا منتعلم ومنتطور بفضلك."),
+                            WebData.t(ctx, "creative.m013", Loc.pick("شكراً لتقييمك! نحنا منتعلم ومنتطور بفضلك.", "Thank you for your feedback!")),
                             color = Color(0xFFFBBF24),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
@@ -2476,7 +2473,7 @@ private fun CreativeImageResultCard(
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp), tint = Color(0xFF10B981))
-                            Text(WebData.t(ctx, "creative.m012", if (Lang.en) "Brand Visual Strategy Pack" else "حزمة استراتيجية الهوية البصرية"), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Black)
+                            Text(WebData.t(ctx, "creative.m012", Loc.pick("حزمة استراتيجية الهوية البصرية", "Brand Visual Strategy Pack")), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Black)
                         }
                         if (!conceptTitle.isNullOrBlank() && !conceptExplanation.isNullOrBlank()) {
                             Text(conceptTitle, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -2490,7 +2487,7 @@ private fun CreativeImageResultCard(
                                 border = BorderStroke(1.dp, if (dark) Color(0x99065F46) else Color(0xFFA7F3D0)),
                             ) {
                                 Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(WebData.t(ctx, "creative.m011", if (Lang.en) "Suggested Slogan" else "الشعار اللفظي المقترح"), color = Color(0xFF10B981), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text(WebData.t(ctx, "creative.m011", Loc.pick("الشعار اللفظي المقترح", "Suggested Slogan")), color = Color(0xFF10B981), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                     Text("“$sl”", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
                                 }
                             }
@@ -2519,11 +2516,11 @@ private fun CreativeImageResultCard(
                             }
                         }
                         brandKitTypography?.let { typo ->
-                            Text(WebData.t(ctx, "creative.m009", if (Lang.en) "Recommended Typography" else "الخطوط المقترحة"), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(WebData.t(ctx, "creative.m009", Loc.pick("الخطوط المقترحة", "Recommended Typography")), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Text(typo, color = Ink, fontSize = 13.sp, lineHeight = 20.sp)
                         }
                         brandKitGuidelines?.let { g ->
-                            Text(WebData.t(ctx, "creative.m008", if (Lang.en) "Brand Usage Guidelines" else "دليل إرشادات استخدام الهوية"), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(WebData.t(ctx, "creative.m008", Loc.pick("دليل إرشادات استخدام الهوية", "Brand Usage Guidelines")), color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             Text(g, color = Ink, fontSize = 13.sp, lineHeight = 20.sp)
                         }
                     }
@@ -2557,10 +2554,10 @@ internal fun downloadSvgDesign(scope: CoroutineScope, ctx: Context, imageUrl: St
     if (imageUrl.isBlank()) return
     scope.launch(Dispatchers.IO) {
         fun toastOk() = scope.launch(Dispatchers.Main) {
-            android.widget.Toast.makeText(ctx, if (Lang.en) "SVG saved to Downloads" else "انحفظ ملف SVG بالتنزيلات", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(ctx, Loc.pick("انحفظ ملف SVG بالتنزيلات", "SVG saved to Downloads"), android.widget.Toast.LENGTH_SHORT).show()
         }
         fun toastFail() = scope.launch(Dispatchers.Main) {
-            android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't save SVG" else "ما قدرنا نحفظ ملف SVG", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(ctx, Loc.pick("ما قدرنا نحفظ ملف SVG", "Couldn't save SVG"), android.widget.Toast.LENGTH_SHORT).show()
         }
         try {
             val (bytes, mime) = svgSourceBytes(ctx, imageUrl)
@@ -2638,7 +2635,7 @@ private fun BrandKitSelectorGrid(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp), tint = Color(0xFFFBBF24))
             Text(
-                WebData.t(ctx, "creative.m039", if (Lang.en) "Select Brand Identity elements:" else "حدد عناصر الهوية البصرية المطلوب تضمينها:"),
+                WebData.t(ctx, "creative.m039", Loc.pick("حدد عناصر الهوية البصرية المطلوب تضمينها:", "Select Brand Identity elements:")),
                 color = Ink,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
@@ -2652,7 +2649,7 @@ private fun BrandKitSelectorGrid(
                 border = BorderStroke(1.dp, Color(0x66D946EF)),
             ) {
                 Text(
-                    WebData.t(ctx, "creative.m037", if (Lang.en) "Select All (10/10)" else "تحديد كافة العناصر (10/10)"),
+                    WebData.t(ctx, "creative.m037", Loc.pick("تحديد كافة العناصر (10/10)", "Select All (10/10)")),
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     color = if (dark) Color(0xFFF0ABFC) else Color(0xFFA21CAF),
                     fontSize = 11.sp,
@@ -2667,7 +2664,7 @@ private fun BrandKitSelectorGrid(
                     border = BorderStroke(1.dp, Line),
                 ) {
                     Text(
-                        WebData.t(ctx, "creative.m036", if (Lang.en) "Clear All" else "إلغاء تحديد الكل"),
+                        WebData.t(ctx, "creative.m036", Loc.pick("إلغاء تحديد الكل", "Clear All")),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         color = Muted,
                         fontSize = 11.sp,
@@ -2705,13 +2702,13 @@ private fun BrandKitSelectorGrid(
                         }
                         Column(Modifier.weight(1f)) {
                             Text(
-                                WebData.t(ctx, "creative.kit.${item.id}.label", if (Lang.en) item.labelEn else item.labelAr),
+                                WebData.t(ctx, "creative.kit.${item.id}.label", Loc.pick(item.labelAr, item.labelEn)),
                                 color = Ink,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                WebData.t(ctx, "creative.kit.${item.id}.desc", if (Lang.en) item.descEn else item.descAr),
+                                WebData.t(ctx, "creative.kit.${item.id}.desc", Loc.pick(item.descAr, item.descEn)),
                                 color = Muted,
                                 fontSize = 11.sp,
                                 lineHeight = 16.sp,
@@ -2727,8 +2724,8 @@ private fun BrandKitSelectorGrid(
                             border = BorderStroke(1.dp, Line),
                         ) {
                             Text(
-                                if (isSelected) WebData.t(ctx, "creative.m034", if (Lang.en) "Edit Options" else "تعديل الخيارات")
-                                else WebData.t(ctx, "creative.m033", if (Lang.en) "Configure" else "تخصيص الخيارات"),
+                                if (isSelected) WebData.t(ctx, "creative.m034", Loc.pick("تعديل الخيارات", "Edit Options"))
+                                else WebData.t(ctx, "creative.m033", Loc.pick("تخصيص الخيارات", "Configure")),
                                 modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                                 color = Ink,
                                 fontSize = 11.sp,
@@ -2743,8 +2740,8 @@ private fun BrandKitSelectorGrid(
                             border = if (isSelected) null else BorderStroke(1.dp, Line),
                         ) {
                             Text(
-                                if (isSelected) WebData.t(ctx, "common.remove", if (Lang.en) "Remove" else "إزالة")
-                                else WebData.t(ctx, "common.select", if (Lang.en) "Select" else "اختيار"),
+                                if (isSelected) WebData.t(ctx, "common.remove", Loc.pick("إزالة", "Remove"))
+                                else WebData.t(ctx, "common.select", Loc.pick("اختيار", "Select")),
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 color = if (isSelected) Color.White else Ink,
                                 fontSize = 11.sp,
@@ -2826,13 +2823,13 @@ private fun BrandKitConfigSheet(
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    WebData.t(ctx, "creative.m007", if (Lang.en) "Configure Asset Options" else "إعداد عنصر الحزمة"),
+                                    WebData.t(ctx, "creative.m007", Loc.pick("إعداد عنصر الحزمة", "Configure Asset Options")),
                                     color = if (dark) Color(0xFF34D399) else Color(0xFF059669),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                 )
                                 Text(
-                                    WebData.t(ctx, "creative.kit.${kit.id}.label", if (Lang.en) kit.labelEn else kit.labelAr),
+                                    WebData.t(ctx, "creative.kit.${kit.id}.label", Loc.pick(kit.labelAr, kit.labelEn)),
                                     color = Ink,
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Black,
@@ -2857,7 +2854,7 @@ private fun BrandKitConfigSheet(
                                 val fLabel = WebData.t(
                                     ctx,
                                     "creative.kit.${kit.id}.f.${field.id}",
-                                    if (Lang.en) field.labelEn else field.labelAr,
+                                    Loc.pick(field.labelAr, field.labelEn),
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(fLabel, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -2873,9 +2870,9 @@ private fun BrandKitConfigSheet(
                                                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                                     field.options.forEach { opt ->
                                                         val optLabel = when (opt.value) {
-                                                            "yes" -> WebData.t(ctx, "common.yes", if (Lang.en) "Yes" else "نعم")
-                                                            "no" -> WebData.t(ctx, "common.no", if (Lang.en) "No" else "لا")
-                                                            else -> WebData.t(ctx, "creative.kit.${kit.id}.f.${field.id}.${opt.value}", if (Lang.en) opt.labelEn else opt.labelAr)
+                                                            "yes" -> WebData.t(ctx, "common.yes", Loc.pick("نعم", "Yes"))
+                                                            "no" -> WebData.t(ctx, "common.no", Loc.pick("لا", "No"))
+                                                            else -> WebData.t(ctx, "creative.kit.${kit.id}.f.${field.id}.${opt.value}", Loc.pick(opt.labelAr, opt.labelEn))
                                                         }
                                                         val sel = curVal == opt.value
                                                         Row(
@@ -2917,9 +2914,9 @@ private fun BrandKitConfigSheet(
                                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                             rowOpts.forEach { opt ->
                                                                 val optLabel = when (opt.value) {
-                                                                    "yes" -> WebData.t(ctx, "common.yes", if (Lang.en) "Yes" else "نعم")
-                                                                    "no" -> WebData.t(ctx, "common.no", if (Lang.en) "No" else "لا")
-                                                                    else -> WebData.t(ctx, "creative.kit.${kit.id}.f.${field.id}.${opt.value}", if (Lang.en) opt.labelEn else opt.labelAr)
+                                                                    "yes" -> WebData.t(ctx, "common.yes", Loc.pick("نعم", "Yes"))
+                                                                    "no" -> WebData.t(ctx, "common.no", Loc.pick("لا", "No"))
+                                                                    else -> WebData.t(ctx, "creative.kit.${kit.id}.f.${field.id}.${opt.value}", Loc.pick(opt.labelAr, opt.labelEn))
                                                                 }
                                                                 val checked = opt.value in curList
                                                                 Row(
@@ -2953,7 +2950,7 @@ private fun BrandKitConfigSheet(
                                             }
                                         }
                                         else -> {
-                                            val ph = WebData.t(ctx, "creative.enterField", if (Lang.en) "Enter $fLabel..." else "أدخل $fLabel...").replace("{{label}}", fLabel)
+                                            val ph = WebData.t(ctx, "creative.enterField", Loc.pick("أدخل $fLabel...", "Enter $fLabel...")).replace("{{label}}", fLabel)
                                             OutlinedTextField(
                                                 value = (tempFields[field.id] as? String).orEmpty(),
                                                 onValueChange = { tempFields[field.id] = it },
@@ -2972,7 +2969,7 @@ private fun BrandKitConfigSheet(
                             HorizontalDivider(color = borderCol.copy(alpha = 0.5f))
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
-                                    WebData.t(ctx, "creative.m005", if (Lang.en) "Additional Notes & Directives (Optional):" else "ملاحظات وتوجيهات إضافية (اختياري):"),
+                                    WebData.t(ctx, "creative.m005", Loc.pick("ملاحظات وتوجيهات إضافية (اختياري):", "Additional Notes & Directives (Optional):")),
                                     color = Ink,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold,
@@ -2981,7 +2978,7 @@ private fun BrandKitConfigSheet(
                                     value = tempNotes,
                                     onValueChange = { tempNotes = it },
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 96.dp),
-                                    placeholder = { Text(WebData.t(ctx, "creative.m004", if (Lang.en) "Any other details you want to add..." else "أي تفاصيل إضافية بدك تضيفها للتصميم..."), fontSize = 12.sp) },
+                                    placeholder = { Text(WebData.t(ctx, "creative.m004", Loc.pick("أي تفاصيل إضافية بدك تضيفها للتصميم...", "Any other details you want to add...")), fontSize = 12.sp) },
                                     shape = RoundedCornerShape(12.dp),
                                     colors = najeFieldColors(cursor = Color(0xFF10B981)),
                                 )
@@ -3011,7 +3008,7 @@ private fun BrandKitConfigSheet(
                                 ),
                             ) {
                                 Text(
-                                    WebData.t(ctx, "creative.m001", if (Lang.en) "Confirm & Add to Bundle" else "تأكيد وإضافة للحزمة"),
+                                    WebData.t(ctx, "creative.m001", Loc.pick("تأكيد وإضافة للحزمة", "Confirm & Add to Bundle")),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
                                 )
@@ -3026,7 +3023,7 @@ private fun BrandKitConfigSheet(
                                 ) {
                                     Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                                         Text(
-                                            WebData.t(ctx, "common.remove", if (Lang.en) "Remove" else "إزالة"),
+                                            WebData.t(ctx, "common.remove", Loc.pick("إزالة", "Remove")),
                                             color = Color(0xFFF87171),
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 13.sp,
@@ -3107,7 +3104,7 @@ private fun BrandKitConfigSheet(
             else -> {
                 Text(f.label(), color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 6.dp))
                 OutlinedTextField((df[id] as? String).orEmpty(), { df[id] = it }, Modifier.fillMaxWidth().then(if (f.optString("type") == "textarea") Modifier.heightIn(min = 90.dp) else Modifier),
-                    placeholder = { Text(f.optString(if (Lang.en) "placeholderEn" else "placeholderAr", f.label() + "..."), fontSize = 12.sp) }, singleLine = f.optString("type") != "textarea", shape = RoundedCornerShape(10.dp), colors = creativelyFieldColors())
+                    placeholder = { Text(f.optString(Loc.pick("placeholderAr", "placeholderEn"), f.label() + "..."), fontSize = 12.sp) }, singleLine = f.optString("type") != "textarea", shape = RoundedCornerShape(10.dp), colors = creativelyFieldColors())
             }
         }
     }
@@ -3144,20 +3141,21 @@ private fun OmniVideoDurationControl(df: MutableMap<String, Any>, disabled: Bool
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (Lang.en) "Naje Video Studio" else NAJE_VIDEO_STUDIO_LABEL,
+                        if (!Lang.rtl) "Naje Video Studio" else NAJE_VIDEO_STUDIO_LABEL,
                         color = if (dark) Color(0xFFFCD34D) else Color(0xFF78350F),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Black,
                     )
                     Text(
-                        "${currentRes.name} (${if (Lang.en) currentRes.rateHintEn else currentRes.rateHintAr})",
+                        "${currentRes.name} (${Loc.pick(currentRes.rateHintAr, currentRes.rateHintEn)})",
                         color = Muted,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+                val ptsWord = if (currentPts in 3..10) "نقاط" else "نقطة"
                 Text(
-                    text = if (Lang.en) "${currentSec}s = $currentPts pts" else "$currentSec ثوانٍ = $currentPts ${if (currentPts in 3..10) "نقاط" else "نقطة"}",
+                    text = Loc.pick("$currentSec ثوانٍ = $currentPts $ptsWord", "${currentSec}s = $currentPts pts"),
                     color = Ink,
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,
@@ -3207,7 +3205,7 @@ private fun OmniVideoDurationControl(df: MutableMap<String, Any>, disabled: Bool
                                     fontWeight = FontWeight.Black,
                                 )
                                 Text(
-                                    if (Lang.en) res.rateHintEn else res.rateHintAr,
+                                    Loc.pick(res.rateHintAr, res.rateHintEn),
                                     color = when {
                                         active && dark -> Color(0xCC09090B)
                                         active && !dark -> Color.White.copy(alpha = 0.85f)
@@ -3274,7 +3272,7 @@ private fun OmniVideoDurationControl(df: MutableMap<String, Any>, disabled: Bool
                     ),
                 ) {
                     Text(
-                        text = if (Lang.en) "${sec}s ($chipPts pts)" else "$sec ث ($chipPts ن)",
+                        text = Loc.pick("$sec ث ($chipPts ن)", "${sec}s ($chipPts pts)"),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                         color = when {
                             active && dark -> Color(0xFF09090B)
@@ -3340,7 +3338,7 @@ private fun BillboardSizeAndSimulator(df: MutableMap<String, Any>, disabled: Boo
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // 5 Interactive Size Guide Cards
         BILLBOARD_GUIDES.forEach { guide ->
-            val guideVal = if (Lang.en) guide.labelEn else guide.labelAr
+            val guideVal = Loc.pick(guide.labelAr, guide.labelEn)
             val isSelected = activeGuide.id == guide.id
             Surface(
                 onClick = { if (!disabled) df["billboardSize"] = guide.id },
@@ -3379,7 +3377,7 @@ private fun BillboardSizeAndSimulator(df: MutableMap<String, Any>, disabled: Boo
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                if (guide.id == "custom") WebData.t(ctx, "creative.flexSize", if (Lang.en) "Flex" else "مرن") else guide.ratio,
+                                if (guide.id == "custom") WebData.t(ctx, "creative.flexSize", Loc.pick("مرن", "Flex")) else guide.ratio,
                                 color = Ink,
                                 fontSize = 8.sp,
                                 fontWeight = FontWeight.Bold,
@@ -3402,7 +3400,7 @@ private fun BillboardSizeAndSimulator(df: MutableMap<String, Any>, disabled: Boo
                                 border = BorderStroke(1.dp, if (isSelected) Color(0x66F59E0B) else Line),
                             ) {
                                 Text(
-                                    if (guide.id == "custom") WebData.t(ctx, "creative.flexSize", if (Lang.en) "Flex" else "مرن") else guide.ratio,
+                                    if (guide.id == "custom") WebData.t(ctx, "creative.flexSize", Loc.pick("مرن", "Flex")) else guide.ratio,
                                     modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                     color = if (isSelected) (if (dark) Color(0xFFFCD34D) else Color(0xFF92400E)) else Muted,
                                     fontSize = 10.sp,
@@ -3412,7 +3410,7 @@ private fun BillboardSizeAndSimulator(df: MutableMap<String, Any>, disabled: Boo
                             }
                         }
                         Text(
-                            WebData.t(ctx, "creative.guide.${guide.id}.desc", if (Lang.en) guide.descEn else guide.descAr),
+                            WebData.t(ctx, "creative.guide.${guide.id}.desc", Loc.pick(guide.descAr, guide.descEn)),
                             color = Muted,
                             fontSize = 11.sp,
                             lineHeight = 16.sp,
@@ -3434,11 +3432,11 @@ private fun Billboard3DSimulator(df: Map<String, Any>, activeGuide: BillboardSiz
     var simNight by remember { mutableStateOf(true) }
 
     val storeName = (df["projectName"] as? String)?.takeIf { it.isNotBlank() }
-        ?: WebData.t(ctx, "creative.m042", if (Lang.en) "AL-LUXURY SHOWROOM" else "معرض التميز والفخامة")
+        ?: WebData.t(ctx, "creative.m042", Loc.pick("معرض التميز والفخامة", "AL-LUXURY SHOWROOM"))
     val sloganText = (df["slogan"] as? String)?.takeIf { it.isNotBlank() }
-        ?: WebData.t(ctx, "creative.m041", if (Lang.en) "Premium Quality & Elegant Taste" else "أرقى المأكولات والمشروبات بنكهات أصلية")
+        ?: WebData.t(ctx, "creative.m041", Loc.pick("أرقى المأكولات والمشروبات بنكهات أصلية", "Premium Quality & Elegant Taste"))
     val calligraphy = (df["calligraphyStyle"] as? String)?.takeIf { it.isNotBlank() }
-        ?: WebData.t(ctx, "creative.m040", if (Lang.en) "Arabic Typography" else "الخط العربي الفني")
+        ?: WebData.t(ctx, "creative.m040", Loc.pick("الخط العربي الفني", "Arabic Typography"))
     val contactInfo = (df["contactInfo"] as? String)?.takeIf { it.isNotBlank() }
 
     // Dynamic glow color driven by df["preferredColors"]
@@ -3468,8 +3466,8 @@ private fun Billboard3DSimulator(df: Map<String, Any>, activeGuide: BillboardSiz
         label = "simPulse",
     )
 
-    val widthMetric = activeGuide.widthLabel.ifBlank { WebData.t(ctx, "creative.customWidth", if (Lang.en) "Custom" else "عرض مخصص") }
-    val heightMetric = activeGuide.heightLabel.ifBlank { WebData.t(ctx, "creative.customHeight", if (Lang.en) "Height" else "ارتفاع") }
+    val widthMetric = activeGuide.widthLabel.ifBlank { WebData.t(ctx, "creative.customWidth", Loc.pick("عرض مخصص", "Custom")) }
+    val heightMetric = activeGuide.heightLabel.ifBlank { WebData.t(ctx, "creative.customHeight", Loc.pick("ارتفاع", "Height")) }
 
     Surface(
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -3501,14 +3499,14 @@ private fun Billboard3DSimulator(df: Map<String, Any>, activeGuide: BillboardSiz
                     )
                     Column {
                         Text(
-                            WebData.t(ctx, "creative.m046", if (Lang.en) "Interactive Live Billboard & Scene Simulator" else "محاكي اللوحة والبيئة التفاعلي (رؤية ثلاثية الأبعاد)"),
+                            WebData.t(ctx, "creative.m046", Loc.pick("محاكي اللوحة والبيئة التفاعلي (رؤية ثلاثية الأبعاد)", "Interactive Live Billboard & Scene Simulator")),
                             color = Ink,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 2,
                         )
                         Text(
-                            WebData.t(ctx, "creative.m045", if (Lang.en) "Real-time look in a simulated physical space" else "معاينة حية للمقاس والإضاءة ببيئة مقاربة للواقع"),
+                            WebData.t(ctx, "creative.m045", Loc.pick("معاينة حية للمقاس والإضاءة ببيئة مقاربة للواقع", "Real-time look in a simulated physical space")),
                             color = Muted,
                             fontSize = 10.sp,
                             maxLines = 1,
@@ -3536,8 +3534,8 @@ private fun Billboard3DSimulator(df: Map<String, Any>, activeGuide: BillboardSiz
                                 .background(if (dark) Color(0xFFFBBF24) else (if (simNight) Color(0xFFA855F7) else Color(0xFFF59E0B)).copy(alpha = pulse))
                         )
                         Text(
-                            if (simNight) WebData.t(ctx, "creative.m044", if (Lang.en) "Night View" else "الوضع المسائي (مضيء)")
-                            else WebData.t(ctx, "creative.m043", if (Lang.en) "Day View" else "الوضع النهاري (بدون إضاءة)"),
+                            if (simNight) WebData.t(ctx, "creative.m044", Loc.pick("الوضع المسائي (مضيء)", "Night View"))
+                            else WebData.t(ctx, "creative.m043", Loc.pick("الوضع النهاري (بدون إضاءة)", "Day View")),
                             color = if (dark) Color.White else if (simNight) Color(0xFFD8B4FE) else Color(0xFFFBBF24),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -3948,8 +3946,8 @@ private fun CreativelyGallery(preview: Boolean, onBack: () -> Unit = {}) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     listOf(
-                        "global" to WebData.t(ctx, "creative.m083", if (Lang.en) "Global Gallery" else "المعرض العام"),
-                        "local" to WebData.t(ctx, "creative.m082", if (Lang.en) "My Designs" else "تصاميمي"),
+                        "global" to WebData.t(ctx, "creative.m083", Loc.pick("المعرض العام", "Global Gallery")),
+                        "local" to WebData.t(ctx, "creative.m082", Loc.pick("تصاميمي", "My Designs")),
                     ).forEach { (id, label) ->
                         val active = galleryTab == id
                         Surface(
@@ -4006,7 +4004,7 @@ private fun CreativelyGallery(preview: Boolean, onBack: () -> Unit = {}) {
                         )
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            WebData.t(ctx, "common.loading", if (Lang.en) "Loading..." else "جاري التحميل"),
+                            WebData.t(ctx, "common.loading", Loc.pick("جاري التحميل", "Loading...")),
                             color = if (dark) CreativeTw.Zinc300 else CreativeTw.Zinc700,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
@@ -4048,7 +4046,7 @@ private fun CreativelyGallery(preview: Boolean, onBack: () -> Unit = {}) {
                         }
                         Spacer(Modifier.height(16.dp))
                         Text(
-                            WebData.t(ctx, "creative.m081", if (Lang.en) "No designs yet" else "لا توجد تصاميم"),
+                            WebData.t(ctx, "creative.m081", Loc.pick("لا توجد تصاميم", "No designs yet")),
                             color = if (dark) CreativeTw.Zinc100 else CreativeTw.Zinc900,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
@@ -4056,7 +4054,7 @@ private fun CreativelyGallery(preview: Boolean, onBack: () -> Unit = {}) {
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            WebData.t(ctx, "creative.m080", if (Lang.en) "Create your first design to see it here." else "صمّم أول عمل إبداعي إلك حتى يظهر هون."),
+                            WebData.t(ctx, "creative.m080", Loc.pick("صمّم أول عمل إبداعي إلك حتى يظهر هون.", "Create your first design to see it here.")),
                             color = if (dark) CreativeTw.Zinc400 else CreativeTw.Zinc600,
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center,
@@ -4159,7 +4157,7 @@ private fun CreativelyGallery(preview: Boolean, onBack: () -> Unit = {}) {
                                 tint = pillText,
                             )
                             Text(
-                                WebData.t(ctx, "nav.home", if (Lang.en) "Home" else "الرئيسية"),
+                                WebData.t(ctx, "nav.home", Loc.pick("الرئيسية", "Home")),
                                 color = pillText,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -4173,7 +4171,7 @@ private fun CreativelyGallery(preview: Boolean, onBack: () -> Unit = {}) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            WebData.t(ctx, "creative.m084", if (Lang.en) "Gallery" else "معرض الإبداعات"),
+                            WebData.t(ctx, "creative.m084", Loc.pick("معرض الإبداعات", "Gallery")),
                             color = titleColor,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Black,
@@ -4274,7 +4272,7 @@ private fun CreativelyGalleryCard(design: JSONObject) {
     val type = design.optString("type")
     val isVideo = type == "video" || type == "video_ad" || url.lowercase().substringBefore("?").endsWith(".mp4")
     val promptText = design.optString("prompt").ifBlank {
-        WebData.t(ctx, "creative.noDescription", if (Lang.en) "No description" else "بدون وصف")
+        WebData.t(ctx, "creative.noDescription", Loc.pick("بدون وصف", "No description"))
     }
 
     val interactionSource = remember { MutableInteractionSource() }
@@ -4371,7 +4369,7 @@ private fun CreativelyGalleryCard(design: JSONObject) {
                             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
                         ) {
                             Text(
-                                if (Lang.en) "Use as Ident" else "كمعرّف",
+                                Loc.pick("كمعرّف", "Use as Ident"),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 color = Color.White,
                                 fontSize = 11.sp,
@@ -4418,7 +4416,7 @@ private fun CreativelyGalleryCard(design: JSONObject) {
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    WebData.t(ctx, "common.download", if (Lang.en) "Download" else "تنزيل"),
+                                    WebData.t(ctx, "common.download", Loc.pick("تنزيل", "Download")),
                                     color = Color(0xFF09090B),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
@@ -4545,7 +4543,7 @@ internal fun downloadDesign(ctx: Context, url: String, isVideo: Boolean) {
                 .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, fileName)
             dm.enqueue(req)
-            android.widget.Toast.makeText(ctx, if (Lang.en) "Downloading..." else "عم يتحمّل...", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(ctx, Loc.pick("عم يتحمّل...", "Downloading..."), android.widget.Toast.LENGTH_SHORT).show()
         } else if (url.startsWith("data:")) {
             val bytes = android.util.Base64.decode(url.substringAfter(","), android.util.Base64.DEFAULT)
             val mime = if (isVideo) "video/mp4" else "image/png"
@@ -4564,7 +4562,7 @@ internal fun downloadDesign(ctx: Context, url: String, isVideo: Boolean) {
             ctx.contentResolver.insert(collection, values)?.let { uri ->
                 ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
             }
-            android.widget.Toast.makeText(ctx, if (Lang.en) "Saved to Downloads" else "انحفظ بالتنزيلات", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(ctx, Loc.pick("انحفظ بالتنزيلات", "Saved to Downloads"), android.widget.Toast.LENGTH_SHORT).show()
         } else {
             ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
         }
@@ -4622,21 +4620,21 @@ internal fun downloadDesign(ctx: Context, url: String, isVideo: Boolean) {
 private fun adminFeatureLabel(ctx: Context, key: String): String = when {
     key.startsWith("points:") -> {
         val n = key.removePrefix("points:")
-        if (Lang.en) "$n points" else "$n نقطة"
+        Loc.pick("$n نقطة", "$n points")
     }
-    key == "all" -> WebData.t(ctx, "common.all", if (Lang.en) "All" else "الكل")
-    key == "all_except_pro" -> WebData.t(ctx, "creative.m078", if (Lang.en) "All except Creative AI Pro" else "الكل ماعدا creative ai pro")
+    key == "all" -> WebData.t(ctx, "common.all", Loc.pick("الكل", "All"))
+    key == "all_except_pro" -> WebData.t(ctx, "creative.m078", Loc.pick("الكل ماعدا creative ai pro", "All except Creative AI Pro"))
     key == "creative_ai" -> "Creative Ai"
     key == "creative_ai_pro" -> "Creative Ai Pro"
-    key == "brand_kit" -> WebData.t(ctx, "creative.m077", if (Lang.en) "Integrated Brand Kit Generator" else "مولد حزمة الهوية البصرية المتكاملة")
-    key == "logo_identity" -> WebData.t(ctx, "creative.m076", if (Lang.en) "Create Logo or Visual Identity" else "انشئ شعارك او هويتك البصرية")
+    key == "brand_kit" -> WebData.t(ctx, "creative.m077", Loc.pick("مولد حزمة الهوية البصرية المتكاملة", "Integrated Brand Kit Generator"))
+    key == "logo_identity" -> WebData.t(ctx, "creative.m076", Loc.pick("انشئ شعارك او هويتك البصرية", "Create Logo or Visual Identity"))
     else -> key
 }
 
 /** Human, scrubbed admin-action error: server messages go through [humanError]; local/internal failures show the fallback. */
 private fun adminActionError(e: Throwable, fallbackEn: String, fallbackAr: String): String =
     if (e is ApiError) humanError(e, fallbackAr = fallbackAr, fallbackEn = fallbackEn)
-    else if (Lang.en) fallbackEn else fallbackAr
+    else Loc.pick(fallbackAr, fallbackEn)
 
 /** Complete Admin Panel matching CreativelyAI.tsx lines 1574-1930 (G9-035, G9-052, G9-036, G9-050). */
 @Composable
@@ -4691,7 +4689,7 @@ private fun CreativelyAdminScreen(
                 if (code == 401 || code == 403) {
                     isAdminLoggedIn = false
                     adminCodes = emptyList()
-                    adminError = if (Lang.en) "This panel is for admins only." else "هاد اللوح للأدمن فقط."
+                    adminError = Loc.pick("هاد اللوح للأدمن فقط.", "This panel is for admins only.")
                 } else if (isAdminLoggedIn) {
                     // Already verified by the server: keep the panel, show why the refresh failed.
                     codesError = adminActionError(e, "Couldn't load admin codes.", "ما قدرنا نحمّل أكواد الأدمن.")
@@ -4762,7 +4760,7 @@ private fun CreativelyAdminScreen(
                         tint = if (dark) CreativeTw.Zinc100 else CreativeTw.Zinc900,
                     )
                     Text(
-                        WebData.t(ctx, "creative.backHome", if (Lang.en) "Back to home" else "رجوع للرئيسية"),
+                        WebData.t(ctx, "creative.backHome", Loc.pick("رجوع للرئيسية", "Back to home")),
                         color = if (dark) CreativeTw.Zinc100 else CreativeTw.Zinc900,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
@@ -4770,7 +4768,7 @@ private fun CreativelyAdminScreen(
                 }
             }
             Text(
-                WebData.t(ctx, "creative.adminPanel", if (Lang.en) "Admin & monitoring panel" else "لوحة الإدارة والمراقبة"),
+                WebData.t(ctx, "creative.adminPanel", Loc.pick("لوحة الإدارة والمراقبة", "Admin & monitoring panel")),
                 color = fgInk,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Black,
@@ -4803,14 +4801,14 @@ private fun CreativelyAdminScreen(
                         tint = if (dark) CreativeTw.Zinc100 else CreativeTw.Zinc900,
                     )
                     Text(
-                        WebData.t(ctx, "creative.adminLoginTitle", if (Lang.en) "Sign in to the control panel" else "تسجيل الدخول للوحة التحكم"),
+                        WebData.t(ctx, "creative.adminLoginTitle", Loc.pick("تسجيل الدخول للوحة التحكم", "Sign in to the control panel")),
                         color = fgInk,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center,
                     )
                     Text(
-                        WebData.t(ctx, "creative.adminRoleNote", if (Lang.en) "Admin access is checked on the server." else "صلاحية الأدمن بتتأكد من الخادم."),
+                        WebData.t(ctx, "creative.adminRoleNote", Loc.pick("صلاحية الأدمن بتتأكد من الخادم.", "Admin access is checked on the server.")),
                         color = CreativeTw.Slate400,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
@@ -4832,7 +4830,7 @@ private fun CreativelyAdminScreen(
                         ),
                     ) {
                         Text(
-                            WebData.t(ctx, "common.refresh", if (Lang.en) "Retry" else "إعادة المحاولة"),
+                            WebData.t(ctx, "common.refresh", Loc.pick("إعادة المحاولة", "Retry")),
                             fontWeight = FontWeight.Bold,
                             fontSize = 14.sp,
                         )
@@ -4862,13 +4860,13 @@ private fun CreativelyAdminScreen(
                         Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(18.dp), tint = CreativeTw.Amber400)
                         Column {
                             Text(
-                                if (Lang.en) "Models coming soon" else "النماذج قريباً",
+                                Loc.pick("النماذج قريباً", "Models coming soon"),
                                 color = fgInk,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
-                                if (Lang.en) "Toggle the \"Models coming soon\" banner in Studio" else "إظهار شريط «النماذج قريباً» في شاشة الاستوديو",
+                                Loc.pick("إظهار شريط «النماذج قريباً» في شاشة الاستوديو", "Toggle the \"Models coming soon\" banner in Studio"),
                                 color = CreativeTw.Slate400,
                                 fontSize = 11.sp,
                             )
@@ -4901,7 +4899,7 @@ private fun CreativelyAdminScreen(
                         color = if (usersOn) Color(0x33F43F5E) else Color.Transparent,
                     ) {
                         Text(
-                            WebData.t(ctx, "creative.subscribersCodes", if (Lang.en) "Subscribers & codes" else "المشتركين والأكواد"),
+                            WebData.t(ctx, "creative.subscribersCodes", Loc.pick("المشتركين والأكواد", "Subscribers & codes")),
                             modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
                             color = if (usersOn) CreativeTw.Rose400 else CreativeTw.Slate400,
                             fontSize = 13.sp,
@@ -4917,7 +4915,7 @@ private fun CreativelyAdminScreen(
                         color = if (costsOn) Color(0x33F59E0B) else Color.Transparent,
                     ) {
                         Text(
-                            WebData.t(ctx, "creative.siteCosts", if (Lang.en) "Site cost calculator (USD)" else "حساب تكاليف الموقع (دولار)"),
+                            WebData.t(ctx, "creative.siteCosts", Loc.pick("حساب تكاليف الموقع (دولار)", "Site cost calculator (USD)")),
                             modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
                             color = if (costsOn) CreativeTw.Amber400 else CreativeTw.Slate400,
                             fontSize = 13.sp,
@@ -4969,7 +4967,7 @@ private fun CreativelyAdminScreen(
                                 Icon(Icons.Outlined.VpnKey, null, Modifier.size(22.dp), tint = CreativeTw.Indigo400)
                             }
                             Text(
-                                WebData.t(ctx, "creative.adminAddCodeTitle", if (Lang.en) "Add New Code" else "إضافة كود جديد"),
+                                WebData.t(ctx, "creative.adminAddCodeTitle", Loc.pick("إضافة كود جديد", "Add New Code")),
                                 color = Color.White,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
@@ -4979,7 +4977,7 @@ private fun CreativelyAdminScreen(
                         // Name input
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                WebData.t(ctx, "creative.adminNamePlaceholder", if (Lang.en) "Subscriber Name" else "اسم المشترك"),
+                                WebData.t(ctx, "creative.adminNamePlaceholder", Loc.pick("اسم المشترك", "Subscriber Name")),
                                 color = CreativeTw.Slate400,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -4988,7 +4986,7 @@ private fun CreativelyAdminScreen(
                                 value = newCodeName,
                                 onValueChange = { newCodeName = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                placeholder = { Text(WebData.t(ctx, "creative.nameExample", if (Lang.en) "e.g. Ahmad Abdullah" else "مثال: أحمد عبد الله"), color = CreativeTw.Slate500, fontSize = 13.sp) },
+                                placeholder = { Text(WebData.t(ctx, "creative.nameExample", Loc.pick("مثال: أحمد عبد الله", "e.g. Ahmad Abdullah")), color = CreativeTw.Slate500, fontSize = 13.sp) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(12.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -5006,7 +5004,7 @@ private fun CreativelyAdminScreen(
                         // Limit numeric input
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                WebData.t(ctx, "creative.adminLimitPlaceholder", if (Lang.en) "Image Count" else "عدد الصور"),
+                                WebData.t(ctx, "creative.adminLimitPlaceholder", Loc.pick("عدد الصور", "Image Count")),
                                 color = CreativeTw.Slate400,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -5015,7 +5013,7 @@ private fun CreativelyAdminScreen(
                                 value = newCodeLimit,
                                 onValueChange = { raw -> newCodeLimit = raw.filter { it.isDigit() } },
                                 modifier = Modifier.fillMaxWidth(),
-                                placeholder = { Text(WebData.t(ctx, "creative.countExample", if (Lang.en) "e.g. 50" else "مثال: 50"), color = CreativeTw.Slate500, fontSize = 13.sp) },
+                                placeholder = { Text(WebData.t(ctx, "creative.countExample", Loc.pick("مثال: 50", "e.g. 50")), color = CreativeTw.Slate500, fontSize = 13.sp) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 shape = RoundedCornerShape(12.dp),
@@ -5034,7 +5032,7 @@ private fun CreativelyAdminScreen(
                         // Features exist only on the preview mock. Live redeem codes store points/maxUsage, not feature flags.
                         if (preview) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                WebData.t(ctx, "creative.m079", if (Lang.en) "Permissions & Features" else "الصلاحيات وتخصيص الكود"),
+                                WebData.t(ctx, "creative.m079", Loc.pick("الصلاحيات وتخصيص الكود", "Permissions & Features")),
                                 color = CreativeTw.Slate400,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -5133,7 +5131,7 @@ private fun CreativelyAdminScreen(
                             Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                WebData.t(ctx, "creative.adminAddCodeBtn", if (Lang.en) "Create Code" else "إنشاء كود"),
+                                WebData.t(ctx, "creative.adminAddCodeBtn", Loc.pick("إنشاء كود", "Create Code")),
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 14.sp,
                             )
@@ -5154,7 +5152,7 @@ private fun CreativelyAdminScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            WebData.t(ctx, "creative.adminCodesHeader", if (Lang.en) "Subscriber Cards" else "بطاقات المشتركين"),
+                            WebData.t(ctx, "creative.adminCodesHeader", Loc.pick("بطاقات المشتركين", "Subscriber Cards")),
                             color = fgInk,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
@@ -5172,7 +5170,7 @@ private fun CreativelyAdminScreen(
                             ) {
                                 Icon(Icons.Outlined.Refresh, null, Modifier.size(16.dp), tint = CreativeTw.Rose300)
                                 Text(
-                                    WebData.t(ctx, "common.refresh", if (Lang.en) "Refresh" else "تحديث"),
+                                    WebData.t(ctx, "common.refresh", Loc.pick("تحديث", "Refresh")),
                                     color = if (dark) CreativeTw.Rose300 else CreativeTw.Rose600,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -5205,7 +5203,7 @@ private fun CreativelyAdminScreen(
                         border = BorderStroke(1.dp, if (dark) Color.White.copy(alpha = 0.10f) else CreativeTw.Zinc200),
                     ) {
                         Text(
-                            WebData.t(ctx, "creative.adminNoCodes", if (Lang.en) "No codes available currently." else "لا يوجد أكواد حالياً."),
+                            WebData.t(ctx, "creative.adminNoCodes", Loc.pick("لا يوجد أكواد حالياً.", "No codes available currently.")),
                             modifier = Modifier.padding(32.dp),
                             color = CreativeTw.Slate400,
                             fontSize = 15.sp,
@@ -5257,7 +5255,7 @@ private fun CreativelyAdminScreen(
                                                         color = CreativeTw.Zinc500.copy(alpha = 0.22f),
                                                     ) {
                                                         Text(
-                                                            WebData.t(ctx, "common.cancel", if (Lang.en) "Cancel" else "إلغاء"),
+                                                            WebData.t(ctx, "common.cancel", Loc.pick("إلغاء", "Cancel")),
                                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                                             color = if (dark) CreativeTw.Zinc300 else CreativeTw.Zinc700,
                                                             fontSize = 12.sp,
@@ -5288,7 +5286,7 @@ private fun CreativelyAdminScreen(
                                                         color = CreativeTw.Red500.copy(alpha = 0.22f),
                                                     ) {
                                                         Text(
-                                                            WebData.t(ctx, "creative.confirmDelete", if (Lang.en) "Confirm delete" else "تأكيد الحذف"),
+                                                            WebData.t(ctx, "creative.confirmDelete", Loc.pick("تأكيد الحذف", "Confirm delete")),
                                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                                                             color = CreativeTw.Red400,
                                                             fontSize = 12.sp,
@@ -5314,7 +5312,7 @@ private fun CreativelyAdminScreen(
                                                 color = if (dark) Color.White.copy(alpha = 0.10f) else CreativeTw.Zinc100,
                                             ) {
                                                 Text(
-                                                    WebData.t(ctx, "creative.adminUsage", if (Lang.en) "Usage: ${codeObj.usage} / ${codeObj.limit}" else "الاستخدام: ${codeObj.usage} / ${codeObj.limit}")
+                                                    WebData.t(ctx, "creative.adminUsage", Loc.pick("الاستخدام: ${codeObj.usage} / ${codeObj.limit}", "Usage: ${codeObj.usage} / ${codeObj.limit}"))
                                                         .replace("{{u}}", "${codeObj.usage}")
                                                         .replace("{{l}}", "${codeObj.limit}"),
                                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
@@ -5361,7 +5359,7 @@ private fun CreativelyAdminScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(28.dp), tint = CreativeTw.Amber500)
                             Text(
-                                WebData.t(ctx, "creative.pricingTitle", if (Lang.en) "Detailed site pricing and cost calculator (USD)" else "تسعير وحساب تكاليف الموقع التفصيلية (بالدولار $)"),
+                                WebData.t(ctx, "creative.pricingTitle", Loc.pick("تسعير وحساب تكاليف الموقع التفصيلية (بالدولار $)", "Detailed site pricing and cost calculator (USD)")),
                                 color = fgInk,
                                 fontSize = 19.sp,
                                 fontWeight = FontWeight.Bold,
@@ -5373,45 +5371,45 @@ private fun CreativelyAdminScreen(
 
                         val amberPrice = if (dark) CreativeTw.Amber400 else CreativeTw.Amber600
                         val perDesignOf: (String) -> String = { p ->
-                            WebData.t(ctx, "creative.perDesign", if (Lang.en) "~$$p / design" else "~$p$ / تصميم").replace("{{price}}", p)
+                            WebData.t(ctx, "creative.perDesign", Loc.pick("~$p$ / تصميم", "~$$p / design")).replace("{{price}}", p)
                         }
                         val sections = listOf(
                             PricingSectionSpec(
                                 icon = Icons.Outlined.Image,
                                 iconTint = if (dark) CreativeTw.Purple400 else CreativeTw.Purple600,
-                                title = WebData.t(ctx, "creative.logoSection", if (Lang.en) "Logo section" else "قسم الشعارات (Logo)"),
-                                desc = WebData.t(ctx, "creative.logoSectionDesc", if (Lang.en) "Professional high-resolution logo production" else "إنتاج الشعار بجودة احترافية عالية الدقة"),
+                                title = WebData.t(ctx, "creative.logoSection", Loc.pick("قسم الشعارات (Logo)", "Logo section")),
+                                desc = WebData.t(ctx, "creative.logoSectionDesc", Loc.pick("إنتاج الشعار بجودة احترافية عالية الدقة", "Professional high-resolution logo production")),
                                 rows = listOf(
-                                    PricingRowSpec(WebData.t(ctx, "creative.quality1k", if (Lang.en) "1K quality (default)" else "جودة 1K (الافتراضية)"), perDesignOf("0.03"), amberPrice),
-                                    PricingRowSpec(WebData.t(ctx, "creative.quality2k", if (Lang.en) "2K quality" else "جودة 2K"), perDesignOf("0.07"), amberPrice),
-                                    PricingRowSpec(WebData.t(ctx, "creative.quality4k", if (Lang.en) "4K quality" else "جودة 4K"), perDesignOf("0.12"), amberPrice),
+                                    PricingRowSpec(WebData.t(ctx, "creative.quality1k", Loc.pick("جودة 1K (الافتراضية)", "1K quality (default)")), perDesignOf("0.03"), amberPrice),
+                                    PricingRowSpec(WebData.t(ctx, "creative.quality2k", Loc.pick("جودة 2K", "2K quality")), perDesignOf("0.07"), amberPrice),
+                                    PricingRowSpec(WebData.t(ctx, "creative.quality4k", Loc.pick("جودة 4K", "4K quality")), perDesignOf("0.12"), amberPrice),
                                 ),
                             ),
                             PricingSectionSpec(
                                 icon = Icons.Outlined.CropFree,
                                 iconTint = if (dark) CreativeTw.Indigo400 else CreativeTw.Indigo600,
-                                title = WebData.t(ctx, "creative.identitySection", if (Lang.en) "Visual identity section" else "قسم الهوية البصرية (Identity)"),
-                                desc = WebData.t(ctx, "creative.identitySectionDesc", if (Lang.en) "Full identity designs at ultra clarity" else "استخراج تصاميم الهوية الكاملة بنقاء فائق"),
+                                title = WebData.t(ctx, "creative.identitySection", Loc.pick("قسم الهوية البصرية (Identity)", "Visual identity section")),
+                                desc = WebData.t(ctx, "creative.identitySectionDesc", Loc.pick("استخراج تصاميم الهوية الكاملة بنقاء فائق", "Full identity designs at ultra clarity")),
                                 rows = listOf(
-                                    PricingRowSpec(WebData.t(ctx, "creative.quality1kPlain", if (Lang.en) "1K quality" else "جودة 1K"), perDesignOf("0.03"), amberPrice),
-                                    PricingRowSpec(WebData.t(ctx, "creative.quality2k", if (Lang.en) "2K quality" else "جودة 2K"), perDesignOf("0.07"), amberPrice),
-                                    PricingRowSpec(WebData.t(ctx, "creative.quality4k", if (Lang.en) "4K quality" else "جودة 4K"), perDesignOf("0.12"), amberPrice),
+                                    PricingRowSpec(WebData.t(ctx, "creative.quality1kPlain", Loc.pick("جودة 1K", "1K quality")), perDesignOf("0.03"), amberPrice),
+                                    PricingRowSpec(WebData.t(ctx, "creative.quality2k", Loc.pick("جودة 2K", "2K quality")), perDesignOf("0.07"), amberPrice),
+                                    PricingRowSpec(WebData.t(ctx, "creative.quality4k", Loc.pick("جودة 4K", "4K quality")), perDesignOf("0.12"), amberPrice),
                                 ),
                             ),
                             PricingSectionSpec(
                                 icon = Icons.Outlined.Movie,
                                 iconTint = if (dark) CreativeTw.Pink400 else CreativeTw.Pink600,
-                                title = WebData.t(ctx, "creative.videoSection", if (Lang.en) "Video ad section" else "قسم إعلانات الفيديو (Video Ad)"),
-                                desc = WebData.t(ctx, "creative.videoSectionDesc", if (Lang.en) "Cinematic promo videos with realistic motion" else "إنشاء فيديوهات إعلانية سينمائية بحركات واقعية"),
+                                title = WebData.t(ctx, "creative.videoSection", Loc.pick("قسم إعلانات الفيديو (Video Ad)", "Video ad section")),
+                                desc = WebData.t(ctx, "creative.videoSectionDesc", Loc.pick("إنشاء فيديوهات إعلانية سينمائية بحركات واقعية", "Cinematic promo videos with realistic motion")),
                                 rows = listOf(
                                     PricingRowSpec(
-                                        WebData.t(ctx, "creative.videoAdLine", if (Lang.en) "Video ad (16:9 or 9:16)" else "إعلان فيديو (16:9 أو 9:16)"),
-                                        WebData.t(ctx, "creative.videoPriceLine", if (Lang.en) "~$0.57 for 5s | ~$0.95 for 8s" else "~0.57$ لـ5ث | ~0.95$ لـ8ث"),
+                                        WebData.t(ctx, "creative.videoAdLine", Loc.pick("إعلان فيديو (16:9 أو 9:16)", "Video ad (16:9 or 9:16)")),
+                                        WebData.t(ctx, "creative.videoPriceLine", Loc.pick("~0.57$ لـ5ث | ~0.95$ لـ8ث", "~$0.57 for 5s | ~$0.95 for 8s")),
                                         if (dark) CreativeTw.Rose400 else CreativeTw.Rose600,
                                     ),
                                     PricingRowSpec(
-                                        WebData.t(ctx, "creative.creditsCost", if (Lang.en) "Cost in credits" else "التكلفة بالاعتمادات (Credits)"),
-                                        WebData.t(ctx, "creative.creditsValue", if (Lang.en) "3 or 5 credits" else "3 أو 5 اعتمادات"),
+                                        WebData.t(ctx, "creative.creditsCost", Loc.pick("التكلفة بالاعتمادات (Credits)", "Cost in credits")),
+                                        WebData.t(ctx, "creative.creditsValue", Loc.pick("3 أو 5 اعتمادات", "3 or 5 credits")),
                                         if (dark) CreativeTw.Zinc200 else CreativeTw.Zinc800,
                                     ),
                                 ),
@@ -5419,12 +5417,12 @@ private fun CreativelyAdminScreen(
                             PricingSectionSpec(
                                 icon = Icons.Outlined.Lightbulb,
                                 iconTint = if (dark) CreativeTw.Amber400 else CreativeTw.Amber600,
-                                title = WebData.t(ctx, "creative.brainstormEngine", if (Lang.en) "Brainstorm and ideas engine" else "محرك العصف الذهني والأفكار"),
-                                desc = WebData.t(ctx, "creative.brainstormDesc", if (Lang.en) "Deep analysis and smart research before every design" else "استخدام التحليل العميق والبحث الذكي لكل عملية قبل التصميم"),
+                                title = WebData.t(ctx, "creative.brainstormEngine", Loc.pick("محرك العصف الذهني والأفكار", "Brainstorm and ideas engine")),
+                                desc = WebData.t(ctx, "creative.brainstormDesc", Loc.pick("استخدام التحليل العميق والبحث الذكي لكل عملية قبل التصميم", "Deep analysis and smart research before every design")),
                                 rows = listOf(
                                     PricingRowSpec(
-                                        WebData.t(ctx, "creative.prepIdeas", if (Lang.en) "Idea prep + review" else "تجهيز الأفكار + الفحص"),
-                                        WebData.t(ctx, "creative.perOp", if (Lang.en) "~$0.005 / operation" else "~0.005$ / عملية"),
+                                        WebData.t(ctx, "creative.prepIdeas", Loc.pick("تجهيز الأفكار + الفحص", "Idea prep + review")),
+                                        WebData.t(ctx, "creative.perOp", Loc.pick("~0.005$ / عملية", "~$0.005 / operation")),
                                         if (dark) CreativeTw.Emerald400 else CreativeTw.Emerald600,
                                     ),
                                 ),
@@ -5501,14 +5499,14 @@ private fun CreativelyAdminScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Text(
-                                    WebData.t(ctx, "creative.totalEstimate", if (Lang.en) "Estimated total consumption (all subscribers)" else "إجمالي الاستهلاك التقديري (لكل المشتركين)"),
+                                    WebData.t(ctx, "creative.totalEstimate", Loc.pick("إجمالي الاستهلاك التقديري (لكل المشتركين)", "Estimated total consumption (all subscribers)")),
                                     color = if (dark) Color.White else CreativeTw.Amber800,
                                     fontSize = 16.sp,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center,
                                 )
                                 Text(
-                                    WebData.t(ctx, "creative.totalEstimateDesc", if (Lang.en) "Based on total credits (usage) recorded for codes" else "بناءً على مجموع الاعتمادات (الاستخدام) المسجلة للأكواد"),
+                                    WebData.t(ctx, "creative.totalEstimateDesc", Loc.pick("بناءً على مجموع الاعتمادات (الاستخدام) المسجلة للأكواد", "Based on total credits (usage) recorded for codes")),
                                     color = if (dark) CreativeTw.Slate300 else CreativeTw.Zinc700,
                                     fontSize = 12.sp,
                                     textAlign = TextAlign.Center,
@@ -5526,12 +5524,12 @@ private fun CreativelyAdminScreen(
                                     ) {
                                         Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text(
-                                                WebData.t(ctx, "creative.totalUsage", if (Lang.en) "Total usage" else "إجمالي الاستخدام"),
+                                                WebData.t(ctx, "creative.totalUsage", Loc.pick("إجمالي الاستخدام", "Total usage")),
                                                 color = if (dark) CreativeTw.Slate400 else CreativeTw.Zinc500,
                                                 fontSize = 11.sp,
                                             )
                                             Text(
-                                                "$totalUsage ${WebData.t(ctx, "creative.times", if (Lang.en) "times" else "مرة")}",
+                                                "$totalUsage ${WebData.t(ctx, "creative.times", Loc.pick("مرة", "times"))}",
                                                 color = fgInk,
                                                 fontSize = 24.sp,
                                                 fontWeight = FontWeight.ExtraBold,
@@ -5556,7 +5554,7 @@ private fun CreativelyAdminScreen(
                                     ) {
                                         Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                             Text(
-                                                WebData.t(ctx, "creative.estimatedTotalCost", if (Lang.en) "Estimated total cost" else "التكلفة التقديرية الإجمالية"),
+                                                WebData.t(ctx, "creative.estimatedTotalCost", Loc.pick("التكلفة التقديرية الإجمالية", "Estimated total cost")),
                                                 color = if (dark) CreativeTw.Amber300.copy(alpha = 0.85f) else CreativeTw.Amber800,
                                                 fontSize = 11.sp,
                                             )
@@ -5629,9 +5627,9 @@ internal fun CreativeProSettingsModal(
             android.widget.Toast.makeText(
                 ctx,
                 if (res.isSuccess) {
-                    if (Lang.en) "Backup exported successfully!" else "تم تصدير النسخة الاحتياطية بنجاح!"
+                    Loc.pick("تم تصدير النسخة الاحتياطية بنجاح!", "Backup exported successfully!")
                 } else {
-                    if (Lang.en) "Failed to export JSON" else "فشل تصدير ملف JSON"
+                    Loc.pick("فشل تصدير ملف JSON", "Failed to export JSON")
                 },
                 android.widget.Toast.LENGTH_SHORT,
             ).show()
@@ -5653,9 +5651,9 @@ internal fun CreativeProSettingsModal(
             android.widget.Toast.makeText(
                 ctx,
                 if (res.isSuccess) {
-                    WebData.t(ctx, "creative.m277", if (Lang.en) "Backup imported successfully!" else "تم استيراد المحادثات بنجاح!")
+                    WebData.t(ctx, "creative.m277", Loc.pick("تم استيراد المحادثات بنجاح!", "Backup imported successfully!"))
                 } else {
-                    WebData.t(ctx, "creative.m276", if (Lang.en) "Invalid JSON backup file" else "ملف النسخة الاحتياطية غير صالح")
+                    WebData.t(ctx, "creative.m276", Loc.pick("ملف النسخة الاحتياطية غير صالح", "Invalid JSON backup file"))
                 },
                 android.widget.Toast.LENGTH_SHORT,
             ).show()
@@ -5706,7 +5704,7 @@ internal fun CreativeProSettingsModal(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Outlined.Settings, null, Modifier.size(20.dp), tint = CreativeTw.Amber400)
                             Text(
-                                WebData.t(ctx, "creative.m235", if (Lang.en) "Settings & Mode Details" else "الإعدادات وتفاصيل الأوضاع"),
+                                WebData.t(ctx, "creative.m235", Loc.pick("الإعدادات وتفاصيل الأوضاع", "Settings & Mode Details")),
                                 color = Color.White,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Black,
@@ -5746,20 +5744,20 @@ internal fun CreativeProSettingsModal(
                                     }
                                     Column {
                                         Text(
-                                            WebData.t(ctx, "creative.m234", if (Lang.en) "User Profile" else "الملف الشخصي"),
+                                            WebData.t(ctx, "creative.m234", Loc.pick("الملف الشخصي", "User Profile")),
                                             color = Color.White,
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.Bold,
                                         )
                                         Text(
-                                            WebData.t(ctx, "creative.m233", if (Lang.en) "Enter your name so the model recognizes you" else "أدخل اسمك ليقوم النموذج بمعرفته"),
+                                            WebData.t(ctx, "creative.m233", Loc.pick("أدخل اسمك ليقوم النموذج بمعرفته", "Enter your name so the model recognizes you")),
                                             color = CreativeTw.Slate400,
                                             fontSize = 11.sp,
                                         )
                                     }
                                 }
                                 Text(
-                                    WebData.t(ctx, "creative.m232", if (Lang.en) "Your Name" else "الاسم الشخصي"),
+                                    WebData.t(ctx, "creative.m232", Loc.pick("الاسم الشخصي", "Your Name")),
                                     color = CreativeTw.Slate300,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -5773,16 +5771,16 @@ internal fun CreativeProSettingsModal(
                                             val lower = raw.lowercase(Locale.US)
                                             userNameError = when {
                                                 forbiddenNames.any { lower.contains(it) } ->
-                                                    WebData.t(ctx, "creative.m231", if (Lang.en) "Sorry, this name is not allowed (offensive or reserved fake name)." else "عذراً، هذا الاسم غير مسموح به (اسم مسيء أو مستعار).")
+                                                    WebData.t(ctx, "creative.m231", Loc.pick("عذراً، هذا الاسم غير مسموح به (اسم مسيء أو مستعار).", "Sorry, this name is not allowed (offensive or reserved fake name)."))
                                                 raw.isNotEmpty() && raw.length < 2 ->
-                                                    WebData.t(ctx, "creative.m230", if (Lang.en) "Name is too short" else "الاسم قصير جداً")
+                                                    WebData.t(ctx, "creative.m230", Loc.pick("الاسم قصير جداً", "Name is too short"))
                                                 else -> null
                                             }
                                         },
                                         modifier = Modifier.weight(1f),
                                         placeholder = {
                                             Text(
-                                                WebData.t(ctx, "creative.m229", if (Lang.en) "Enter your name here..." else "أدخل اسمك هنا..."),
+                                                WebData.t(ctx, "creative.m229", Loc.pick("أدخل اسمك هنا...", "Enter your name here...")),
                                                 color = CreativeTw.Slate500,
                                                 fontSize = 13.sp,
                                             )
@@ -5821,7 +5819,7 @@ internal fun CreativeProSettingsModal(
                                         ),
                                     ) {
                                         Text(
-                                            WebData.t(ctx, "common.save", if (Lang.en) "Save" else "حفظ"),
+                                            WebData.t(ctx, "common.save", Loc.pick("حفظ", "Save")),
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 13.sp,
                                         )
@@ -5832,7 +5830,7 @@ internal fun CreativeProSettingsModal(
                                 }
                                 if (userNameSuccess) {
                                     Text(
-                                        WebData.t(ctx, "creative.m228", if (Lang.en) "Name saved successfully! The model will recognize you now." else "تم حفظ الاسم بنجاح وسيتعرف عليك النموذج الآن!"),
+                                        WebData.t(ctx, "creative.m228", Loc.pick("تم حفظ الاسم بنجاح وسيتعرف عليك النموذج الآن!", "Name saved successfully! The model will recognize you now.")),
                                         color = CreativeTw.Green400,
                                         fontSize = 12.sp,
                                     )
@@ -5861,20 +5859,20 @@ internal fun CreativeProSettingsModal(
                                     }
                                     Column {
                                         Text(
-                                            WebData.t(ctx, "creative.m227", if (Lang.en) "Subscription Details" else "معلومات الاشتراك"),
+                                            WebData.t(ctx, "creative.m227", Loc.pick("معلومات الاشتراك", "Subscription Details")),
                                             color = Color.White,
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.Bold,
                                         )
                                         Text(
-                                            WebData.t(ctx, "creative.m226", if (Lang.en) "Update your code and track usage" else "قم بتحديث الكود الخاص بك"),
+                                            WebData.t(ctx, "creative.m226", Loc.pick("قم بتحديث الكود الخاص بك", "Update your code and track usage")),
                                             color = CreativeTw.Slate400,
                                             fontSize = 11.sp,
                                         )
                                     }
                                 }
                                 Text(
-                                    WebData.t(ctx, "creative.m225", if (Lang.en) "Activation Code" else "كود التفعيل"),
+                                    WebData.t(ctx, "creative.m225", Loc.pick("كود التفعيل", "Activation Code")),
                                     color = CreativeTw.Slate300,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -5894,7 +5892,7 @@ internal fun CreativeProSettingsModal(
                                     ),
                                     placeholder = {
                                         Text(
-                                            WebData.t(ctx, "creative.m170", if (Lang.en) "ENTER-CODE-HERE" else "أدخل كود التفعيل..."),
+                                            WebData.t(ctx, "creative.m170", Loc.pick("أدخل كود التفعيل...", "ENTER-CODE-HERE")),
                                             color = CreativeTw.Slate500,
                                             fontFamily = FontFamily.Monospace,
                                             fontSize = 13.sp,
@@ -5922,9 +5920,9 @@ internal fun CreativeProSettingsModal(
                                             val res = runCatching { Backend.redeem(code) }
                                             res.onSuccess { json ->
                                                 prefs.edit().putString(CREATIVE_PRO_ACTIVATION_KEY, code).apply()
-                                                codeMessage = true to messageForRedeemResult(json, Lang.en)
+                                                codeMessage = true to messageForRedeemResult(json, !Lang.rtl)
                                             }.onFailure { e ->
-                                                codeMessage = false to (e.message ?: if (Lang.en) "Could not redeem this code." else "ما قدرنا نستخدم هاد الكود.")
+                                                codeMessage = false to (e.message ?: Loc.pick("ما قدرنا نستخدم هاد الكود.", "Could not redeem this code."))
                                             }
                                             codeBusy = false
                                         }
@@ -5938,8 +5936,8 @@ internal fun CreativeProSettingsModal(
                                     ),
                                 ) {
                                     Text(
-                                        if (codeBusy) (if (Lang.en) "Checking…" else "عم نتحقق…")
-                                        else WebData.t(ctx, "shell.profile.redeemCode", if (Lang.en) "Redeem code" else "شحن الكود"),
+                                        if (codeBusy) (Loc.pick("عم نتحقق…", "Checking…"))
+                                        else WebData.t(ctx, "shell.profile.redeemCode", Loc.pick("شحن الكود", "Redeem code")),
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 13.sp,
                                     )
@@ -5980,7 +5978,7 @@ internal fun CreativeProSettingsModal(
                                         Icon(Icons.Outlined.Download, null, Modifier.size(16.dp), tint = CreativeTw.Amber400)
                                         Spacer(Modifier.width(6.dp))
                                         Text(
-                                            WebData.t(ctx, "creative.m280", if (Lang.en) "Export JSON" else "تصدير JSON"),
+                                            WebData.t(ctx, "creative.m280", Loc.pick("تصدير JSON", "Export JSON")),
                                             color = CreativeTw.Amber400,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
@@ -6002,7 +6000,7 @@ internal fun CreativeProSettingsModal(
                                         Icon(Icons.Outlined.Upload, null, Modifier.size(16.dp), tint = CreativeTw.Emerald400)
                                         Spacer(Modifier.width(6.dp))
                                         Text(
-                                            WebData.t(ctx, "creative.m278", if (Lang.en) "Import JSON" else "استيراد JSON"),
+                                            WebData.t(ctx, "creative.m278", Loc.pick("استيراد JSON", "Import JSON")),
                                             color = CreativeTw.Emerald400,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
@@ -6015,7 +6013,7 @@ internal fun CreativeProSettingsModal(
                         // 4. Mode Details Grid (CREATIVE_PRO_MODES)
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                WebData.t(ctx, "creative.m219", if (Lang.en) "AI Mode Settings (Creative AI Pro)" else "إعدادات وضع الذكاء الاصطناعي (Creative AI Pro)"),
+                                WebData.t(ctx, "creative.m219", Loc.pick("إعدادات وضع الذكاء الاصطناعي (Creative AI Pro)", "AI Mode Settings (Creative AI Pro)")),
                                 color = CreativeTw.Amber400,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
@@ -6047,7 +6045,7 @@ internal fun CreativeProSettingsModal(
                                             }
                                             Column(Modifier.weight(1f)) {
                                                 Text(
-                                                    if (Lang.en) m.nameEn else m.nameAr,
+                                                    Loc.pick(m.nameAr, m.nameEn),
                                                     color = if (isSel) CreativeTw.Amber400 else Color.White,
                                                     fontSize = 13.sp,
                                                     fontWeight = FontWeight.Bold,
@@ -6070,7 +6068,7 @@ internal fun CreativeProSettingsModal(
                                             }
                                         }
                                         Text(
-                                            if (Lang.en) m.descEn else m.descAr,
+                                            Loc.pick(m.descAr, m.descEn),
                                             color = CreativeTw.Slate400,
                                             fontSize = 12.sp,
                                             lineHeight = 18.sp,
@@ -6088,12 +6086,12 @@ internal fun CreativeProSettingsModal(
 
 /** Short human labels for the chips that summarise an embedded-studio request in the Brand chat. */
 fun creativeModeLabel(ctx: Context, mode: String): String = when (mode) {
-    "logo" -> WebData.t(ctx, "creative.logoCardTitle", if (Lang.en) "Logo" else "شعار")
-    "identity" -> WebData.t(ctx, "creative.identityCardTitle", if (Lang.en) "Identity" else "هوية")
-    "brand_kit" -> WebData.t(ctx, "creative.welcome.card.app_brand_kit.name", if (Lang.en) "Brand kit" else "طقم الهوية")
-    "video_ad" -> WebData.t(ctx, "creative.videoCardTitle", if (Lang.en) "Video ad" else "إعلان فيديو")
-    "for_you" -> if (Lang.en) "For You" else "من أجلك"
-    "doodle" -> if (Lang.en) "Doodle" else "رسمة"
+    "logo" -> WebData.t(ctx, "creative.logoCardTitle", Loc.pick("شعار", "Logo"))
+    "identity" -> WebData.t(ctx, "creative.identityCardTitle", Loc.pick("هوية", "Identity"))
+    "brand_kit" -> WebData.t(ctx, "creative.welcome.card.app_brand_kit.name", Loc.pick("طقم الهوية", "Brand kit"))
+    "video_ad" -> WebData.t(ctx, "creative.videoCardTitle", Loc.pick("إعلان فيديو", "Video ad"))
+    "for_you" -> Loc.pick("من أجلك", "For You")
+    "doodle" -> Loc.pick("رسمة", "Doodle")
     else -> mode
 }
 fun creativeFormatLabel(ctx: Context, mode: String, fmt: String): String? = when (mode) {

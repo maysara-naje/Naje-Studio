@@ -40,17 +40,17 @@ object FirstRunTips {
 
     val tips: List<Tip> get() = listOf(
         Tip("longpress",
-            if (Lang.en) "Long-press a chat" else "اضغط مطوّل على محادثة",
-            if (Lang.en) "Pin, rename, move to a project, archive or delete it." else "ثبّتها، غيّر اسمها، انقلها لمشروع، أرشفها أو احذفها.", Icons.Outlined.TouchApp),
+            Loc.pick("اضغط مطوّل على محادثة", "Long-press a chat"),
+            Loc.pick("ثبّتها، غيّر اسمها، انقلها لمشروع، أرشفها أو احذفها.", "Pin, rename, move to a project, archive or delete it."), Icons.Outlined.TouchApp),
         Tip("swipe",
-            if (Lang.en) "Swipe to reply" else "اسحب على الرسالة للرد",
-            if (Lang.en) "Swipe a message sideways to quote it in your reply." else "اسحب الرسالة على الجنب وبتقتبسها بردّك.", Icons.Outlined.Swipe),
+            Loc.pick("اسحب على الرسالة للرد", "Swipe to reply"),
+            Loc.pick("اسحب الرسالة على الجنب وبتقتبسها بردّك.", "Swipe a message sideways to quote it in your reply."), Icons.Outlined.Swipe),
         Tip("plus",
-            if (Lang.en) "Start from +" else "ابدأ من +",
-            if (Lang.en) "The + sheet opens every studio and chat type in one place." else "زر + بيفتح كل الاستوديوهات وأنواع الدردشة بمكان واحد.", Icons.Outlined.AddCircleOutline),
+            Loc.pick("ابدأ من +", "Start from +"),
+            Loc.pick("زر + بيفتح كل الاستوديوهات وأنواع الدردشة بمكان واحد.", "The + sheet opens every studio and chat type in one place."), Icons.Outlined.AddCircleOutline),
         Tip("voice",
-            if (Lang.en) "Talk instead of typing" else "احكي بدل ما تكتب",
-            if (Lang.en) "Tap the mic in the composer to dictate; the words land in the box first." else "اضغط المايك جنب صندوق الكتابة، والكلام بينزل بالنص قبل الإرسال.", Icons.Outlined.Mic),
+            Loc.pick("احكي بدل ما تكتب", "Talk instead of typing"),
+            Loc.pick("اضغط المايك جنب صندوق الكتابة، والكلام بينزل بالنص قبل الإرسال.", "Tap the mic in the composer to dictate; the words land in the box first."), Icons.Outlined.Mic),
     )
 
     fun seen(ctx: Context, key: String) = p(ctx).getBoolean(key(key), false)
@@ -78,7 +78,7 @@ object FirstRunTips {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(tip.icon, null, Modifier.size(22.dp), tint = Ink)
                     Text(
-                        if (Lang.en) "A quick tip" else "نصيحة سريعة",
+                        Loc.pick("نصيحة سريعة", "A quick tip"),
                         Modifier.padding(start = 8.dp), color = Muted, fontSize = 12.sp,
                     )
                 }
@@ -86,13 +86,13 @@ object FirstRunTips {
                 Text(tip.body, color = Muted, fontSize = 13.sp, lineHeight = 19.sp)
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
                     Text(
-                        if (Lang.en) "Skip all" else "تخطّي الكل",
+                        Loc.pick("تخطّي الكل", "Skip all"),
                         Modifier.clip(RoundedCornerShape(10.dp)).clickable { tips.forEach { markSeen(ctx, it.key) }; current = null }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium,
                     )
                     Text(
-                        if (Lang.en) "Got it" else "تمام",
+                        Loc.pick("تمام", "Got it"),
                         Modifier.padding(start = 6.dp).clip(RoundedCornerShape(10.dp)).background(Ink)
                             .clickable { markSeen(ctx, tip.key); next() }
                             .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -108,11 +108,11 @@ object FirstRunTips {
 @Composable fun FirstRunTipsSettingsRow() {
     val ctx = LocalContext.current
     SetRow(
-        if (Lang.en) "Replay the tips" else "أعد عرض النصائح",
+        Loc.pick("أعد عرض النصائح", "Replay the tips"),
         Icons.Outlined.Lightbulb,
-        if (Lang.en) "The four first-run coach marks" else "تلميحات البداية الأربع",
+        Loc.pick("تلميحات البداية الأربع", "The four first-run coach marks"),
     ) {
         FirstRunTips.reset(ctx)
-        android.widget.Toast.makeText(ctx, if (Lang.en) "Tips will show again." else "النصائح رح تظهر مرة ثانية.", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(ctx, Loc.pick("النصائح رح تظهر مرة ثانية.", "Tips will show again."), android.widget.Toast.LENGTH_SHORT).show()
     }
 }

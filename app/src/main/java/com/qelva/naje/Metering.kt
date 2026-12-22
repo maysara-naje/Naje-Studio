@@ -247,13 +247,13 @@ object UsageStore {
             f.contains("storage") -> "تخزين" to "Storage"
             else -> (serverAr ?: "أخرى") to "Other"
         }
-        return if (Lang.en) en else ar
+        return Loc.pick(ar, en)
     }
 
     fun tierLabel(t: String?): String? = when (t?.lowercase(java.util.Locale.ROOT)) {
-        "lite" -> if (Lang.en) "Light" else "خفيف"
-        "core" -> if (Lang.en) "Standard" else "أساسي"
-        "pro" -> if (Lang.en) "Advanced" else "متقدّم"
+        "lite" -> Loc.pick("خفيف", "Light")
+        "core" -> Loc.pick("أساسي", "Standard")
+        "pro" -> Loc.pick("متقدّم", "Advanced")
         else -> null
     }
 }
@@ -262,14 +262,14 @@ object UsageStore {
 fun resetPhrase(ms: Long, now: Long = System.currentTimeMillis()): String? {
     if (ms <= 0) return null
     val left = ms - now
-    if (left <= 0) return if (Lang.en) "resets soon" else "بتتجدد قريباً"
+    if (left <= 0) return Loc.pick("بتتجدد قريباً", "resets soon")
     val h = (left / 3_600_000L).toInt()
     return when {
-        h < 1 -> if (Lang.en) "resets in under an hour" else "بتتجدد بأقل من ساعة"
-        h == 1 -> if (Lang.en) "resets in 1 h" else "بتتجدد بعد ساعة"
-        h == 2 -> if (Lang.en) "resets in 2 h" else "بتتجدد بعد ساعتين"
-        h < 11 -> if (Lang.en) "resets in $h h" else "بتتجدد بعد $h ساعات"
-        h < 24 -> if (Lang.en) "resets in $h h" else "بتتجدد بعد $h ساعة"
-        else -> if (Lang.en) "resets on ${walletDate(ms)}" else "بتتجدد ${walletDate(ms)}"
+        h < 1 -> Loc.pick("بتتجدد بأقل من ساعة", "resets in under an hour")
+        h == 1 -> Loc.pick("بتتجدد بعد ساعة", "resets in 1 h")
+        h == 2 -> Loc.pick("بتتجدد بعد ساعتين", "resets in 2 h")
+        h < 11 -> Loc.pick("بتتجدد بعد $h ساعات", "resets in $h h")
+        h < 24 -> Loc.pick("بتتجدد بعد $h ساعة", "resets in $h h")
+        else -> Loc.pick("بتتجدد ${walletDate(ms)}", "resets on ${walletDate(ms)}")
     }
 }

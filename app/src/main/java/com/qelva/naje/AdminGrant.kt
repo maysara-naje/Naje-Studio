@@ -64,7 +64,7 @@ internal class AdminGrantIdempotency {
 private fun adminPacks(): List<Pair<String, List<AdminPackOpt>>> {
     val plans = (PACKAGES + SPECIALIST_PACKAGES).map { p -> AdminPackOpt("plan_${p.id}", "${p.name} · شهر · ${p.points} نقطة", "${p.name} · 1 month · ${p.points} pts") }
     val tops = TOPUPS.map { t -> AdminPackOpt("topup_${t.usd}", "${t.points} نقطة", "${t.points} points") }
-    return listOf((if (Lang.en) "Monthly plans" else "الباقات الشهرية") to plans, (if (Lang.en) "Points top-up" else "شحن نقاط") to tops)
+    return listOf((Loc.pick("الباقات الشهرية", "Monthly plans")) to plans, (Loc.pick("شحن نقاط", "Points top-up")) to tops)
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -77,16 +77,16 @@ private fun adminPacks(): List<Pair<String, List<AdminPackOpt>>> {
     var msg by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var confirm by remember { mutableStateOf(false) }
     val grantSync = remember { AdminGrantIdempotency() }
-    val groups = remember(Lang.en) { adminPacks() }
-    val packLabel = groups.flatMap { it.second }.firstOrNull { it.id == pack }?.let { if (Lang.en) it.en else it.ar } ?: pack
-    fun lookup() { val e = email.trim(); if (busy || !e.contains('@')) { if (!e.contains('@')) msg = false to (if (Lang.en) "Enter a valid email." else "اكتب إيميل صحيح."); return }
+    val groups = remember(Lang.code) { adminPacks() }
+    val packLabel = groups.flatMap { it.second }.firstOrNull { it.id == pack }?.let { Loc.pick(it.ar, it.en) } ?: pack
+    fun lookup() { val e = email.trim(); if (busy || !e.contains('@')) { if (!e.contains('@')) msg = false to (Loc.pick("اكتب إيميل صحيح.", "Enter a valid email.")); return }
         busy = true; msg = null; found = null; grantSync.onNewIntent()
         scope.launch { runCatching { JSONObject(Backend.get("/api/admin/grant-package/lookup?email=" + java.net.URLEncoder.encode(e, "UTF-8"))) }
             .onSuccess { found = it }.onFailure { msg = false to (it.message ?: "") }; busy = false } }
     fun grant() { val u = found?.optJSONObject("user") ?: return; if (busy) return
         val opKey = "${u.optString("email")}|$pack"
         if (grantSync.isGranted(opKey)) {
-            msg = true to (if (Lang.en) "Already charged for this user and pack." else "انشحن مسبقاً لهذا المستخدم وهذه الباقة.")
+            msg = true to (Loc.pick("انشحن مسبقاً لهذا المستخدم وهذه الباقة.", "Already charged for this user and pack."))
             return
         }
         val req = grantSync.requestIdFor(opKey)
@@ -94,37 +94,37 @@ private fun adminPacks(): List<Pair<String, List<AdminPackOpt>>> {
         scope.launch { runCatching { Backend.call("/api/admin/grant-package", JSONObject().put("email", u.optString("email")).put("packId", pack).put("requestId", req)) }
             .onSuccess { j -> found = JSONObject().put("user", j.optJSONObject("user") ?: u).put("wallet", j.optJSONObject("wallet") ?: JSONObject())
                 grantSync.markSuccess(opKey)
-                msg = true to (if (Lang.en) "Done: $packLabel for ${u.optString("email")}" else "انشحن «$packLabel» لـ ${u.optString("email")}") }
+                msg = true to (Loc.pick("انشحن «$packLabel» لـ ${u.optString("email")}", "Done: $packLabel for ${u.optString("email")}")) }
             .onFailure { msg = false to (it.message ?: "") }; busy = false } }
 
     ModalBottomSheet(dismiss, containerColor = Bar) { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp).imePadding()) {
-        Text(if (Lang.en) "Charge a plan to a user" else "شحن باقة لمستخدم", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-        Text(if (Lang.en) "Use the email shown in their Naje account." else "بالإيميل اللي ظاهر بحسابه بالتطبيق.", color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+        Text(Loc.pick("شحن باقة لمستخدم", "Charge a plan to a user"), color = Ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(Loc.pick("بالإيميل اللي ظاهر بحسابه بالتطبيق.", "Use the email shown in their Naje account."), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
         Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) {
                 OutlinedTextField(email, { email = it; found = null; msg = null; grantSync.onNewIntent() }, Modifier.weight(1f), singleLine = true, placeholder = { Text("user@gmail.com") }, shape = RoundedCornerShape(14.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Search),
                     keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { lookup() })) }
             Spacer(Modifier.width(8.dp))
-            WPill(if (Lang.en) "Find" else "بحث", primary = false, Modifier.width(72.dp).height(48.dp)) { lookup() }
+            WPill(Loc.pick("بحث", "Find"), primary = false, Modifier.width(72.dp).height(48.dp)) { lookup() }
         }
         found?.let { f -> val u = f.optJSONObject("user") ?: JSONObject(); val w = f.optJSONObject("wallet") ?: JSONObject()
             val subs = w.optJSONArray("subscriptions"); val plan = (0 until (subs?.length() ?: 0)).mapNotNull { subs!!.optJSONObject(it) }.filter { it.optBoolean("active") }
-                .mapNotNull { s -> (PACKAGES + SPECIALIST_PACKAGES).firstOrNull { it.id == s.optString("plan") }?.name }.joinToString("، ").ifBlank { if (Lang.en) "No plan" else "بدون باقة" }
+                .mapNotNull { s -> (PACKAGES + SPECIALIST_PACKAGES).firstOrNull { it.id == s.optString("plan") }?.name }.joinToString("، ").ifBlank { Loc.pick("بدون باقة", "No plan") }
             Column(Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(W.zinc100).padding(12.dp)) {
                 Text(u.optString("name").ifBlank { u.optString("email").substringBefore('@') }, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                 Text(u.optString("email"), color = W.muted, fontSize = 12.sp)
-                Text((if (Lang.en) "Balance " else "الرصيد ") + Insufficient.fmtPts(w.optDouble("balance", 0.0)) + " · " + plan, color = W.zinc700, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
+                Text((Loc.pick("الرصيد ", "Balance ")) + Insufficient.fmtPts(w.optDouble("balance", 0.0)) + " · " + plan, color = W.zinc700, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
             groups.forEach { (title, opts) ->
                 Text(title, color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 14.dp, bottom = 6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     opts.forEach { o -> val on = o.id == pack
-                        Text(if (Lang.en) o.en else o.ar, Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) W.ink else W.canvas).border(1.dp, if (on) W.ink else W.line, RoundedCornerShape(12.dp))
+                        Text(Loc.pick(o.ar, o.en), Modifier.clip(RoundedCornerShape(12.dp)).background(if (on) W.ink else W.canvas).border(1.dp, if (on) W.ink else W.line, RoundedCornerShape(12.dp))
                             .clickable { pack = o.id; grantSync.onNewIntent() }.padding(horizontal = 12.dp, vertical = 9.dp), color = if (on) W.inverse else W.ink, fontSize = 12.sp, fontWeight = if (on) FontWeight.SemiBold else null) } } }
             val justGranted = grantSync.isGranted("${u.optString("email")}|$pack")
             WPill(
-                if (justGranted) (if (Lang.en) "Charged ✓" else "انشحن ✓")
-                else if (busy) "…" else (if (Lang.en) "Charge" else "اشحن"),
+                if (justGranted) (Loc.pick("انشحن ✓", "Charged ✓"))
+                else if (busy) "…" else (Loc.pick("اشحن", "Charge")),
                 primary = true,
                 Modifier.fillMaxWidth().padding(top = 16.dp).height(44.dp)
                     .alpha(if (justGranted) 0.55f else 1f),
@@ -134,8 +134,8 @@ private fun adminPacks(): List<Pair<String, List<AdminPackOpt>>> {
         if (busy && found == null) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 12.dp), color = Ink)
     } }
     if (confirm) AlertDialog({ confirm = false },
-        title = { Text(if (Lang.en) "Charge this?" else "تأكيد الشحن") },
-        text = { Text(if (Lang.en) "$packLabel → ${found?.optJSONObject("user")?.optString("email")}" else "«$packLabel» لـ ${found?.optJSONObject("user")?.optString("email")}") },
-        confirmButton = { TextButton({ confirm = false; grant() }) { Text(if (Lang.en) "Charge" else "اشحن", color = Ink) } },
-        dismissButton = { TextButton({ confirm = false }) { Text(if (Lang.en) "Cancel" else "إلغاء", color = Ink) } })
+        title = { Text(Loc.pick("تأكيد الشحن", "Charge this?")) },
+        text = { Text(Loc.pick("«$packLabel» لـ ${found?.optJSONObject("user")?.optString("email")}", "$packLabel → ${found?.optJSONObject("user")?.optString("email")}")) },
+        confirmButton = { TextButton({ confirm = false; grant() }) { Text(Loc.pick("اشحن", "Charge"), color = Ink) } },
+        dismissButton = { TextButton({ confirm = false }) { Text(Loc.pick("إلغاء", "Cancel"), color = Ink) } })
 }

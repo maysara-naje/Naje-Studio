@@ -22,17 +22,18 @@ class NajeWorkService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        L10n.adopt(this)
         val nm = getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "شغل ناجي بالخلفية", NotificationManager.IMPORTANCE_LOW).apply {
+                NotificationChannel(CHANNEL_ID, Loc.pick("شغل ناجي بالخلفية", "Naje background work"), NotificationManager.IMPORTANCE_LOW).apply {
                     setShowBadge(false)
                 }
             )
         }
 
         val text = intent?.getStringExtra("text")?.takeIf { it.isNotBlank() }
-            ?: "رح نكمّل الشغل حتى لو طلعت من التطبيق"
+            ?: Loc.pick("رح نكمّل الشغل حتى لو طلعت من التطبيق", "We will keep working even if you leave the app")
         val openIntent = Intent(this, MainActivity::class.java).apply {
             action = Intent.ACTION_MAIN
             addCategory(Intent.CATEGORY_LAUNCHER)
@@ -47,7 +48,7 @@ class NajeWorkService : Service() {
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_naje)
-            .setContentTitle("ناجي عم يشتغل بالخلفية")
+            .setContentTitle(Loc.pick("ناجي عم يشتغل بالخلفية", "Naje is working in the background"))
             .setContentText(text)
             .setOngoing(true)
             .setSilent(true)

@@ -157,7 +157,7 @@ fun NajeImageStudioDialog(
 ) {
     if (!isOpen) return
 
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
     val calm = reducedMotion()
     var activeTab by remember(isOpen, initialTab) { mutableStateOf(initialTab) }
@@ -183,7 +183,7 @@ fun NajeImageStudioDialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides if (en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+        CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val wide = maxWidth >= 600.dp
                 // G4-062: Clean Overlay without fog/blur (bg-black/50)
@@ -263,7 +263,7 @@ fun NajeImageStudioDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Text(
-                                        if (en) "Image Studio Options" else "خيارات استوديو الصورة",
+                                        Loc.pick("خيارات استوديو الصورة", "Image Studio Options"),
                                         color = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B),
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Black,
@@ -285,8 +285,7 @@ fun NajeImageStudioDialog(
                                     )
                                 }
                                 Text(
-                                    if (en) "3 studio options: Aspect Ratios, Reference Image, and 50 Styles"
-                                    else "الخيارات الثلاثة: الأبعاد، صورة مرجعية، والأنماط الـ 50",
+                                    Loc.pick("الخيارات الثلاثة: الأبعاد، صورة مرجعية، والأنماط الـ 50", "3 studio options: Aspect Ratios, Reference Image, and 50 Styles"),
                                     color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
@@ -300,7 +299,7 @@ fun NajeImageStudioDialog(
                                 .size(32.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable(onClick = onClose)
-                                .semantics { role = Role.Button; contentDescription = if (en) "Close" else "إغلاق" },
+                                .semantics { role = Role.Button; contentDescription = Loc.pick("إغلاق", "Close") },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(LuX, null, Modifier.size(18.dp), tint = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A))
@@ -385,19 +384,19 @@ fun NajeImageStudioDialog(
                         StudioTabBtn(
                             tab = ImageStudioTab.Aspect,
                             icon = LuCropPolish,
-                            label = if (en) "Aspect Ratio" else "الأبعاد والنسب",
+                            label = Loc.pick("الأبعاد والنسب", "Aspect Ratio"),
                             suffix = "($aspectRatio)",
                         )
                         StudioTabBtn(
                             tab = ImageStudioTab.Reference,
                             icon = LuUploadCloudPolish,
-                            label = if (en) "Reference Image" else "صورة مرجعية",
+                            label = Loc.pick("صورة مرجعية", "Reference Image"),
                             showDot = files.isNotEmpty(),
                         )
                         StudioTabBtn(
                             tab = ImageStudioTab.Styles,
                             icon = LuSparkles,
-                            label = if (en) "50 Styles" else "الأنماط الـ 50",
+                            label = Loc.pick("الأنماط الـ 50", "50 Styles"),
                             showDot = selectedTemplate != null,
                         )
                     }
@@ -450,14 +449,13 @@ fun NajeImageStudioDialog(
                                         )
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                             Text(
-                                                if (en) "Image Reference Guidance" else "استخدام صورة مرجعية (Image-to-Image)",
+                                                Loc.pick("استخدام صورة مرجعية (Image-to-Image)", "Image Reference Guidance"),
                                                 color = if (dark) Color.White else Color(0xFF111827),
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Bold,
                                             )
                                             Text(
-                                                if (en) "Upload an image reference for the AI to follow lighting, style, composition, or subject cues."
-                                                else "ارفع صورة من جهازك ليسترشد فيها ناجي بتكوين الإضاءة، والأسلوب البصري، والتركيب الهندسي.",
+                                                Loc.pick("ارفع صورة من جهازك ليسترشد فيها ناجي بتكوين الإضاءة، والأسلوب البصري، والتركيب الهندسي.", "Upload an image reference for the AI to follow lighting, style, composition, or subject cues."),
                                                 color = if (dark) Color(0xFF9CA3AF) else Color(0xFF4B5563),
                                                 fontSize = 12.sp,
                                                 lineHeight = 18.sp,
@@ -468,7 +466,7 @@ fun NajeImageStudioDialog(
                                     if (files.isNotEmpty()) {
                                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                             Text(
-                                                if (en) "Uploaded Reference Images:" else "الصور المرجعية المرفوعة:",
+                                                Loc.pick("الصور المرجعية المرفوعة:", "Uploaded Reference Images:"),
                                                 color = if (dark) Color(0xFFD1D5DB) else Color(0xFF374151),
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Bold,
@@ -529,7 +527,7 @@ fun NajeImageStudioDialog(
                                                                         contentAlignment = Alignment.Center,
                                                                     ) {
                                                                         Text(
-                                                                            if (en) "Upload failed" else "فشل الرفع",
+                                                                            Loc.pick("فشل الرفع", "Upload failed"),
                                                                             color = Color.White,
                                                                             fontSize = 11.sp,
                                                                             fontWeight = FontWeight.Bold,
@@ -545,7 +543,7 @@ fun NajeImageStudioDialog(
                                                                         .clip(RoundedCornerShape(8.dp))
                                                                         .background(if (dark) Color.White else Color(0xFF09090B))
                                                                         .clickable { onRemoveFile(idx) }
-                                                                        .semantics { role = Role.Button; contentDescription = if (en) "Delete" else "حذف" },
+                                                                        .semantics { role = Role.Button; contentDescription = Loc.pick("حذف", "Delete") },
                                                                     contentAlignment = Alignment.Center,
                                                                 ) {
                                                                     Icon(
@@ -618,14 +616,14 @@ fun NajeImageStudioDialog(
                                             )
                                         }
                                         Text(
-                                            if (en) "Tap to upload reference image" else "اضغط لرفع صورة مرجعية من جهازك",
+                                            Loc.pick("اضغط لرفع صورة مرجعية من جهازك", "Tap to upload reference image"),
                                             color = if (dark) Color.White else Color(0xFF111827),
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold,
                                             textAlign = TextAlign.Center,
                                         )
                                         Text(
-                                            if (en) "PNG, JPG, WEBP (up to 20 MB)" else "PNG, JPG, WEBP (حتى 20 ميغابايت)",
+                                            Loc.pick("PNG, JPG, WEBP (حتى 20 ميغابايت)", "PNG, JPG, WEBP (up to 20 MB)"),
                                             color = Color(0xFF9CA3AF),
                                             fontSize = 11.sp,
                                             textAlign = TextAlign.Center,
@@ -643,7 +641,7 @@ fun NajeImageStudioDialog(
                                     PolishStudioSearchBar(
                                         query = styleSearch,
                                         onQueryChange = { styleSearch = it },
-                                        placeholder = if (en) "Search 50 visual styles..." else "ابحث بين الأنماط الـ 50 (واقعي، سينمائي، أنمي، زيتي...)",
+                                        placeholder = Loc.pick("ابحث بين الأنماط الـ 50 (واقعي، سينمائي، أنمي، زيتي...)", "Search 50 visual styles..."),
                                     )
 
                                     if (selectedTemplate != null) {
@@ -664,7 +662,7 @@ fun NajeImageStudioDialog(
                                             ) {
                                                 Icon(LuCheckCircle2, null, Modifier.size(16.dp), tint = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B))
                                                 Text(
-                                                    if (en) "Active Style:" else "النمط المختار:",
+                                                    Loc.pick("النمط المختار:", "Active Style:"),
                                                     color = if (dark) Color.White else Color(0xFF111827),
                                                     fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
@@ -679,7 +677,7 @@ fun NajeImageStudioDialog(
                                                 )
                                             }
                                             Text(
-                                                if (en) "Clear" else "إلغاء التحديد",
+                                                Loc.pick("إلغاء التحديد", "Clear"),
                                                 color = if (dark) Color(0xFFD4D4D8) else Color(0xFF52525B),
                                                 fontSize = 11.sp,
                                                 fontWeight = FontWeight.Bold,
@@ -694,7 +692,7 @@ fun NajeImageStudioDialog(
                                     // G4-057 / G4-077: Dashed empty search card
                                     if (filteredStyles.isEmpty()) {
                                         DashedEmptyStylesCard(
-                                            text = if (en) "No matching styles found" else "ما في أنماط مطابقة لبحثك",
+                                            text = Loc.pick("ما في أنماط مطابقة لبحثك", "No matching styles found"),
                                         )
                                     } else {
                                         LazyVerticalGrid(
@@ -798,13 +796,13 @@ fun NajeImageStudioDialog(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                if (en) "Selected ratio:" else "النسبة المحددة:",
+                                Loc.pick("النسبة المحددة:", "Selected ratio:"),
                                 color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
                             )
                             Text(
-                                "$aspectRatio (${if (en) currentPreset.nameEn else currentPreset.nameAr})",
+                                "$aspectRatio (${Loc.pick(currentPreset.nameAr, currentPreset.nameEn)})",
                                 color = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B),
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -832,7 +830,7 @@ fun NajeImageStudioDialog(
                             val fg = if (dark) Color(0xFF09090B) else Color.White
                             Icon(LuCheck, null, Modifier.size(16.dp), tint = fg)
                             Text(
-                                if (en) "Apply & Done" else "تطبيق وإغلاق",
+                                Loc.pick("تطبيق وإغلاق", "Apply & Done"),
                                 color = fg,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Black,
@@ -861,7 +859,7 @@ fun NajeVideoStudioDialog(
 ) {
     if (!isOpen) return
 
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
     val calm = reducedMotion()
     var searchQuery by remember { mutableStateOf("") }
@@ -885,7 +883,7 @@ fun NajeVideoStudioDialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides if (en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+        CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
             BoxWithConstraints(
                 Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
@@ -960,7 +958,7 @@ fun NajeVideoStudioDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Text(
-                                        if (en) "Cinematic Video Styles & Templates" else "أنماط وتصاميم الفيديو السينمائية",
+                                        Loc.pick("أنماط وتصاميم الفيديو السينمائية", "Cinematic Video Styles & Templates"),
                                         color = if (dark) Color.White else Color(0xFF09090B),
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.Bold,
@@ -969,7 +967,7 @@ fun NajeVideoStudioDialog(
                                         modifier = Modifier.weight(1f, fill = false),
                                     )
                                     Text(
-                                        "${videoTemplates.size} ${if (en) "styles" else "نمط"}",
+                                        "${videoTemplates.size} ${Loc.pick("نمط", "styles")}",
                                         color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
                                         fontSize = 11.sp,
                                         fontFamily = FontFamily.Monospace,
@@ -981,8 +979,7 @@ fun NajeVideoStudioDialog(
                                     )
                                 }
                                 Text(
-                                    if (en) "Pick a style to direct the lighting, pacing, and visual aesthetic"
-                                    else "اختار نمط لتطبّقه مباشرة على كادر الفيديو وتوليده",
+                                    Loc.pick("اختار نمط لتطبّقه مباشرة على كادر الفيديو وتوليده", "Pick a style to direct the lighting, pacing, and visual aesthetic"),
                                     color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
                                     fontSize = 11.sp,
                                     maxLines = 1,
@@ -995,7 +992,7 @@ fun NajeVideoStudioDialog(
                                 .size(34.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .clickable(onClick = onClose)
-                                .semantics { role = Role.Button; contentDescription = if (en) "Close" else "إغلاق" },
+                                .semantics { role = Role.Button; contentDescription = Loc.pick("إغلاق", "Close") },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(LuX, null, Modifier.size(18.dp), tint = Color(0xFFA1A1AA))
@@ -1015,8 +1012,7 @@ fun NajeVideoStudioDialog(
                         PolishStudioSearchBar(
                             query = searchQuery,
                             onQueryChange = { searchQuery = it },
-                            placeholder = if (en) "Search 50 styles (Anime, Cyberpunk, Documentary, Noir...)"
-                            else "ابحث بالأنماط الـ 50 (أنمي، سايبربانك، وثائقي، نوار...)",
+                            placeholder = Loc.pick("ابحث بالأنماط الـ 50 (أنمي، سايبربانك، وثائقي، نوار...)", "Search 50 styles (Anime, Cyberpunk, Documentary, Noir...)"),
                         )
                         if (selectedTemplate != null) {
                             Row(
@@ -1032,7 +1028,7 @@ fun NajeVideoStudioDialog(
                                 val rose = if (dark) Color(0xFFFB7185) else Color(0xFFE11D48)
                                 Icon(LuX, null, Modifier.size(12.dp), tint = rose)
                                 Text(
-                                    if (en) "Deselect Style (${selectedTemplate.name})" else "إلغاء النمط المحدد (${selectedTemplate.name})",
+                                    Loc.pick("إلغاء النمط المحدد (${selectedTemplate.name})", "Deselect Style (${selectedTemplate.name})"),
                                     color = rose,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
@@ -1050,7 +1046,7 @@ fun NajeVideoStudioDialog(
                         if (filteredTemplates.isEmpty()) {
                             // G4-066 / G4-077: Exact dashed empty state card
                             DashedEmptyStylesCard(
-                                text = if (en) "No matching video styles found" else "ما في أنماط مطابقة لبحثك",
+                                text = Loc.pick("ما في أنماط مطابقة لبحثك", "No matching video styles found"),
                             )
                         } else {
                             LazyVerticalGrid(
@@ -1164,7 +1160,7 @@ fun NajeVideoStudioDialog(
                                 val emerald = if (dark) Color(0xFF34D399) else Color(0xFF059669)
                                 Icon(LuCheck, null, Modifier.size(14.dp), tint = emerald)
                                 Text(
-                                    if (en) "Style is pinned and active" else "تم تثبيت النمط المختار",
+                                    Loc.pick("تم تثبيت النمط المختار", "Style is pinned and active"),
                                     color = emerald,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
@@ -1174,7 +1170,7 @@ fun NajeVideoStudioDialog(
                             }
                         } else {
                             Text(
-                                if (en) "Click any style to select it" else "اضغط على أي نمط لتختاره",
+                                Loc.pick("اضغط على أي نمط لتختاره", "Click any style to select it"),
                                 color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
                                 fontSize = 11.sp,
                                 maxLines = 1,
@@ -1193,7 +1189,7 @@ fun NajeVideoStudioDialog(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                if (en) "Done" else "تم",
+                                Loc.pick("تم", "Done"),
                                 color = if (dark) Color(0xFF18181B) else Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,

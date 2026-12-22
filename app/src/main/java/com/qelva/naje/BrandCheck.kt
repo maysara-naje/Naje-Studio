@@ -43,7 +43,7 @@ import org.json.JSONObject
  * fix. Hidden unless `brandCheck` is on; 404 hides it.
  */
 
-private fun bc(ar: String, en: String) = if (Lang.en) en else ar
+private fun bc(ar: String, en: String) = Loc.pick(ar, en)
 
 internal data class BrandBox(val x: Float, val y: Float, val w: Float, val h: Float) {
     /** Server boxes are in SVG pixels; a few fixtures send 0..1. Normalise to the drawn image. */
@@ -79,7 +79,7 @@ internal data class BrandCheckIssue(
 ) {
     val block get() = severity == "block"
     val title get() = if (block) bc("حقّق", "Check") else bc("انتبه", "Note")
-    val message get() = brand(if (Lang.en && messageEn.isNotBlank()) messageEn else messageAr)
+    val message get() = brand(if (!Lang.rtl && messageEn.isNotBlank()) messageEn else messageAr)
 }
 
 internal data class BrandCheckResult(

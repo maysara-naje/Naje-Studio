@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="route_card_build_title">Naje Build</string>
+    <string name="route_card_build_subtitle">Canlı önizleme ve yayınlamayla siteni veya uygulamanı inşa et</string>
+    <string name="route_card_build_action">Naje Build\'i aç</string>
+    <string name="route_card_brand_title">Naje Brand</string>
+    <string name="route_card_brand_subtitle">Logo, marka kimliği ve reklamlar</string>
+    <string name="route_card_brand_action">Naje Brand\'i aç</string>
+    <string name="route_card_imagine_title">Naje Imagine</string>
+    <string name="route_card_imagine_subtitle">Yüksek çözünürlüklü görseller oluştur ve düzenle</string>
+    <string name="route_card_video_title">Naje Video</string>
+    <string name="route_card_video_subtitle">İsteminden videolar oluştur</string>
+    <string name="route_card_voice_title">Naje Voice</string>
+    <string name="route_card_voice_subtitle">Metnini doğal sese dönüştür</string>
+    <string name="route_card_open">Aç</string>
+    <string name="route_params_change">Ayarları değiştir</string>
+    <string name="route_params_regenerate">Bu ayarlarla yeniden oluştur</string>
+    <string name="route_params_cancel">İptal</string>
+    <string name="route_params_a11y_edit">Oluşturma ayarları: %1$s. Değiştirmek için dokun</string>
+    <string name="route_params_a11y_readonly">Oluşturma ayarları: %1$s</string>
+    <string name="route_chip_video">Video</string>
+    <string name="route_chip_voice">Ses</string>
+    <string name="route_chip_two_voices">İki ses</string>
+    <string name="route_chip_sec_unit">sn</string>
+    <string name="route_chip_delivery_default">Doğal</string>
+    <string name="route_chip_delivery_conversational">Sohbet tarzı</string>
+    <string name="route_chip_delivery_warm">Sıcak</string>
+    <string name="route_chip_delivery_professional">Profesyonel</string>
+    <string name="route_chip_delivery_energetic">Enerjik</string>
+    <string name="route_chip_delivery_storytelling">Hikâye anlatımı</string>
+    <string name="route_chip_delivery_news">Haber</string>
+    <string name="route_chip_delivery_calm">Sakin</string>
+    <string name="route_chip_ultra_transparent">Şeffaf</string>
+    <string name="route_chip_ultra_cutout">Kesip çıkar</string>
+    <string name="route_chip_ultra_upscale">Yükselt</string>
+    <string name="route_chip_ultra_layers">Katmanlar</string>
+    <string name="route_chip_ultra_svg">SVG</string>
+</resources>

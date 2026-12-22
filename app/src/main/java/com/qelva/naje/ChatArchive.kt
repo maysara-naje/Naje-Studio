@@ -135,7 +135,7 @@ object ChatArchive {
     var archived = rememberChatArchived(chatId, remoteValue)
     var busy by remember { mutableStateOf(false) }
     if (chatId == null) return
-    val label = if (archived) (if (Lang.en) "Unarchive" else "إلغاء الأرشفة") else (if (Lang.en) "Archive" else "أرشفة")
+    val label = if (archived) (Loc.pick("إلغاء الأرشفة", "Unarchive")) else (Loc.pick("أرشفة", "Archive"))
     ChatMenuExtraRow(if (archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive, label) {
         if (busy) return@ChatMenuExtraRow
         val target = !archived
@@ -152,12 +152,12 @@ object ChatArchive {
                 close()
                 android.widget.Toast.makeText(
                     ctx,
-                    if (target) (if (Lang.en) "Chat archived" else "تمت أرشفة المحادثة")
-                    else (if (Lang.en) "Chat unarchived" else "رجعت المحادثة من الأرشيف"),
+                    if (target) (Loc.pick("تمت أرشفة المحادثة", "Chat archived"))
+                    else (Loc.pick("رجعت المحادثة من الأرشيف", "Chat unarchived")),
                     android.widget.Toast.LENGTH_SHORT,
                 ).show()
             } else {
-                android.widget.Toast.makeText(ctx, if (Lang.en) "Couldn't archive the chat." else "ما زبطت الأرشفة، جرّب كمان مرة.", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(ctx, Loc.pick("ما زبطت الأرشفة، جرّب كمان مرة.", "Couldn't archive the chat."), android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }

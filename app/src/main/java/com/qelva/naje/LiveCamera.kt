@@ -98,9 +98,9 @@ fun LiveCameraTile(
     val shape = RoundedCornerShape(16.dp)
     val isCamera = videoMode == "camera"
     val bottomLabel = if (isCamera) {
-        if (Lang.en) "Live camera" else "الكاميرا المباشرة"
+        Loc.pick("الكاميرا المباشرة", "Live camera")
     } else {
-        if (Lang.en) "Screen share" else "مشاركة الشاشة"
+        Loc.pick("مشاركة الشاشة", "Screen share")
     }
 
     Box(
@@ -119,9 +119,9 @@ fun LiveCameraTile(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
                     text = if (isCamera) {
-                        if (Lang.en) "Camera preview" else "معاينة الكاميرا"
+                        Loc.pick("معاينة الكاميرا", "Camera preview")
                     } else {
-                        if (Lang.en) "Screen share" else "مشاركة الشاشة"
+                        Loc.pick("مشاركة الشاشة", "Screen share")
                     },
                     color = Color.White.copy(alpha = 0.55f),
                     fontSize = 11.sp,
@@ -235,7 +235,7 @@ fun LiveCameraTile(
                                 .clickable(onClick = onClose)
                                 .semantics {
                                     role = Role.Button
-                                    contentDescription = if (Lang.en) "Stop sharing" else "إيقاف المشاركة"
+                                    contentDescription = Loc.pick("إيقاف المشاركة", "Stop sharing")
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -254,7 +254,7 @@ fun LiveCameraTile(
                                 .clickable(onClick = onFlip)
                                 .semantics {
                                     role = Role.Button
-                                    contentDescription = if (Lang.en) "Flip camera" else "تبديل الكاميرا"
+                                    contentDescription = Loc.pick("تبديل الكاميرا", "Flip camera")
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -325,7 +325,7 @@ fun NajeFullScreenCamera(
     val owner = LocalLifecycleOwner.current
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val en = Lang.en
+    val en = !Lang.rtl
 
     var facingFront by remember { mutableStateOf(false) }
     var flashMode by remember { mutableIntStateOf(ImageCapture.FLASH_MODE_OFF) }
@@ -367,7 +367,7 @@ fun NajeFullScreenCamera(
         fut.addListener({
             val provider = runCatching { fut.get() }.getOrNull()
             if (provider == null) {
-                cameraError = if (en) "Couldn't initialize the camera." else "ما قدرنا نشغّل الكاميرا."
+                cameraError = Loc.pick("ما قدرنا نشغّل الكاميرا.", "Couldn't initialize the camera.")
                 return@addListener
             }
             val backAvail = runCatching { provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrDefault(false)
@@ -378,7 +378,7 @@ fun NajeFullScreenCamera(
                 backAvail -> CameraSelector.DEFAULT_BACK_CAMERA
                 frontAvail -> CameraSelector.DEFAULT_FRONT_CAMERA
                 else -> {
-                    cameraError = if (en) "No camera available on this device." else "لا توجد كاميرا متاحة على هذا الجهاز."
+                    cameraError = Loc.pick("لا توجد كاميرا متاحة على هذا الجهاز.", "No camera available on this device.")
                     return@addListener
                 }
             }
@@ -396,7 +396,7 @@ fun NajeFullScreenCamera(
                 hasFlash = !facingFront && cam.cameraInfo.hasFlashUnit()
                 if (!hasFlash) flashMode = ImageCapture.FLASH_MODE_OFF
             }.onFailure {
-                cameraError = if (en) "Couldn't open the camera." else "ما قدرنا نفتح الكاميرا."
+                cameraError = Loc.pick("ما قدرنا نفتح الكاميرا.", "Couldn't open the camera.")
             }
         }, ContextCompat.getMainExecutor(ctx))
     }
@@ -418,7 +418,7 @@ fun NajeFullScreenCamera(
         if (outFile == null) {
             capturing = false
             flashBlink = false
-            Toast.makeText(ctx, if (en) "Couldn't save photo." else "ما قدرنا نحفظ الصورة.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, Loc.pick("ما قدرنا نحفظ الصورة.", "Couldn't save photo."), Toast.LENGTH_SHORT).show()
             return
         }
         val opts = ImageCapture.OutputFileOptions.Builder(outFile).build()
@@ -436,7 +436,7 @@ fun NajeFullScreenCamera(
                         if (uri != null) {
                             onCaptured(uri, outFile.name)
                         } else {
-                            Toast.makeText(ctx, if (en) "Couldn't save photo." else "ما قدرنا نحفظ الصورة.", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(ctx, Loc.pick("ما قدرنا نحفظ الصورة.", "Couldn't save photo."), Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -445,7 +445,7 @@ fun NajeFullScreenCamera(
                     ContextCompat.getMainExecutor(ctx).execute {
                         capturing = false
                         flashBlink = false
-                        Toast.makeText(ctx, if (en) "Capture failed, try again." else "فشل التقاط الصورة، حاول مجدداً.", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, Loc.pick("فشل التقاط الصورة، حاول مجدداً.", "Capture failed, try again."), Toast.LENGTH_SHORT).show()
                     }
                 }
             },
@@ -543,7 +543,7 @@ fun NajeFullScreenCamera(
                                 .clickable(onClick = onDismiss)
                                 .padding(horizontal = 24.dp, vertical = 10.dp),
                         ) {
-                            Text(if (en) "Close" else "إغلاق", color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text(Loc.pick("إغلاق", "Close"), color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -577,7 +577,7 @@ fun NajeFullScreenCamera(
                             .clickable(enabled = !capturing, onClick = onDismiss)
                             .semantics {
                                 role = Role.Button
-                                contentDescription = if (en) "Close camera" else "إغلاق الكاميرا"
+                                contentDescription = Loc.pick("إغلاق الكاميرا", "Close camera")
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -592,9 +592,9 @@ fun NajeFullScreenCamera(
                         else -> Icons.Outlined.FlashOff
                     }
                     val flashDesc = when (flashMode) {
-                        ImageCapture.FLASH_MODE_ON -> if (en) "Flash on" else "الفلاش يعمل"
-                        ImageCapture.FLASH_MODE_AUTO -> if (en) "Flash auto" else "فلاش تلقائي"
-                        else -> if (en) "Flash off" else "الفلاش مغلق"
+                        ImageCapture.FLASH_MODE_ON -> Loc.pick("الفلاش يعمل", "Flash on")
+                        ImageCapture.FLASH_MODE_AUTO -> Loc.pick("فلاش تلقائي", "Flash auto")
+                        else -> Loc.pick("الفلاش مغلق", "Flash off")
                     }
                     Box(
                         modifier = Modifier
@@ -660,7 +660,7 @@ fun NajeFullScreenCamera(
                             }
                             .semantics {
                                 role = Role.Button
-                                contentDescription = if (en) "Open photo gallery" else "فتح معرض الصور"
+                                contentDescription = Loc.pick("فتح معرض الصور", "Open photo gallery")
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -690,7 +690,7 @@ fun NajeFullScreenCamera(
                             .clickable(enabled = !capturing && cameraError == null) { takePhoto() }
                             .semantics {
                                 role = Role.Button
-                                contentDescription = if (en) "Take photo" else "التقاط صورة"
+                                contentDescription = Loc.pick("التقاط صورة", "Take photo")
                             },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -717,7 +717,7 @@ fun NajeFullScreenCamera(
                             }
                             .semantics {
                                 role = Role.Button
-                                contentDescription = if (en) "Flip camera" else "تبديل الكاميرا"
+                                contentDescription = Loc.pick("تبديل الكاميرا", "Flip camera")
                             },
                         contentAlignment = Alignment.Center,
                     ) {

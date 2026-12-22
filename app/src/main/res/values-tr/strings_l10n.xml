@@ -1,0 +1,909 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="s_00059fbf" formatted="false">Gün doğumunda sessiz bir doğa ortamında iç huzur anı.</string>
+    <string name="s_00816895" formatted="false">Heyecan verici paraşütle atlayış</string>
+    <string name="s_00fdc3f0" formatted="false">Kullandığın kadar öde</string>
+    <string name="s_0129ec0b" formatted="false">Naje Prompt</string>
+    <string name="s_013bc80a" formatted="false">" · web sitesinden"</string>
+    <string name="s_01735082" formatted="false">İsteğini kendi sözlerinle anlat. Naje anlar, gerekirse sorar ve ücretli işten önce fiyatı söyler.</string>
+    <string name="s_01cd44aa" formatted="false">Şartlar</string>
+    <string name="s_02091716" formatted="false">Konunun etrafında şenlikli ışıkla sinematik 3B dönüş.</string>
+    <string name="s_020a6427" formatted="false">Naje Ad\'a erişim — profesyonel reklam oluşturma aracı</string>
+    <string name="s_02312c81" formatted="false">Al-Hara Coffee — Nablus\'ta nitelikli kahve kavurucusu</string>
+    <string name="s_0252afbd" formatted="false">Şifremi unuttum</string>
+    <string name="s_02a21ca6" formatted="false">Logo</string>
+    <string name="s_02e23e7e" formatted="false">Dosya ekle</string>
+    <string name="s_02f0051a" formatted="false">Cesaretlendirici ve olumlu — koçluk tarzı</string>
+    <string name="s_043d4a4e" formatted="false">On yıllar boyunca moda</string>
+    <string name="s_0491e90f" formatted="false">Gacrux</string>
+    <string name="s_04a769d7" formatted="false">Bu özellik bir plan gerektirir</string>
+    <string name="s_04df698a" formatted="false">Düğmeleri büyüt (örnek)</string>
+    <string name="s_050b02ce" formatted="false">Rüya gibi yağmur havası</string>
+    <string name="s_05f2c791" formatted="false">Başka bir şey</string>
+    <string name="s_0601dfbc" formatted="false">Bahreyn</string>
+    <string name="s_06418b6e" formatted="false">Klasik bronz heykel</string>
+    <string name="s_0663b269" formatted="false">Model</string>
+    <string name="s_0701db8b" formatted="false">Sakin ve dinlendirici — düşünme ve gözden geçirme</string>
+    <string name="s_077b1911" formatted="false">Sakin tasarımlı bir parfüm mağazası için açılış sayfası</string>
+    <string name="s_08183ea4" formatted="false">Pencere ışığıyla sıcak gri fonda kahve kutusunun ürün fotoğrafı</string>
+    <string name="s_0832ea7b" formatted="false">Sinematik ışık ve yumuşak fonla yüksek çözünürlüklü profil portresi.</string>
+    <string name="s_0869f7a3" formatted="false">Hesap</string>
+    <string name="s_08ae33b7" formatted="false">Logo hareketi</string>
+    <string name="s_09ab4889" formatted="false">Model seç</string>
+    <string name="s_09cff955" formatted="false">Metin</string>
+    <string name="s_09dff67b" formatted="false">Önce e-postanı gir</string>
+    <string name="s_0a51d9d6">Sohbet yüklenemedi: %1$s</string>
+    <string name="s_0abee586" formatted="false">Kullanım şartları</string>
+    <string name="s_0ae1a3bd" formatted="false">Lüks mücevher fotoğrafçılığı</string>
+    <string name="s_0aeb9a08" formatted="false">Kartvizit</string>
+    <string name="s_0b1afb6f">Oluşturuluyor… %1$s</string>
+    <string name="s_0b403745" formatted="false">Doğal kil dokusu ve sıcak el yapımı renge sahip modellenmiş karakter.</string>
+    <string name="s_0b4f244b" formatted="false">Solmuş sıcak renk ve anlık anı hissi veren klasik beyaz çerçeve.</string>
+    <string name="s_0bdf2a9d" formatted="false">Hesap oluştur</string>
+    <string name="s_0c578929" formatted="false">Şeffaf sulu boya ve sessiz sanatsal dokunuşla zarif çiçek düzenlemesi.</string>
+    <string name="s_0d144282" formatted="false">Duygusal marka hikâyesi</string>
+    <string name="s_0d15d5d9" formatted="false">Örnek: [0-3 sn] cızırdayan et… [3-10 sn] \"Al-Hara Shawarma, unutamayacağın bir tat\" [10-15 sn] adres ve sipariş numarası. Ton: sıcak ve hızlı.</string>
+    <string name="s_0db45cbe" formatted="false">Marka adı ve iş</string>
+    <string name="s_0e33990b" formatted="false">Zengin malzemeler ve profesyonel stüdyo ışığıyla rafine ürün kutusu.</string>
+    <string name="s_0e9cf8f1" formatted="false">Eski arcade oyunları gibi klasik retro piksel grafikleri.</string>
+    <string name="s_0eb41b06" formatted="false">Kısa reklam</string>
+    <string name="s_0ec140e0" formatted="false">Profesyonel kurumsal infografik</string>
+    <string name="s_0edd4a74" formatted="false">Kişiselleştirme sorunu</string>
+    <string name="s_0f251187" formatted="false">Gerekirse yalnızca bir iki soru sorarım, sonra her modele hazır bir istem veririm.</string>
+    <string name="s_0f581dc4" formatted="false">Yüksek işçilik</string>
+    <string name="s_0f953e57" formatted="false">Bu cihazda Google hesabı yok</string>
+    <string name="s_0f96473c" formatted="false">Örnek: bu sohbette oluşturulan görseller burada sürümler olarak görünür.</string>
+    <string name="s_11e28ec4" formatted="false">Düşen sonbahar yaprakları arasında ahşap bankta sessiz bir dinlenme.</string>
+    <string name="s_11e83767" formatted="false">Geri</string>
+    <string name="s_128f1e31" formatted="false">Enerjik spor çekimi</string>
+    <string name="s_12a94f0a" formatted="false">Resmî mektuplar ve yazışmalar</string>
+    <string name="s_12e5f2f8" formatted="false">Stillerde ara…</string>
+    <string name="s_130e92eb" formatted="false">Yapmak istediğin her şey için altyapı</string>
+    <string name="s_135949db" formatted="false">Proje sunumu</string>
+    <string name="s_145f4bf0" formatted="false">Kodu kopyala</string>
+    <string name="s_14a1f161" formatted="false">Kaç kullanıcı bekliyorsun?</string>
+    <string name="s_14c4cb02" formatted="false">Geri yükle</string>
+    <string name="s_157d7087" formatted="false">Dengeli</string>
+    <string name="s_15db0a8c" formatted="false">Düşünüyor…</string>
+    <string name="s_15ffe170" formatted="false">Düzinelerce tasarım veya video klibi için harika</string>
+    <string name="s_17c64383" formatted="false">Henüz burada bir şey yok</string>
+    <string name="s_17d305df" formatted="false">Hikâye</string>
+    <string name="s_18bc14c1" formatted="false">Koruma alanı bekçisi ve hayvanlar</string>
+    <string name="s_18c08bae" formatted="false">Oluşturuluyor…</string>
+    <string name="s_18c26bc7" formatted="false">Reklam seslendirmesi</string>
+    <string name="s_19642046" formatted="false">Naje düşünüyor…</string>
+    <string name="s_196bb962" formatted="false">Siyah kurşun çizgileri ve parlayan arka ışığıyla renkli cam parçaları.</string>
+    <string name="s_19a9c9e8" formatted="false">Gizemli ve sıcak — sinematik ton</string>
+    <string name="s_19b8ea4c" formatted="false">Kimlik</string>
+    <string name="s_1a9ba119" formatted="false">Örnek: küçük bir uygulama için Firebase ile başlamak daha hızlıdır ve Auth hazır gelir; SQL ve veriler üzerinde daha fazla kontrol istiyorsan Supabase daha iyidir.</string>
+    <string name="s_1aa3d956" formatted="false">Sunum dosyası</string>
+    <string name="s_1afda052" formatted="false">Kare</string>
+    <string name="s_1b8c0ae3" formatted="false">Temiz çizgiler ve zarif negatif alanla her markaya uygun sade logo.</string>
+    <string name="s_1b92aa9e" formatted="false">Resmî talep sayfasını açar</string>
+    <string name="s_1bc2cff2" formatted="false">Schedar</string>
+    <string name="s_1c639f6d" formatted="false">Seçimi temizle</string>
+    <string name="s_1c843681" formatted="false">Yaratıcı / ilginç</string>
+    <string name="s_1caf4c10" formatted="false">Ses</string>
+    <string name="s_1cdc4165" formatted="false">Alnilam</string>
+    <string name="s_1d339e65" formatted="false">Sosyal medya tasarımları, kartlar ve kapaklar.</string>
+    <string name="s_1d3d4e69" formatted="false">Nablus\'ta bir kafe açılışı için poster tasarla</string>
+    <string name="s_1d8319fa" formatted="false">Fenrir</string>
+    <string name="s_1da23d5a" formatted="false">Günlük UGC</string>
+    <string name="s_1daa3721" formatted="false">Vindemiatrix</string>
+    <string name="s_1e30465f" formatted="false">Tamam, başla</string>
+    <string name="s_1e679e30" formatted="false">Dosya</string>
+    <string name="s_1e6d2e6b" formatted="false">Oluşturma başlamadı</string>
+    <string name="s_1eb51895" formatted="false">Dosya ekle</string>
+    <string name="s_1ef978b1" formatted="false">Varsayımlarınla devam et</string>
+    <string name="s_1f2e96d8" formatted="false">Klasik Bizans mozaiği</string>
+    <string name="s_1f41be38" formatted="false">Kod</string>
+    <string name="s_1f530264" formatted="false">Büyüleyici ışık kırılması ve ışıltılı renge sahip berrak kristal form.</string>
+    <string name="s_1f600209" formatted="false">Ayarlar</string>
+    <string name="s_1f6d4893" formatted="false">Yazılım mühendisi, 4 yıl React ve Node deneyimi</string>
+    <string name="s_2042a341" formatted="false">Teknik derinlik</string>
+    <string name="s_2088d925" formatted="false">Onaylandı</string>
+    <string name="s_2091469e" formatted="false">Su altı rüyası</string>
+    <string name="s_20b3dde3" formatted="false">Dünya doğa kanalları kalitesinde, gerçekçi ışıkla görkemli doğa çekimleri.</string>
+    <string name="s_212cfb3a" formatted="false">Ses</string>
+    <string name="s_219c301d" formatted="false">Seslendirme</string>
+    <string name="s_21a4c409" formatted="false">Henüz sürüm yok.</string>
+    <string name="s_21bced7c" formatted="false">Oluşturduğun projeler burada görünür</string>
+    <string name="s_21e2a664" formatted="false">Dengeli haber sunumu — TV spikeri</string>
+    <string name="s_22592970" formatted="false">Ramazan kampanyası (örnek)</string>
+    <string name="s_2264c219" formatted="false">Görseller, video, ses, kimlik, özgeçmişler ve tüm görevleri tamamlayan bir aracı. Hepsi yan menüde.</string>
+    <string name="s_22d88250" formatted="false">Görsel</string>
+    <string name="s_23294fcc" formatted="false">Hicivli meme dünyası</string>
+    <string name="s_2337ba1e" formatted="false">Satış dosyasını analiz et ve grafik içeren bir PDF raporu ver</string>
+    <string name="s_23a1ae07" formatted="false">El yapımı ahşap oyma</string>
+    <string name="s_23f558b4" formatted="false">The Innovator paketindeki tüm özellikler</string>
+    <string name="s_241263e9" formatted="false">Sade fon ve yumuşak ışıklandırma</string>
+    <string name="s_2436aacc" formatted="false">E-posta</string>
+    <string name="s_2463f374" formatted="false">" · erkek"</string>
+    <string name="s_24a50703" formatted="false">Büyülü çiçekçi</string>
+    <string name="s_25389a38" formatted="false">Düzenleme kaydedildi</string>
+    <string name="s_2553d21d" formatted="false">Özgeçmiş</string>
+    <string name="s_25b35b15" formatted="false">Aoede</string>
+    <string name="s_261facdd" formatted="false">Gerçekçi gölgelerle renkli el yapımı kâğıt katmanları.</string>
+    <string name="s_265b6958" formatted="false">Her görev başlamadan önce kredi fiyatını gösterir ve onayın olmadan hiçbir ücret alınmaz.</string>
+    <string name="s_269168cf" formatted="false">Giriş yap</string>
+    <string name="s_26ae169c" formatted="false">Neyin reklamını yapıyorsun?</string>
+    <string name="s_27fa7a60" formatted="false">Bildirimler</string>
+    <string name="s_28087ab2" formatted="false">Karmaşık klasik desen oluşturan küçük renkli mozaik parçaları.</string>
+    <string name="s_285f4e03" formatted="false">Uzman</string>
+    <string name="s_28622d65" formatted="false">BAE</string>
+    <string name="s_2866c84a" formatted="false">Deneyiminden özgeçmişini yazar ve temiz bir PDF çıkarır.</string>
+    <string name="s_288b042f" formatted="false">Q3 satış raporu (örnek)</string>
+    <string name="s_2896113a" formatted="false">Monstera yaprakları ve tırmanan yeşillikler arasında sessiz tropik hava.</string>
+    <string name="s_289bb21b" formatted="false">Mimari plan</string>
+    <string name="s_28e4e4ac" formatted="false">Bu puan neden?</string>
+    <string name="s_29079bc7" formatted="false">Bu kodu incele ve hataları göster</string>
+    <string name="s_293c4966" formatted="false">Resmî ve doğrudan — açıklayıcı içerikler için</string>
+    <string name="s_296c3cbf" formatted="false">"Bir plan önerdi: "</string>
+    <string name="s_2992bcda" formatted="false">Yaptığın şeyler burada görünür</string>
+    <string name="s_29c0b757" formatted="false">Kaotik, yüksek enerjili vlog</string>
+    <string name="s_29d5ea92" formatted="false">Seslendirme ne hakkında?</string>
+    <string name="s_2a8a5b54" formatted="false">Ad kaydedildi</string>
+    <string name="s_2b15b807" formatted="false">"Devam ederek şunları kabul etmiş olursun: "</string>
+    <string name="s_2b4d180d" formatted="false">Bakiyene anında 50 puan eklendi</string>
+    <string name="s_2b6cc7e6" formatted="false">Zengin belgeler ve slaytlar</string>
+    <string name="s_2b6ec16b" formatted="false">Mesajı düzenle</string>
+    <string name="s_2c65d311" formatted="false">Ses</string>
+    <string name="s_2c6ca37a" formatted="false">Erinome</string>
+    <string name="s_2c8a82f7" formatted="false">Canlı, parlak renk ve hayat dolu kutlama hareketi.</string>
+    <string name="s_2ceb0a89" formatted="false">Kaynaklarıyla bugünün son dünya haberleri</string>
+    <string name="s_2d073283" formatted="false">Altın damarlı lüks mermer</string>
+    <string name="s_2d2b3ac8" formatted="false">Kentsel grafiti</string>
+    <string name="s_2d3adfe6">Kaydedilmedi: %1$s</string>
+    <string name="s_2d7eed4f" formatted="false">Naje Ad Video (örnek)</string>
+    <string name="s_2e428b62" formatted="false">Sor, yaz, analiz et. Naje lehçeni anlar ve açıkça yanıt verir.</string>
+    <string name="s_2e495f2e" formatted="false">İkisi de</string>
+    <string name="s_2e4ff434" formatted="false">Yaz, biz inşa edelim</string>
+    <string name="s_2e6373ea" formatted="false">Sade simgeler ve tutarlı kurumsal renkle temiz veri düzeni.</string>
+    <string name="s_2e8b171b" formatted="false">Ad</string>
+    <string name="s_2ffd320e" formatted="false">Naje bu bilgiyi proje içindeki tüm işlerde otomatik kullanır.</string>
+    <string name="s_30006d37">Dosya açılamadı: %1$s</string>
+    <string name="s_303a03be" formatted="false">Tamamen katlanmış üç boyutlu kâğıttan yapılmış bir dünya.</string>
+    <string name="s_303b7b1f" formatted="false">Yaz, biz inşa edelim</string>
+    <string name="s_30779869" formatted="false">Sara</string>
+    <string name="s_307b0ca7" formatted="false">LinkedIn gönderisi</string>
+    <string name="s_308a092e" formatted="false">Achernar</string>
+    <string name="s_30bc200e" formatted="false">Sinematik hikâye montajı</string>
+    <string name="s_30e9169b" formatted="false">Bağlantı</string>
+    <string name="s_3133c487" formatted="false">Rüya gibi stüdyo animesi</string>
+    <string name="s_313fda90" formatted="false">Bana bir CSV\'yi grafiğe dönüştüren Python betiği yaz</string>
+    <string name="s_31546428" formatted="false">Koyu</string>
+    <string name="s_32c4936f" formatted="false">Klasik kumaş yaması gibi kabartmalı renkli iplikle işlenmiş tasarım.</string>
+    <string name="s_32d990bf" formatted="false">Geri al</string>
+    <string name="s_33083bea" formatted="false">Haberler</string>
+    <string name="s_336dd011" formatted="false">The Spark</string>
+    <string name="s_33b7f2e9">%1$s ayarları</string>
+    <string name="s_33e4b00f" formatted="false">Önizleme modu: örnek veriler, hesabından değil</string>
+    <string name="s_33ea5c82" formatted="false">Kendinden emin ve ciddi — bilgilendirmeler ve raporlar</string>
+    <string name="s_340ba91b" formatted="false">Dosyalar</string>
+    <string name="s_34667a1f" formatted="false">Yakında açılıyor</string>
+    <string name="s_347ca9ea" formatted="false">Ayın gölgesi ve parlak yıldızlarla görkemli uzay sahneleri.</string>
+    <string name="s_349db3b4" formatted="false">Kâğıt boyutu</string>
+    <string name="s_34f85f68" formatted="false">sample@example.com (örnek)</string>
+    <string name="s_350ff9fe" formatted="false">"İnceleme sonucu reddetti: "</string>
+    <string name="s_356f55c0" formatted="false">50 puan eklendi (örnek)</string>
+    <string name="s_35acda48" formatted="false">İş yerleri ve uzmanlıklara parlak, profesyonel bir bakış.</string>
+    <string name="s_364ccbe7" formatted="false">Henüz burada bir şey yok</string>
+    <string name="s_369543e3" formatted="false">Yumuşak sanatsal hareketle şekil alan ve değişen akıcı sulu boya.</string>
+    <string name="s_36b33f23" formatted="false">Naje\'ye hoş geldin</string>
+    <string name="s_36ea0ed4">Yeni sürüm hazırlanıyor… %1$s</string>
+    <string name="s_3706518d" formatted="false">Tek ses</string>
+    <string name="s_3743d196" formatted="false">Projeler</string>
+    <string name="s_374de868" formatted="false">Özgün tadın misafirperverlikle buluştuğu Al-Zaytouna restoranına hoş geldin</string>
+    <string name="s_378d5379" formatted="false">Katar</string>
+    <string name="s_37ec7ee0" formatted="false">Rasalgethi</string>
+    <string name="s_389d6e53" formatted="false">Hassas bilimsel botanik çizimi</string>
+    <string name="s_38e6f2bf" formatted="false">Hazır boyut</string>
+    <string name="s_39488e14" formatted="false">Excel veya Sheets\'te açılmaya hazır dosya.</string>
+    <string name="s_3a5dee6a" formatted="false">Bakiyen</string>
+    <string name="s_3b0c3f39" formatted="false">Uluslararası</string>
+    <string name="s_3b9854e1" formatted="false">Kaldır</string>
+    <string name="s_3bce54b3" formatted="false">Güzellik yavaş çekimi</string>
+    <string name="s_3c0b1831" formatted="false">İncelemeye göre sonuç düzeltiliyor…</string>
+    <string name="s_3c26bd3a" formatted="false">Soyut degrade sanatı</string>
+    <string name="s_3c7255bc" formatted="false">Naje konsepti hazırlıyor…</string>
+    <string name="s_3c8b271f" formatted="false">The Innovator</string>
+    <string name="s_3ca78231" formatted="false">Tüm Naje araçları sınırsız emrinde</string>
+    <string name="s_3d2c090c" formatted="false">Açık ve yol gösterici — öğretim ve sesli kitaplar</string>
+    <string name="s_3de8c8c2" formatted="false">YouTube kapağı</string>
+    <string name="s_3e4aba8c" formatted="false">1 kredi</string>
+    <string name="s_3e6ba34c" formatted="false">Açık ve parlak — reklam tonu</string>
+    <string name="s_3f72ffe3" formatted="false">Bağımsız pastel renkler</string>
+    <string name="s_404af508" formatted="false">Derin ve lüks — premium belgesel</string>
+    <string name="s_40523c5e" formatted="false">Renkli polimer kil</string>
+    <string name="s_4090488e" formatted="false">Modern degradelerde yumuşak organik şekiller ve akıcı görsel ritim.</string>
+    <string name="s_409e38e8" formatted="false">Serbest çalışan</string>
+    <string name="s_40ae792b" formatted="false">Oluşturmayı durdur</string>
+    <string name="s_4180db1f" formatted="false">Uygulama elinde</string>
+    <string name="s_418ab233" formatted="false">Neon renkler ve klasik ışık ızgaralarıyla seksenler havası.</string>
+    <string name="s_41961ff8" formatted="false">Canlı öğretim tarzında siyah üzerinde el çizimi beyaz tebeşir çizgileri.</string>
+    <string name="s_426510a4" formatted="false">Menü</string>
+    <string name="s_427444b4" formatted="false">Önce eğitim ve projeler</string>
+    <string name="s_42a8d727" formatted="false">Her şeyi sor</string>
+    <string name="s_42b7e947" formatted="false">Parlak ve ölçülü — rafine bir ton</string>
+    <string name="s_42d06154" formatted="false">Sorma. Varsayımları understanding.constraints içinde «Varsaydım: …» biçiminde açıkça belirterek şimdi mode=ready çıktısı ver.</string>
+    <string name="s_42df41a8" formatted="false">Yükleme yap</string>
+    <string name="s_42ec012a" formatted="false">Mevcut standart modelle devam et</string>
+    <string name="s_42ec581d" formatted="false">İzometrik 3B dünya</string>
+    <string name="s_431009f1" formatted="false">E-postana sıfırlama bağlantısı gönderdik</string>
+    <string name="s_434577c0" formatted="false">30 saniyeye kadar sinematik video oluşturma</string>
+    <string name="s_435b27aa" formatted="false">Geleneksel Çin mürekkep yıkama</string>
+    <string name="s_436495be" formatted="false">Klibi uzat</string>
+    <string name="s_43c054de" formatted="false">Tekrar hoş geldin</string>
+    <string name="s_4447dd0d" formatted="false">Sohbet</string>
+    <string name="s_44499715" formatted="false">Bollywood müzikal sahnesi</string>
+    <string name="s_44a76039" formatted="false">Dokunaklı ve etkileyici — duygusal ton</string>
+    <string name="s_44ed7169" formatted="false">Fotoğraf gerekli</string>
+    <string name="s_45a65c35" formatted="false">"Görev tamamlandı: "</string>
+    <string name="s_45d65be4" formatted="false">Temiz izometrik simge</string>
+    <string name="s_46254b00" formatted="false">Eski ev VHS kaseti</string>
+    <string name="s_4631d3f7" formatted="false">Kopyalandı</string>
+    <string name="s_465da1a5" formatted="false">0.5 kredi</string>
+    <string name="s_46ff9ed3" formatted="false">Klasik Amerikan westernleri tonunda altın kum ve uçsuz bucaksız gökyüzü.</string>
+    <string name="s_47dfd0e6" formatted="false">Açılır hikâye kitabı</string>
+    <string name="s_48015ce2" formatted="false">Kabul et</string>
+    <string name="s_483e21a3" formatted="false">Körfez\'deki başlıca e-ticaret trendlerini özetle</string>
+    <string name="s_48509245" formatted="false">Sade fonda kahve kutusunun ürün fotoğrafı</string>
+    <string name="s_4875299b" formatted="false">Sohbetler</string>
+    <string name="s_494c5cea" formatted="false">Kariyer değişimi</string>
+    <string name="s_49bdb3cf" formatted="false">Mod</string>
+    <string name="s_4a08e4be" formatted="false">Sadaltager</string>
+    <string name="s_4ad3326b" formatted="false">Kapanış</string>
+    <string name="s_4ae80036" formatted="false">Snapchat</string>
+    <string name="s_4b93c2ca" formatted="false">Parlayan neon tabela</string>
+    <string name="s_4bc79fd0" formatted="false">Slayt sayısı</string>
+    <string name="s_4bd809f8" formatted="false">Hesap silme talebi</string>
+    <string name="s_4bdb41fd" formatted="false">Gergin, tetikte ve ürkütücü derecede belgesel hissi veren titrek el kamerası.</string>
+    <string name="s_4c035d7e" formatted="false">Yüksek profesyonel üslupla makaleler, mektuplar ve e-posta.</string>
+    <string name="s_4c667e8e" formatted="false">Çok adımlı görevler: açık plan, başlamadan önce fiyat ve araç araç yürütme.</string>
+    <string name="s_4d165365" formatted="false">Canlı web aramasıyla canlı sonuçlar ve güncel kaynaklar.</string>
+    <string name="s_4d3dea65" formatted="false">Bellek eklenemedi</string>
+    <string name="s_4d91be93" formatted="false">TikTok</string>
+    <string name="s_4da1e1d4" formatted="false">Naje Agent\'a özel erişim — görevleri tamamlayan akıllı aracın</string>
+    <string name="s_4ebc596b" formatted="false">Seçildi</string>
+    <string name="s_4ebc9d9d" formatted="false">Sayılar, karşılaştırmalar ve planlar için yüksek çözünürlüklü infografik.</string>
+    <string name="s_4f2b6262" formatted="false">Akış, araç bitmeden sona erdi</string>
+    <string name="s_4f59d99d" formatted="false">Epik fantezi fragmanı</string>
+    <string name="s_4f73b877" formatted="false">Neşeli renkler ve çocukların sevdiği sade tarzda dost canlısı karakterler.</string>
+    <string name="s_4f92602e" formatted="false">Aya yolculuk</string>
+    <string name="s_5009629e" formatted="false">Berrak, parlayan akrilik anahtarlık olarak sevimli Japon chibi.</string>
+    <string name="s_5018392b" formatted="false">Favoriler</string>
+    <string name="s_5028b258" formatted="false">Naje aracı görevi</string>
+    <string name="s_503ef21e" formatted="false">Ücretsiz</string>
+    <string name="s_50c5ba31" formatted="false">İş tanımını yapıştır</string>
+    <string name="s_5147eef0" formatted="false">Okunacak metin…</string>
+    <string name="s_544a389b" formatted="false">Shorts</string>
+    <string name="s_546c2104" formatted="false">Eğlenceli çizgi roman tarzında konuşan ve tepki veren sevimli evcil hayvanlar.</string>
+    <string name="s_548312b2" formatted="false">Zeytin ve altın renkler, Cairo yazı tipi, sıcak ton</string>
+    <string name="s_55fe4484" formatted="false">Dijital çıkartma gibi kalın beyaz kenarlıklı neşeli çizgi film çizimi.</string>
+    <string name="s_563ffdeb" formatted="false">İstem hazır</string>
+    <string name="s_56665fe8" formatted="false">Doğal</string>
+    <string name="s_56673535" formatted="false">Oluşturma beklenenden uzun sürüyor</string>
+    <string name="s_567d11e5" formatted="false">Birinci konuşmacının adı</string>
+    <string name="s_5710412f" formatted="false">1980\'ler müzik videosu</string>
+    <string name="s_578edc8b" formatted="false">Bellek öğesini düzenle</string>
+    <string name="s_57e008a3" formatted="false">Hesabın</string>
+    <string name="s_57e9e315" formatted="false">Görkemli hayali dünyayı çağrıştıran dev sinematik atmosfer ve derin renk.</string>
+    <string name="s_5871c635" formatted="false">TikTok kancası</string>
+    <string name="s_58d2ca4b" formatted="false">Süslü çerçeve ve derin gece rengiyle gizemli sembolik tasarım.</string>
+    <string name="s_58faf285" formatted="false">Kişiyi el dikişli ve nazik detaylı yumuşak kumaş peluşa dönüştürür.</string>
+    <string name="s_592932e2" formatted="false">Yeni Sohbet</string>
+    <string name="s_59b75270" formatted="false">Siyah beyaz sokak fotoğrafçılığı</string>
+    <string name="s_59df4772" formatted="false">Görsel</string>
+    <string name="s_59fda196" formatted="false">Proje belleği</string>
+    <string name="s_5a5cbecd" formatted="false">Tam ekran</string>
+    <string name="s_5abfc3b3" formatted="false">YouTube küçük resmi</string>
+    <string name="s_5ad3331a" formatted="false">E-postana doğrulama bağlantısı gönderdik</string>
+    <string name="s_5b2a48b8" formatted="false">5 saniye</string>
+    <string name="s_5b389026" formatted="false">El çizimi sanat eskizi</string>
+    <string name="s_5b3a338f" formatted="false">Karşılaştır</string>
+    <string name="s_5b4c0492" formatted="false">Modern ve lüks hissettiren parlak metal yansımalı akıcı form.</string>
+    <string name="s_5b601efa" formatted="false">Bir kahve dükkânı için logo ve kimlik tasarla</string>
+    <string name="s_5bae1e23" formatted="false">Dosya seç</string>
+    <string name="s_5bd10ef5" formatted="false">5 MB\'ın %.1f KB\'ı</string>
+    <string name="s_5c4e4796" formatted="false">Çıkış Yap</string>
+    <string name="s_5c7d4545" formatted="false">Aracılar</string>
+    <string name="s_5c83deec" formatted="false">En az 6 karakter</string>
+    <string name="s_5cf83fde" formatted="false">"Naje seçti: "</string>
+    <string name="s_5d154d23" formatted="false">%.0f KB</string>
+    <string name="s_5de0e4e4" formatted="false">Yoga ve meditasyon</string>
+    <string name="s_5de69270" formatted="false">Giriş başarısız, tekrar dene</string>
+    <string name="s_5e4a69f8" formatted="false">Kaynaklarıyla canlı sonuçlar</string>
+    <string name="s_5e5a6b25" formatted="false">Örnek: videolar, model, çözünürlük ve süre seçenekleriyle özel bir video sohbetinde yapılır. Aç, isteğin orada hazır olacak.</string>
+    <string name="s_5e631294" formatted="false">Hafif altın parlaklığı ve klasik sanatçılığıyla kazınmış bronzdan oyulmuş heykel.</string>
+    <string name="s_5e8c6afb" formatted="false">Bir shawarma restoranı için 15 saniyelik reklam</string>
+    <string name="s_5eb2f1cb" formatted="false">Yemek makrosu</string>
+    <string name="s_5eb6bb48" formatted="false">Kafe açılış sayfası (örnek)</string>
+    <string name="s_5ebb575a" formatted="false">Yüksek enerjili spor</string>
+    <string name="s_5ecc1faf" formatted="false">Alan seç</string>
+    <string name="s_5ee6394f" formatted="false">Al-Zaytouna restoranı (örnek)</string>
+    <string name="s_5eec2ff1" formatted="false">Bilimsel hassasiyet ve sessiz doğal renkle ayrıntılı botanik levha.</string>
+    <string name="s_5f1f5c59" formatted="false">Klasik 8-bit macera</string>
+    <string name="s_5f958fb3" formatted="false">Gece havasını çağrıştıran koyu fonda canlı renkte yanan neon harfler.</string>
+    <string name="s_5fbe37b5" formatted="false">Ürdün</string>
+    <string name="s_600af7bb">Kaynak eklenemedi: %1$s</string>
+    <string name="s_6029335f">%1$s sayfa</string>
+    <string name="s_611a52bf" formatted="false">Projeler hesabında saklanır.</string>
+    <string name="s_615e66bc" formatted="false">Bağlantı</string>
+    <string name="s_616fd54f" formatted="false">Tüm platform araçlarına tam sınırsız erişim</string>
+    <string name="s_617a555f" formatted="false">Teknik minimal</string>
+    <string name="s_61add8bb" formatted="false">1.5 kredi</string>
+    <string name="s_6291d34b" formatted="false">En Popüler</string>
+    <string name="s_62e9670b" formatted="false">Çizgi roman</string>
+    <string name="s_62ed508c" formatted="false">Favorilerden kaldır</string>
+    <string name="s_63307ce5" formatted="false">Girişimcilik hakkında podcast girişi</string>
+    <string name="s_633b895a" formatted="false">Dengeli — günlük ve zor görevler için güçlü zekâ ve hız.</string>
+    <string name="s_63ac0a28" formatted="false">Katmanlı kâğıt kesimleri</string>
+    <string name="s_63ae9a15" formatted="false">Özetle</string>
+    <string name="s_6424395f" formatted="false">Enceladus</string>
+    <string name="s_64393793" formatted="false">Anı ve hikâye hissi veren hızlı, cilalı sekans.</string>
+    <string name="s_645016d8" formatted="false">CSV elektronik tablosu</string>
+    <string name="s_64997986" formatted="false">Başlıksız</string>
+    <string name="s_64b43029" formatted="false">Güçlü ve kararlı — liderlik tonu</string>
+    <string name="s_65030291" formatted="false">Örnek: dosyayı okudum (412 satır). İki sayfalık rapor öneriyorum: özet, aylık satış grafiği ve ilk 5 ürün.</string>
+    <string name="s_659a6677" formatted="false">Belleğe ekle</string>
+    <string name="s_65c0c18e" formatted="false">Yeterli kredi yok</string>
+    <string name="s_65c86e50" formatted="false">İkinci konuşmacının adı</string>
+    <string name="s_660cb876" formatted="false">Plan</string>
+    <string name="s_665660c4" formatted="false">Yanlış dil</string>
+    <string name="s_67046956" formatted="false">Krediler ve ayarlar</string>
+    <string name="s_67169c9b" formatted="false">Örnek: harika. Son iş unvanın neydi ve hangi şirketteydi?</string>
+    <string name="s_6727df03" formatted="false">Eğlenceli bir fikir: parlayan vinç oyununda değerli oyuncak olarak karakter.</string>
+    <string name="s_672891a3" formatted="false">Profesyonel Japon animesi</string>
+    <string name="s_673bc103" formatted="false">Fikir veya mevcut istem</string>
+    <string name="s_6861069b" formatted="false">Google Play veya kod ile puan yükle.</string>
+    <string name="s_68cf0542" formatted="false">8 saniye</string>
+    <string name="s_68d6eb20" formatted="false">35mm gren, sıcak renk ve eski nostaljiyle klasik doksanlar karakteri.</string>
+    <string name="s_69aa2bd3" formatted="false">Neon gelecek dokunuşu ve yüksek teknoloji detaylı portre.</string>
+    <string name="s_6a0ad2f2" formatted="false">Metin açıklamasından yüksek kaliteli görseller.</string>
+    <string name="s_6af8af48" formatted="false">Die-cut vinil çıkartma</string>
+    <string name="s_6b1c21c7" formatted="false">Slaytlar, Markdown, CSV, JSON ve HTML</string>
+    <string name="s_6b58ccd2" formatted="false">Ahmad</string>
+    <string name="s_6bce7367" formatted="false">Google ile devam et</string>
+    <string name="s_6bfbfb93" formatted="false">Kod yaz, incele ve düzelt. Gerektiğinde kodu izole sandbox\'ta çalıştırır.</string>
+    <string name="s_6c3555a7" formatted="false">Iapetus</string>
+    <string name="s_6c655306" formatted="false">Temiz minimal logo</string>
+    <string name="s_6c828226" formatted="false">Örnek: başlıkla başladım, sonra açık bir düğme.</string>
+    <string name="s_6c849365" formatted="false">Bu yılın en iyi 3 e-ticaret trendini özetle</string>
+    <string name="s_6c86cf98" formatted="false">\n\nKullanıcı isteği:\n</string>
+    <string name="s_6d359794" formatted="false">Seyahat ve konaklama</string>
+    <string name="s_6db2b2ff" formatted="false">Geceleri neon cyberpunk şehir</string>
+    <string name="s_6dbd36c3" formatted="false">Gönder</string>
+    <string name="s_6dc65880" formatted="false">Başlık</string>
+    <string name="s_6e072cea" formatted="false">Bu cihazda konuşma tanıma kullanılamıyor</string>
+    <string name="s_6e6caebc" formatted="false">Puck</string>
+    <string name="s_6e9019c8" formatted="false">Yapabileceklerimin sınırını kimse bilmiyor</string>
+    <string name="s_6ed67215" formatted="false">Bu arayüz için henüz kaydedilmiş sürüm yok.</string>
+    <string name="s_6fe6139f" formatted="false">Aynı anda çok fazla, bir dakika sonra dene</string>
+    <string name="s_6ff29903" formatted="false">Örnek hesap</string>
+    <string name="s_702be549" formatted="false">Orus</string>
+    <string name="s_709c4080" formatted="false">İki sesli diyalog</string>
+    <string name="s_70b39c9d" formatted="false">Autonoe</string>
+    <string name="s_70c71ac7" formatted="false">Sürüm geçmişi</string>
+    <string name="s_70cbbabf" formatted="false">İkisi de</string>
+    <string name="s_70f1b78c" formatted="false">Stüdyolar</string>
+    <string name="s_71aec9a4" formatted="false">Süre</string>
+    <string name="s_71d8c626" formatted="false">Henüz sohbet yok</string>
+    <string name="s_7237dffe">Görev oluşturulamadı: %1$s</string>
+    <string name="s_72f3956f" formatted="false">Günlük yaşam tarzı</string>
+    <string name="s_72f42675" formatted="false">Duyarlı RTL</string>
+    <string name="s_73277db2" formatted="false">Kurumsal</string>
+    <string name="s_737aa056" formatted="false">Anlatım</string>
+    <string name="s_7405b8bf">%1$s sn</string>
+    <string name="s_741405ec" formatted="false">Sahneyi anlat…</string>
+    <string name="s_741b3998" formatted="false">Belgeler</string>
+    <string name="s_74b99649" formatted="false">Sunum</string>
+    <string name="s_75029f39" formatted="false">Araç</string>
+    <string name="s_7522adad" formatted="false">Kayda hazır seslendirme metinleri ve radyo reklamları.</string>
+    <string name="s_759fdc24" formatted="false">Düzenle</string>
+    <string name="s_75c3e444" formatted="false">Küresel moda evi gibi profesyonel stüdyo ışığı ve kendinden emin hareket.</string>
+    <string name="s_75e5e23b" formatted="false">Qelva logosu (örnek)</string>
+    <string name="s_7651effd" formatted="false">Çalıştır</string>
+    <string name="s_766df3f4" formatted="false">Naje\'nin yanıtı</string>
+    <string name="s_767a73f5" formatted="false">Örnek: sayfayı 3 adımda inşa edeceğim ve hazır bir HTML dosyası vereceğim.</string>
+    <string name="s_76d9d83d" formatted="false">"Çalışıyor: "</string>
+    <string name="s_76edef5b" formatted="false">Portre</string>
+    <string name="s_770f88f0" formatted="false">Naje Developer: CSV betiği (örnek)</string>
+    <string name="s_775ef592" formatted="false">Henüz deneyim yok</string>
+    <string name="s_77e9775f" formatted="false">Gürleyen ve ağır — güçlü drama</string>
+    <string name="s_780b0ed7" formatted="false">Sıkı ve yönetici — konuşmalar ve raporlar</string>
+    <string name="s_780ca371" formatted="false">Kariyer günü</string>
+    <string name="s_78384fb7" formatted="false">Saldırgan veya güvensiz içerik</string>
+    <string name="s_7848727f" formatted="false">Daha fazla göster</string>
+    <string name="s_7863c5c0" formatted="false">Fikrini kendi sözlerinle anlat</string>
+    <string name="s_790538ee" formatted="false">Sonbahar bahçesi bankı</string>
+    <string name="s_7905f942" formatted="false">Farklı dönemlerden zarif klasik moda.</string>
+    <string name="s_79118cf7" formatted="false">Talimatlara uymadı</string>
+    <string name="s_79346702" formatted="false">Açık başlıklar ve madde işaretleriyle düzenli slaytlar.</string>
+    <string name="s_799bf21b" formatted="false">İnce çizgiler ve resimsel fonlarla parlak Japon animasyonu.</string>
+    <string name="s_79af5b4d" formatted="false">Suudi Arabistan</string>
+    <string name="s_79c983e6" formatted="false">Öğrenci</string>
+    <string name="s_79dd3e57" formatted="false">Önizleme: gerçek yükleme yok</string>
+    <string name="s_7a60c078" formatted="false">Yüklenemedi</string>
+    <string name="s_7a94a7e2" formatted="false">Tekrar gönder</string>
+    <string name="s_7b3236a4" formatted="false">Doğal ve yakın — günlük sohbet</string>
+    <string name="s_7b3dcb7b" formatted="false">Yaban hayatı belgeseli</string>
+    <string name="s_7b958545" formatted="false">Kafe posteri</string>
+    <string name="s_7bd1de9d" formatted="false">Bildirimler yüklenemedi</string>
+    <string name="s_7c039ae8" formatted="false">Kontrol paneli</string>
+    <string name="s_7c1243f9" formatted="false">Gönderi</string>
+    <string name="s_7c7e05ac" formatted="false">Yürütme adımları</string>
+    <string name="s_7ccd1bec" formatted="false">YouTube</string>
+    <string name="s_7cff13fa">Gönderilemedi: %1$s</string>
+    <string name="s_7deffb42" formatted="false">Her şeyi sor: metin, görsel, ses, belge, slayt ve arayüz. Naje doğru aracı seçer</string>
+    <string name="s_7e58c530" formatted="false">Dokuyu ve detayı çarpıcı hassasiyetle gösteren iştah açıcı yakın çekimler.</string>
+    <string name="s_7eb2e034" formatted="false">Bir teknoloji projesi için destek isteyen şirket direktörüne resmî mektup taslağı hazırla</string>
+    <string name="s_7ebc4a88" formatted="false">Klasik fotoğraf tarzında güçlü kontrast ve sert gölgelerle doğal anlar.</string>
+    <string name="s_7f173631" formatted="false">Bu e-postayla hesap yok</string>
+    <string name="s_7f4b7ef8">Soru: %1$s\nCevap: %2$s</string>
+    <string name="s_811fbb9c" formatted="false">Tek fikirden görsel, ses ve videoya</string>
+    <string name="s_816477d9" formatted="false">Bellek boş. Metin, bağlantı veya dosya ekle.</string>
+    <string name="s_81a50c9d" formatted="false">Paylaş</string>
+    <string name="s_81c978d5" formatted="false">Şöyle yazan bir poster: Yakında açılıyor</string>
+    <string name="s_81d3cc58" formatted="false">Ürün lansmanı</string>
+    <string name="s_81eea76a" formatted="false">Örnek: tamam, bu poster 4:5, Instagram\'a uygun.</string>
+    <string name="s_82017cbd" formatted="false">Ürün fotoğrafı</string>
+    <string name="s_821f8fe9" formatted="false">Grafiklerle sade satış kontrol paneli</string>
+    <string name="s_822bdd8e" formatted="false">Akıllı analiz grafikleri</string>
+    <string name="s_82511f75" formatted="false">Fütüristik holografik arayüzler</string>
+    <string name="s_828d4a79" formatted="false">İyileştir</string>
+    <string name="s_82acae2e" formatted="false">Karşılaştır</string>
+    <string name="s_82d87d58" formatted="false">Profesyonel stüdyo portresi</string>
+    <string name="s_82e35424" formatted="false">ZIP projesi ekle</string>
+    <string name="s_83019169" formatted="false">Reklam gönderisi</string>
+    <string name="s_8381849a" formatted="false">Sonuç alanı (örnek)</string>
+    <string name="s_8394899e" formatted="false">Akıcı mürekkep darbeleri ve sessiz, meditatif tarzda tek renkli resim.</string>
+    <string name="s_83b80a72" formatted="false">Parlayan cyberpunk avatar</string>
+    <string name="s_8405b825" formatted="false">Düşünmeyi göster</string>
+    <string name="s_841e1ac2" formatted="false">Profesyonel</string>
+    <string name="s_8435afd9" formatted="false">İleri</string>
+    <string name="s_8497d825" formatted="false">Sosyal görsel</string>
+    <string name="s_8508fc17" formatted="false">İstek okunuyor…</string>
+    <string name="s_852867ff" formatted="false">Peluş kumaş dünya</string>
+    <string name="s_85808948" formatted="false">Naje Developer\'a erişim — site arşivlerini tara ve aracı brifingleri yaz</string>
+    <string name="s_862f9baa" formatted="false">Siyah kenarlıklar ve parlayan ışıkla renkli cam parçalarına bölünmüş yüz.</string>
+    <string name="s_86c579c6" formatted="false">3B oyun dünyası</string>
+    <string name="s_86c74bcc" formatted="false">Marka kiti</string>
+    <string name="s_871a087a" formatted="false">Kaydet</string>
+    <string name="s_871d4b43" formatted="false">İnşa et</string>
+    <string name="s_88380d00" formatted="false">Leda</string>
+    <string name="s_884b46e3" formatted="false">Kadro</string>
+    <string name="s_890670ca" formatted="false">Derin ve görkemli — zengin pes ses</string>
+    <string name="s_890a275c" formatted="false">Düşünmeyi gizle</string>
+    <string name="s_89592d0c" formatted="false">Seninle inşa ediyoruz, katman katman</string>
+    <string name="s_89754563" formatted="false">Sorun</string>
+    <string name="s_898844b8" formatted="false">Sesli dikte</string>
+    <string name="s_89e1f3d0" formatted="false">Naje Developer</string>
+    <string name="s_8a3819f2" formatted="false">Kara tahta eskizi</string>
+    <string name="s_8a3dc116" formatted="false">1990\'lar retrosu</string>
+    <string name="s_8a78cc5f" formatted="false">", "</string>
+    <string name="s_8a9f4469" formatted="false">Çekici teknik kaos hissi veren kasıtlı dijital bozulma ve bölünmüş renk.</string>
+    <string name="s_8af83380" formatted="false">Mezun</string>
+    <string name="s_8b09fcf6" formatted="false">3 dosya</string>
+    <string name="s_8b736cf2" formatted="false">Parti davetiyeleri</string>
+    <string name="s_8c0c0631" formatted="false">Sürüm</string>
+    <string name="s_8cc60599" formatted="false">Hafif yağmurla mor ve camgöbeği neonla aydınlanan gelecek sokakları.</string>
+    <string name="s_8ceab92d" formatted="false">Buluntu görüntüsü korkusu</string>
+    <string name="s_8db84c51" formatted="false">Daha fazla puan, daha akıllı özerk aracılar</string>
+    <string name="s_8de2a758" formatted="false">Sohbeti PDF olarak dışa aktar</string>
+    <string name="s_8de2ed4f" formatted="false">Bekleniyor…</string>
+    <string name="s_8df90dec" formatted="false">Mısır</string>
+    <string name="s_8e6c7fe5">%1$s satır</string>
+    <string name="s_8eb1b53b" formatted="false">Sinematik klip</string>
+    <string name="s_8fbc9e90" formatted="false">Stiller</string>
+    <string name="s_8fc75cd7" formatted="false">Plan</string>
+    <string name="s_90badeea" formatted="false">Tüm sahneyi ortaya çıkaran yüksekten epik hava çekimleri.</string>
+    <string name="s_90f367c3" formatted="false">Sınırlı teklif</string>
+    <string name="s_90f65bb8" formatted="false">Yanıt alınmadı.</string>
+    <string name="s_912be952" formatted="false">Facebook gönderisi</string>
+    <string name="s_913640eb" formatted="false">Bir pençe makinesinin içinde</string>
+    <string name="s_91d4deca" formatted="false">Algieba</string>
+    <string name="s_92392a75" formatted="false">Metin alanı olan shawarma restoranı açılışı için reklam gönderisi</string>
+    <string name="s_9260b39a" formatted="false">Neşeli ve heyecanlı — çok canlı</string>
+    <string name="s_931ded96" formatted="false">Kalite</string>
+    <string name="s_93856b96" formatted="false">Bana deneyiminden bahset</string>
+    <string name="s_93bf0692" formatted="false">Umman</string>
+    <string name="s_942626a3" formatted="false">Logolar, görsel kimlikler ve tam marka kiti.</string>
+    <string name="s_94598afb">Ekli dosya: %1$s (%2$s, %3$sKB)</string>
+    <string name="s_94f40f6e" formatted="false">market-report.pdf</string>
+    <string name="s_953dde4d" formatted="false">Gül fidanlığı içinde renkli çiçekler ve sıcak güneş ışığı arasında bir karakter.</string>
+    <string name="s_956869eb" formatted="false">Doğru bilgi</string>
+    <string name="s_959fe4b3" formatted="false">Taze sebze teslimat uygulaması için dikey reklam</string>
+    <string name="s_95b176c1" formatted="false">Yumuşak sulu boya çiçekler</string>
+    <string name="s_9656ea26" formatted="false">Hesabım var</string>
+    <string name="s_96b40f81" formatted="false">Naje Agent</string>
+    <string name="s_96ccd472" formatted="false">Eğitim + projeler + beceriler</string>
+    <string name="s_96d476b7" formatted="false">Büyüleyici kuzey ışıkları</string>
+    <string name="s_96d874e0" formatted="false">Dijital glitch</string>
+    <string name="s_977409a5" formatted="false">" ve "</string>
+    <string name="s_97959453" formatted="false">Arayüz</string>
+    <string name="s_97ac1be9" formatted="false">Seçimi kullan</string>
+    <string name="s_97caf447" formatted="false">Creatively\'ye tam erişim</string>
+    <string name="s_97cd0d04" formatted="false">Bilge ve sakin — öğretim tarzı</string>
+    <string name="s_97f49e10" formatted="false">Bir Excel dosyasını grafikli PDF raporuna dönüştür</string>
+    <string name="s_982bdb20" formatted="false">Canlı web araması</string>
+    <string name="s_98b5984f" formatted="false">Görünüm</string>
+    <string name="s_9932cca0" formatted="false">Kapat</string>
+    <string name="s_993f22e5" formatted="false">Çevrimdışı: bu cihazda saklanan kopya gösteriliyor. Tekrar denemek için aşağı çek</string>
+    <string name="s_99461f23" formatted="false">Bilim kavramları açıkça anlatılır</string>
+    <string name="s_994f7bc4" formatted="false">Klasik stop motion\'da tamamen renkli bloklardan yapılmış bir dünya.</string>
+    <string name="s_999dd4bb" formatted="false">Temiz beyaz stüdyo</string>
+    <string name="s_99dae68e" formatted="false">İndir</string>
+    <string name="s_9a15db7e" formatted="false">Desteklenmeyen hesap türü</string>
+    <string name="s_9a1e0364" formatted="false">Zanaatkâr fırını tatlıları</string>
+    <string name="s_9a25dbbd" formatted="false">Ödeme Google Play tarafından güvenle yapılır ve puanlar hesabına anında geçer.</string>
+    <string name="s_9a311734" formatted="false">Kafe kimliği (örnek) · web sitesinden</string>
+    <string name="s_9a4b436d" formatted="false">Sıcak çocuk kitabı sanatı</string>
+    <string name="s_9a7f714b" formatted="false">Lüks gece şehri</string>
+    <string name="s_9b2141c2" formatted="false">Eski oyunların renk ve sesleriyle klasik maceralar.</string>
+    <string name="s_9bc53253" formatted="false">Tek işveren değil, müşteriler ve projeler</string>
+    <string name="s_9bd70279" formatted="false">Bana metin ve görsellerle bir parfüm mağazası için açılış sayfası yap</string>
+    <string name="s_9bf83f4d" formatted="false">Lüks moda podyumu</string>
+    <string name="s_9c4d51ef" formatted="false">Laomedeia</string>
+    <string name="s_9c6420d9" formatted="false">Geçersiz e-posta biçimi</string>
+    <string name="s_9cd59a64" formatted="false">Özgün zanaat tarzında doğal ahşapta derin oyma detay.</string>
+    <string name="s_9d37eeeb" formatted="false">Kaydettiğin sonuçlar.</string>
+    <string name="s_9d6429f7" formatted="false">Tamam.</string>
+    <string name="s_9e26629f">Video oluşturuluyor… (%1$s sn)</string>
+    <string name="s_9e986a18" formatted="false">Mağazayı aç</string>
+    <string name="s_9ea40c64" formatted="false">"Otomatik seçim: "</string>
+    <string name="s_9f4a9fe9" formatted="false">"\nEk: "</string>
+    <string name="s_9f831059" formatted="false">Yeni hesap</string>
+    <string name="s_9fbcd671" formatted="false">Derin — kod ve strateji için ileri akıl yürütme.</string>
+    <string name="s_a0e2ae85" formatted="false">Seslendirme ve diyalog</string>
+    <string name="s_a13751d3">%1$s yüklenemedi</string>
+    <string name="s_a14c6d31" formatted="false">Kariyer spot ışığı</string>
+    <string name="s_a1c067e9" formatted="false">Bugün ne üzerinde çalışalım?</string>
+    <string name="s_a2095ac8" formatted="false">Müşteri referansı</string>
+    <string name="s_a37302d1" formatted="false">Arayüzü anlat…</string>
+    <string name="s_a37b8c2c" formatted="false">Daha fazla geri bildirim ekle (isteğe bağlı)</string>
+    <string name="s_a3e8510c" formatted="false">Profesyonel gölgelendirmeyle kurşun kalem ve kömürle el çizimi eskiz.</string>
+    <string name="s_a3ec6590" formatted="false">Anlatısal ve hikâye gibi — dramatik oyunculuk</string>
+    <string name="s_a40b13d8" formatted="false">Anlık Polaroid nostaljisi</string>
+    <string name="s_a4512c68" formatted="false">Katedral vitrayı</string>
+    <string name="s_a45599ca" formatted="false">Kore</string>
+    <string name="s_a45eaff2" formatted="false">Örnek: tamam.</string>
+    <string name="s_a46beeba" formatted="false">El boyaması doğal fonlar, sevimli detay ve sıcak nazik renk.</string>
+    <string name="s_a4cfb40b" formatted="false">Type-on</string>
+    <string name="s_a50c5b11" formatted="false">E-posta zaten kullanımda, onun yerine giriş yap</string>
+    <string name="s_a562a3e8" formatted="false">Zubenelgenubi</string>
+    <string name="s_a5ebef8f" formatted="false">Tamam</string>
+    <string name="s_a6368bc4" formatted="false">SEO makalesi yazmak için bir istem</string>
+    <string name="s_a651b028" formatted="false">Bitkiler ve sakinlik</string>
+    <string name="s_a6810174" formatted="false">/naje-ad · Sesler</string>
+    <string name="s_a6901c72" formatted="false">"Dinle: "</string>
+    <string name="s_a6ac2c7b" formatted="false">Sıcak aile</string>
+    <string name="s_a6b8e967" formatted="false">Yeni bildirim yok</string>
+    <string name="s_a6cc0bd9">Hata %1$s</string>
+    <string name="s_a6d89e37" formatted="false">PDF dışa aktar</string>
+    <string name="s_a6f74dd3" formatted="false">Sıcak ve melodik — hikâyeler için iyi</string>
+    <string name="s_a7164d8e" formatted="false">Yükleme kodun var mı?</string>
+    <string name="s_a72a7a8c" formatted="false">Gece kıyafeti ve göz kamaştırıcı ışıkla kırmızı halı yıldızı görünümü.</string>
+    <string name="s_a748a678" formatted="false">Gelişmiş grafikler ve gerçekçi ışıkla modern oyun ortamı.</string>
+    <string name="s_a7580a28" formatted="false">Lüks ürün ambalajı</string>
+    <string name="s_a761ed65" formatted="false">Oluştur</string>
+    <string name="s_a786f826">Model: %1$s</string>
+    <string name="s_a7ff7b04" formatted="false">Hava drone çekimi</string>
+    <string name="s_a80efbb5" formatted="false">Makro yemek çekimi</string>
+    <string name="s_a838e35c" formatted="false">Başarısız</string>
+    <string name="s_a88b74b1" formatted="false">Bellek öğesi silinemedi</string>
+    <string name="s_a8aa8a5f" formatted="false">Gerçek yaratıcılığa ilk adımın</string>
+    <string name="s_a94b1acd" formatted="false">Ön yazı</string>
+    <string name="s_a973cd7e" formatted="false">Çevrimiçi mağaza lansman planı hakkında sunum yap</string>
+    <string name="s_a99acfb4">Kaynaklar: %1$s</string>
+    <string name="s_aa0b2657" formatted="false">Podcast diyaloğu</string>
+    <string name="s_aa28150a" formatted="false">Krediler ve planlar</string>
+    <string name="s_aa7e939b" formatted="false">Film noir (siyah beyaz)</string>
+    <string name="s_aa80d9c7" formatted="false">Her iş için bir stüdyo</string>
+    <string name="s_aa924464" formatted="false">Hadi başlayalım</string>
+    <string name="s_aaa0522d" formatted="false">Onaylamadan önce hiçbir ücret alınmaz ve yalnızca gerçekten kullanılan ücretlendirilir.</string>
+    <string name="s_aaeceb87" formatted="false">El yapımı kil heykel</string>
+    <string name="s_aaefc168" formatted="false">Instagram portresi</string>
+    <string name="s_aaf57d52" formatted="false">Renkli chibi karakterler</string>
+    <string name="s_ab09c15b" formatted="false">Başlamadan önce fiyat</string>
+    <string name="s_ab6d4a0b" formatted="false">Bir şeyler ters gitti</string>
+    <string name="s_ab79fc14" formatted="false">Ara</string>
+    <string name="s_ab8d07e3" formatted="false">Akıcı sulu boya, yumuşak fırça darbeleri ve büyüleyici yıkamalar resmi.</string>
+    <string name="s_ac20e283" formatted="false">d MMM, HH:mm</string>
+    <string name="s_ac3ef6db" formatted="false">Pulcherrima</string>
+    <string name="s_ac419af7" formatted="false">Dosya türü</string>
+    <string name="s_ac6714f6" formatted="false">Google Play ile satın al</string>
+    <string name="s_ad28673a" formatted="false">8 saniyelik reklam (örnek)</string>
+    <string name="s_adc52b60" formatted="false">Düşünme</string>
+    <string name="s_add587f2" formatted="false">Naje Source</string>
+    <string name="s_ae038ebc" formatted="false">Ünlü internet memelerinden alınan eğlenceli, alaycı tarz.</string>
+    <string name="s_ae1aa436" formatted="false">Geri dön ve iptal et</string>
+    <string name="s_ae3d7724" formatted="false">Achird</string>
+    <string name="s_aea2613f" formatted="false">Naje\'yi kullanarak Kullanım Şartları ve Gizlilik Politikası\'nı kabul edersin. Krediler yalnızca onayladığın iş için alınır.</string>
+    <string name="s_aebefea8">Naje · %1$s</string>
+    <string name="s_aef8ad6f" formatted="false">Naje yazıyor…</string>
+    <string name="s_af0eee04" formatted="false">Taze sebze teslimat uygulaması</string>
+    <string name="s_af399c63" formatted="false">Modern düz renkte tek geometrik açıda temiz simge.</string>
+    <string name="s_af6568d3" formatted="false">Doksanlar video kasetlerini hatırlatan klasik gürültü ve izleme çizgileri.</string>
+    <string name="s_af706aa5" formatted="false">Berrak, görkemli gece gökyüzünde dans eden yeşil ve mor ışıklar.</string>
+    <string name="s_afb48dc6" formatted="false">Önce ve sonra</string>
+    <string name="s_b032add0" formatted="false">Instagram\'a hazır</string>
+    <string name="s_b0454537" formatted="false">Kozmik galaksi sanatı</string>
+    <string name="s_b089174a" formatted="false">Sadachbia</string>
+    <string name="s_b0bdd0bd" formatted="false">6 saniye</string>
+    <string name="s_b0c3f89a" formatted="false">Becerileri dürüstçe aktar</string>
+    <string name="s_b0f5ce91" formatted="false">Oturum süresi doldu, lütfen tekrar giriş yap</string>
+    <string name="s_b14ef088" formatted="false">Temiz zarif ürün çekimi</string>
+    <string name="s_b177c3dc" formatted="false">Hassas ve eğitici — hikâyeler ve dersler</string>
+    <string name="s_b1cd8cbc" formatted="false">Başlamadı</string>
+    <string name="s_b22387ee" formatted="false">Işıltı ve neşeli renkle zarif şenlik tasarımları.</string>
+    <string name="s_b2b7a3a0">%1$s kredi</string>
+    <string name="s_b31d8b49" formatted="false">Silme geri alınamaz. Naje bu bilgiyi sonrasında kullanmaz.</string>
+    <string name="s_b33b035a" formatted="false">40 sn</string>
+    <string name="s_b3416de3" formatted="false">10-30 sn</string>
+    <string name="s_b42b9ec2" formatted="false">Aç</string>
+    <string name="s_b44aa3e3" formatted="false">Podcast</string>
+    <string name="s_b453ea20" formatted="false">Düzenle</string>
+    <string name="s_b489ff03" formatted="false">Yaban hayatı koruma alanında doğa ve nazik hayvanlar arasında cilalı macera.</string>
+    <string name="s_b4a184ba" formatted="false">15 saniyelik video</string>
+    <string name="s_b4eaa71f" formatted="false">Sinematik arabalar</string>
+    <string name="s_b4ebd2b7" formatted="false">Şimdi değil</string>
+    <string name="s_b4f889da" formatted="false">Despina</string>
+    <string name="s_b52e5b26" formatted="false">Sulafat</string>
+    <string name="s_b53887c2">En uygun: %1$s</string>
+    <string name="s_b5700ed6" formatted="false">Sıcak renk ve çekici yazıyla eski moda reklam tasarımı.</string>
+    <string name="s_b5b32b1a" formatted="false">Tüm özellikleri açmak için e-postanı doğrula</string>
+    <string name="s_b603d13f" formatted="false">Stüdyolar</string>
+    <string name="s_b603fa77" formatted="false">İlk işi arayan yeni pazarlama mezunu</string>
+    <string name="s_b6084977" formatted="false">Sinematik Hollywood</string>
+    <string name="s_b6b0143d">Oluşturma: %1$s</string>
+    <string name="s_b6ed8158" formatted="false">Piksel sanatı</string>
+    <string name="s_b7b82e2b" formatted="false">Canlı ve hızlı — kısa mesajlar</string>
+    <string name="s_b7cf30ad" formatted="false">Başlıca performans ve büyüme göstergelerinin profesyonel istatistik ızgarası infografiğini tasarla</string>
+    <string name="s_b808592c">Özgeçmişime dayanarak %1$s pazarı için kısa, profesyonel bir ön yazı yaz.</string>
+    <string name="s_b8570642" formatted="false">Kimlik kılavuzu (örnek)</string>
+    <string name="s_b8a494a8" formatted="false">Oran</string>
+    <string name="s_b9508aa2" formatted="false">Ekle</string>
+    <string name="s_b9568e86" formatted="false">İptal</string>
+    <string name="s_b9b1ffa9" formatted="false">Proje hazır</string>
+    <string name="s_b9da8447" formatted="false">Yaratıcı karalama efektleri</string>
+    <string name="s_b9dae952" formatted="false">Sohbet</string>
+    <string name="s_ba842e87" formatted="false">Mühendislik tasarımını çağrıştıran ince beyaz çizgilerle mavi teknik çizim.</string>
+    <string name="s_bb441467" formatted="false">Sıcak batış ışığı konuyu romantik altın parıltıyla sarar.</string>
+    <string name="s_bb80adc8" formatted="false">Deri kitaplar ve sıcak ışıkla eski ahşap kütüphane içinde lüks çalışma odası.</string>
+    <string name="s_bc197513" formatted="false">Yaratıcı stüdyo</string>
+    <string name="s_bc739e81" formatted="false">Küçük bir restoran için pazarlama planı yaz</string>
+    <string name="s_bc7c5a91" formatted="false">Fikrini her model için hassas bir isteme dönüştürür.</string>
+    <string name="s_bc7cb5f4" formatted="false">Görseli anlat…</string>
+    <string name="s_bcb10a98" formatted="false">Çöl western</string>
+    <string name="s_bcb75ee3" formatted="false">Şifre</string>
+    <string name="s_bd1d1402" formatted="false">En hızlı ve en hafif — anlık yanıtlar ve doğrudan düşünme.</string>
+    <string name="s_bd4c63dd" formatted="false">Yönetici</string>
+    <string name="s_bd98ce60" formatted="false">Profesyonel</string>
+    <string name="s_bda83563" formatted="false">Oluşturma tamamlanamadı. Hiç kredi alınmadı.</string>
+    <string name="s_bdab407c" formatted="false">Geçersiz kod</string>
+    <string name="s_bdb28dea" formatted="false">Sanatsal çift pozlama</string>
+    <string name="s_be035f0f" formatted="false">Kod</string>
+    <string name="s_be35ad1f" formatted="false">Sosyal için dikey</string>
+    <string name="s_be83ea16" formatted="false">Sıcak ışıkta, iştah açıcı dokuyla lezzetli hamur işleri.</string>
+    <string name="s_bf08afd5" formatted="false">İstek hazırlanıyor…</string>
+    <string name="s_bf27fb34" formatted="false">Google ile devam et</string>
+    <string name="s_bfcc44bb" formatted="false">"  veya  "</string>
+    <string name="s_c004e4a3" formatted="false">Favorilere ekle</string>
+    <string name="s_c0c903b6" formatted="false">Başlık / etiket</string>
+    <string name="s_c0f5269a" formatted="false">Hesabım</string>
+    <string name="s_c0f7fdab" formatted="false">6 dosya</string>
+    <string name="s_c128dcb8">Sürüm %1$s</string>
+    <string name="s_c14705ac" formatted="false">Eğitim, gönüllülük, kurslar</string>
+    <string name="s_c1504c34" formatted="false">Instagram</string>
+    <string name="s_c154c9cf" formatted="false">Yatay</string>
+    <string name="s_c156814c" formatted="false">Şafakta buharı tüten kahve fincanının yavaş sinematik çekimi</string>
+    <string name="s_c15a0258" formatted="false">Akrilik chibi anahtarlık</string>
+    <string name="s_c1a11b69" formatted="false">Örnek: önizleme modunda gerçek bağlantı yok.</string>
+    <string name="s_c1b854af" formatted="false">Kafe açılış sayfası</string>
+    <string name="s_c25a9098" formatted="false">Algenib</string>
+    <string name="s_c26b7ac2" formatted="false">Hesabını oluştur ve başla</string>
+    <string name="s_c2bd2b99">" · %1$s kredi alındı"</string>
+    <string name="s_c345b96e" formatted="false">Moda editoryal</string>
+    <string name="s_c3c490da" formatted="false">Geometrik low-poly sanatı</string>
+    <string name="s_c3cb8bb4" formatted="false">Görsel açıklayıcılar ve hassas bilimsel diyagramlar.</string>
+    <string name="s_c4024740" formatted="false">Kumaş nakış yaması</string>
+    <string name="s_c40ee655" formatted="false">Sunucu şu anda kullanılamıyor, kısa süre sonra tekrar dene</string>
+    <string name="s_c466d4a3" formatted="false">Özet</string>
+    <string name="s_c53f99be" formatted="false">Naje Source\'a erişim — kaynaklarına dayalı sohbet</string>
+    <string name="s_c5deb040" formatted="false">Zephyr</string>
+    <string name="s_c5f1a8a1" formatted="false">Örnek: Naje\'nin seçtiği konsept, renkler ve yazı tipleri burada görünür.</string>
+    <string name="s_c5f60175" formatted="false">Düzenlemeyi İptal Et</string>
+    <string name="s_c61cb16d" formatted="false">Işıltılı yıldızlarla derin mor ve mavi kozmik nebula.</string>
+    <string name="s_c62be539" formatted="false">Yanlış bilgi</string>
+    <string name="s_c6be60f8" formatted="false">Sen</string>
+    <string name="s_c79ce5ee" formatted="false">Sinematik altın saat</string>
+    <string name="s_c7a00bae" formatted="false">Gizlilik</string>
+    <string name="s_c7bc2d47" formatted="false">Sessiz ve fısıltılı — rahatlama ve okuma</string>
+    <string name="s_c7c47892" formatted="false">Vitray portre</string>
+    <string name="s_c8566399" formatted="false">Satış raporu (örnek)</string>
+    <string name="s_c88db432" formatted="false">Penceredeki yağmur damlaları sessiz, şiirsel bir özlem duygusu yaratır.</string>
+    <string name="s_c8b1832a" formatted="false">HTML arayüz tasarımı</string>
+    <string name="s_c8deabf2" formatted="false">Reklam görseli</string>
+    <string name="s_c8ebe004" formatted="false">Yükleme yapıldı</string>
+    <string name="s_c8f02387" formatted="false">Planlar</string>
+    <string name="s_c90f838a" formatted="false">İş eşleşmesi</string>
+    <string name="s_c981faa8" formatted="false">Klasik seyahat posteri</string>
+    <string name="s_c9b444ab" formatted="false">Yanlış e-posta veya şifre</string>
+    <string name="s_ca27e89f" formatted="false">Seçili alanı düzenle — değişikliği anlat</string>
+    <string name="s_ca3cda2e" formatted="false">Lüks ürün kahramanı</string>
+    <string name="s_cb07e96d" formatted="false">Büyütülmüş görsel</string>
+    <string name="s_cb8f4bba" formatted="false">" · kadın"</string>
+    <string name="s_cbce7736" formatted="false">Konuşan hayvanlar</string>
+    <string name="s_cbd0aeba" formatted="false">Çok yönlü kristal</string>
+    <string name="s_ccac5b98" formatted="false">Çözünürlük</string>
+    <string name="s_cd7df8ce" formatted="false">Modern yüksek enerjili vloglar tarzında hızlı, dinamik çekim.</string>
+    <string name="s_cdbce2dd">Video oluşturuluyor… %1$s</string>
+    <string name="s_cdd3df9b" formatted="false">Gizle</string>
+    <string name="s_cddbb0a6" formatted="false">Sonuç burada görünür</string>
+    <string name="s_cdfd93f4" formatted="false">Bellek yüklenemedi</string>
+    <string name="s_ce49b629" formatted="false">Reklam görsel mi video mu?</string>
+    <string name="s_cf24e9fc" formatted="false">Beğendiğin her sonucu burada bulmak için kaydet</string>
+    <string name="s_cf271b1f" formatted="false">Doldurulmuş kumaş ve yumuşak yastıklardan yapılmış tam çizgi film fantezisi.</string>
+    <string name="s_cfb84c6a" formatted="false">Yeniden oluştur</string>
+    <string name="s_cff554aa" formatted="false">Bu istekle video sohbeti aç</string>
+    <string name="s_cffa0837" formatted="false">Yumuşak yün ve kumaştan yapılmış karakterler ve fonlar.</string>
+    <string name="s_d0091352" formatted="false">Geri bildirimin için teşekkürler</string>
+    <string name="s_d033b7e1" formatted="false">Instagram\'da bir haftalık ürün lansman kampanyası hazırla</string>
+    <string name="s_d0623d6c" formatted="false">Sıcak</string>
+    <string name="s_d07205b3" formatted="false">The Legend</string>
+    <string name="s_d1560145" formatted="false">q3-sales.xlsx</string>
+    <string name="s_d160e29a" formatted="false">Word/PDF dışa aktar</string>
+    <string name="s_d1e9e49a" formatted="false">Rafine ve zengin hissettiren parlak altın damarlı zarif mermer yüzey.</string>
+    <string name="s_d1f72b91" formatted="false">Değiştirmek istediğin alanı boya</string>
+    <string name="s_d2ca33b0" formatted="false">The Spark paketindeki tüm özellikler</string>
+    <string name="s_d2d1b6bb" formatted="false">Sıvı parlak krom</string>
+    <string name="s_d303b201" formatted="false">Mod</string>
+    <string name="s_d30c6ace" formatted="false">Daha az göster</string>
+    <string name="s_d31448ad" formatted="false">Görsel yükle</string>
+    <string name="s_d32deaea" formatted="false">İptal edildi</string>
+    <string name="s_d39f6924" formatted="false">Konum</string>
+    <string name="s_d4763383" formatted="false">Bellek öğesi silindi</string>
+    <string name="s_d4a0c4a8" formatted="false">Eskimiş görünüm ve antika renkle belgelenmiş tarihî sahneler.</string>
+    <string name="s_d53efacb" formatted="false">X başlığı</string>
+    <string name="s_d54960fe" formatted="false">Anlaşılması kolay</string>
+    <string name="s_d558a91a" formatted="false">Küçük bir uygulama için Firebase ve Supabase\'i karşılaştır</string>
+    <string name="s_d59318f5" formatted="false">Açılış sayfası</string>
+    <string name="s_d5ac0dd2" formatted="false">Yararlı</string>
+    <string name="s_d5aeb86f" formatted="false">Paraşüt atlayışı sırasında bulutların arasında havada enerjik aksiyon çekimi.</string>
+    <string name="s_d5d38cce" formatted="false">Bir kafe açılışı için kısa video yap</string>
+    <string name="s_d61abd3b" formatted="false">Uygulama ödeme alıyor mu?</string>
+    <string name="s_d63bdf5d" formatted="false">\nKullanıcı dosya ekledi.</string>
+    <string name="s_d659abbe" formatted="false">Umbriel</string>
+    <string name="s_d750a074" formatted="false">Bu turda gerekirse yalnızca bir soru sorabilirsin.</string>
+    <string name="s_d760b429" formatted="false">Naje</string>
+    <string name="s_d76de130" formatted="false">Instagram karesi</string>
+    <string name="s_d7e41bb3" formatted="false">Kesintisiz üretkenlik için 110 puan (10\'u bizden)</string>
+    <string name="s_d8010f46" formatted="false">Bilgi açısından zengin</string>
+    <string name="s_d8205a44" formatted="false">Sorusuz devam et</string>
+    <string name="s_d8a0d83e" formatted="false">Rüya gibi mavi ışık ve yavaş hareketle yüzeyin altında sürükleyici sahneler.</string>
+    <string name="s_d8ff1f86" formatted="false">Birçok profesyonel işin parlak sahneleri.</string>
+    <string name="s_d9142bf4" formatted="false">Charon</string>
+    <string name="s_d984e369" formatted="false">Gerçekçi parmak izleriyle nazik claymation tarzında el şeklinde kil figür.</string>
+    <string name="s_d9d31308" formatted="false">Önizleme</string>
+    <string name="s_d9fde492" formatted="false">Yararlı değil</string>
+    <string name="s_da3a85e1" formatted="false">E-posta ile devam et</string>
+    <string name="s_da73a703" formatted="false">## Başlıca trendler\n1. **Şimdi al, sonra öde** her mağazada bekleniyor.\n2. **Sosyal satış** doğrudan videodan.\n3. Büyük şehirlerde **aynı gün teslimat**.\n\nBirini genişletmemi ister misin?</string>
+    <string name="s_dad0d97c" formatted="false">Tatlı ve genç — hafif modern sunum</string>
+    <string name="s_db254bf4" formatted="false">Maksimum üretkenlik ve en yüksek öncelik için 230 puan (30\'u bizden)</string>
+    <string name="s_dbe22575" formatted="false">Tamam.</string>
+    <string name="s_dc6349fa">%1$s slayt</string>
+    <string name="s_dc69c8fc" formatted="false">Yumuşak ve dost canlısı — podcastler için iyi</string>
+    <string name="s_dc8b25ed" formatted="false">X gönderisi</string>
+    <string name="s_dcc5cee0" formatted="false">Sevimli peluş oyuncak</string>
+    <string name="s_dcc98494" formatted="false">Reels</string>
+    <string name="s_dce9de14" formatted="false">Videolar, model, çözünürlük ve süre seçenekleriyle özel bir video sohbetinde yapılır. Aç, isteğin orada hazır olacak.</string>
+    <string name="s_dceca0d6">Özgeçmişimi %1$s pazarı için ATS tarzında biçimlendir ve Word ile PDF olarak dışa aktar.</string>
+    <string name="s_ddc75f03" formatted="false">Dost canlısı ve günlük — günlük podcast</string>
+    <string name="s_ddd59f0b" formatted="false">Ahmad: Yapay zekâ hakkında ne düşünüyorsun?\nSara: Günlük işimizin parçası oldu</string>
+    <string name="s_ddd91f23" formatted="false">Canlı ve eğlenceli — etkileşimli tarz</string>
+    <string name="s_de593aa8" formatted="false">Biçimlendirilmiş ve hazır Word, PDF ve sunum dosyaları.</string>
+    <string name="s_de756643" formatted="false">İstem ve boyutlar uysun diye</string>
+    <string name="s_de7824c3" formatted="false">Tasarım fikri</string>
+    <string name="s_dec635e0" formatted="false">Önce deneyim, sonra beceriler</string>
+    <string name="s_dfb9d414" formatted="false">Enerji ve rekabeti çağrıştıran güçlü ışıkta donmuş dinamik hareket.</string>
+    <string name="s_e00c300a">%1$s\n\nİstenen slayt sayısı: %2$s.</string>
+    <string name="s_e0513328" formatted="false">4 saniye</string>
+    <string name="s_e066d7ca" formatted="false">Başlamadan önce</string>
+    <string name="s_e085316b" formatted="false">Gizemli tarot kartı</string>
+    <string name="s_e0889fd1">Aşama %1$s</string>
+    <string name="s_e1136822" formatted="false">Mesajını yaz…</string>
+    <string name="s_e12e24f4" formatted="false">Modern dereceli renkte keskin geometrik üçgenlerden yapılmış form.</string>
+    <string name="s_e15810b6" formatted="false">360 fotoğraf kabini</string>
+    <string name="s_e15829ed" formatted="false">Sulu boya animasyonu</string>
+    <string name="s_e18fb66b" formatted="false">Mağaza</string>
+    <string name="s_e2278351" formatted="false">İstemi daha da iyileştir</string>
+    <string name="s_e26773fb" formatted="false">Kaynaklara dayalı, alıntılı sorular ve araştırmalar.</string>
+    <string name="s_e34f9a42">%1$s indiriliyor</string>
+    <string name="s_e35d3500" formatted="false">Bu tarz ekli bir fotoğraf gerektirir</string>
+    <string name="s_e3aaba14" formatted="false">Ürünü rafine minimal tarzda sunan temiz fon ve yumuşak ışık.</string>
+    <string name="s_e3c65093">Özgeçmişimi %1$s pazarındaki bu işle karşılaştır: eşleşme yüzdesi, eksik beceriler ve belirli düzenlemeler ver.\n\nİş tanımı:\n%2$s</string>
+    <string name="s_e43dd217" formatted="false">Gizlilik Politikası</string>
+    <string name="s_e447ab57" formatted="false">Rüya gibi sulu boya</string>
+    <string name="s_e4b24166" formatted="false">Kuveyt</string>
+    <string name="s_e52d3c00" formatted="false">Genel</string>
+    <string name="s_e54198b0" formatted="false">Oluşturma</string>
+    <string name="s_e5c7c893" formatted="false">Yükleme yaptığın için teşekkürler</string>
+    <string name="s_e5d14d90" formatted="false">Yumuşak pastel ve bağımsız estetikte sessiz sanatsal hava.</string>
+    <string name="s_e62ff0a8" formatted="false">Al-Hara Coffee</string>
+    <string name="s_e6423e2e" formatted="false">Hayal ettiğini yaz, gerisini bana bırak</string>
+    <string name="s_e65df2f7" formatted="false">Bir ızgara restoranı için reklam istiyorum</string>
+    <string name="s_e676bb79" formatted="false">Stil</string>
+    <string name="s_e6871acb" formatted="false">Zarif düz renkle sabit geometrik açıda temiz minyatür sahne.</string>
+    <string name="s_e6f20aa5" formatted="false">4 kişilik aile için CSV aylık bütçe hazırla</string>
+    <string name="s_e76e6470" formatted="false">Kısa video reklamları veya reklam görselleri.</string>
+    <string name="s_e7777cdd">%1$s ve %2$s</string>
+    <string name="s_e79097c7" formatted="false">Görseli anlat</string>
+    <string name="s_e7b2485a" formatted="false">Dosya eklenemedi</string>
+    <string name="s_e822438f" formatted="false">Pop-art noktalarıyla klasik çizgi roman tarzında renkli sahneler.</string>
+    <string name="s_e87da925" formatted="false">Hafif ve neşeli — parlak pazarlama</string>
+    <string name="s_e8d5c5ec" formatted="false">Kimlik ve logo</string>
+    <string name="s_e8f9155e" formatted="false">Facebook kapağı</string>
+    <string name="s_e95fafce" formatted="false">Görseli düzenle — değişikliği anlat</string>
+    <string name="s_e96f4041" formatted="false">Logoda gösterilen ad</string>
+    <string name="s_e9c893dd" formatted="false">Kullanıcı Profili</string>
+    <string name="s_e9fdcb41" formatted="false">Cilalı ve ticari — markalar ve pazarlama</string>
+    <string name="s_ea433dcf" formatted="false">Metin</string>
+    <string name="s_eae4c59e" formatted="false">Videoyu düzenle (ör. ışıklandırmayı daha sıcak yap)</string>
+    <string name="s_eb32f766" formatted="false">Kopyala</string>
+    <string name="s_eb653a7c" formatted="false">Video beklenenden uzun sürüyor; bittiğinde Dosyalar\'da bulacaksın</string>
+    <string name="s_eb6fbd9d" formatted="false">Sakin ve profesyonel — belgesel tonu</string>
+    <string name="s_eb7fa1f4" formatted="false">Profesyonel görsel infografik</string>
+    <string name="s_ebd34d4e" formatted="false">Callirrhoe</string>
+    <string name="s_ec896fa6" formatted="false">Dosya 25MB\'den büyük</string>
+    <string name="s_ed25322a" formatted="false">8 saniye</string>
+    <string name="s_ee1806dd" formatted="false">Stop-motion yapı taşı figürleri</string>
+    <string name="s_ee7b1e68" formatted="false">Sokak ruhu ve sanatsal isyan taşıyan cesur renkte gürültülü duvar resmi.</string>
+    <string name="s_eed790a8" formatted="false">Kaldır</string>
+    <string name="s_ef63c809" formatted="false">Sayfa sayısı</string>
+    <string name="s_ef985b45" formatted="false">Sert gölgeler ve dramatik ışıkla klasik suç ve gizem.</string>
+    <string name="s_f07110a0" formatted="false">Giriş</string>
+    <string name="s_f0b80743" formatted="false">Ahşap masada bir fincan Arap kahvesi, sakin sabah ışığı</string>
+    <string name="s_f172499f" formatted="false">Görkemli maun kütüphane</string>
+    <string name="s_f176671b" formatted="false">LinkedIn kapağı</string>
+    <string name="s_f3a00453" formatted="false">Fırça</string>
+    <string name="s_f3c0b947" formatted="false">Ultimate Power</string>
+    <string name="s_f3d86af4" formatted="false">Görselde çok fazla metin var</string>
+    <string name="s_f3d8cfb6" formatted="false">Otomatik</string>
+    <string name="s_f400354b" formatted="false">Gerçekliğin üzerinde neon çizimler ve hareketli çizgi film karalamaları.</string>
+    <string name="s_f5196fc9">Görev şurada durdu: %1$s. Yalnızca tamamlanan iş ücretlendirildi (%2$s kredi).</string>
+    <string name="s_f54beaa5" formatted="false">Dosya çok büyük</string>
+    <string name="s_f553e839" formatted="false">Bellek eklendi ve akıllı özet çıkarıldı</string>
+    <string name="s_f56daecb" formatted="false">Canlı arama</string>
+    <string name="s_f589b18d" formatted="false">Canlı web araması</string>
+    <string name="s_f58f599d" formatted="false">Video</string>
+    <string name="s_f5d786c4" formatted="false">Enerjik</string>
+    <string name="s_f61e7772" formatted="false">Grafikler ve tablolar</string>
+    <string name="s_f6aa3713" formatted="false">Yarı saydam etkiyle bir kişinin özellikleri ve doğal öğelerin sanatsal karışımı.</string>
+    <string name="s_f6f47757" formatted="false">Bakiyen yeterli değil veya özellik hesabında kilitli. Bir plan seç ve Google Play ile güvenle öde.</string>
+    <string name="s_f73ee1fe" formatted="false">İnceleme</string>
+    <string name="s_f7d6b297" formatted="false">İki ses</string>
+    <string name="s_f904d2fe" formatted="false">İnternet bağlantısı yok</string>
+    <string name="s_f923fb69" formatted="false">Fotoğraf çek</string>
+    <string name="s_f9d987e7" formatted="false">Açık</string>
+    <string name="s_fa1abcc3" formatted="false">Yürütme başarısız</string>
+    <string name="s_fa7d7eba" formatted="false">En son modellerle görsel ve video oluştur</string>
+    <string name="s_fad51eac" formatted="false">Çok fazla deneme, kısa süre sonra tekrar dene</string>
+    <string name="s_fada903d" formatted="false">Önizleme, büyütmek için dokun</string>
+    <string name="s_fb2a9ece" formatted="false">naje-ai.qelvaai.com\'daki ile aynı hesap</string>
+    <string name="s_fb7229fa" formatted="false">Web sitesi ve uygulamadaki sohbetlerin burada görünür</string>
+    <string name="s_fb85660d" formatted="false">Kâğıt origami sanatı</string>
+    <string name="s_fbf37e73" formatted="false">Gelişmiş teknoloji ve yapay zekâyı çağrıştıran yüzen üç boyutlu ışık öğeleri.</string>
+    <string name="s_fc0b6cce" formatted="false">Sırada</string>
+    <string name="s_fc2df498" formatted="false">Göster</string>
+    <string name="s_fc8252bd" formatted="false">Etkileşimli kitabın sayfaları gibi kesilmiş üç boyutlu kâğıt dünya.</string>
+    <string name="s_fc884e77" formatted="false">Verileri fütüristik şekilde gösteren teknik, analitik görünüm.</string>
+    <string name="s_fd1d7531" formatted="false">Tarihe adım at</string>
+    <string name="s_fd7a1fe2" formatted="false">Liderlik ve sayılar</string>
+    <string name="s_fd82889c" formatted="false">Puanlar görev başına gerçek kullanıma göre düşülür.</string>
+    <string name="s_fd96a386" formatted="false">Daha güçlü</string>
+    <string name="s_fdb2264f" formatted="false">Çizgi film peluş dünya</string>
+    <string name="s_fe0da1ac" formatted="false">Nazik çizgi film yüzü ve canlı ifadeyle parlak renkli chibi çizimi.</string>
+    <string name="s_fe3ace0c" formatted="false">Bana üretken yapay zekâ hakkında kapsamlı 5 sayfalık rapor yaz</string>
+    <string name="s_feafe6f4" formatted="false">Hızlı</string>
+    <string name="s_ffe3e350" formatted="false">Her detayı ortaya çıkaran hassas stüdyo ışığında parlayan mücevher parçası.</string>
+</resources>

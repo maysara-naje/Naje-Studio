@@ -14,7 +14,7 @@ package com.qelva.naje
 enum class AssistantActivityKind { THINKING, WAITING, SEARCH, RESEARCH, CODE, BROWSER, STUDIO, BUILD, FILES, MAIL, MEMORY, AGENTS, WRAPPING, WORKING }
 
 data class AssistantActivityPill(val kind: AssistantActivityKind, val ar: String, val en: String) {
-    val label: String get() = if (Lang.en) en else ar
+    val label: String get() = Loc.pick(ar, en)
 }
 
 private fun pillOf(kind: AssistantActivityKind): AssistantActivityPill = when (kind) {

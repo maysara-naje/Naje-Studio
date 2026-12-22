@@ -93,7 +93,7 @@ internal enum class AssistantAttachOption(val ar: String, val en: String) {
     FILES("الملفات", "Files"),
 }
 
-internal fun assistantComposerPlaceholder(name: String, english: Boolean = Lang.en): String {
+internal fun assistantComposerPlaceholder(name: String, english: Boolean = !Lang.rtl): String {
     val n = name.trim()
     return if (english) (if (n.isEmpty()) "Ask your assistant" else "Ask $n")
     else (if (n.isEmpty()) "اسأل مساعدك" else "اسأل $n")
@@ -125,7 +125,7 @@ private val LuFilePlain: ImageVector by lazy {
     lu("file-plain", "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", "M14 2v4a2 2 0 0 0 2 2h4")
 }
 
-private fun cb(ar: String, en: String) = if (Lang.en) en else ar
+private fun cb(ar: String, en: String) = Loc.pick(ar, en)
 
 internal object AssistantComposerTags {
     const val ROOT = "assistant_composer"
@@ -251,7 +251,7 @@ internal fun AssistantComposer(
                         contentAlignment = if (expanded) Alignment.TopStart else Alignment.CenterStart,
                     ) {
                         CompositionLocalProvider(
-                            LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl,
+                            LocalLayoutDirection provides Lang.layoutDirection,
                         ) {
                             BasicTextField(
                                 value = value,
@@ -489,7 +489,7 @@ internal fun AssistantAttachPopover(onPick: (AssistantAttachOption) -> Unit) {
                 AssistantAttachOption.FILES -> LuFilePlain
             }
             // RTL row: icon at the right, label to its left (reference). English mirrors.
-            CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+            CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -502,7 +502,7 @@ internal fun AssistantAttachPopover(onPick: (AssistantAttachOption) -> Unit) {
                 ) {
                     Icon(icon, null, tint = AssistantComposerColors.ink, modifier = Modifier.size(24.dp))
                     Text(
-                        if (Lang.en) option.en else option.ar,
+                        Loc.pick(option.ar, option.en),
                         color = AssistantComposerColors.ink,
                         fontSize = 19.sp,
                         maxLines = 1,

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="bill_login">पहले साइन इन करें।</string>
+  <string name="bill_unavailable">अभी Google Play से कनेक्ट नहीं हो सका। थोड़ी देर में फिर कोशिश करें।</string>
+  <string name="bill_no_play">इस डिवाइस या खाते पर Google Play उपलब्ध नहीं है। Play Store खोलें, सुनिश्चित करें कि आप साइन इन हैं और ऐप अपडेट है।</string>
+  <string name="bill_not_from_play">खरीदारी तभी काम करती है जब ऐप Google Play से इंस्टॉल हो। इसे स्टोर से इंस्टॉल करके फिर कोशिश करें।</string>
+  <string name="bill_not_found">यह प्लान अभी Google Play पर सक्रिय नहीं है। आपसे शुल्क नहीं लिया गया; बाद में फिर कोशिश करें।</string>
+  <string name="bill_network">कनेक्शन में समस्या है। अपना इंटरनेट जाँचकर फिर कोशिश करें।</string>
+  <string name="bill_code">खरीद शुरू नहीं हो सकी (कोड %1$d)। आपसे शुल्क नहीं लिया गया; फिर कोशिश करें।</string>
+  <string name="bill_failed">खरीद पूरी नहीं हुई। आपसे शुल्क नहीं लिया गया।</string>
+  <string name="bill_pending">भुगतान लंबित है; पूरा होते ही पॉइंट मिल जाएँगे।</string>
+  <string name="bill_done">%1$d पॉइंट जोड़े गए ✓</string>
+  <string name="bill_retry">भुगतान मिल गया; आपके पॉइंट अपने आप जोड़े जा रहे हैं।</string>
+  <string name="bill_no_billing">Google Play इस खाते से भुगतान नहीं लेगा। आमतौर पर Play खाते का देश ऐप-इन खरीद का समर्थन नहीं करता, या कोई भुगतान विधि सेट नहीं है। Play → खाता → भुगतान और सदस्यताएँ खोलकर देश और भुगतान विधि जाँचें।</string>
+  <string name="bill_dev_error">हमारी ओर से इस प्लान की सेटअप में त्रुटि है। आपसे शुल्क नहीं लिया गया; हम इसे ठीक कर रहे हैं।</string>
+  <string name="bill_old_play">आपका Play Store इस खरीद के लिए बहुत पुराना है। Play Store अपडेट करके फिर कोशिश करें।</string>
+  <string name="bill_play_error">Google Play ने त्रुटि लौटाई। आपसे शुल्क नहीं लिया गया; थोड़ी देर में फिर कोशिश करें।</string>
+  <string name="bill_detail">Play कोड: %1$d</string>
+  <string name="bill_no_sheet">Google Play भुगतान शीट नहीं खुली। आपसे शुल्क नहीं लिया गया। Play Store खोलें, सुनिश्चित करें कि आप साइन इन हैं, फिर कोशिश करें।</string>
+  <string name="bill_no_activity">इस स्क्रीन से भुगतान शुरू नहीं हो सका। प्लान बंद करके फिर खोलें और कोशिश करें।</string>
+</resources>

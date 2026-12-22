@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-private fun L(ar: String, en: String) = if (Lang.en) en else ar
+private fun L(ar: String, en: String) = Loc.pick(ar, en)
 
 /** Safe view of the server "tokens" array: drops nulls and non-object rows instead of throwing in composition. */
 internal fun designTokensOf(data: JSONObject?): List<JSONObject> {

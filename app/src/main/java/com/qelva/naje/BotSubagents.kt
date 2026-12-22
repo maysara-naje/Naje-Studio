@@ -60,7 +60,7 @@ const val BOT_SUBAGENT_CANCEL_DEADLINE_MS = 5_000L
 const val BOT_SUBAGENT_MAX_PARALLEL = 3
 private const val BOT_TRANSCRIPT_PAGE_SIZE = 30
 
-private fun bs(ar: String, en: String): String = if (Lang.en) en else ar
+private fun bs(ar: String, en: String): String = Loc.pick(ar, en)
 
 // ── Models & Pure Helpers ────────────────────────────────────────────────────
 
@@ -96,7 +96,7 @@ enum class BotSubagentKind(val wire: String) {
         GENERAL -> "Sub-assistant"
     }
 
-    fun label(en: Boolean = Lang.en): String = if (en) labelEn() else labelAr()
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr(), labelEn(), en)
 
     fun icon(): ImageVector = when (this) {
         EXECUTOR -> Icons.Outlined.Terminal
@@ -132,13 +132,13 @@ data class BotSubagentBudget(
     val maxMs: Long? = null,
     val exceeded: Boolean = false,
 ) {
-    fun stepsLabel(en: Boolean = Lang.en): String? {
+    fun stepsLabel(en: Boolean = !Lang.rtl): String? {
         val u = stepsUsed ?: return null
         val m = maxSteps?.takeIf { it > 0 }
         return if (m != null) {
-            if (en) "Step $u/$m" else "الخطوة $u من $m"
+            Loc.pick("الخطوة $u من $m", "Step $u/$m", en)
         } else {
-            if (en) "$u steps" else "$u خطوات"
+            Loc.pick("$u خطوات", "$u steps", en)
         }
     }
 }
@@ -172,7 +172,7 @@ data class BotSubagentRun(
 ) {
     val canCancel: Boolean get() = status.isActive && !cancelling
 
-    fun displayTitle(en: Boolean = Lang.en): String {
+    fun displayTitle(en: Boolean = !Lang.rtl): String {
         val clean = sanitizeBotCopy(title)
         if (clean.isNotBlank()) return clean
         return kind.label(en)
@@ -182,32 +182,32 @@ data class BotSubagentRun(
      * Always yields a non-empty Arabic-first (or English when [en]) status line describing
      * what this subagent is currently doing or how it finished.
      */
-    fun displayStatusLine(en: Boolean = Lang.en): String {
+    fun displayStatusLine(en: Boolean = !Lang.rtl): String {
         if (cancelling) {
-            return if (en) "Stopping sub-assistant…" else "جاري إيقاف المساعد…"
+            return Loc.pick("جاري إيقاف المساعد…", "Stopping sub-assistant…", en)
         }
         val explicit = sanitizeBotCopy(if (en) statusLineEn.ifBlank { statusLineAr } else statusLineAr)
         if (explicit.isNotBlank()) return explicit
         if (currentTool.isNotBlank() && status == BotTaskStatus.RUNNING) {
             val toolLabel = localizeBotToolName(currentTool, en)
-            return if (en) "Using $toolLabel…" else "عم يستخدم $toolLabel…"
+            return Loc.pick("عم يستخدم $toolLabel…", "Using $toolLabel…", en)
         }
         val lastStep = steps.lastOrNull()?.title?.takeIf { it.isNotBlank() }
         if (lastStep != null && status.isActive) return sanitizeBotCopy(lastStep)
         if (partialResult) {
-            return if (en) "Reached limit — returned partial result." else "وصل للحد المسموح ورجّع نتيجة جزئية."
+            return Loc.pick("وصل للحد المسموح ورجّع نتيجة جزئية.", "Reached limit — returned partial result.", en)
         }
         if (status == BotTaskStatus.SUCCEEDED && summaryAr.isNotBlank() && !en) {
             return sanitizeBotCopy(summaryAr)
         }
         return when (status) {
-            BotTaskStatus.QUEUED -> if (en) "Queued and preparing context…" else "بالانتظار وعم يجهّز السياق…"
-            BotTaskStatus.RUNNING -> if (en) "Working on the assigned steps…" else "شغّال على تنفيذ الخطوات…"
-            BotTaskStatus.WAITING_APPROVAL -> if (en) "Waiting for your approval to continue." else "بانتظار موافقتك قبل المتابعة."
-            BotTaskStatus.SUCCEEDED -> if (en) "Completed and sent results back." else "خلص ورجّع النتيجة للمدير."
-            BotTaskStatus.FAILED -> sanitizeBotCopy(if (en) errorEn ?: errorAr else errorAr)
-                .ifBlank { if (en) "Could not finish this sub-task." else "تعذّر إكمال مهمة المساعد." }
-            BotTaskStatus.CANCELLED -> if (en) "Stopped by your request." else "تم الإيقاف بناءً على طلبك."
+            BotTaskStatus.QUEUED -> Loc.pick("بالانتظار وعم يجهّز السياق…", "Queued and preparing context…", en)
+            BotTaskStatus.RUNNING -> Loc.pick("شغّال على تنفيذ الخطوات…", "Working on the assigned steps…", en)
+            BotTaskStatus.WAITING_APPROVAL -> Loc.pick("بانتظار موافقتك قبل المتابعة.", "Waiting for your approval to continue.", en)
+            BotTaskStatus.SUCCEEDED -> Loc.pick("خلص ورجّع النتيجة للمدير.", "Completed and sent results back.", en)
+            BotTaskStatus.FAILED -> sanitizeBotCopy(Loc.pickOrNull(errorAr, errorEn ?: errorAr))
+                .ifBlank { Loc.pick("تعذّر إكمال مهمة المساعد.", "Could not finish this sub-task.", en) }
+            BotTaskStatus.CANCELLED -> Loc.pick("تم الإيقاف بناءً على طلبك.", "Stopped by your request.", en)
         }
     }
 }
@@ -287,7 +287,7 @@ enum class BotTranscriptEntryKind(val wire: String) {
         SYSTEM -> "System"
     }
 
-    fun label(en: Boolean = Lang.en): String = if (en) labelEn() else labelAr()
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr(), labelEn(), en)
 
     fun icon(): ImageVector = when (this) {
         MANAGER -> Icons.Outlined.Flag
@@ -324,11 +324,11 @@ enum class BotTranscriptFilter {
     STEPS,
     NOTES;
 
-    fun label(en: Boolean = Lang.en): String = when (this) {
-        ALL -> if (en) "All" else "الكل"
-        TOOLS -> if (en) "Tools" else "الأدوات"
-        STEPS -> if (en) "Steps" else "الخطوات"
-        NOTES -> if (en) "Notes" else "الملاحظات"
+    fun label(en: Boolean = !Lang.rtl): String = when (this) {
+        ALL -> Loc.pick("الكل", "All", en)
+        TOOLS -> Loc.pick("الأدوات", "Tools", en)
+        STEPS -> Loc.pick("الخطوات", "Steps", en)
+        NOTES -> Loc.pick("الملاحظات", "Notes", en)
     }
 
     fun matches(entry: BotTranscriptEntry): Boolean = when (this) {
@@ -934,10 +934,10 @@ fun buildLocalFallbackTranscript(run: BotSubagentRun): List<BotTranscriptEntry> 
 fun formatTranscriptForClipboard(
     run: BotSubagentRun,
     entries: List<BotTranscriptEntry>,
-    en: Boolean = Lang.en,
+    en: Boolean = !Lang.rtl,
 ): String = buildString {
     appendLine(run.displayTitle(en))
-    appendLine("${run.kind.label(en)} · ${if (en) run.status.labelEn() else run.status.labelAr()}")
+    appendLine("${run.kind.label(en)} · ${Loc.pick(run.status.labelAr(), run.status.labelEn(), en)}")
     appendLine("—".repeat(24))
     for (entry in entries) {
         val header = buildList {
@@ -1116,7 +1116,7 @@ fun BotSubagentParallelSection(
     onOpenTranscript: (BotSubagentRun) -> Unit,
     onRefresh: (() -> Unit)? = null,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val ordered = remember(runs) { sortSubagentRuns(runs) }
     val activeCount = remember(ordered) { ordered.count { it.status.isActive } }
 
@@ -1255,7 +1255,7 @@ fun BotSubagentParallelSection(
             comingSoon && ordered.isEmpty() -> {
                 BotComingSoonCard(
                     messageAr = comingSoonAr ?: "المساعدون الفرعيون قريباً على حسابك.",
-                    messageEn = comingSoonEn ?: "Parallel sub-assistants are coming soon.",
+                    messageEn = comingSoonEn ?: Loc.en("Parallel sub-assistants are coming soon."),
                 )
             }
             ordered.isNotEmpty() -> {
@@ -1288,7 +1288,7 @@ fun BotSubagentProgressCard(
     onCancel: (() -> Unit)? = null,
     onOpenTranscript: (() -> Unit)? = null,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val statusColor = when {
         run.cancelling -> W.amber
         run.status == BotTaskStatus.RUNNING -> W.live
@@ -1394,7 +1394,7 @@ fun BotSubagentProgressCard(
             val statusBadgeText = when {
                 run.cancelling -> bs("جاري الإيقاف…", "Stopping…")
                 run.partialResult && run.status == BotTaskStatus.SUCCEEDED -> bs("نتيجة جزئية", "Partial")
-                else -> if (en) run.status.labelEn() else run.status.labelAr()
+                else -> Loc.pick(run.status.labelAr(), run.status.labelEn())
             }
             Row(
                 modifier = Modifier
@@ -1519,8 +1519,8 @@ fun BotSubagentProgressCard(
         }
 
         // ── Friendly Arabic error box when failed ──
-        val errorMsg = sanitizeBotCopy(if (en) run.errorEn ?: run.errorAr else run.errorAr)
-        val hintMsg = sanitizeBotCopy(if (en) run.nextStepEn ?: run.nextStepAr else run.nextStepAr)
+        val errorMsg = sanitizeBotCopy(Loc.pickOrNull(run.errorAr, run.errorEn ?: run.errorAr))
+        val hintMsg = sanitizeBotCopy(Loc.pickOrNull(run.nextStepAr, run.nextStepEn ?: run.nextStepAr))
         if (run.status == BotTaskStatus.FAILED && errorMsg.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             Row(
@@ -1661,7 +1661,7 @@ fun BotSubagentTranscriptSheet(
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val en = Lang.en
+    val en = !Lang.rtl
 
     var entries by remember(run.id) { mutableStateOf<List<BotTranscriptEntry>>(emptyList()) }
     var currentPage by remember(run.id) { mutableIntStateOf(0) }
@@ -1888,7 +1888,7 @@ fun BotSubagentTranscriptSheet(
                         item {
                             BotComingSoonCard(
                                 messageAr = comingSoonMsg?.first ?: "سجل «شو صار» الكامل قريباً على حسابك.",
-                                messageEn = comingSoonMsg?.second ?: "Full sub-assistant transcript is coming soon.",
+                                messageEn = comingSoonMsg?.second ?: Loc.en("Full sub-assistant transcript is coming soon."),
                             )
                         }
                         if (localFallbackEntries.isNotEmpty()) {
@@ -2111,9 +2111,9 @@ private fun BotTranscriptEntryCard(
             entry.durationMs?.takeIf { it > 0L }?.let { ms ->
                 val durLabel = if (ms >= 1000L) {
                     val sec = String.format(java.util.Locale.US, "%.1f", ms / 1000.0)
-                    if (en) "${sec}s" else "${sec}ث"
+                    Loc.pick("${sec}ث", "${sec}s", en)
                 } else {
-                    if (en) "${ms}ms" else "${ms}م.ث"
+                    Loc.pick("${ms}م.ث", "${ms}ms", en)
                 }
                 Text(text = durLabel, color = W.muted, fontSize = 10.sp)
             }

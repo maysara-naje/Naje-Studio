@@ -68,7 +68,7 @@ import org.json.JSONObject
  * - Entry is hidden unless the server enables `NAJE_BOT_*` flags; missing endpoints show Arabic «قريباً».
  */
 
-private fun bv(ar: String, en: String): String = if (Lang.en) en else ar
+private fun bv(ar: String, en: String): String = Loc.pick(ar, en)
 
 // ── Window FLAG_SECURE helper ────────────────────────────────────────────────
 
@@ -142,18 +142,18 @@ enum class BotVaultItemKind(val wire: String) {
     ADDRESS("address"),
     CONTACT("contact");
 
-    fun label(en: Boolean = Lang.en): String = when (this) {
-        LOGIN -> if (en) "Login" else "تسجيل دخول"
-        CARD -> if (en) "Card" else "بطاقة دفع"
-        ADDRESS -> if (en) "Address" else "عنوان"
-        CONTACT -> if (en) "Contact" else "جهة اتصال"
+    fun label(en: Boolean = !Lang.rtl): String = when (this) {
+        LOGIN -> Loc.pick("تسجيل دخول", "Login", en)
+        CARD -> Loc.pick("بطاقة دفع", "Card", en)
+        ADDRESS -> Loc.pick("عنوان", "Address", en)
+        CONTACT -> Loc.pick("جهة اتصال", "Contact", en)
     }
 
-    fun pluralLabel(en: Boolean = Lang.en): String = when (this) {
-        LOGIN -> if (en) "Logins" else "تسجيلات الدخول"
-        CARD -> if (en) "Cards" else "البطاقات"
-        ADDRESS -> if (en) "Addresses" else "العناوين"
-        CONTACT -> if (en) "Contacts" else "جهات الاتصال"
+    fun pluralLabel(en: Boolean = !Lang.rtl): String = when (this) {
+        LOGIN -> Loc.pick("تسجيلات الدخول", "Logins", en)
+        CARD -> Loc.pick("البطاقات", "Cards", en)
+        ADDRESS -> Loc.pick("العناوين", "Addresses", en)
+        CONTACT -> Loc.pick("جهات الاتصال", "Contacts", en)
     }
 
     fun icon(): ImageVector = when (this) {
@@ -188,8 +188,8 @@ enum class BotVaultFilter(val kind: BotVaultItemKind?) {
     ADDRESS(BotVaultItemKind.ADDRESS),
     CONTACT(BotVaultItemKind.CONTACT);
 
-    fun label(en: Boolean = Lang.en): String = when (this) {
-        ALL -> if (en) "All" else "الكل"
+    fun label(en: Boolean = !Lang.rtl): String = when (this) {
+        ALL -> Loc.pick("الكل", "All", en)
         else -> kind!!.pluralLabel(en)
     }
 
@@ -206,10 +206,10 @@ enum class BotVaultCategory(val kinds: Set<BotVaultItemKind>) {
     CARDS(setOf(BotVaultItemKind.CARD)),
     PERSONAL_INFO(setOf(BotVaultItemKind.ADDRESS, BotVaultItemKind.CONTACT));
 
-    fun label(en: Boolean = Lang.en): String = when (this) {
-        LOGINS -> if (en) "Logins" else "تسجيلات الدخول"
-        CARDS -> if (en) "Cards" else "البطاقات"
-        PERSONAL_INFO -> if (en) "Personal info" else "معلومات شخصية"
+    fun label(en: Boolean = !Lang.rtl): String = when (this) {
+        LOGINS -> Loc.pick("تسجيلات الدخول", "Logins", en)
+        CARDS -> Loc.pick("البطاقات", "Cards", en)
+        PERSONAL_INFO -> Loc.pick("معلومات شخصية", "Personal info", en)
     }
 
     fun matches(item: BotVaultItem): Boolean = item.kind in kinds
@@ -254,32 +254,32 @@ data class BotVaultItem(
     val updatedAt: Long = 0L,
     val lastUsedAt: Long = 0L,
 ) {
-    fun title(en: Boolean = Lang.en): String {
+    fun title(en: Boolean = !Lang.rtl): String {
         val cleanLabel = sanitizeBotCopy(label)
         if (cleanLabel.isNotBlank()) return cleanLabel
         return when (kind) {
-            BotVaultItemKind.LOGIN -> sanitizeBotCopy(site).ifBlank { if (en) "Saved login" else "تسجيل دخول محفوظ" }
+            BotVaultItemKind.LOGIN -> sanitizeBotCopy(site).ifBlank { Loc.pick("تسجيل دخول محفوظ", "Saved login", en) }
             BotVaultItemKind.CARD -> {
-                val br = sanitizeBotCopy(cardBrand).ifBlank { if (en) "Card" else "بطاقة" }
+                val br = sanitizeBotCopy(cardBrand).ifBlank { Loc.pick("بطاقة", "Card", en) }
                 if (cardLast4.isNotBlank()) "$br •••• $cardLast4" else br
             }
-            BotVaultItemKind.ADDRESS -> sanitizeBotCopy(city).ifBlank { sanitizeBotCopy(addressLine) }.ifBlank { if (en) "Saved address" else "عنوان محفوظ" }
-            BotVaultItemKind.CONTACT -> sanitizeBotCopy(contactName).ifBlank { if (en) "Saved contact" else "جهة اتصال محفوظة" }
+            BotVaultItemKind.ADDRESS -> sanitizeBotCopy(city).ifBlank { sanitizeBotCopy(addressLine) }.ifBlank { Loc.pick("عنوان محفوظ", "Saved address", en) }
+            BotVaultItemKind.CONTACT -> sanitizeBotCopy(contactName).ifBlank { Loc.pick("جهة اتصال محفوظة", "Saved contact", en) }
         }
     }
 
-    fun subtitle(en: Boolean = Lang.en): String = when (kind) {
+    fun subtitle(en: Boolean = !Lang.rtl): String = when (kind) {
         BotVaultItemKind.LOGIN -> buildList {
             sanitizeBotCopy(username).takeIf { it.isNotBlank() }?.let { add(it) }
             sanitizeBotCopy(site).takeIf { it.isNotBlank() && it != title(en) }?.let { add(it) }
             if (hasPassword) add("••••••••")
-            if (hasAuthenticatorKey) add(if (en) "Authenticator" else "مفتاح مصادقة")
+            if (hasAuthenticatorKey) add(Loc.pick("مفتاح مصادقة", "Authenticator", en))
             websites.firstOrNull { it.isNotBlank() && it != site }?.let { add(it) }
         }.joinToString(" · ")
         BotVaultItemKind.CARD -> buildList {
             if (cardLast4.isNotBlank()) add("•••• $cardLast4")
             if (cardExpMonth.isNotBlank() && cardExpYear.isNotBlank()) add("$cardExpMonth/$cardExpYear")
-            if (tokenRefMasked.isNotBlank()) add(if (en) "Tokenized" else "مرجع مشفّر")
+            if (tokenRefMasked.isNotBlank()) add(Loc.pick("مرجع مشفّر", "Tokenized", en))
         }.joinToString(" · ")
         BotVaultItemKind.ADDRESS -> listOf(addressLine, city, country, postalCode)
             .map { sanitizeBotCopy(it) }
@@ -757,7 +757,7 @@ fun rememberBotVaultAuthenticator(
                     latestOnResult(
                         BotVaultAuthResult.Error(
                             messageAr = "تعذّر فتح شاشة تأكيد القفل على جهازك.",
-                            messageEn = "Could not open device lock confirmation.",
+                            messageEn = Loc.en("Could not open device lock confirmation."),
                         ),
                     )
                 }
@@ -765,7 +765,7 @@ fun rememberBotVaultAuthenticator(
             latestOnResult(
                 BotVaultAuthResult.Error(
                     messageAr = "فعّل قفل الشاشة أو البصمة في إعدادات الجهاز أولاً لفتح الخزنة.",
-                    messageEn = "Enable a screen lock or biometric lock in device settings first.",
+                    messageEn = Loc.en("Enable a screen lock or biometric lock in device settings first."),
                 ),
             )
         }
@@ -773,16 +773,15 @@ fun rememberBotVaultAuthenticator(
 
     return remember(ctx, credentialLauncher) {
         {
-            val title = if (Lang.en) "Unlock Naje Vault" else "افتح خزنة ناجي"
-            val subtitle = if (Lang.en) "Confirm your identity to view saved vault items"
-            else "أكّد هويتك بالبصمة أو رمز القفل للوصول إلى الخزنة"
+            val title = Loc.pick("افتح خزنة ناجي", "Unlock Naje Vault")
+            val subtitle = Loc.pick("أكّد هويتك بالبصمة أو رمز القفل للوصول إلى الخزنة", "Confirm your identity to view saved vault items")
 
             when (resolveVaultAuthMethod(ctx)) {
                 BotVaultAuthMethod.UNAVAILABLE_NO_LOCK -> {
                     latestOnResult(
                         BotVaultAuthResult.Error(
                             messageAr = "فعّل قفل الشاشة أو البصمة في إعدادات الجهاز أولاً لفتح الخزنة.",
-                            messageEn = "Enable a screen lock or biometric lock in device settings first.",
+                            messageEn = Loc.en("Enable a screen lock or biometric lock in device settings first."),
                         ),
                     )
                 }
@@ -818,7 +817,7 @@ fun rememberBotVaultAuthenticator(
                                         latestOnResult(
                                             BotVaultAuthResult.Error(
                                                 messageAr = if (msg.isNotBlank()) sanitizeBotCopy(msg) else "تعذّر التحقق بالبصمة. جرّب مرة ثانية.",
-                                                messageEn = if (msg.isNotBlank()) sanitizeBotCopy(msg) else "Biometric verification failed. Please try again.",
+                                                messageEn = if (msg.isNotBlank()) sanitizeBotCopy(msg) else Loc.en("Biometric verification failed. Please try again."),
                                             ),
                                         )
                                     }
@@ -844,7 +843,7 @@ fun rememberBotVaultAuthenticator(
                                 }
                                 else -> {
                                     builder.setNegativeButton(
-                                        if (Lang.en) "Use device PIN" else "استخدام رمز القفل",
+                                        Loc.pick("استخدام رمز القفل", "Use device PIN"),
                                         executor,
                                     ) { _, _ ->
                                         launchDeviceCredentialFallback(title, subtitle)
@@ -906,7 +905,7 @@ fun BotVaultEntryBanner(
             )
         }
         Icon(
-            imageVector = if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
+            imageVector = if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
             contentDescription = null,
             tint = W.muted,
             modifier = Modifier.size(18.dp),
@@ -1078,7 +1077,7 @@ fun BotVaultScreenSheet(
                 authError = null
             }
             is BotVaultAuthResult.Error -> {
-                authError = if (Lang.en) result.messageEn else result.messageAr
+                authError = Loc.pick(result.messageAr, result.messageEn)
             }
         }
     }
@@ -1170,7 +1169,7 @@ fun BotVaultScreenSheet(
             onSave = { draft ->
                 val v = validateBotVaultDraft(draft)
                 if (!v.valid) {
-                    editorError = if (Lang.en) v.errorsEn.firstOrNull() else v.errorsAr.firstOrNull()
+                    editorError = Loc.pick(v.errorsAr.firstOrNull() ?: "", v.errorsEn.firstOrNull() ?: "").ifBlank { null }
                     return@BotVaultItemEditorSheet
                 }
                 if (preview) {
@@ -1205,7 +1204,7 @@ fun BotVaultScreenSheet(
                             editingItem = null
                         }
                         is BotApiResult.Error -> {
-                            editorError = res.error.message(Lang.en)
+                            editorError = res.error.message(!Lang.rtl)
                         }
                     }
                     editorBusy = false
@@ -1349,7 +1348,7 @@ fun BotVaultContent(
                 )
                 BotVaultCategory.entries.forEach { c ->
                     BotFilterPill(
-                        label = "${c.label(Lang.en)} (${categoryCounts[c] ?: 0})",
+                        label = "${c.label(!Lang.rtl)} (${categoryCounts[c] ?: 0})",
                         selected = category == c,
                         accent = W.ink,
                         onClick = { category = c },
@@ -1371,8 +1370,8 @@ fun BotVaultContent(
                 Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = W.rose, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(err.message(Lang.en), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text(err.nextStep(Lang.en), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    Text(err.message(!Lang.rtl), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(err.nextStep(!Lang.rtl), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                 }
             }
         }
@@ -1381,7 +1380,7 @@ fun BotVaultContent(
             comingSoon -> {
                 BotComingSoonCard(
                     messageAr = comingSoonMsg?.first ?: "خزنة ناجي قريباً على حسابك.",
-                    messageEn = comingSoonMsg?.second ?: "Naje Vault is coming soon to your account.",
+                    messageEn = comingSoonMsg?.second ?: Loc.en("Naje Vault is coming soon to your account."),
                 )
             }
             !loading && filtered.isEmpty() -> {
@@ -1463,7 +1462,7 @@ fun BotVaultItemCard(
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = item.title(Lang.en),
+                    text = item.title(!Lang.rtl),
                     color = Ink,
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -1472,7 +1471,7 @@ fun BotVaultItemCard(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 Text(
-                    text = item.kind.label(Lang.en),
+                    text = item.kind.label(!Lang.rtl),
                     color = tone,
                     fontSize = 10.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1482,7 +1481,7 @@ fun BotVaultItemCard(
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 )
             }
-            val sub = item.subtitle(Lang.en)
+            val sub = item.subtitle(!Lang.rtl)
             if (sub.isNotBlank()) {
                 Text(
                     text = sub,
@@ -1539,9 +1538,9 @@ fun BotVaultItemDetailSheet(
                 .testTag("bot_vault_detail_${item.id}"),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(item.title(Lang.en), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(item.title(!Lang.rtl), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Text(
-                BotVaultCategory.of(item.kind).label(Lang.en) + " · " + item.kind.label(Lang.en),
+                BotVaultCategory.of(item.kind).label(!Lang.rtl) + " · " + item.kind.label(!Lang.rtl),
                 color = W.muted,
                 fontSize = 12.sp,
             )
@@ -1668,7 +1667,7 @@ fun BotVaultItemEditorSheet(
             ) {
                 BotVaultItemKind.entries.forEach { k ->
                     BotFilterPill(
-                        label = k.label(Lang.en),
+                        label = k.label(!Lang.rtl),
                         selected = kind == k,
                         accent = k.toneColor(),
                         onClick = { kind = k },
@@ -1930,13 +1929,13 @@ enum class BotSecureFormFieldKind(val wire: String) {
     val isNumeric: Boolean
         get() = this == OTP || this == PIN
 
-    fun defaultLabel(en: Boolean = Lang.en): String = when (this) {
-        PASSWORD -> if (en) "Password" else "كلمة المرور"
-        OTP -> if (en) "One-time code (OTP)" else "رمز التحقق (OTP)"
-        PIN -> if (en) "PIN code" else "الرمز السري"
-        SECRET -> if (en) "Secret value" else "قيمة سرّية"
-        EMAIL -> if (en) "Email" else "البريد الإلكتروني"
-        TEXT -> if (en) "Value" else "القيمة"
+    fun defaultLabel(en: Boolean = !Lang.rtl): String = when (this) {
+        PASSWORD -> Loc.pick("كلمة المرور", "Password", en)
+        OTP -> Loc.pick("رمز التحقق (OTP)", "One-time code (OTP)", en)
+        PIN -> Loc.pick("الرمز السري", "PIN code", en)
+        SECRET -> Loc.pick("قيمة سرّية", "Secret value", en)
+        EMAIL -> Loc.pick("البريد الإلكتروني", "Email", en)
+        TEXT -> Loc.pick("القيمة", "Value", en)
     }
 
     companion object {
@@ -1961,13 +1960,13 @@ data class BotSecureFormField(
     val required: Boolean = true,
     val maxLength: Int = 128,
 ) {
-    fun label(en: Boolean = Lang.en): String {
-        val raw = if (en) labelEn.ifBlank { labelAr } else labelAr.ifBlank { labelEn }
+    fun label(en: Boolean = !Lang.rtl): String {
+        val raw = Loc.pick(labelAr, labelEn, en)
         return sanitizeBotCopy(raw).ifBlank { kind.defaultLabel(en) }
     }
 
-    fun placeholder(en: Boolean = Lang.en): String {
-        val raw = if (en) placeholderEn.ifBlank { placeholderAr } else placeholderAr.ifBlank { placeholderEn }
+    fun placeholder(en: Boolean = !Lang.rtl): String {
+        val raw = Loc.pick(placeholderAr, placeholderEn, en)
         return sanitizeBotCopy(raw)
     }
 }
@@ -1985,13 +1984,13 @@ data class BotSecureFormRequest(
     val allowSaveToVault: Boolean = false,
     val expiresAt: Long = 0L,
 ) {
-    fun title(en: Boolean = Lang.en): String {
-        val raw = if (en) titleEn.ifBlank { titleAr } else titleAr.ifBlank { titleEn }
-        return sanitizeBotCopy(raw).ifBlank { if (en) "Secure input required" else "مطلوب إدخال بيانات آمنة" }
+    fun title(en: Boolean = !Lang.rtl): String {
+        val raw = Loc.pick(titleAr, titleEn, en)
+        return sanitizeBotCopy(raw).ifBlank { Loc.pick("مطلوب إدخال بيانات آمنة", "Secure input required", en) }
     }
 
-    fun reason(en: Boolean = Lang.en): String {
-        val raw = if (en) reasonEn.ifBlank { reasonAr } else reasonAr.ifBlank { reasonEn }
+    fun reason(en: Boolean = !Lang.rtl): String {
+        val raw = Loc.pick(reasonAr, reasonEn, en)
         return sanitizeBotCopy(raw)
     }
 }
@@ -2069,7 +2068,7 @@ fun validateBotSecureFormValues(
         val raw = values[field.name].orEmpty()
         if (field.required && raw.isBlank()) {
             errAr += "الحقل «${field.label(false)}» مطلوب."
-            errEn += "«${field.label(true)}» is required."
+            errEn += Loc.en("«${field.label(true)}» is required.")
         }
         if (containsRawCardPan(raw)) {
             errAr += "لا تُدخل رقم بطاقة كامل في هذا النموذج."
@@ -2110,7 +2109,7 @@ fun buildBotSecureFormPayload(
 fun sampleBotSecureFormRequest(): BotSecureFormRequest = BotSecureFormRequest(
     formId = "sf_demo_otp_1",
     titleAr = "أدخل رمز التحقق وكلمة المرور",
-    titleEn = "Enter verification code & password",
+    titleEn = Loc.en("Enter verification code & password"),
     reasonAr = "الموقع طلب تأكيد تسجيل الدخول لمتابعة المهمة. القيم بتروح مباشرة للأداة وما بتنحفظ بالمحادثة.",
     reasonEn = "The website requested login verification to continue. Values go straight to the tool and are never saved in chat.",
     targetSite = "billing.example.com",
@@ -2128,7 +2127,7 @@ fun sampleBotSecureFormRequest(): BotSecureFormRequest = BotSecureFormRequest(
             labelAr = "رمز التحقق (OTP)",
             labelEn = "One-time code (OTP)",
             placeholderAr = "٦ أرقام",
-            placeholderEn = "6 digits",
+            placeholderEn = Loc.en("6 digits"),
             required = true,
             maxLength = 8,
         ),
@@ -2199,7 +2198,7 @@ fun BotSecureFormCard(
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = request.title(Lang.en),
+                    text = request.title(!Lang.rtl),
                     color = Ink,
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -2236,7 +2235,7 @@ fun BotSecureFormCard(
             }
         }
 
-        val reason = request.reason(Lang.en)
+        val reason = request.reason(!Lang.rtl)
         if (reason.isNotBlank()) {
             Text(text = reason, color = W.muted, fontSize = 12.5.sp, lineHeight = 18.sp)
         }
@@ -2286,8 +2285,8 @@ fun BotSecureFormCard(
                 singleLine = true,
                 enabled = !busy,
                 shape = RoundedCornerShape(12.dp),
-                label = { Text(field.label(Lang.en)) },
-                placeholder = field.placeholder(Lang.en).takeIf { it.isNotBlank() }?.let { ph -> { Text(ph, color = W.muted) } },
+                label = { Text(field.label(!Lang.rtl)) },
+                placeholder = field.placeholder(!Lang.rtl).takeIf { it.isNotBlank() }?.let { ph -> { Text(ph, color = W.muted) } },
                 visualTransformation = if (masked) PasswordVisualTransformation() else VisualTransformation.None,
                 keyboardOptions = KeyboardOptions(keyboardType = kbType, autoCorrectEnabled = false),
                 trailingIcon = if (field.kind.isMaskedByDefault) {
@@ -2358,7 +2357,7 @@ fun BotSecureFormCard(
                     val snapshot = fieldValues.toMap()
                     val validation = validateBotSecureFormValues(request, snapshot)
                     if (!validation.valid) {
-                        errorText = if (Lang.en) validation.errorsEn.firstOrNull() else validation.errorsAr.firstOrNull()
+                        errorText = Loc.pick(validation.errorsAr.firstOrNull() ?: "", validation.errorsEn.firstOrNull() ?: "").ifBlank { null }
                         return@Button
                     }
                     if (preview) {
@@ -2369,7 +2368,7 @@ fun BotSecureFormCard(
                                 ok = true,
                                 savedToVault = saveToVault,
                                 messageAr = "تم إرسال البيانات بأمان ولن تُحفظ في المحادثة.",
-                                messageEn = "Submitted securely — never stored in chat.",
+                                messageEn = Loc.en("Submitted securely — never stored in chat."),
                             ),
                         )
                         return@Button
@@ -2388,11 +2387,11 @@ fun BotSecureFormCard(
                             is BotApiResult.ComingSoon -> {
                                 wipeSecrets()
                                 busy = false
-                                comingSoonText = if (Lang.en) res.messageEn else res.messageAr
+                                comingSoonText = Loc.pick(res.messageAr, res.messageEn)
                             }
                             is BotApiResult.Error -> {
                                 busy = false
-                                errorText = res.error.message(Lang.en)
+                                errorText = res.error.message(!Lang.rtl)
                             }
                         }
                     }

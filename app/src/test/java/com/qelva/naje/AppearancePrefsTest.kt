@@ -71,18 +71,26 @@ class AppearancePrefsTest {
         assertFalse(AppLock.showCover(true))
     }
 
-    @Test fun languageResolveKeepsStoredChoiceUntilSystemPicks() {
-        assertEquals("en", AppLocale.resolve("en", "ar"))
-        assertEquals("ar", AppLocale.resolve("ar", "en"))
-        assertEquals("en", AppLocale.resolve("en-US", "ar"))
-        assertEquals("en", AppLocale.resolve(null, "en"))
-        assertEquals("ar", AppLocale.resolve(null, "nope"))
-        assertEquals("ar", AppLocale.resolve("fr", "ar"))
+    @Test fun languageResolveSystemDefaultTenLanguages() {
+        // New contract: preference is system + ten languages; system mode picks
+        // the first supported device language, unsupported -> English.
+        assertEquals("fr", AppLocale.resolve("system", listOf("fr-CA")))
+        assertEquals("es", AppLocale.resolve("system", listOf("es-419")))
+        assertEquals("de", AppLocale.resolve("system", listOf("de-DE", "tr")))
+        assertEquals("pt", AppLocale.resolve("system", listOf("pt-BR")))
+        assertEquals("zh", AppLocale.resolve("system", listOf("zh-CN")))
+        assertEquals("en", AppLocale.resolve("system", listOf("zh-TW")))
+        assertEquals("en", AppLocale.resolve("system", listOf("ko-KR")))
+        assertEquals("ar", AppLocale.resolve("ar", listOf("fr-FR")))
         L10n.apply(ctx, "en")
         assertTrue(Lang.en)
+        assertFalse(Lang.rtl)
         L10n.set(ctx, "ar")
         assertFalse(Lang.en)
+        assertTrue(Lang.rtl)
         assertEquals("ar", L10n.code(ctx))
+        L10n.set(ctx, "system")
+        assertEquals("system", L10n.preference(ctx))
     }
 
     @Test fun clearSharedCacheReportsFreedBytes() {

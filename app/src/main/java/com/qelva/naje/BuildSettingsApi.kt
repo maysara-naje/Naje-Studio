@@ -29,13 +29,13 @@ import java.util.Locale
  * Create keys, list them, see which models each key used, and restrict a key to all models or a picked set
  * (server: POST/PATCH/DELETE /v1/keys, GET /v1/keys/:id/usage, GET /v1/models).
  */
-private fun L(ar: String, en: String) = if (Lang.en) en else ar
+private fun L(ar: String, en: String) = Loc.pick(ar, en)
 
 private data class ApiModelOpt(val id: String, val label: String, val modality: String)
 
 private fun fmtDate(sec: Long): String {
     if (sec <= 0) return "—"
-    return runCatching { SimpleDateFormat("d MMM yyyy", if (Lang.en) Locale.ENGLISH else Locale("ar")).format(Date(sec * 1000)) }.getOrDefault("—")
+    return runCatching { SimpleDateFormat("d MMM yyyy", Lang.locale).format(Date(sec * 1000)) }.getOrDefault("—")
 }
 
 private fun jsonArrayOfStrings(items: Collection<String>) = JSONArray().apply { items.forEach { put(it) } }
@@ -127,7 +127,7 @@ internal fun BsApi(preview: Boolean) {
             val o = arr!!.optJSONObject(i) ?: return@mapNotNull null
             val id = o.optString("id").takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val t = o.optJSONObject("title")
-            ApiModelOpt(id, t?.optString(if (Lang.en) "en" else "ar")?.takeIf { it.isNotBlank() } ?: id, o.optString("modality"))
+            ApiModelOpt(id, t?.optString(Lang.serverCode)?.takeIf { it.isNotBlank() } ?: id, o.optString("modality"))
         }
     }
 

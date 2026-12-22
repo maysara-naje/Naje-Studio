@@ -144,7 +144,7 @@ suspend fun localCopy(ctx: Context, url: String): File = withContext(Dispatchers
 fun shareLocal(ctx: Context, f: File) {
     val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
     val i = Intent(Intent.ACTION_SEND).setType(mimeOfK(fileKind(f.name))).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    ctx.startActivity(Intent.createChooser(i, if (Lang.en) "Share" else "مشاركة").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    ctx.startActivity(Intent.createChooser(i, Loc.pick("مشاركة", "Share")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
 @Composable
@@ -167,29 +167,29 @@ private fun ViewerScreen(url: String, name0: String?) {
     val dark = isVideoK(kind) || isAudioK(kind)
     Column(Modifier.fillMaxSize().background(if (dark) Color.Black else Color(0xFFF1F5F9)).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().background(Tile).padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ Viewer.close() }) { Icon(Icons.Outlined.Close, if (Lang.en) "Close" else "إغلاق", tint = Ink) }
+            IconButton({ Viewer.close() }) { Icon(Icons.Outlined.Close, Loc.pick("إغلاق", "Close"), tint = Ink) }
             Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
                 Text(name0 ?: mediaNameOf(url).take(60), color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 counter?.let { Text(it, color = Muted, fontSize = 12.sp) }
             }
-            TextButton({ file?.let { saveToDownloads(ctx, "file://" + it.absolutePath) } }, enabled = file != null) { Icon(Icons.Outlined.Download, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(4.dp)); Text(if (Lang.en) "Download" else "تحميل", color = Ink, fontSize = 13.sp) }
-            TextButton({ file?.let { shareLocal(ctx, it) } }, enabled = file != null) { Icon(Icons.Outlined.IosShare, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(4.dp)); Text(if (Lang.en) "Share" else "مشاركة", color = Ink, fontSize = 13.sp) }
+            TextButton({ file?.let { saveToDownloads(ctx, "file://" + it.absolutePath) } }, enabled = file != null) { Icon(Icons.Outlined.Download, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(4.dp)); Text(Loc.pick("تحميل", "Download"), color = Ink, fontSize = 13.sp) }
+            TextButton({ file?.let { shareLocal(ctx, it) } }, enabled = file != null) { Icon(Icons.Outlined.IosShare, null, Modifier.size(18.dp), tint = Ink); Spacer(Modifier.width(4.dp)); Text(Loc.pick("مشاركة", "Share"), color = Ink, fontSize = 13.sp) }
         }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             val f = file
             when {
                 err -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (Lang.en) "Couldn't load the file" else "ما قدرنا نحمّل الملف", color = if (dark) Color.White else Ink)
-                    TextButton({ tick++ }) { Text(if (Lang.en) "Retry" else "إعادة المحاولة") } }
+                    Text(Loc.pick("ما قدرنا نحمّل الملف", "Couldn't load the file"), color = if (dark) Color.White else Ink)
+                    TextButton({ tick++ }) { Text(Loc.pick("إعادة المحاولة", "Retry")) } }
                 f == null -> CircularProgressIndicator(color = if (dark) Color.White else Ink)
                 kind == "pdf" -> PdfPages(f) { counter = it }
                 kind == "docx" -> DocxPages(f) { counter = it }
                 isVideoK(kind) -> MediaPlayerView(f, true)
                 isAudioK(kind) -> MediaPlayerView(f, false)
                 else -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (Lang.en) "No preview for this file type" else "ما في معاينة لهالنوع من الملفات", color = Ink)
+                    Text(Loc.pick("ما في معاينة لهالنوع من الملفات", "No preview for this file type"), color = Ink)
                     TextButton({ runCatching { val u = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
-                        ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u, mimeOfK(kind)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)) } }) { Text(if (Lang.en) "Open with…" else "افتح بتطبيق…") } }
+                        ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u, mimeOfK(kind)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)) } }) { Text(Loc.pick("افتح بتطبيق…", "Open with…")) } }
             }
         }
     }
@@ -202,7 +202,7 @@ private fun PdfPages(f: File, onCounter: (String?) -> Unit) {
     val state = remember(f) { runCatching { val pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY); pfd to PdfRenderer(pfd) }.getOrNull() }
     val mutex = remember(f) { Mutex() }
     DisposableEffect(f) { onDispose { runCatching { state?.second?.close(); state?.first?.close() } } }
-    if (state == null) { Text(if (Lang.en) "Couldn't open the PDF" else "ما قدرنا نفتح الـ PDF", color = Ink); return }
+    if (state == null) { Text(Loc.pick("ما قدرنا نفتح الـ PDF", "Couldn't open the PDF"), color = Ink); return }
     val renderer = state.second; val n = renderer.pageCount
     val list = rememberLazyListState()
     var scale by remember { mutableFloatStateOf(1f) }; var ox by remember { mutableFloatStateOf(0f) }; var oy by remember { mutableFloatStateOf(0f) }
@@ -273,7 +273,7 @@ private fun DocxPages(f: File, onCounter: (String?) -> Unit) {
     LaunchedEffect(f) { lines = withContext(Dispatchers.IO) { runCatching { parseDocx(f) }.getOrDefault(emptyList()) } }
     val ls = lines
     if (ls == null) { CircularProgressIndicator(color = Ink); return }
-    if (ls.isEmpty()) { Text(if (Lang.en) "Couldn't read the document" else "ما قدرنا نقرأ المستند", color = Ink); return }
+    if (ls.isEmpty()) { Text(Loc.pick("ما قدرنا نقرأ المستند", "Couldn't read the document"), color = Ink); return }
     val total = ls.sumOf { it.text.length }; val pages = maxOf(1, Math.ceil(total / 2200.0).toInt())
     val st = rememberLazyListState()
     LaunchedEffect(st.firstVisibleItemIndex) { val before = ls.take(st.firstVisibleItemIndex).sumOf { it.text.length }; onCounter("${minOf(pages, before / 2200 + 1)}/$pages") }
@@ -307,7 +307,7 @@ fun FileCard(url: String, name: String, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current; val scope = rememberCoroutineScope()
     val k = fileKind(url)
     val icon = when { k == "pdf" -> Icons.Outlined.PictureAsPdf; k == "docx" || k == "doc" -> Icons.Outlined.Description; isVideoK(k) -> Icons.Outlined.Movie; isAudioK(k) -> Icons.Outlined.Audiotrack; else -> Icons.Outlined.InsertDriveFile }
-    val kindLbl = when { isVideoK(k) -> if (Lang.en) "Video" else "فيديو"; isAudioK(k) -> if (Lang.en) "Audio" else "صوت"; else -> if (Lang.en) "Document" else "مستند" }
+    val kindLbl = when { isVideoK(k) -> Loc.pick("فيديو", "Video"); isAudioK(k) -> Loc.pick("صوت", "Audio"); else -> Loc.pick("مستند", "Document") }
     Row(modifier.fillMaxWidth().heightIn(min = 70.dp).clip(RoundedCornerShape(16.dp)).border(BorderStroke(1.dp, Line), RoundedCornerShape(16.dp)).background(Tile)
         .clickable { Viewer.open(url, name) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFFE0F2FE)), contentAlignment = Alignment.Center) { Icon(icon, null, tint = Color(0xFF0369A1), modifier = Modifier.size(24.dp)) }
@@ -315,6 +315,6 @@ fun FileCard(url: String, name: String, modifier: Modifier = Modifier) {
             Text(name, color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("$kindLbl · ${k.uppercase()}", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
         }
-        IconButton({ scope.launch { runCatching { shareLocal(ctx, localCopy(ctx, url)) } } }, Modifier.size(40.dp)) { Icon(Icons.Outlined.IosShare, if (Lang.en) "Share" else "مشاركة", tint = Muted, modifier = Modifier.size(20.dp)) }
+        IconButton({ scope.launch { runCatching { shareLocal(ctx, localCopy(ctx, url)) } } }, Modifier.size(40.dp)) { Icon(Icons.Outlined.IosShare, Loc.pick("مشاركة", "Share"), tint = Muted, modifier = Modifier.size(20.dp)) }
     }
 }

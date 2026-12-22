@@ -44,7 +44,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private fun a(ctx: Context, k: String, fb: String = "") = WebData.t(ctx, "tools.agent.$k", fb.ifEmpty { k })
-private fun al(ar: String, en: String) = if (Lang.en) en else ar
+private fun al(ar: String, en: String) = Loc.pick(ar, en)
 
 /** Web lib/agentContext.ts compactProjectSources: UI 18000, other 1000 each / 6000 total. */
 fun compactSources(src: List<JSONObject>, mediaLabel: String): JSONArray {
@@ -185,9 +185,9 @@ data class AgentArtifactItem(
 fun buildLocalMissionSummary(missionTitle: String, artifacts: List<AgentArtifactItem>): String {
     val title = missionTitle.ifBlank { al("المهمة", "your mission") }
     val names = artifacts.mapNotNull { it.title.takeIf { s -> s.isNotBlank() } }.distinct().take(5)
-    return if (Lang.en) {
+    return if (!Lang.rtl) {
         if (names.isNotEmpty()) "Finished \"$title\" and attached your deliverables (${names.joinToString(", ")}) — ready to preview in Chat and Results."
-        else "Finished \"$title\" successfully."
+        else Loc.en("Finished \"$title\" successfully.")
     } else {
         if (names.isNotEmpty()) "خلصنا «$title» وجهّزنا المخرجات (${names.joinToString("، ")}) — بتلاقيها هون وبمعرض النتائج جاهزة للمعاينة."
         else "خلصنا «$title» بنجاح."
@@ -1015,9 +1015,8 @@ fun AgentSourcesTabView(
                 }
                 Button(
                     onClick = {
-                        val titles = sources.map { it.optString("title") }.filter { it.isNotBlank() }.joinToString(if (Lang.en) ", " else "، ")
-                        val prompt = if (Lang.en) "Analyze my attached sources ($titles) and build the project deliverables from them."
-                        else "حلّل مصادري المرفقة ($titles) وبلّش نفّذ المشروع بناءً عليها."
+                        val titles = sources.map { it.optString("title") }.filter { it.isNotBlank() }.joinToString(Loc.pick("، ", ", "))
+                        val prompt = Loc.pick("حلّل مصادري المرفقة ($titles) وبلّش نفّذ المشروع بناءً عليها.", "Analyze my attached sources ($titles) and build the project deliverables from them.")
                         onLaunchWithSources(prompt)
                     },
                     shape = RoundedCornerShape(12.dp),
@@ -1740,9 +1739,9 @@ fun AgentSourcesSheet(
                 Spacer(Modifier.height(12.dp))
                 Button(
                     onClick = {
-                        val titles = sources.map { it.optString("title") }.filter { it.isNotBlank() }.joinToString(if (Lang.en) ", " else "، ")
+                        val titles = sources.map { it.optString("title") }.filter { it.isNotBlank() }.joinToString(Loc.pick("، ", ", "))
                         dismiss()
-                        onLaunchWithSources(if (Lang.en) "Analyze my attached sources ($titles) and build the project deliverables." else "حلّل مصادري المرفقة ($titles) وبلّش نفّذ المشروع بناءً عليها.")
+                        onLaunchWithSources(Loc.pick("حلّل مصادري المرفقة ($titles) وبلّش نفّذ المشروع بناءً عليها.", "Analyze my attached sources ($titles) and build the project deliverables."))
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -1843,7 +1842,7 @@ fun BackgroundRuns(preview: Boolean, onOpen: (String) -> Unit) {
         mutableStateOf<List<JSONObject>>(
             if (preview && PreviewFlags.screen == "history") listOf(
                 JSONObject().put("_id", "p1").put("title", tr(R.string.bg_sample)).put("status", "executing").put("steps", JSONArray().put(JSONObject().put("status", "completed")).put(JSONObject().put("status", "running")).put(JSONObject())),
-                JSONObject().put("_id", "p2").put("title", if (Lang.en) "Ad ready" else "الإعلان جاهز").put("status", "completed").put("chatId", "c1").put("steps", JSONArray().put(JSONObject().put("status", "completed")))
+                JSONObject().put("_id", "p2").put("title", Loc.pick("الإعلان جاهز", "Ad ready")).put("status", "completed").put("chatId", "c1").put("steps", JSONArray().put(JSONObject().put("status", "completed")))
             ) else emptyList()
         )
     }
@@ -1883,7 +1882,7 @@ fun BackgroundRuns(preview: Boolean, onOpen: (String) -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text(r.optString("title"), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    if (completed) (if (Lang.en) "Ready — tap to open" else "جاهز — اضغط للفتح")
+                    if (completed) (Loc.pick("جاهز — اضغط للفتح", "Ready — tap to open"))
                     else r.optString("liveStatus").ifBlank { tr(R.string.bg_step, (done + 1).coerceAtMost(st.length().coerceAtLeast(1)), st.length().coerceAtLeast(1)) },
                     fontSize = 11.sp,
                     color = Muted,

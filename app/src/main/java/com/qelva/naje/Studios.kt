@@ -43,88 +43,48 @@ data class Studio(val id: String, val name: String, val route: String, val desc:
 val STUDIOS get() = listOf(
     // 1. Naje Build — full-stack Next.js site/app builder with live preview & *.qelva.site publish.
     Studio("build", BUILD_NAME, "/naje-build",
-        if (Lang.en) "Build full websites and apps with live preview and publish to *.qelva.site." else "ابنِ مواقع وتطبيقات متكاملة مع معاينة حية ونشر مباشر على qelva.site.",
+        Loc.pick("ابنِ مواقع وتطبيقات متكاملة مع معاينة حية ونشر مباشر على qelva.site.", "Build full websites and apps with live preview and publish to *.qelva.site."),
         LuHammer, "chat",
-        listOf(if (Lang.en) "Build" else "بناء", if (Lang.en) "Plan" else "تخطيط"),
-        if (Lang.en) "Describe the site or app to build…" else "صف الموقع أو التطبيق اللي بدك تبنيه…",
+        listOf(Loc.pick("بناء", "Build"), Loc.pick("تخطيط", "Plan")),
+        Loc.pick("صف الموقع أو التطبيق اللي بدك تبنيه…", "Describe the site or app to build…"),
         "Full-stack web app builder with Next.js project export and qelva.site publishing.",
-        if (Lang.en) listOf(
-            "Build a shop with cart and checkout",
-            "Booking calendar for a clinic",
-            "Portfolio site for a designer",
-            "Restaurant website with menu and reservations",
-        ) else listOf(
-            "ابنِ متجراً إلكترونياً مع سلة ودفع",
-            "موقع حجوزات لعيادة مع تقويم",
-            "موقع معرض أعمال لمصمم",
-            "موقع مطعم مع قائمة طعام وحجز طاولات",
-        ), group = tr(R.string.s_5c7d4545)),
+        listOf(Loc.pick("ابنِ متجراً إلكترونياً مع سلة ودفع", "Build a shop with cart and checkout"), Loc.pick("موقع حجوزات لعيادة مع تقويم", "Booking calendar for a clinic"), Loc.pick("موقع معرض أعمال لمصمم", "Portfolio site for a designer"), Loc.pick("موقع مطعم مع قائمة طعام وحجز طاولات", "Restaurant website with menu and reservations")), group = tr(R.string.s_5c7d4545)),
     // 2. Naje Agent — autonomous multi-step agent & missions (Chat / Results / Sources).
-    Studio("agent", if (Lang.en) "Naje Agent" else "وكيل ناجي", "/naje-agent-core",
-        if (Lang.en) "Autonomous multi-step missions for brand identity, ads, research and projects." else "وكيل مهام مستقل متعدد الخطوات للهوية والإعلانات والبحث والمشاريع المتكاملة.",
+    Studio("agent", Loc.pick("وكيل ناجي", "Naje Agent"), "/naje-agent-core",
+        Loc.pick("وكيل مهام مستقل متعدد الخطوات للهوية والإعلانات والبحث والمشاريع المتكاملة.", "Autonomous multi-step missions for brand identity, ads, research and projects."),
         LuBotIcon, "chat",
         listOf(tr(R.string.s_8fc75cd7), tr(R.string.s_b9dae952), tr(R.string.s_7651effd)),
         tr(R.string.s_2e4ff434),
         "Autonomous multi-step mission agent with tools, sources and persistent memory.",
-        if (Lang.en) listOf(
-            "Launch a full brand identity and social campaign for a coffee roastery",
-            "Research top competitors and prepare an executive report",
-            "Create a promotional launch campaign with visuals and copy",
-            "Plan and build a multi-step product launch kit",
-        ) else listOf(
-            "أنشئ هوية بصرية وحملة إطلاق كاملة لمحمصة قهوة مختصة",
-            "ابحث في السوق والمنافسين وجهّز لي تقريراً تنفيذياً",
-            "جهّز حملة إعلانية متكاملة بالصور والنصوص لمنتج جديد",
-            "خطّط ونفّذ حزمة إطلاق مشروع كامل خطوة بخطوة",
-        ), group = tr(R.string.s_5c7d4545)),
+        listOf(Loc.pick("أنشئ هوية بصرية وحملة إطلاق كاملة لمحمصة قهوة مختصة", "Launch a full brand identity and social campaign for a coffee roastery"), Loc.pick("ابحث في السوق والمنافسين وجهّز لي تقريراً تنفيذياً", "Research top competitors and prepare an executive report"), Loc.pick("جهّز حملة إعلانية متكاملة بالصور والنصوص لمنتج جديد", "Create a promotional launch campaign with visuals and copy"), Loc.pick("خطّط ونفّذ حزمة إطلاق مشروع كامل خطوة بخطوة", "Plan and build a multi-step product launch kit")), group = tr(R.string.s_5c7d4545)),
     // 3. Naje Developer — code/dev workspace, ZIP unpack, snapshots, rollback & sandbox.
-    Studio("developer", if (Lang.en) "Naje Developer" else "ناجي المطوّر", "/naje-developer",
-        if (Lang.en) "Inspect, edit, audit and run your project codebase in an isolated sandbox." else "افحص، عدّل، راجع وشغّل كود مشروعك في بيئة ساندبوكس معزولة.",
+    Studio("developer", Loc.pick("ناجي المطوّر", "Naje Developer"), "/naje-developer",
+        Loc.pick("افحص، عدّل، راجع وشغّل كود مشروعك في بيئة ساندبوكس معزولة.", "Inspect, edit, audit and run your project codebase in an isolated sandbox."),
         LuCode2, "chat",
         listOf(tr(R.string.s_b9dae952), tr(R.string.s_f73ee1fe), tr(R.string.s_7651effd)),
         tr(R.string.s_303b7b1f),
         "Senior software engineer. Inspect uploaded ZIP workspaces, patch files, audit security and run in sandbox.",
-        if (Lang.en) listOf(
-            "Audit the uploaded project for bugs, security and performance",
-            "Write a structured fix prompt in NAJE_FIX_PROMPT.md",
-            "Explain the project file tree and architecture",
-            "Modify or upgrade a feature in my project",
-        ) else listOf(
-            "افحصلي المشروع الحالي فحصاً شاملاً للأخطاء والأمان والأداء",
-            "اكتب برومبت إصلاح وتطوير منظم داخل ملف NAJE_FIX_PROMPT.md",
-            "استعرض شجرة ملفات المشروع واشرح المعمارية",
-            "عدّل أو طوّر ميزة داخل مشروعي الحالي",
-        ), group = tr(R.string.s_5c7d4545)),
+        listOf(Loc.pick("افحصلي المشروع الحالي فحصاً شاملاً للأخطاء والأمان والأداء", "Audit the uploaded project for bugs, security and performance"), Loc.pick("اكتب برومبت إصلاح وتطوير منظم داخل ملف NAJE_FIX_PROMPT.md", "Write a structured fix prompt in NAJE_FIX_PROMPT.md"), Loc.pick("استعرض شجرة ملفات المشروع واشرح المعمارية", "Explain the project file tree and architecture"), Loc.pick("عدّل أو طوّر ميزة داخل مشروعي الحالي", "Modify or upgrade a feature in my project")), group = tr(R.string.s_5c7d4545)),
     // 4. UI Design — interactive UI designer (pure HTML/CSS/JS live preview & code).
-    Studio("uidesign", if (Lang.en) "UI Design" else "تصميم الواجهات", "/ui-design",
-        if (Lang.en) "Design interactive web and app interfaces with live device preview and clean code." else "صمّم واجهات مواقع وتطبيقات تفاعلية مع معاينة حية على الجوال واللابتوب وكود نظيف.",
+    Studio("uidesign", Loc.pick("تصميم الواجهات", "UI Design"), "/ui-design",
+        Loc.pick("صمّم واجهات مواقع وتطبيقات تفاعلية مع معاينة حية على الجوال واللابتوب وكود نظيف.", "Design interactive web and app interfaces with live device preview and clean code."),
         LuLayoutPanel, "chat",
-        listOf(if (Lang.en) "Design" else "تصميم", if (Lang.en) "Plan" else "تخطيط"),
-        if (Lang.en) "Describe the interface you want to design…" else "صف الواجهة اللي بدك تصمّمها…",
+        listOf(Loc.pick("تصميم", "Design"), Loc.pick("تخطيط", "Plan")),
+        Loc.pick("صف الواجهة اللي بدك تصمّمها…", "Describe the interface you want to design…"),
         "Interactive UI/UX designer producing clean responsive RTL/LTR HTML interfaces with live preview.",
-        if (Lang.en) listOf(
-            "Modern Arabic fintech dashboard UI with dark mode",
-            "Luxury perfume landing page interface",
-            "Mobile food delivery app UI screens",
-            "Minimal SaaS pricing and hero section",
-        ) else listOf(
-            "تصميم لوحة تحكم مالية عصرية بالوضع الليلي",
-            "واجهة صفحة هبوط فاخرة لمتجر عطور",
-            "تصميم واجهة تطبيق توصيل طعام للجوال",
-            "قسم رئيسي وبطاقات أسعار لتطبيق SaaS",
-        ), group = tr(R.string.s_5c7d4545)),
-    Studio("pro", if (Lang.en) "Naje Pro" else "ناجي برو", "/creative-ai-pro",
-        if (Lang.en) "Super creative assistant for deep thinking, search, images and video in one room." else "المساعد الإبداعي الفائق للتفكير والبحث والصور والفيديو في مكان واحد.",
+        listOf(Loc.pick("تصميم لوحة تحكم مالية عصرية بالوضع الليلي", "Modern Arabic fintech dashboard UI with dark mode"), Loc.pick("واجهة صفحة هبوط فاخرة لمتجر عطور", "Luxury perfume landing page interface"), Loc.pick("تصميم واجهة تطبيق توصيل طعام للجوال", "Mobile food delivery app UI screens"), Loc.pick("قسم رئيسي وبطاقات أسعار لتطبيق SaaS", "Minimal SaaS pricing and hero section")), group = tr(R.string.s_5c7d4545)),
+    Studio("pro", Loc.pick("ناجي برو", "Naje Pro"), "/creative-ai-pro",
+        Loc.pick("المساعد الإبداعي الفائق للتفكير والبحث والصور والفيديو في مكان واحد.", "Super creative assistant for deep thinking, search, images and video in one room."),
         Icons.Outlined.AutoAwesome, "pro", emptyList(),
-        if (Lang.en) "Ask Naje Pro…" else "اكتب لناجي برو…",
+        Loc.pick("اكتب لناجي برو…", "Ask Naje Pro…"),
         group = tr(R.string.s_b603d13f)),
     Studio("source", tr(R.string.s_add587f2), "/naje-source", tr(R.string.s_e26773fb), Icons.Outlined.MenuBook, "chat",
         listOf(tr(R.string.s_ab79fc14), tr(R.string.s_63ae9a15), tr(R.string.s_5b3a338f)), tr(R.string.s_89754563), "Research assistant. Cite sources, separate facts from assumptions.",
         listOf(tr(R.string.s_483e21a3), tr(R.string.s_d558a91a)), group = tr(R.string.s_5c7d4545)),
-    Studio("learn", if (Lang.en) "Learn with NAJE" else "تعلّم مع ناجي", "/naje-learn",
-        if (Lang.en) "Source notebooks, cited answers, quizzes." else "دفاتر مصادر، أسئلة باقتباسات، واختبارات.",
-        Icons.Outlined.MenuBook, "learn", emptyList(), if (Lang.en) "Ask your notebook…" else "اسأل دفترك…",
-        starters = if (Lang.en) listOf("Summarise my sources", "Make flashcards", "Quiz me") else listOf("لخّص مصادري", "اعمل بطاقات حفظ", "اختبرني"),
+    Studio("learn", Loc.pick("تعلّم مع ناجي", "Learn with NAJE"), "/naje-learn",
+        Loc.pick("دفاتر مصادر، أسئلة باقتباسات، واختبارات.", "Source notebooks, cited answers, quizzes."),
+        Icons.Outlined.MenuBook, "learn", emptyList(), Loc.pick("اسأل دفترك…", "Ask your notebook…"),
+        starters = listOf(Loc.pick("لخّص مصادري", "Summarise my sources"), Loc.pick("اعمل بطاقات حفظ", "Make flashcards"), Loc.pick("اختبرني", "Quiz me")),
         group = tr(R.string.s_a4cfb40b)),
     Studio("cv", tr(R.string.s_2553d21d), "/naje-cv", tr(R.string.s_2866c84a), Icons.Outlined.Badge, "chat",
         CV_PERSONAS.map { it.label }, tr(R.string.s_93856b96), "CV writer. Ask only for missing essentials, then produce an ATS-friendly CV and offer PDF export.",
@@ -135,17 +95,17 @@ val STUDIOS get() = listOf(
     Studio("voice", tr(R.string.s_219c301d), tr(R.string.s_a6810174), tr(R.string.s_7522adad), Icons.Outlined.RecordVoiceOver, "chat",
         listOf(tr(R.string.s_0f581dc4), tr(R.string.s_737aa056), tr(R.string.s_b44aa3e3)), tr(R.string.s_29d5ea92), "Voice-over scriptwriter. Write timed scripts with tone notes; offer to generate audio when available.",
         listOf(tr(R.string.s_5e8c6afb), tr(R.string.s_63307ce5)), group = tr(R.string.s_a4cfb40b)),
-    Studio("imagine", if (Lang.en) "Naje Imagine" else "ناجي تخيّل", "/creative-ai", tr(R.string.s_6a0ad2f2), Icons.Outlined.Image, "gen",
+    Studio("imagine", Loc.pick("ناجي تخيّل", "Naje Imagine"), "/creative-ai", tr(R.string.s_6a0ad2f2), Icons.Outlined.Image, "gen",
         listOf(tr(R.string.s_22d88250)), tr(R.string.s_e79097c7), formats = listOf(tr(R.string.s_1afda052) to "1:1", tr(R.string.s_c154c9cf) to "16:9", tr(R.string.s_76edef5b) to "9:16"), genMode = { "identity" }, group = tr(R.string.s_b603d13f)),
     Studio("creative", tr(R.string.s_bc197513), "/creative-studio", tr(R.string.s_1d339e65), Icons.Outlined.Palette, "gen",
         listOf(tr(R.string.s_7c1243f9), tr(R.string.s_17d305df), tr(R.string.s_0aeb9a08), tr(R.string.s_3de8c8c2)), tr(R.string.s_de7824c3), formats = listOf(tr(R.string.s_1afda052) to "1:1", tr(R.string.s_76edef5b) to "9:16", tr(R.string.s_c154c9cf) to "16:9"), group = tr(R.string.s_b603d13f)),
     Studio("ident", tr(R.string.s_e8d5c5ec), "/naje-ident", tr(R.string.s_942626a3), Icons.Outlined.Animation, "gen",
         listOf(tr(R.string.s_02a21ca6), tr(R.string.s_19b8ea4c), tr(R.string.s_86c74bcc), tr(R.string.s_f07110a0), tr(R.string.s_4ad3326b), tr(R.string.s_2e495f2e), tr(R.string.s_08ae33b7)), tr(R.string.s_0db45cbe), formats = listOf(tr(R.string.s_7ccd1bec) to "16:9", tr(R.string.s_4d91be93) to "9:16", tr(R.string.s_c1504c34) to "1:1", tr(R.string.s_dcc98494) to "9:16", tr(R.string.s_544a389b) to "9:16", tr(R.string.s_b44aa3e3) to "16:9", tr(R.string.s_73277db2) to "16:9"), genMode = { when (it) { tr(R.string.s_02a21ca6) -> "logo"; tr(R.string.s_86c74bcc) -> "brand_kit"; else -> "identity" } }, group = tr(R.string.s_b603d13f)),
-    Studio("brand", if (Lang.en) "Naje Brand" else "ناجي براند", "/naje-brand",
-        if (Lang.en) "Logos, ads and identities with a pro designer's eye, reviewed before delivery." else "شعارات وإعلانات وهويات بعين مصمم محترف، ومراجعة قبل التسليم.",
-        Icons.Outlined.AutoAwesome, "brand", listOf(if (Lang.en) "Logo" else "شعار", if (Lang.en) "Ad" else "إعلان", if (Lang.en) "Full identity" else "هوية كاملة"),
-        if (Lang.en) "Write so I can design" else "اكتب عشان أصمم", group = tr(R.string.s_b603d13f)),
-    Studio("ad", if (Lang.en) "Naje Ad" else "ناجي إعلان", "/naje-ad", tr(R.string.s_e76e6470), Icons.Outlined.Movie, "gen",
+    Studio("brand", Loc.pick("ناجي براند", "Naje Brand"), "/naje-brand",
+        Loc.pick("شعارات وإعلانات وهويات بعين مصمم محترف، ومراجعة قبل التسليم.", "Logos, ads and identities with a pro designer's eye, reviewed before delivery."),
+        Icons.Outlined.AutoAwesome, "brand", listOf(Loc.pick("شعار", "Logo"), Loc.pick("إعلان", "Ad"), Loc.pick("هوية كاملة", "Full identity")),
+        Loc.pick("اكتب عشان أصمم", "Write so I can design"), group = tr(R.string.s_b603d13f)),
+    Studio("ad", Loc.pick("ناجي إعلان", "Naje Ad"), "/naje-ad", tr(R.string.s_e76e6470), Icons.Outlined.Movie, "gen",
         listOf(tr(R.string.s_f58f599d), tr(R.string.s_c8deabf2)), tr(R.string.s_26ae169c), formats = listOf("10", "20", "30", "40").map { durLabel(it) to it }, genMode = { "video_ad" }, group = tr(R.string.s_b603d13f)),
     Studio("projects", tr(R.string.s_3743d196), "/projects", tr(R.string.s_611a52bf), Icons.Outlined.Work, "list", emptyList(), "", group = tr(R.string.s_57e008a3)),
     Studio("favorites", tr(R.string.s_5018392b), "/favorites", tr(R.string.s_9d37eeeb), Icons.Outlined.StarOutline, "list", emptyList(), "", group = tr(R.string.s_57e008a3)),
@@ -165,11 +125,11 @@ fun StudiosHub(open: (Studio) -> Unit) {
     // Cached local catalogue always available; quiet offline line when the network is gone (#172).
     val online = rememberNetworkOnline()
     Column(Modifier.fillMaxSize()) {
-    if (!online) Text(if (Lang.en) "Offline · showing saved studios" else "بدون نت · الاستوديوهات المحفوظة",
+    if (!online) Text(Loc.pick("بدون نت · الاستوديوهات المحفوظة", "Offline · showing saved studios"),
         Modifier.fillMaxWidth().background(Field).padding(horizontal = 16.dp, vertical = 8.dp), color = Muted, fontSize = 12.sp)
     LazyColumn(state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), modifier = Modifier.weight(1f)) {
     recentId?.let { rid -> all.firstOrNull { it.id == rid } }?.let { recent ->
-        item(key = "recent_h") { Text(if (Lang.en) "Recently used" else "استخدمته مؤخراً", color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = .3.sp, modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 8.dp)) }
+        item(key = "recent_h") { Text(Loc.pick("استخدمته مؤخراً", "Recently used"), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = .3.sp, modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 8.dp)) }
         item(key = "recent_r") {
             Row(Modifier.fillMaxWidth().tile(18.dp).clickable { Prefs.setRecentStudio(ctx, recent.id); open(recent) }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -184,12 +144,12 @@ fun StudiosHub(open: (Studio) -> Unit) {
         item(key = "c_$g") { AppearIn(g) { Column(Modifier.fillMaxWidth().tile(18.dp)) {
             list.forEachIndexed { i, s ->
                 if (i > 0) NajeDivider(startInset = 16.dp)
-                val pts = when (s.id) { "ad" -> if (Lang.en) "12+" else "١٢+"; "brand" -> if (Lang.en) "5+" else "٥+"; "build", "agent", "developer", "learn" -> if (Lang.en) "2+" else "٢+"; "creative", "pro" -> if (Lang.en) "3+" else "٣+"; else -> if (Lang.en) "1+" else "١+" }
+                val pts = when (s.id) { "ad" -> Loc.pick("١٢+", "12+"); "brand" -> Loc.pick("٥+", "5+"); "build", "agent", "developer", "learn" -> Loc.pick("٢+", "2+"); "creative", "pro" -> Loc.pick("٣+", "3+"); else -> Loc.pick("١+", "1+") }
                 Row(Modifier.fillMaxWidth().combinedClickable(
                     onClick = { Prefs.setRecentStudio(ctx, s.id); open(s) },
                     onLongClick = {
                         Prefs.addDrawerStudio(ctx, s.id); Haptic.confirm(view)
-                        android.widget.Toast.makeText(ctx, if (Lang.en) "Added to drawer" else "انضاف للدرج", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(ctx, Loc.pick("انضاف للدرج", "Added to drawer"), android.widget.Toast.LENGTH_SHORT).show()
                     }
                 ).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (NajeAgentAvatars.of(s.id) != null) { NajeAgentMark(s.id, 32.dp); Spacer(Modifier.width(12.dp)) }
@@ -217,7 +177,7 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
         BuildView.tab = if (preview && (isBuild || isUiDesign) && PreviewFlags.sub == "tab-preview") "preview" else "chat"
     }
     if (isBuild && !preview && !Caps.build) {
-        StateMsg(Icons.Outlined.CloudOff, if (Lang.en) "Naje Build is waking up" else "ناجي بيلد بيصحى", if (Lang.en) "The build surface is not live on the server yet. Try again in a minute." else "سطح البناء مش مباشر على السيرفر بعد. جرّب بعد دقيقة.")
+        StateMsg(Icons.Outlined.CloudOff, Loc.pick("ناجي بيلد بيصحى", "Naje Build is waking up"), Loc.pick("سطح البناء مش مباشر على السيرفر بعد. جرّب بعد دقيقة.", "The build surface is not live on the server yet. Try again in a minute."))
         return@Column
     }
     when (s.id) {
@@ -316,11 +276,11 @@ fun StudioScreen(s0: Studio, preview: Boolean, chatId: String? = null, back: () 
 }
 
 fun studioSample(s: Studio): List<Msg> = when (s.id) {
-    "build" -> listOf(Msg("user", s.starters[0]), Msg("assistant", if (Lang.en) "Built your Next.js app — open Preview or Settings to publish on qelva.site." else "بنيتلك تطبيق Next.js — افتح المعاينة أو الإعدادات للنشر على qelva.site."))
+    "build" -> listOf(Msg("user", s.starters[0]), Msg("assistant", Loc.pick("بنيتلك تطبيق Next.js — افتح المعاينة أو الإعدادات للنشر على qelva.site.", "Built your Next.js app — open Preview or Settings to publish on qelva.site.")))
     "agent" -> listOf(Msg("user", s.starters[0]), Msg("assistant", tr(R.string.s_767a73f5), "proposal",
-        proposal = (if (Lang.en) JSONObject("""{"missionTitle":"Landing page for a perfume store (sample)","totalEstimatedPoints":14,"steps":[{"title":"Write the copy","description":"Headline, benefits, call to action"},{"title":"Generate product images","description":"3 images on a calm background"},{"title":"Build the page","description":"Responsive HTML with RTL"}]}""") else JSONObject("""{"missionTitle":"صفحة هبوط لمتجر عطور (عيّنة)","totalEstimatedPoints":14,"steps":[{"title":"كتابة النصوص","description":"عنوان، مزايا، دعوة للشراء"},{"title":"توليد صور المنتج","description":"3 صور بخلفية هادئة"},{"title":"بناء الصفحة","description":"HTML متجاوب مع RTL"}]}"""))))
-    "developer" -> listOf(Msg("user", s.starters[0]), Msg("assistant", (if (Lang.en) "Sure: this script reads a CSV and charts each month's sales:" else "أكيد: هذا سكربت بيقرا CSV وبيرسم مبيعات كل شهر:") + "\n\n```python\nimport pandas as pd\nimport matplotlib.pyplot as plt\ndf = pd.read_csv('sales.csv')\ndf.groupby('month')['total'].sum().plot(kind='bar')\nplt.savefig('chart.png')\n```"))
-    "uidesign" -> listOf(Msg("user", s.starters[0]), Msg("assistant", if (Lang.en) "Here is the interface design.\n```html\n<html><body style=\"font-family:sans-serif;padding:24px;background:#fafafa\"><h1>Dashboard</h1></body></html>\n```" else "هاي تصميم الواجهة.\n```html\n<html dir=rtl><body style=\"font-family:sans-serif;padding:24px;background:#fafafa\"><h1>لوحة التحكم</h1></body></html>\n```"))
+        proposal = (if (!Lang.rtl) JSONObject("""{"missionTitle":"Landing page for a perfume store (sample)","totalEstimatedPoints":14,"steps":[{"title":"Write the copy","description":"Headline, benefits, call to action"},{"title":"Generate product images","description":"3 images on a calm background"},{"title":"Build the page","description":"Responsive HTML with RTL"}]}""") else JSONObject("""{"missionTitle":"صفحة هبوط لمتجر عطور (عيّنة)","totalEstimatedPoints":14,"steps":[{"title":"كتابة النصوص","description":"عنوان، مزايا، دعوة للشراء"},{"title":"توليد صور المنتج","description":"3 صور بخلفية هادئة"},{"title":"بناء الصفحة","description":"HTML متجاوب مع RTL"}]}"""))))
+    "developer" -> listOf(Msg("user", s.starters[0]), Msg("assistant", (Loc.pick("أكيد: هذا سكربت بيقرا CSV وبيرسم مبيعات كل شهر:", "Sure: this script reads a CSV and charts each month's sales:")) + "\n\n```python\nimport pandas as pd\nimport matplotlib.pyplot as plt\ndf = pd.read_csv('sales.csv')\ndf.groupby('month')['total'].sum().plot(kind='bar')\nplt.savefig('chart.png')\n```"))
+    "uidesign" -> listOf(Msg("user", s.starters[0]), Msg("assistant", Loc.pick("هاي تصميم الواجهة.\n```html\n<html dir=rtl><body style=\"font-family:sans-serif;padding:24px;background:#fafafa\"><h1>لوحة التحكم</h1></body></html>\n```", "Here is the interface design.\n```html\n<html><body style=\"font-family:sans-serif;padding:24px;background:#fafafa\"><h1>Dashboard</h1></body></html>\n```")))
     "source" -> listOf(Msg("user", s.starters[1]), Msg("assistant", tr(R.string.s_1a9ba119), "clarify", quick = listOf(tr(R.string.s_d61abd3b), tr(R.string.s_14a1f161))))
     "cv" -> listOf(Msg("user", s.starters[0]), Msg("assistant", tr(R.string.s_67169c9b), "clarify", quick = listOf("Frontend Developer", "Full-stack")))
     "prompt" -> listOf(Msg("user", s.starters[0]), Msg("assistant", "Product photo of a matte kraft coffee pouch on a seamless warm-grey backdrop, soft window light from the left, 50mm, shallow depth of field, minimal props.\n\nليش: حددت الإضاءة والعدسة والخلفية عشان النتيجة تطلع ثابتة. (عيّنة)"))
@@ -331,11 +291,11 @@ fun studioSample(s: Studio): List<Msg> = when (s.id) {
 @Composable fun FaceBar(title: String, icon: ImageVector, tab: String, onTab: (String) -> Unit, onBack: () -> Unit) {
     val openDrawer = LocalOpenDrawer.current
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.padding(start = 6.dp).floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuPanelRight, if (Lang.en) "Open menu" else "القائمة الجانبية", size = 48.dp, glyph = 22.dp, tint = W.ink) { openDrawer?.invoke() ?: onBack() } }
+        Box(Modifier.padding(start = 6.dp).floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuPanelRight, Loc.pick("القائمة الجانبية", "Open menu"), size = 48.dp, glyph = 22.dp, tint = W.ink) { openDrawer?.invoke() ?: onBack() } }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             SegmentedTabs(listOf(
-                SectionTab("studio", icon, if (Lang.en) "Studio" else "استوديو"),
-                SectionTab("gallery", Icons.Outlined.PhotoLibrary, if (Lang.en) "Gallery" else "المعرض"),
+                SectionTab("studio", icon, Loc.pick("استوديو", "Studio")),
+                SectionTab("gallery", Icons.Outlined.PhotoLibrary, Loc.pick("المعرض", "Gallery")),
             ), tab, onTab, tabW = 44.dp)
         }
         Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5)), contentAlignment = Alignment.Center) {
@@ -347,7 +307,7 @@ fun studioSample(s: Studio): List<Msg> = when (s.id) {
 @Composable private fun WebStudioBar(s: Studio, onBack: () -> Unit) {
     val openDrawer = LocalOpenDrawer.current
     Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Transparent).heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuPanelRight, if (Lang.en) "Open menu" else "القائمة الجانبية", size = 48.dp, glyph = 22.dp, tint = W.ink) { openDrawer?.invoke() ?: onBack() } }
+        Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuPanelRight, Loc.pick("القائمة الجانبية", "Open menu"), size = 48.dp, glyph = 22.dp, tint = W.ink) { openDrawer?.invoke() ?: onBack() } }
         Spacer(Modifier.weight(1f))
     }
 }
@@ -497,7 +457,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
                             dir.listFiles { d, n -> n.startsWith("naje-ad-") }?.sortedBy { it.lastModified() }?.dropLast(3)?.forEach { runCatching { it.delete() } }
                             if (shareUrl.startsWith("file://")) {
                                 val src = java.io.File(shareUrl.removePrefix("file://"))
-                                if (src.length() > 200L * 1024 * 1024) throw ApiError(if (Lang.en) "File is too large to share." else "الملف كبير وما بينفع مشاركته.")
+                                if (src.length() > 200L * 1024 * 1024) throw ApiError(Loc.pick("الملف كبير وما بينفع مشاركته.", "File is too large to share."))
                                 src.copyTo(f, true)
                             } else Backend.downloadToFile(shareUrl, f)
                             f
@@ -507,7 +467,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
                                 android.content.Intent(android.content.Intent.ACTION_SEND).setType(shareMimeForExt(f.extension))
                                     .putExtra(android.content.Intent.EXTRA_STREAM, uri)
                                     .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION),
-                                if (Lang.en) "Share ad" else "شارك الإعلان"))
+                                Loc.pick("شارك الإعلان", "Share ad")))
                         }
                     }.onFailure { e ->
                         if (e !is kotlinx.coroutines.CancellationException)
@@ -515,7 +475,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
                     }
                     sharing = false
                 } }
-            }, Modifier.padding(top = 8.dp), enabled = !sharing) { Icon(Icons.Outlined.Share, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(if (Lang.en) "Share file" else "شارك الملف") }
+            }, Modifier.padding(top = 8.dp), enabled = !sharing) { Icon(Icons.Outlined.Share, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(Loc.pick("شارك الملف", "Share file")) }
         }
         if (s.id == "ad" && lastJob != null && result.isNotEmpty() && !busy) Column(Modifier.padding(top = 12.dp)) {
             // web NajeAd: /api/naje-ad/edit {jobId, instruction} and /api/naje-ad/extend {jobId}
@@ -595,7 +555,7 @@ fun ListStudio(s: Studio, preview: Boolean) {
         Text(tr(R.string.s_5018392b), style = MaterialTheme.typography.titleMedium, color = Ink)
         Text(if (f.createdAt > 0) fmtTime(f.createdAt) else f.messageId, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
         if (f.text.isNotBlank()) Text(f.text, color = Ink, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
-        else Text(if (Lang.en) "This message is no longer available." else "هالرسالة ما عادت متوفرة.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+        else Text(Loc.pick("هالرسالة ما عادت متوفرة.", "This message is no longer available."), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
         f.media.forEach { MediaItem(it) }
         Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (f.chatId != null) Button({
@@ -604,14 +564,14 @@ fun ListStudio(s: Studio, preview: Boolean) {
                         .onSuccess { ty -> dismiss(); openChat(f.chatId, ty) }
                         .onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) toast(genErrorText(e)) }
                     busy = false } }
-            }, enabled = !busy, shape = RoundedCornerShape(12.dp)) { Text(if (Lang.en) "Open chat" else "افتح المحادثة") }
+            }, enabled = !busy, shape = RoundedCornerShape(12.dp)) { Text(Loc.pick("افتح المحادثة", "Open chat")) }
             OutlinedButton({
                 if (!busy) { busy = true; scope.launch {
                     runCatching { if (!preview) Backend.fsDelete("favorites", f.docId) }
                         .onSuccess { toast(tr(R.string.s_d4763383)); onRemoved() }
                         .onFailure { e -> if (e !is kotlinx.coroutines.CancellationException) toast(genErrorText(e)); busy = false }
                 } }
-            }, enabled = !busy, shape = RoundedCornerShape(12.dp)) { Text(if (Lang.en) "Remove" else "إزالة", color = MaterialTheme.colorScheme.error) }
+            }, enabled = !busy, shape = RoundedCornerShape(12.dp)) { Text(Loc.pick("إزالة", "Remove"), color = MaterialTheme.colorScheme.error) }
         }
     }
 }
@@ -726,11 +686,11 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
                         while (true) {
                             val n = inp.read(buf); if (n < 0) break
                             total += n
-                            if (!memoryFileAllowed(total, usedBytes)) throw ApiError(if (Lang.en) "This file doesn't fit in the 5MB project memory." else "هالملف ما بيساع بذاكرة المشروع (5MB).")
+                            if (!memoryFileAllowed(total, usedBytes)) throw ApiError(Loc.pick("هالملف ما بيساع بذاكرة المشروع (5MB).", "This file doesn't fit in the 5MB project memory."))
                             out.write(buf, 0, n)
                         }
                         out.toByteArray()
-                    } ?: throw ApiError(if (Lang.en) "Couldn't open this file." else "ما قدرنا نفتح هالملف.")
+                    } ?: throw ApiError(Loc.pick("ما قدرنا نفتح هالملف.", "Couldn't open this file."))
                     Triple(name, bytes, cr.getType(u) ?: "application/octet-stream")
                 }
             }.onSuccess { (name, bytes, mime) ->
@@ -806,7 +766,7 @@ fun genErrorText(e: Throwable): String {
     if (api?.code == 402) { PayGate.show = true; return api.insufficient?.message ?: userFacingError(e) }
     val raw = (api?.message ?: e.message).orEmpty()
     if (api?.refunded == true || raw.contains("refund", true) || raw.contains("أُعيد") || raw.contains("رجّع"))
-        return if (Lang.en) "Generation failed — your points were returned." else "التوليد فشل — رجّعنا نقاطك."
+        return Loc.pick("التوليد فشل — رجّعنا نقاطك.", "Generation failed — your points were returned.")
     return userFacingError(e)
 }
 
@@ -830,14 +790,14 @@ fun projectMemoryItemPath(pid: String, itemId: String): String = projectMemoryPa
 @Composable fun StudioGate(name: String, need: Int) = Column(Modifier.fillMaxSize().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
     Icon(Icons.Outlined.Lock, null, tint = Ink, modifier = Modifier.size(36.dp))
     Text(name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, modifier = Modifier.padding(top = 14.dp))
-    Text(if (Lang.en) "Available from ${TIER_NAME[need]}" else "متاح من ${TIER_NAME[need]}", color = Muted, modifier = Modifier.padding(top = 6.dp))
-    Button({ PayGate.focusPlan = tierPlanId(need); PayGate.show = true }, Modifier.padding(top = 18.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) { Text(if (Lang.en) "Upgrade to ${TIER_NAME[need]}" else "ترقية إلى ${TIER_NAME[need]}") }
+    Text(Loc.pick("متاح من ${TIER_NAME[need]}", "Available from ${TIER_NAME[need]}"), color = Muted, modifier = Modifier.padding(top = 6.dp))
+    Button({ PayGate.focusPlan = tierPlanId(need); PayGate.show = true }, Modifier.padding(top = 18.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) { Text(Loc.pick("ترقية إلى ${TIER_NAME[need]}", "Upgrade to ${TIER_NAME[need]}")) }
 }
 
-val BUILD_NAME get() = if (Lang.en) "Naje Build" else "ناجي بيلد"
+val BUILD_NAME get() = Loc.pick("ناجي بيلد", "Naje Build")
 
 /** Stacked slabs with a soft ground shadow. One mark for Naje Build, not a generic robot. */
-private fun bL(ar: String, en: String) = if (Lang.en) en else ar
+private fun bL(ar: String, en: String) = Loc.pick(ar, en)
 
 /** Website Naje Build icon (Chat.tsx:3477 & UiChatPanel.tsx:555): crisp Hammer mark inside a rounded ink tile. */
 @Composable fun BuildMark(size: androidx.compose.ui.unit.Dp = 28.dp) {
@@ -866,15 +826,15 @@ object BuildMore {
     var limits by remember { mutableStateOf<JSONObject?>(if (preview) JSONObject().put("apps", 5).put("apps_used", 2).put("plan", "Naje Dev").put("custom_domain", true) else null) }
     LaunchedEffect(Unit) { if (!preview) limits = runCatching { JSONObject(Backend.get("/v1/build/limits")) }.getOrNull()?.takeIf { it.has("apps") } }
     Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) {
-        WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", size = 48.dp, glyph = 22.dp, tint = W.ink, active = menu) { menu = true }
+        WIconBtn(LuEllipsisVertical, Loc.pick("المزيد", "More"), size = 48.dp, glyph = 22.dp, tint = W.ink, active = menu) { menu = true }
     }
     if (menu) {
         val g = listOf(
             MenuGroup(null, listOf(
-                MenuRow(Icons.Outlined.Publish, if (Lang.en) "Publish" else "نشر", limits?.let { l -> val apps = l.optInt("apps"); val used = l.optInt("apps_used")
+                MenuRow(Icons.Outlined.Publish, Loc.pick("نشر", "Publish"), limits?.let { l -> val apps = l.optInt("apps"); val used = l.optInt("apps_used")
                     if (apps <= 0) bL("البناء مش ضمن باقتك", "Build isn't in your plan") else bL("على qelva.site · التطبيقات $used/$apps · ${l.optString("plan")}", "On qelva.site · apps $used/$apps · ${l.optString("plan")}") } ?: bL("انشر على qelva.site", "Publish on qelva.site")) { menu = false; BuildMore.fire("publish") },
-                MenuRow(GithubMark(), if (Lang.en) "Import from GitHub" else "استورد من GitHub", if (Lang.en) "Pick a repo and branch to continue building" else "اختار مستودع وفرع وكمّل البناء عليه") { menu = false; BuildPub.sheet = "gh-import" },
-                MenuRow(Icons.Outlined.AutoAwesome, if (Lang.en) "Skill creator" else "صانع المهارات", if (Lang.en) "Turn this chat into a reusable skill" else "حوّل هالشغل لمهارة بتتكرر") { menu = false; BuildMore.fire("skill-creator") },
+                MenuRow(GithubMark(), Loc.pick("استورد من GitHub", "Import from GitHub"), Loc.pick("اختار مستودع وفرع وكمّل البناء عليه", "Pick a repo and branch to continue building")) { menu = false; BuildPub.sheet = "gh-import" },
+                MenuRow(Icons.Outlined.AutoAwesome, Loc.pick("صانع المهارات", "Skill creator"), Loc.pick("حوّل هالشغل لمهارة بتتكرر", "Turn this chat into a reusable skill")) { menu = false; BuildMore.fire("skill-creator") },
             )),
         )
         ComposerSheet(g, null) { menu = false }
@@ -885,17 +845,17 @@ object BuildMore {
 @Composable fun DeveloperMenu() {
     var menu by remember { mutableStateOf(false) }
     Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) {
-        WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", size = 48.dp, glyph = 22.dp, tint = W.ink, active = menu) { menu = true }
+        WIconBtn(LuEllipsisVertical, Loc.pick("المزيد", "More"), size = 48.dp, glyph = 22.dp, tint = W.ink, active = menu) { menu = true }
     }
     if (menu) {
         val g = listOf(
-            MenuGroup(if (Lang.en) "Developer tools" else "أدوات المطوّر", listOf(
-                MenuRow(Icons.Outlined.FolderOpen, if (Lang.en) "Project files" else "ملفات المشروع", if (Lang.en) "Browse and open files" else "تصفّح الملفات وافتحها") { menu = false; BuildMore.fire("files") },
-                MenuRow(Icons.Outlined.PlayArrow, if (Lang.en) "Run sandbox" else "شغّل المشروع", if (Lang.en) "Run the workspace in an isolated sandbox" else "شغّل الكود في ساندبوكس معزول") { menu = false; BuildMore.fire("sandbox") },
-                MenuRow(Icons.Outlined.History, if (Lang.en) "Snapshots" else "اللقطات", if (Lang.en) "Roll back to an earlier state" else "ارجع لحالة قبل") { menu = false; BuildMore.fire("snaps") },
-                MenuRow(Icons.Outlined.Archive, if (Lang.en) "Export ZIP" else "تصدير ZIP", if (Lang.en) "Download the whole workspace" else "نزّل المشروع كامل") { menu = false; BuildMore.fire("export") },
-                MenuRow(Icons.Outlined.Extension, if (Lang.en) "Skills" else "المهارات", if (Lang.en) "What Naje can use here" else "شو بيقدر ناجي يستخدم هون") { menu = false; BuildMore.fire("skills") },
-                MenuRow(Icons.Outlined.AutoAwesome, if (Lang.en) "Skill creator" else "صانع المهارات", if (Lang.en) "Turn this chat into a reusable skill" else "حوّل هالشغل لمهارة بتتكرر") { menu = false; BuildMore.fire("skill-creator") },
+            MenuGroup(Loc.pick("أدوات المطوّر", "Developer tools"), listOf(
+                MenuRow(Icons.Outlined.FolderOpen, Loc.pick("ملفات المشروع", "Project files"), Loc.pick("تصفّح الملفات وافتحها", "Browse and open files")) { menu = false; BuildMore.fire("files") },
+                MenuRow(Icons.Outlined.PlayArrow, Loc.pick("شغّل المشروع", "Run sandbox"), Loc.pick("شغّل الكود في ساندبوكس معزول", "Run the workspace in an isolated sandbox")) { menu = false; BuildMore.fire("sandbox") },
+                MenuRow(Icons.Outlined.History, Loc.pick("اللقطات", "Snapshots"), Loc.pick("ارجع لحالة قبل", "Roll back to an earlier state")) { menu = false; BuildMore.fire("snaps") },
+                MenuRow(Icons.Outlined.Archive, Loc.pick("تصدير ZIP", "Export ZIP"), Loc.pick("نزّل المشروع كامل", "Download the whole workspace")) { menu = false; BuildMore.fire("export") },
+                MenuRow(Icons.Outlined.Extension, Loc.pick("المهارات", "Skills"), Loc.pick("شو بيقدر ناجي يستخدم هون", "What Naje can use here")) { menu = false; BuildMore.fire("skills") },
+                MenuRow(Icons.Outlined.AutoAwesome, Loc.pick("صانع المهارات", "Skill creator"), Loc.pick("حوّل هالشغل لمهارة بتتكرر", "Turn this chat into a reusable skill")) { menu = false; BuildMore.fire("skill-creator") },
             )),
         )
         ComposerSheet(g, null) { menu = false }
@@ -906,14 +866,14 @@ object BuildMore {
 @Composable fun AgentMenu() {
     var menu by remember { mutableStateOf(false) }
     Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) {
-        WIconBtn(LuEllipsisVertical, if (Lang.en) "More" else "المزيد", size = 48.dp, glyph = 22.dp, tint = W.ink, active = menu) { menu = true }
+        WIconBtn(LuEllipsisVertical, Loc.pick("المزيد", "More"), size = 48.dp, glyph = 22.dp, tint = W.ink, active = menu) { menu = true }
     }
     if (menu) {
         val g = listOf(
-            MenuGroup(if (Lang.en) "Agent tools" else "أدوات الوكيل", listOf(
-                MenuRow(Icons.Outlined.FolderOpen, if (Lang.en) "Sources" else "المصادر", if (Lang.en) "Files and links Naje Agent works from" else "الملفات والروابط اللي بيشتغل منها وكيل ناجي") { menu = false; BuildMore.fire("sources") },
-                MenuRow(Icons.Outlined.Psychology, if (Lang.en) "Memory" else "الذاكرة", if (Lang.en) "What Naje remembers about your projects" else "شو بيتذكّر ناجي عن مشاريعك") { menu = false; BuildMore.fire("memory") },
-                MenuRow(Icons.Outlined.AutoAwesome, if (Lang.en) "Skill creator" else "صانع المهارات", if (Lang.en) "Turn this chat into a reusable skill" else "حوّل هالشغل لمهارة بتتكرر") { menu = false; BuildMore.fire("skill-creator") },
+            MenuGroup(Loc.pick("أدوات الوكيل", "Agent tools"), listOf(
+                MenuRow(Icons.Outlined.FolderOpen, Loc.pick("المصادر", "Sources"), Loc.pick("الملفات والروابط اللي بيشتغل منها وكيل ناجي", "Files and links Naje Agent works from")) { menu = false; BuildMore.fire("sources") },
+                MenuRow(Icons.Outlined.Psychology, Loc.pick("الذاكرة", "Memory"), Loc.pick("شو بيتذكّر ناجي عن مشاريعك", "What Naje remembers about your projects")) { menu = false; BuildMore.fire("memory") },
+                MenuRow(Icons.Outlined.AutoAwesome, Loc.pick("صانع المهارات", "Skill creator"), Loc.pick("حوّل هالشغل لمهارة بتتكرر", "Turn this chat into a reusable skill")) { menu = false; BuildMore.fire("skill-creator") },
             )),
         )
         ComposerSheet(g, null) { menu = false }

@@ -171,17 +171,17 @@ object AppLock {
     @Suppress("DEPRECATION")
     fun launchConfirm(ctx: Context): Boolean {
         val km = ctx.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-        val title = if (Lang.en) "Unlock Naje" else "افتح ناجي"
-        val sub = if (Lang.en) "Use your screen lock or biometrics to continue" else "استخدم قفل الشاشة أو البصمة للمتابعة"
+        val title = Loc.pick("افتح ناجي", "Unlock Naje")
+        val sub = Loc.pick("استخدم قفل الشاشة أو البصمة للمتابعة", "Use your screen lock or biometrics to continue")
         val intent = runCatching { km?.createConfirmDeviceCredentialIntent(title, sub) }.getOrNull()
         val launch = launcher
         if (intent == null || launch == null) {
-            hint = if (Lang.en) "Set a screen lock in device settings, then tap Unlock" else "فعّل قفل الشاشة في إعدادات الجهاز، ثم اضغط افتح"
+            hint = Loc.pick("فعّل قفل الشاشة في إعدادات الجهاز، ثم اضغط افتح", "Set a screen lock in device settings, then tap Unlock")
             return false
         }
         hint = null
         return runCatching { launch.launch(intent); true }.getOrDefault(false).also { ok ->
-            if (!ok) hint = if (Lang.en) "Couldn't open the device lock screen" else "تعذّر فتح شاشة قفل الجهاز"
+            if (!ok) hint = Loc.pick("تعذّر فتح شاشة قفل الجهاز", "Couldn't open the device lock screen")
         }
     }
 
@@ -246,13 +246,12 @@ object AppLock {
                 ) {
                     Icon(Icons.Outlined.Lock, null, Modifier.size(36.dp), tint = Ink)
                     Text(
-                        if (Lang.en) "App lock" else "قفل التطبيق",
+                        Loc.pick("قفل التطبيق", "App lock"),
                         color = Ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 12.dp).heightIn(min = 32.dp),
                     )
                     Text(
-                        if (Lang.en) "App lock is on. Use your screen lock or biometrics to continue"
-                        else "قفل التطبيق شغّال. استخدم قفل الشاشة أو البصمة للمتابعة",
+                        Loc.pick("قفل التطبيق شغّال. استخدم قفل الشاشة أو البصمة للمتابعة", "App lock is on. Use your screen lock or biometrics to continue"),
                         color = Muted, fontSize = 14.sp, lineHeight = 22.sp, textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 8.dp).heightIn(min = 44.dp),
                     )
@@ -262,7 +261,7 @@ object AppLock {
                         Modifier.fillMaxWidth().padding(top = 18.dp).heightIn(min = 52.dp).testTag("app_lock_open"),
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.background),
-                    ) { Text(if (Lang.en) "Unlock" else "افتح", fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                    ) { Text(Loc.pick("افتح", "Unlock"), fontWeight = FontWeight.Bold, fontSize = 16.sp) }
                 }
             }
         }
@@ -272,12 +271,12 @@ object AppLock {
     fun SettingsSection(preview: Boolean) {
         val ctx = LocalContext.current
         val offer = preview || deviceSecure(ctx)
-        SetLabel(if (Lang.en) "Privacy" else "الخصوصية")
+        SetLabel(Loc.pick("الخصوصية", "Privacy"))
         SetCard {
             if (offer) {
                 AppearanceToggle(
-                    if (Lang.en) "App lock" else "قفل التطبيق",
-                    if (Lang.en) "Ask for the device lock when Naje opens" else "اطلب قفل الجهاز عند فتح ناجي",
+                    Loc.pick("قفل التطبيق", "App lock"),
+                    Loc.pick("اطلب قفل الجهاز عند فتح ناجي", "Ask for the device lock when Naje opens"),
                     Icons.Outlined.Lock,
                     enabled,
                     "app_lock_toggle",
@@ -292,8 +291,8 @@ object AppLock {
                 SetDivider()
             }
             AppearanceToggle(
-                if (Lang.en) "Hide content in Recents" else "إخفاء المحتوى في المهام الأخيرة",
-                if (Lang.en) "Blank the app preview in the recent-apps list" else "أخفِ معاينة التطبيق من قائمة التطبيقات الأخيرة",
+                Loc.pick("إخفاء المحتوى في المهام الأخيرة", "Hide content in Recents"),
+                Loc.pick("أخفِ معاينة التطبيق من قائمة التطبيقات الأخيرة", "Blank the app preview in the recent-apps list"),
                 Icons.Outlined.VisibilityOff,
                 hideRecents,
                 "hide_recents_toggle",

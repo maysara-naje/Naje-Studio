@@ -1,0 +1,910 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">NAJE</string>
+  <string name="s_00059fbf" formatted="false">Ein Moment inneren Friedens in ruhiger natürlicher Umgebung bei Sonnenaufgang.</string>
+  <string name="s_00816895" formatted="false">Atemberaubender Fallschirmsprung</string>
+  <string name="s_00fdc3f0" formatted="false">Zahle, was du nutzt</string>
+  <string name="s_0129ec0b" formatted="false">Naje Prompt</string>
+  <string name="s_013bc80a" formatted="false">" · von der Website"</string>
+  <string name="s_01735082" formatted="false">Beschreibe deine Anfrage in eigenen Worten. Naje versteht, fragt bei Bedarf und nennt den Preis vor jeder bezahlten Arbeit.</string>
+  <string name="s_01cd44aa" formatted="false">Bedingungen</string>
+  <string name="s_02091716" formatted="false">Eine filmische 3D-Drehung um das Motiv mit festlichem Licht.</string>
+  <string name="s_020a6427" formatted="false">Zugriff auf Naje Ad — das professionelle Tool zur Anzeigenerstellung</string>
+  <string name="s_02312c81" formatted="false">Al-Hara Coffee — Spezialkaffee-Röster in Nablus</string>
+  <string name="s_0252afbd" formatted="false">Passwort vergessen</string>
+  <string name="s_02a21ca6" formatted="false">Logo</string>
+  <string name="s_02e23e7e" formatted="false">Datei anhängen</string>
+  <string name="s_02f0051a" formatted="false">Ermutigend und positiv — Coaching-Stil</string>
+  <string name="s_043d4a4e" formatted="false">Mode über Jahrzehnte</string>
+  <string name="s_0491e90f" formatted="false">Gacrux</string>
+  <string name="s_04a769d7" formatted="false">Diese Funktion braucht einen Tarif</string>
+  <string name="s_04df698a" formatted="false">Mach die Schaltflächen größer (Beispiel)</string>
+  <string name="s_050b02ce" formatted="false">Verträumte Regenstimmung</string>
+  <string name="s_05f2c791" formatted="false">Etwas anderes</string>
+  <string name="s_0601dfbc" formatted="false">Bahrain</string>
+  <string name="s_06418b6e" formatted="false">Klassische Bronzestatue</string>
+  <string name="s_0663b269" formatted="false">Modell</string>
+  <string name="s_0701db8b" formatted="false">Sanft und erholsam — Reflexion und Prüfung</string>
+  <string name="s_077b1911" formatted="false">Eine Landingpage für ein Parfümgeschäft mit ruhigem Design</string>
+  <string name="s_08183ea4" formatted="false">Produktfoto einer Kaffeedose auf warmgrauem Hintergrund mit Fensterlicht</string>
+  <string name="s_0832ea7b" formatted="false">Ein hochauflösendes Profilporträt mit filmischem Licht und weichem Hintergrund.</string>
+  <string name="s_0869f7a3" formatted="false">Konto</string>
+  <string name="s_08ae33b7" formatted="false">Logo-Bewegung</string>
+  <string name="s_09ab4889" formatted="false">Modell wählen</string>
+  <string name="s_09cff955" formatted="false">Text</string>
+  <string name="s_09dff67b" formatted="false">Gib zuerst deine E-Mail ein</string>
+  <string name="s_0a51d9d6">Chat konnte nicht geladen werden: %1$s</string>
+  <string name="s_0abee586" formatted="false">Nutzungsbedingungen</string>
+  <string name="s_0ae1a3bd" formatted="false">Luxus-Schmuckfotografie</string>
+  <string name="s_0aeb9a08" formatted="false">Visitenkarte</string>
+  <string name="s_0b1afb6f">Generieren… %1$s</string>
+  <string name="s_0b403745" formatted="false">Eine modellierte Figur mit natürlicher Ton-Textur und warmer handgemachter Farbe.</string>
+  <string name="s_0b4f244b" formatted="false">Verblasste warme Farbe und klassischer weißer Rahmen, der sich wie eine Sofort-Erinnerung anfühlt.</string>
+  <string name="s_0bdf2a9d" formatted="false">Konto erstellen</string>
+  <string name="s_0c578929" formatted="false">Ein zartes Blumenarrangement in transparentem Aquarell und ruhiger künstlerischer Note.</string>
+  <string name="s_0d144282" formatted="false">Emotionale Markengeschichte</string>
+  <string name="s_0d15d5d9" formatted="false">Beispiel: [0-3 s] brutzelndes Fleisch… [3-10 s] „Al-Hara Shawarma, ein Geschmack, den du nicht vergisst“ [10-15 s] Adresse und Bestellnummer. Ton: warm und schnell.</string>
+  <string name="s_0db45cbe" formatted="false">Markenname und Geschäft</string>
+  <string name="s_0e33990b" formatted="false">Eine verfeinerte Produktbox in reichen Materialien, mit professionellem Studio-Licht.</string>
+  <string name="s_0e9cf8f1" formatted="false">Klassische Retro-Pixelgrafik wie alte Arcade-Spiele.</string>
+  <string name="s_0eb41b06" formatted="false">Kurze Anzeige</string>
+  <string name="s_0ec140e0" formatted="false">Professionelle Unternehmens-Infografik</string>
+  <string name="s_0edd4a74" formatted="false">Personalisierungsproblem</string>
+  <string name="s_0f251187" formatted="false">Ich stelle nur bei Bedarf ein oder zwei Fragen und gebe dir dann einen Prompt, bereit für jedes Modell.</string>
+  <string name="s_0f581dc4" formatted="false">Hohe Handwerkskunst</string>
+  <string name="s_0f953e57" formatted="false">Kein Google-Konto auf diesem Gerät</string>
+  <string name="s_0f96473c" formatted="false">Beispiel: in diesem Chat generierte Bilder erscheinen hier als Versionen.</string>
+  <string name="s_11e28ec4" formatted="false">Eine ruhige Rast auf einer Holzbank zwischen fallenden Herbstblättern.</string>
+  <string name="s_11e83767" formatted="false">Zurück</string>
+  <string name="s_128f1e31" formatted="false">Energiegeladene Sportaufnahme</string>
+  <string name="s_12a94f0a" formatted="false">Formelle Briefe und Korrespondenz</string>
+  <string name="s_12e5f2f8" formatted="false">Stile suchen…</string>
+  <string name="s_130e92eb" formatted="false">Infrastruktur für alles, was du machen möchtest</string>
+  <string name="s_135949db" formatted="false">Projektpräsentation</string>
+  <string name="s_145f4bf0" formatted="false">Code kopieren</string>
+  <string name="s_14a1f161" formatted="false">Wie viele Nutzer erwartest du?</string>
+  <string name="s_14c4cb02" formatted="false">Wiederherstellen</string>
+  <string name="s_157d7087" formatted="false">Ausgewogen</string>
+  <string name="s_15db0a8c" formatted="false">Denken…</string>
+  <string name="s_15ffe170" formatted="false">Großartig für Dutzende Designs oder Video-Clips</string>
+  <string name="s_17c64383" formatted="false">Hier noch nichts</string>
+  <string name="s_17d305df" formatted="false">Story</string>
+  <string name="s_18bc14c1" formatted="false">Reservats-Wärter und Tiere</string>
+  <string name="s_18c08bae" formatted="false">Generieren…</string>
+  <string name="s_18c26bc7" formatted="false">Anzeigen-Voiceover</string>
+  <string name="s_19642046" formatted="false">Naje denkt nach…</string>
+  <string name="s_196bb962" formatted="false">Farbige Glasstücke mit schwarzen Bleilinien und leuchtender Hintergrundbeleuchtung.</string>
+  <string name="s_19a9c9e8" formatted="false">Geheimnisvoll und warm — filmischer Ton</string>
+  <string name="s_19b8ea4c" formatted="false">Identität</string>
+  <string name="s_1a9ba119" formatted="false">Beispiel: für eine kleine App ist eine gehostete Backend-Plattform schneller startklar und hat Auth eingebaut; eine SQL-Datenbank ist besser, wenn du SQL und mehr Kontrolle über Daten willst.</string>
+  <string name="s_1aa3d956" formatted="false">Foliensatz</string>
+  <string name="s_1afda052" formatted="false">Quadratisch</string>
+  <string name="s_1b8c0ae3" formatted="false">Ein einfaches Logo mit sauberen Linien und elegantem Negativraum, passend für jede Marke.</string>
+  <string name="s_1b92aa9e" formatted="false">Öffnet die offizielle Anfrageseite</string>
+  <string name="s_1bc2cff2" formatted="false">Schedar</string>
+  <string name="s_1c639f6d" formatted="false">Auswahl aufheben</string>
+  <string name="s_1c843681" formatted="false">Kreativ / interessant</string>
+  <string name="s_1caf4c10" formatted="false">Ton</string>
+  <string name="s_1cdc4165" formatted="false">Alnilam</string>
+  <string name="s_1d339e65" formatted="false">Social-Media-Designs, Karten und Cover.</string>
+  <string name="s_1d3d4e69" formatted="false">Designe ein Poster für eine Café-Eröffnung in Nablus</string>
+  <string name="s_1d8319fa" formatted="false">Fenrir</string>
+  <string name="s_1da23d5a" formatted="false">Casual UGC</string>
+  <string name="s_1daa3721" formatted="false">Vindemiatrix</string>
+  <string name="s_1e30465f" formatted="false">OK, starten</string>
+  <string name="s_1e679e30" formatted="false">Datei</string>
+  <string name="s_1e6d2e6b" formatted="false">Generierung startete nicht</string>
+  <string name="s_1eb51895" formatted="false">Dateien anhängen</string>
+  <string name="s_1ef978b1" formatted="false">Mit deinen Annahmen fortfahren</string>
+  <string name="s_1f2e96d8" formatted="false">Klassisches byzantinisches Mosaik</string>
+  <string name="s_1f41be38" formatted="false">Code</string>
+  <string name="s_1f530264" formatted="false">Eine klare Kristallform mit bezaubernder Lichtbrechung und glitzernder Farbe.</string>
+  <string name="s_1f600209" formatted="false">Einstellungen</string>
+  <string name="s_1f6d4893" formatted="false">Software-Ingenieur, 4 Jahre React und Node</string>
+  <string name="s_2042a341" formatted="false">Technische Tiefe</string>
+  <string name="s_2088d925" formatted="false">Freigegeben</string>
+  <string name="s_2091469e" formatted="false">Unterwasser-Traum</string>
+  <string name="s_20b3dde3" formatted="false">Großartige Naturaufnahmen in der Qualität weltweiter Naturkanäle, mit realistischem Licht.</string>
+  <string name="s_212cfb3a" formatted="false">Stimme</string>
+  <string name="s_219c301d" formatted="false">Voiceover</string>
+  <string name="s_21a4c409" formatted="false">Noch keine Versionen.</string>
+  <string name="s_21bced7c" formatted="false">Projekte, die du erstellst, erscheinen hier</string>
+  <string name="s_21e2a664" formatted="false">Ausgewogene Nachrichtenauslieferung — ein TV-Moderator</string>
+  <string name="s_22592970" formatted="false">Ramadan-Kampagne (Beispiel)</string>
+  <string name="s_2264c219" formatted="false">Bilder, Video, Stimme, Identität, Lebensläufe und ein Agent, der ganze Aufgaben abschließt. Alles aus dem Seitenmenü.</string>
+  <string name="s_22d88250" formatted="false">Bild</string>
+  <string name="s_23294fcc" formatted="false">Satirische Meme-Welt</string>
+  <string name="s_2337ba1e" formatted="false">Analysiere die Verkaufsdatei und gib mir einen PDF-Bericht mit Diagramm</string>
+  <string name="s_23a1ae07" formatted="false">Handgemachte Holzschnitzerei</string>
+  <string name="s_23f558b4" formatted="false">Alle Funktionen aus dem The-Innovator-Paket</string>
+  <string name="s_241263e9" formatted="false">Einfacher Hintergrund und weiche Beleuchtung</string>
+  <string name="s_2436aacc" formatted="false">E-Mail</string>
+  <string name="s_2463f374" formatted="false">" · männlich"</string>
+  <string name="s_24a50703" formatted="false">Verzaubertes Blumengeschäft</string>
+  <string name="s_25389a38" formatted="false">Bearbeitung gespeichert</string>
+  <string name="s_2553d21d" formatted="false">Lebenslauf</string>
+  <string name="s_25b35b15" formatted="false">Aoede</string>
+  <string name="s_261facdd" formatted="false">Farbige Schichten handgemachten Papiers mit realistischen Schatten.</string>
+  <string name="s_265b6958" formatted="false">Jede Aufgabe zeigt ihren Preis in Credits, bevor sie startet, und nichts wird ohne deine Freigabe berechnet.</string>
+  <string name="s_269168cf" formatted="false">Enter</string>
+  <string name="s_26ae169c" formatted="false">Wofür wirbst du?</string>
+  <string name="s_27fa7a60" formatted="false">Benachrichtigungen</string>
+  <string name="s_28087ab2" formatted="false">Kleine farbige Mosaikstücke, die ein komplexes klassisches Muster bilden.</string>
+  <string name="s_285f4e03" formatted="false">Spezialist</string>
+  <string name="s_28622d65" formatted="false">VAE</string>
+  <string name="s_2866c84a" formatted="false">Schreibt deinen Lebenslauf aus deiner Erfahrung und exportiert ein sauberes PDF.</string>
+  <string name="s_288b042f" formatted="false">Q3-Verkaufsbericht (Beispiel)</string>
+  <string name="s_2896113a" formatted="false">Eine ruhige tropische Stimmung zwischen Monstera-Blättern und kletterndem Grün.</string>
+  <string name="s_289bb21b" formatted="false">Architektonischer Bauplan</string>
+  <string name="s_28e4e4ac" formatted="false">Warum diese Bewertung?</string>
+  <string name="s_29079bc7" formatted="false">Prüfe diesen Code und zeige die Bugs</string>
+  <string name="s_293c4966" formatted="false">Formell und direkt — für Erklärer</string>
+  <string name="s_296c3cbf" formatted="false">"Plan vorgeschlagen: "</string>
+  <string name="s_2992bcda" formatted="false">Dinge, die du machst, erscheinen hier</string>
+  <string name="s_29c0b757" formatted="false">Chaotischer Vlog mit hoher Energie</string>
+  <string name="s_29d5ea92" formatted="false">Worum geht es im Voiceover?</string>
+  <string name="s_2a8a5b54" formatted="false">Name gespeichert</string>
+  <string name="s_2b15b807" formatted="false">"Mit dem Fortfahren stimmst du zu: "</string>
+  <string name="s_2b4d180d" formatted="false">50 Punkte sofort zu deinem Guthaben hinzugefügt</string>
+  <string name="s_2b6cc7e6" formatted="false">Reiche Dokumente und Folien</string>
+  <string name="s_2b6ec16b" formatted="false">Nachricht bearbeiten</string>
+  <string name="s_2c65d311" formatted="false">Stimme</string>
+  <string name="s_2c6ca37a" formatted="false">Erinome</string>
+  <string name="s_2c8a82f7" formatted="false">Laute helle Farbe und tanzende Bewegung voller Leben und Feier.</string>
+  <string name="s_2ceb0a89" formatted="false">Heutige neueste Weltnachrichten mit Quellen</string>
+  <string name="s_2d073283" formatted="false">Luxus-Marmor mit Goldadern</string>
+  <string name="s_2d2b3ac8" formatted="false">Urbanes Graffiti</string>
+  <string name="s_2d3adfe6">Nicht gespeichert: %1$s</string>
+  <string name="s_2d7eed4f" formatted="false">Naje-Anzeigenvideo (Beispiel)</string>
+  <string name="s_2e428b62" formatted="false">Fragen, schreiben, analysieren. Naje versteht deinen Dialekt und antwortet klar.</string>
+  <string name="s_2e495f2e" formatted="false">Beide</string>
+  <string name="s_2e4ff434" formatted="false">Schreibe, damit wir bauen können</string>
+  <string name="s_2e6373ea" formatted="false">Ein sauberes Datenlayout mit einfachen Symbolen und konsistenter Unternehmensfarbe.</string>
+  <string name="s_2e8b171b" formatted="false">Name</string>
+  <string name="s_2ffd320e" formatted="false">Naje nutzt diese Informationen automatisch in aller Arbeit im Projekt.</string>
+  <string name="s_30006d37">Datei konnte nicht entpackt werden: %1$s</string>
+  <string name="s_303a03be" formatted="false">Eine Welt, komplett aus gefaltetem dreidimensionalem Papier gebaut.</string>
+  <string name="s_303b7b1f" formatted="false">Schreibe, damit wir bauen können</string>
+  <string name="s_30779869" formatted="false">Sara</string>
+  <string name="s_307b0ca7" formatted="false">LinkedIn-Beitrag</string>
+  <string name="s_308a092e" formatted="false">Achernar</string>
+  <string name="s_30bc200e" formatted="false">Filmische Story-Montage</string>
+  <string name="s_30e9169b" formatted="false">Link</string>
+  <string name="s_3133c487" formatted="false">Verträumtes Studio-Anime</string>
+  <string name="s_313fda90" formatted="false">Schreibe mir ein Python-Skript, das eine CSV in ein Diagramm verwandelt</string>
+  <string name="s_31546428" formatted="false">Dunkel</string>
+  <string name="s_32c4936f" formatted="false">Ein gesticktes Design in erhabenem farbigem Faden, wie ein klassischer Stoffaufnäher.</string>
+  <string name="s_32d990bf" formatted="false">Rückgängig</string>
+  <string name="s_33083bea" formatted="false">Nachrichten</string>
+  <string name="s_336dd011" formatted="false">The Spark</string>
+  <string name="s_33b7f2e9">%1$s-Einstellungen</string>
+  <string name="s_33e4b00f" formatted="false">Vorschau-Modus: Beispieldaten, nicht aus deinem Konto</string>
+  <string name="s_33ea5c82" formatted="false">Selbstbewusst und ernst — Briefings und Berichte</string>
+  <string name="s_340ba91b" formatted="false">Dateien</string>
+  <string name="s_34667a1f" formatted="false">Eröffnung bald</string>
+  <string name="s_347ca9ea" formatted="false">Großartige Weltraumszenen mit Mondschatten und hellen Sternen.</string>
+  <string name="s_349db3b4" formatted="false">Papiergröße</string>
+  <string name="s_34f85f68" formatted="false">sample@example.com (Beispiel)</string>
+  <string name="s_350ff9fe" formatted="false">"Die Prüfung lehnte das Ergebnis ab: "</string>
+  <string name="s_356f55c0" formatted="false">50 Punkte hinzugefügt (Beispiel)</string>
+  <string name="s_35acda48" formatted="false">Ein heller, professioneller Blick auf Arbeitsplätze und Fachgebiete.</string>
+  <string name="s_364ccbe7" formatted="false">Hier noch nichts</string>
+  <string name="s_369543e3" formatted="false">Fließendes Aquarell, das sich mit weicher künstlerischer Bewegung formt und verschiebt.</string>
+  <string name="s_36b33f23" formatted="false">Willkommen bei Naje</string>
+  <string name="s_36ea0ed4">Neue Version wird vorbereitet… %1$s</string>
+  <string name="s_3706518d" formatted="false">Eine Stimme</string>
+  <string name="s_3743d196" formatted="false">Projekte</string>
+  <string name="s_374de868" formatted="false">Willkommen im Restaurant Al-Zaytouna, wo authentischer Geschmack auf Gastfreundschaft trifft</string>
+  <string name="s_378d5379" formatted="false">Katar</string>
+  <string name="s_37ec7ee0" formatted="false">Rasalgethi</string>
+  <string name="s_389d6e53" formatted="false">Präzise wissenschaftliche botanische Zeichnung</string>
+  <string name="s_38e6f2bf" formatted="false">Voreingestellte Größe</string>
+  <string name="s_39488e14" formatted="false">Eine Datei, bereit zum Öffnen in Excel oder Sheets.</string>
+  <string name="s_3a5dee6a" formatted="false">Dein Guthaben</string>
+  <string name="s_3b0c3f39" formatted="false">International</string>
+  <string name="s_3b9854e1" formatted="false">Entfernen</string>
+  <string name="s_3bce54b3" formatted="false">Beauty-Zeitlupe</string>
+  <string name="s_3c0b1831" formatted="false">Ergebnis basierend auf der Prüfung wird behoben…</string>
+  <string name="s_3c26bd3a" formatted="false">Abstrakte Farbverlauf-Kunst</string>
+  <string name="s_3c7255bc" formatted="false">Naje bereitet das Konzept vor…</string>
+  <string name="s_3c8b271f" formatted="false">The Innovator</string>
+  <string name="s_3ca78231" formatted="false">Alle Naje-Tools zu deiner Verfügung, ohne Limits</string>
+  <string name="s_3d2c090c" formatted="false">Klar und führend — Lehren und Hörbücher</string>
+  <string name="s_3de8c8c2" formatted="false">YouTube-Cover</string>
+  <string name="s_3e4aba8c" formatted="false">1 Credit</string>
+  <string name="s_3e6ba34c" formatted="false">Klar und hell — Werbeton</string>
+  <string name="s_3f72ffe3" formatted="false">Indie-Pastellfarben</string>
+  <string name="s_404af508" formatted="false">Tief und luxuriös — Premium-Dokumentation</string>
+  <string name="s_40523c5e" formatted="false">Buntes Polymer-Ton</string>
+  <string name="s_4090488e" formatted="false">Weiche organische Formen in modernen Farbverläufen und fließendem visuellem Rhythmus.</string>
+  <string name="s_409e38e8" formatted="false">Freelancer</string>
+  <string name="s_40ae792b" formatted="false">Generierung stoppen</string>
+  <string name="s_4180db1f" formatted="false">App in der Hand</string>
+  <string name="s_418ab233" formatted="false">Achtziger-Stimmung mit Neonfarben und klassischen Lichtgittern.</string>
+  <string name="s_41961ff8" formatted="false">Handgezeichnete weiße Kreidelinien auf Schwarz, in lebendigem Lehrstil.</string>
+  <string name="s_426510a4" formatted="false">Menü</string>
+  <string name="s_427444b4" formatted="false">Bildung und Projekte zuerst</string>
+  <string name="s_42a8d727" formatted="false">Frag nach allem</string>
+  <string name="s_42b7e947" formatted="false">Hell und gefasst — ein verfeinerter Ton</string>
+  <string name="s_42d06154" formatted="false">Nicht fragen. Ausgabe mode=ready jetzt mit expliziten Annahmen in understanding.constraints als „Angenommen: …“.</string>
+  <string name="s_42df41a8" formatted="false">Aufladen</string>
+  <string name="s_42ec012a" formatted="false">Mit dem aktuellen Standardmodell fortfahren</string>
+  <string name="s_42ec581d" formatted="false">Isometrische 3D-Welt</string>
+  <string name="s_431009f1" formatted="false">Wir haben einen Zurücksetz-Link an deine E-Mail gesendet</string>
+  <string name="s_434577c0" formatted="false">Filmische Videogenerierung bis 30 Sekunden</string>
+  <string name="s_435b27aa" formatted="false">Traditionelle chinesische Tuschewäsche</string>
+  <string name="s_436495be" formatted="false">Clip verlängern</string>
+  <string name="s_43c054de" formatted="false">Willkommen zurück</string>
+  <string name="s_4447dd0d" formatted="false">Chat</string>
+  <string name="s_44499715" formatted="false">Bollywood-Musicalnummer</string>
+  <string name="s_44a76039" formatted="false">Bewegend und ausdrucksstark — emotionaler Ton</string>
+  <string name="s_44ed7169" formatted="false">Braucht ein Foto</string>
+  <string name="s_45a65c35" formatted="false">"Mission abgeschlossen: "</string>
+  <string name="s_45d65be4" formatted="false">Sauberes isometrisches Symbol</string>
+  <string name="s_46254b00" formatted="false">Alte Heim-VHS-Kassette</string>
+  <string name="s_4631d3f7" formatted="false">Kopiert</string>
+  <string name="s_465da1a5" formatted="false">0,5 Credits</string>
+  <string name="s_46ff9ed3" formatted="false">Goldener Sand und weiter Himmel im Ton klassischer amerikanischer Western.</string>
+  <string name="s_47dfd0e6" formatted="false">Pop-up-Bilderbuch</string>
+  <string name="s_48015ce2" formatted="false">Zustimmen</string>
+  <string name="s_483e21a3" formatted="false">Fasse die Top-E-Commerce-Trends im Golf zusammen</string>
+  <string name="s_48509245" formatted="false">Produktfoto einer Kaffeedose auf einfachem Hintergrund</string>
+  <string name="s_4875299b" formatted="false">Chats</string>
+  <string name="s_494c5cea" formatted="false">Karrierewechsel</string>
+  <string name="s_49bdb3cf" formatted="false">Modus</string>
+  <string name="s_4a08e4be" formatted="false">Sadaltager</string>
+  <string name="s_4ad3326b" formatted="false">Outro</string>
+  <string name="s_4ae80036" formatted="false">Snapchat</string>
+  <string name="s_4b93c2ca" formatted="false">Leuchtendes Neonschild</string>
+  <string name="s_4bc79fd0" formatted="false">Anzahl der Folien</string>
+  <string name="s_4bd809f8" formatted="false">Kontolöschung anfordern</string>
+  <string name="s_4bdb41fd" formatted="false">Eine wackelige Handkamera, die sich angespannt, wachsam und erschreckend dokumentarisch anfühlt.</string>
+  <string name="s_4c035d7e" formatted="false">Artikel, Briefe und E-Mail in hohem professionellem Register.</string>
+  <string name="s_4c667e8e" formatted="false">Mehrstufige Aufgaben: ein klarer Plan, Preis vor Start und Ausführung Tool für Tool.</string>
+  <string name="s_4d165365" formatted="false">Live-Ergebnisse und aktuelle Quellen durch Live-Websuche.</string>
+  <string name="s_4d3dea65" formatted="false">Gedächtnis konnte nicht hinzugefügt werden</string>
+  <string name="s_4d91be93" formatted="false">TikTok</string>
+  <string name="s_4da1e1d4" formatted="false">Exklusiver Zugriff auf Naje Agent — dein smarter Agent zum Abschließen von Aufgaben</string>
+  <string name="s_4ebc596b" formatted="false">Ausgewählt</string>
+  <string name="s_4ebc9d9d" formatted="false">Eine hochauflösende Infografik für Zahlen, Vergleiche und Pläne.</string>
+  <string name="s_4f2b6262" formatted="false">Der Stream endete, bevor das Tool fertig war</string>
+  <string name="s_4f59d99d" formatted="false">Epischer Fantasy-Trailer</string>
+  <string name="s_4f73b877" formatted="false">Freundliche Figuren in fröhlicher Farbe und einfachem Stil, den Kinder lieben.</string>
+  <string name="s_4f92602e" formatted="false">Reise zum Mond</string>
+  <string name="s_5009629e" formatted="false">Ein charmantes japanisches Chibi als klarer, leuchtender Acryl-Schlüsselanhänger.</string>
+  <string name="s_5018392b" formatted="false">Favoriten</string>
+  <string name="s_5028b258" formatted="false">Mission des Naje Agent</string>
+  <string name="s_503ef21e" formatted="false">Kostenlos</string>
+  <string name="s_50c5ba31" formatted="false">Stellenbeschreibung einfügen</string>
+  <string name="s_5147eef0" formatted="false">Der zu lesende Text…</string>
+  <string name="s_544a389b" formatted="false">Shorts</string>
+  <string name="s_546c2104" formatted="false">Süße Haustiere, die in verspieltem Comic-Stil sprechen und reagieren.</string>
+  <string name="s_548312b2" formatted="false">Oliv- und Goldfarben, Kairo-Schrift, warmer Ton</string>
+  <string name="s_55fe4484" formatted="false">Eine fröhliche Cartoon-Zeichnung mit dickem weißem Rand, wie ein digitaler Aufkleber.</string>
+  <string name="s_563ffdeb" formatted="false">Prompt bereit</string>
+  <string name="s_56665fe8" formatted="false">Natürlich</string>
+  <string name="s_56673535" formatted="false">Generierung dauert länger als erwartet</string>
+  <string name="s_567d11e5" formatted="false">Name des ersten Sprechers</string>
+  <string name="s_5710412f" formatted="false">Musikvideo der 1980er</string>
+  <string name="s_578edc8b" formatted="false">Gedächtnis-Element bearbeiten</string>
+  <string name="s_57e008a3" formatted="false">Dein Konto</string>
+  <string name="s_57e9e315" formatted="false">Riesige filmische Atmosphäre und tiefe Farbe, die eine große imaginäre Welt andeuten.</string>
+  <string name="s_5871c635" formatted="false">TikTok-Hook</string>
+  <string name="s_58d2ca4b" formatted="false">Ein geheimnisvolles symbolisches Design mit verziertem Rahmen und tiefer Nachtfarbe.</string>
+  <string name="s_58faf285" formatted="false">Verwandelt die Person in ein weiches Stoff-Plüschtier mit Handnaht und sanftem Detail.</string>
+  <string name="s_592932e2" formatted="false">Neuer Chat</string>
+  <string name="s_59b75270" formatted="false">Schwarz-Weiß-Straßenfotografie</string>
+  <string name="s_59df4772" formatted="false">Bild</string>
+  <string name="s_59fda196" formatted="false">Projektgedächtnis</string>
+  <string name="s_5a5cbecd" formatted="false">Vollbild</string>
+  <string name="s_5abfc3b3" formatted="false">YouTube-Thumbnail</string>
+  <string name="s_5ad3331a" formatted="false">Wir haben einen Verifizierungslink an deine E-Mail gesendet</string>
+  <string name="s_5b2a48b8" formatted="false">5 Sekunden</string>
+  <string name="s_5b389026" formatted="false">Handgezeichnete Kunstskizze</string>
+  <string name="s_5b3a338f" formatted="false">Vergleichen</string>
+  <string name="s_5b4c0492" formatted="false">Eine fließende Form mit glänzenden Metallreflexen, die modern und luxuriös wirken.</string>
+  <string name="s_5b601efa" formatted="false">Designe ein Logo und eine Identität für ein Café</string>
+  <string name="s_5bae1e23" formatted="false">Datei wählen</string>
+  <string name="s_5bd10ef5" formatted="false">%.1f KB von 5 MB</string>
+  <string name="s_5c4e4796" formatted="false">Abmelden</string>
+  <string name="s_5c7d4545" formatted="false">Agenten</string>
+  <string name="s_5c83deec" formatted="false">Mindestens 6 Zeichen</string>
+  <string name="s_5cf83fde" formatted="false">"Naje wählte: "</string>
+  <string name="s_5d154d23" formatted="false">%.0f KB</string>
+  <string name="s_5de0e4e4" formatted="false">Yoga und Meditation</string>
+  <string name="s_5de69270" formatted="false">Anmeldung fehlgeschlagen, versuche es erneut</string>
+  <string name="s_5e4a69f8" formatted="false">Live-Ergebnisse mit Quellen</string>
+  <string name="s_5e5a6b25" formatted="false">Beispiel: Videos werden in einem eigenen Video-Chat mit Optionen für Modell, Auflösung und Dauer gemacht. Öffne ihn und deine Anfrage wird dort bereit sein.</string>
+  <string name="s_5e631294" formatted="false">Eine Statue, geschnitzt in gravierter Bronze mit leichtem Goldglanz und klassischer Kunstfertigkeit.</string>
+  <string name="s_5e8c6afb" formatted="false">Eine 15-sekündige Anzeige für ein Shawarma-Restaurant</string>
+  <string name="s_5eb2f1cb" formatted="false">Essens-Makro</string>
+  <string name="s_5eb6bb48" formatted="false">Café-Landingpage (Beispiel)</string>
+  <string name="s_5ebb575a" formatted="false">Sport mit hoher Energie</string>
+  <string name="s_5ecc1faf" formatted="false">Bereich auswählen</string>
+  <string name="s_5ee6394f" formatted="false">Restaurant Al-Zaytouna (Beispiel)</string>
+  <string name="s_5eec2ff1" formatted="false">Eine detaillierte botanische Tafel mit wissenschaftlicher Präzision und ruhiger natürlicher Farbe.</string>
+  <string name="s_5f1f5c59" formatted="false">Klassisches 8-Bit-Abenteuer</string>
+  <string name="s_5f958fb3" formatted="false">Leuchtende Neonbuchstaben in lebendiger Farbe auf dunklem Hintergrund, die Nachtstimmung andeuten.</string>
+  <string name="s_5fbe37b5" formatted="false">Jordanien</string>
+  <string name="s_600af7bb">Quelle konnte nicht hinzugefügt werden: %1$s</string>
+  <string name="s_6029335f">%1$s Seiten</string>
+  <string name="s_611a52bf" formatted="false">Projekte auf deinem Konto gespeichert.</string>
+  <string name="s_615e66bc" formatted="false">Link</string>
+  <string name="s_616fd54f" formatted="false">Voller uneingeschränkter Zugriff auf alle Plattform-Tools</string>
+  <string name="s_617a555f" formatted="false">Tech minimal</string>
+  <string name="s_61add8bb" formatted="false">1,5 Credits</string>
+  <string name="s_6291d34b" formatted="false">Am beliebtesten</string>
+  <string name="s_62e9670b" formatted="false">Comicbuch</string>
+  <string name="s_62ed508c" formatted="false">Aus Favoriten entfernen</string>
+  <string name="s_63307ce5" formatted="false">Ein Podcast-Intro über Unternehmertum</string>
+  <string name="s_633b895a" formatted="false">Ausgewogen — starke Intelligenz und Geschwindigkeit für Alltags- und schwere Aufgaben.</string>
+  <string name="s_63ac0a28" formatted="false">Geschichtete Papierschnitte</string>
+  <string name="s_63ae9a15" formatted="false">Zusammenfassen</string>
+  <string name="s_6424395f" formatted="false">Enceladus</string>
+  <string name="s_64393793" formatted="false">Eine schnelle, polierte Sequenz, die sich wie Erinnerung und Geschichte anfühlt.</string>
+  <string name="s_645016d8" formatted="false">CSV-Tabelle</string>
+  <string name="s_64997986" formatted="false">Ohne Titel</string>
+  <string name="s_64b43029" formatted="false">Stark und fest — ein Führungston</string>
+  <string name="s_65030291" formatted="false">Beispiel: Ich las die Datei (412 Zeilen). Ich schlage einen zweiseitigen Bericht vor: Zusammenfassung, monatliches Verkaufsdiagramm und die Top 5 Produkte.</string>
+  <string name="s_659a6677" formatted="false">Zum Gedächtnis hinzufügen</string>
+  <string name="s_65c0c18e" formatted="false">Nicht genug Credits</string>
+  <string name="s_65c86e50" formatted="false">Name des zweiten Sprechers</string>
+  <string name="s_660cb876" formatted="false">Plan</string>
+  <string name="s_665660c4" formatted="false">Falsche Sprache</string>
+  <string name="s_67046956" formatted="false">Credits und Einstellungen</string>
+  <string name="s_67169c9b" formatted="false">Beispiel: großartig. Was war deine letzte Berufsbezeichnung und bei welchem Unternehmen?</string>
+  <string name="s_6727df03" formatted="false">Eine verspielte Idee: die Figur als geschätztes Spielzeug in einem leuchtenden Kranspiel.</string>
+  <string name="s_672891a3" formatted="false">Professionelles japanisches Anime</string>
+  <string name="s_673bc103" formatted="false">Die Idee oder der aktuelle Prompt</string>
+  <string name="s_6861069b" formatted="false">Punkte über Google Play oder einen Code aufladen.</string>
+  <string name="s_68cf0542" formatted="false">8 Sekunden</string>
+  <string name="s_68d6eb20" formatted="false">Klassische Neunziger-Figur mit 35-mm-Korn, warmer Farbe und alter Nostalgie.</string>
+  <string name="s_69aa2bd3" formatted="false">Ein Porträt mit Neon-Zukunftsnote und Hightech-Detail.</string>
+  <string name="s_6a0ad2f2" formatted="false">Hochwertige Bilder aus Textbeschreibung.</string>
+  <string name="s_6af8af48" formatted="false">Gestanzter Vinyl-Aufkleber</string>
+  <string name="s_6b1c21c7" formatted="false">Folien, Markdown, CSV, JSON und HTML</string>
+  <string name="s_6b58ccd2" formatted="false">Ahmad</string>
+  <string name="s_6bce7367" formatted="false">Mit Google fortfahren</string>
+  <string name="s_6bfbfb93" formatted="false">Code schreiben, prüfen und beheben. Läuft Code bei Bedarf in isolierter Sandbox.</string>
+  <string name="s_6c3555a7" formatted="false">Iapetus</string>
+  <string name="s_6c655306" formatted="false">Sauberes minimales Logo</string>
+  <string name="s_6c828226" formatted="false">Beispiel: begann mit der Überschrift, dann eine klare Schaltfläche.</string>
+  <string name="s_6c849365" formatted="false">Fasse die Top 3 E-Commerce-Trends dieses Jahres zusammen</string>
+  <string name="s_6c86cf98" formatted="false">\n\nNutzeranfrage:\n</string>
+  <string name="s_6d359794" formatted="false">Reise und Gastgewerbe</string>
+  <string name="s_6db2b2ff" formatted="false">Neon-Cyberpunk-Stadt bei Nacht</string>
+  <string name="s_6dbd36c3" formatted="false">Senden</string>
+  <string name="s_6dc65880" formatted="false">Titel</string>
+  <string name="s_6e072cea" formatted="false">Spracherkennung ist auf diesem Gerät nicht verfügbar</string>
+  <string name="s_6e6caebc" formatted="false">Puck</string>
+  <string name="s_6e9019c8" formatted="false">Niemand kennt die Grenzen dessen, was ich tun kann</string>
+  <string name="s_6ed67215" formatted="false">Noch keine gespeicherten Versionen für diese Oberfläche.</string>
+  <string name="s_6fe6139f" formatted="false">Zu viele auf einmal, versuche es in einer Minute</string>
+  <string name="s_6ff29903" formatted="false">Beispielkonto</string>
+  <string name="s_702be549" formatted="false">Orus</string>
+  <string name="s_709c4080" formatted="false">Dialog mit zwei Stimmen</string>
+  <string name="s_70b39c9d" formatted="false">Autonoe</string>
+  <string name="s_70c71ac7" formatted="false">Versionsverlauf</string>
+  <string name="s_70cbbabf" formatted="false">Beide</string>
+  <string name="s_70f1b78c" formatted="false">Studios</string>
+  <string name="s_71aec9a4" formatted="false">Dauer</string>
+  <string name="s_71d8c626" formatted="false">Noch keine Chats</string>
+  <string name="s_7237dffe">Mission konnte nicht erstellt werden: %1$s</string>
+  <string name="s_72f3956f" formatted="false">Alltags-Lifestyle</string>
+  <string name="s_72f42675" formatted="false">Responsives RTL</string>
+  <string name="s_73277db2" formatted="false">Unternehmen</string>
+  <string name="s_737aa056" formatted="false">Erzählung</string>
+  <string name="s_7405b8bf">%1$s s</string>
+  <string name="s_741405ec" formatted="false">Beschreibe die Szene…</string>
+  <string name="s_741b3998" formatted="false">Dokumente</string>
+  <string name="s_74b99649" formatted="false">Lieferung</string>
+  <string name="s_75029f39" formatted="false">Tool</string>
+  <string name="s_7522adad" formatted="false">Voiceover-Skripte und Radioanzeigen, bereit zur Aufnahme.</string>
+  <string name="s_759fdc24" formatted="false">Bearbeiten</string>
+  <string name="s_75c3e444" formatted="false">Professionelles Studio-Licht und selbstbewusste Bewegung, wie ein globales Modehaus.</string>
+  <string name="s_75e5e23b" formatted="false">Qelva-Logo (Beispiel)</string>
+  <string name="s_7651effd" formatted="false">Ausführen</string>
+  <string name="s_766df3f4" formatted="false">Najes Antwort</string>
+  <string name="s_767a73f5" formatted="false">Beispiel: Ich baue die Seite in 3 Schritten und gebe dir eine fertige HTML-Datei.</string>
+  <string name="s_76d9d83d" formatted="false">"Läuft: "</string>
+  <string name="s_76edef5b" formatted="false">Porträt</string>
+  <string name="s_770f88f0" formatted="false">Naje Developer: CSV-Skript (Beispiel)</string>
+  <string name="s_775ef592" formatted="false">Noch keine Erfahrung</string>
+  <string name="s_77e9775f" formatted="false">Dröhnend und schwer — starkes Drama</string>
+  <string name="s_780b0ed7" formatted="false">Streng und managerial — Reden und Berichte</string>
+  <string name="s_780ca371" formatted="false">Karrieretag</string>
+  <string name="s_78384fb7" formatted="false">Beleidigende oder unsichere Inhalte</string>
+  <string name="s_7848727f" formatted="false">Mehr zeigen</string>
+  <string name="s_7863c5c0" formatted="false">Erzähle mir deine Idee in eigenen Worten</string>
+  <string name="s_790538ee" formatted="false">Herbstgarten-Bank</string>
+  <string name="s_7905f942" formatted="false">Elegante klassische Mode aus verschiedenen Epochen.</string>
+  <string name="s_79118cf7" formatted="false">Anweisungen nicht gefolgt</string>
+  <string name="s_79346702" formatted="false">Organisierte Folien mit klaren Titeln und Aufzählungspunkten.</string>
+  <string name="s_799bf21b" formatted="false">Helle japanische Animation mit feinen Linien und malerischen Hintergründen.</string>
+  <string name="s_79af5b4d" formatted="false">Saudi-Arabien</string>
+  <string name="s_79c983e6" formatted="false">Schüler</string>
+  <string name="s_79dd3e57" formatted="false">Vorschau: keine echte Aufladung</string>
+  <string name="s_7a60c078" formatted="false">Konnte nicht laden</string>
+  <string name="s_7a94a7e2" formatted="false">Erneut senden</string>
+  <string name="s_7b3236a4" formatted="false">Natürlich und nah — lockeres Gespräch</string>
+  <string name="s_7b3dcb7b" formatted="false">Wildtier-Dokumentation</string>
+  <string name="s_7b958545" formatted="false">Café-Poster</string>
+  <string name="s_7bd1de9d" formatted="false">Benachrichtigungen konnten nicht geladen werden</string>
+  <string name="s_7c039ae8" formatted="false">Dashboard</string>
+  <string name="s_7c1243f9" formatted="false">Beitrag</string>
+  <string name="s_7c7e05ac" formatted="false">Ausführungsschritte</string>
+  <string name="s_7ccd1bec" formatted="false">YouTube</string>
+  <string name="s_7cff13fa">Konnte nicht senden: %1$s</string>
+  <string name="s_7deffb42" formatted="false">Frag alles: Text, Bilder, Stimme, Dokumente, Folien und UI. Naje wählt das richtige Tool</string>
+  <string name="s_7e58c530" formatted="false">Appetitliche Nahaufnahmen, die Textur und Detail mit auffälliger Präzision zeigen.</string>
+  <string name="s_7eb2e034" formatted="false">Entwirf einen formellen Brief an den Unternehmensdirektor mit Bitte um Unterstützung für ein Technikprojekt</string>
+  <string name="s_7ebc4a88" formatted="false">Offene Momente mit starkem Kontrast und harten Schatten, in klassischem fotografischem Stil.</string>
+  <string name="s_7f173631" formatted="false">Kein Konto mit dieser E-Mail</string>
+  <string name="s_7f4b7ef8">Frage: %1$s\nAntwort: %2$s</string>
+  <string name="s_811fbb9c" formatted="false">Von einer Idee zu Bild, Stimme und Video</string>
+  <string name="s_816477d9" formatted="false">Gedächtnis ist leer. Füge Text, einen Link oder eine Datei hinzu.</string>
+  <string name="s_81a50c9d" formatted="false">Teilen</string>
+  <string name="s_81c978d5" formatted="false">Ein Poster, das sagt: Eröffnung bald</string>
+  <string name="s_81d3cc58" formatted="false">Produkt-Drop</string>
+  <string name="s_81eea76a" formatted="false">Beispiel: fertig, dieses Poster ist 4:5, geeignet für Instagram.</string>
+  <string name="s_82017cbd" formatted="false">Produktfoto</string>
+  <string name="s_821f8fe9" formatted="false">Ein einfaches Verkaufs-Dashboard mit Diagrammen</string>
+  <string name="s_822bdd8e" formatted="false">Smarte Analyse-Diagramme</string>
+  <string name="s_82511f75" formatted="false">Futuristische holografische Oberflächen</string>
+  <string name="s_828d4a79" formatted="false">Verbessern</string>
+  <string name="s_82acae2e" formatted="false">Vergleichen</string>
+  <string name="s_82d87d58" formatted="false">Professionelles Studio-Porträt</string>
+  <string name="s_82e35424" formatted="false">ZIP-Projekt anhängen</string>
+  <string name="s_83019169" formatted="false">Anzeigenbeitrag</string>
+  <string name="s_8381849a" formatted="false">Ergebnisbereich (Beispiel)</string>
+  <string name="s_8394899e" formatted="false">Ein monochromes Gemälde fließender Tuschestriche und ruhigem, meditativem Stil.</string>
+  <string name="s_83b80a72" formatted="false">Leuchtender Cyberpunk-Avatar</string>
+  <string name="s_8405b825" formatted="false">Denken zeigen</string>
+  <string name="s_841e1ac2" formatted="false">Professionell</string>
+  <string name="s_8435afd9" formatted="false">Weiter</string>
+  <string name="s_8497d825" formatted="false">Social-Bild</string>
+  <string name="s_8508fc17" formatted="false">Anfrage wird gelesen…</string>
+  <string name="s_852867ff" formatted="false">Plüsch-Stoffwelt</string>
+  <string name="s_85808948" formatted="false">Zugriff auf Naje Developer — Website-Archive scannen und Agenten-Briefings schreiben</string>
+  <string name="s_862f9baa" formatted="false">Ein Gesicht, geteilt in farbige Glasstücke, mit schwarzen Rändern und leuchtendem Licht.</string>
+  <string name="s_86c579c6" formatted="false">3D-Spielwelt</string>
+  <string name="s_86c74bcc" formatted="false">Marken-Kit</string>
+  <string name="s_871a087a" formatted="false">Speichern</string>
+  <string name="s_871d4b43" formatted="false">Build</string>
+  <string name="s_88380d00" formatted="false">Leda</string>
+  <string name="s_884b46e3" formatted="false">Besetzung</string>
+  <string name="s_890670ca" formatted="false">Tief und majestätisch — eine reiche tiefe Stimme</string>
+  <string name="s_890a275c" formatted="false">Denken ausblenden</string>
+  <string name="s_89592d0c" formatted="false">Mit dir bauen, Schicht auf Schicht</string>
+  <string name="s_89754563" formatted="false">Deine Frage</string>
+  <string name="s_898844b8" formatted="false">Stimm-Diktat</string>
+  <string name="s_89e1f3d0" formatted="false">Naje Developer</string>
+  <string name="s_8a3819f2" formatted="false">Kreidetafel-Skizze</string>
+  <string name="s_8a3dc116" formatted="false">Retro der 1990er</string>
+  <string name="s_8a78cc5f" formatted="false">", "</string>
+  <string name="s_8a9f4469" formatted="false">Beabsichtigte digitale Verzerrung und geteilte Farbe, die sich wie attraktives technisches Chaos anfühlt.</string>
+  <string name="s_8af83380" formatted="false">Absolvent</string>
+  <string name="s_8b09fcf6" formatted="false">3 Dateien</string>
+  <string name="s_8b736cf2" formatted="false">Party-Einladungen</string>
+  <string name="s_8c0c0631" formatted="false">Version</string>
+  <string name="s_8cc60599" formatted="false">Zukunftsstraßen, beleuchtet in lila und cyan Neon, mit leichtem Regen.</string>
+  <string name="s_8ceab92d" formatted="false">Found-Footage-Horror</string>
+  <string name="s_8db84c51" formatted="false">Mehr Punkte, smartere autonome Agenten</string>
+  <string name="s_8de2a758" formatted="false">Chat als PDF exportieren</string>
+  <string name="s_8de2ed4f" formatted="false">Warten…</string>
+  <string name="s_8df90dec" formatted="false">Ägypten</string>
+  <string name="s_8e6c7fe5">%1$s Zeilen</string>
+  <string name="s_8eb1b53b" formatted="false">Filmischer Clip</string>
+  <string name="s_8fbc9e90" formatted="false">Stile</string>
+  <string name="s_8fc75cd7" formatted="false">Plan</string>
+  <string name="s_90badeea" formatted="false">Epische Luftaufnahmen von hoch oben, die die ganze Szene enthüllen.</string>
+  <string name="s_90f367c3" formatted="false">Begrenztes Angebot</string>
+  <string name="s_90f65bb8" formatted="false">Keine Antwort erhalten.</string>
+  <string name="s_912be952" formatted="false">Facebook-Beitrag</string>
+  <string name="s_913640eb" formatted="false">In einem Kranspiel</string>
+  <string name="s_91d4deca" formatted="false">Algieba</string>
+  <string name="s_92392a75" formatted="false">Anzeigenbeitrag für eine Shawarma-Restaurant-Eröffnung mit Platz für Text</string>
+  <string name="s_9260b39a" formatted="false">Fröhlich und aufgeregt — sehr lebhaft</string>
+  <string name="s_931ded96" formatted="false">Qualität</string>
+  <string name="s_93856b96" formatted="false">Erzähle mir von deiner Erfahrung</string>
+  <string name="s_93bf0692" formatted="false">Oman</string>
+  <string name="s_942626a3" formatted="false">Logos, visuelle Identitäten und ein volles Marken-Kit.</string>
+  <string name="s_94598afb">Angehängte Datei: %1$s (%2$s, %3$s KB)</string>
+  <string name="s_94f40f6e" formatted="false">market-report.pdf</string>
+  <string name="s_953dde4d" formatted="false">Eine Figur zwischen bunten Blumen und warmem Sonnenlicht in einer Rosengärtnerei.</string>
+  <string name="s_956869eb" formatted="false">Korrekte Informationen</string>
+  <string name="s_959fe4b3" formatted="false">Vertikale Anzeige für eine Frischgemüse-Liefer-App</string>
+  <string name="s_95b176c1" formatted="false">Weiche Aquarellblumen</string>
+  <string name="s_9656ea26" formatted="false">Ich habe ein Konto</string>
+  <string name="s_96b40f81" formatted="false">Naje Agent</string>
+  <string name="s_96ccd472" formatted="false">Training + Projekte + Skills</string>
+  <string name="s_96d476b7" formatted="false">Bezaubernde Nordlichter</string>
+  <string name="s_96d874e0" formatted="false">Digitaler Glitch</string>
+  <string name="s_977409a5" formatted="false">" und "</string>
+  <string name="s_97959453" formatted="false">Oberfläche</string>
+  <string name="s_97ac1be9" formatted="false">Auswahl nutzen</string>
+  <string name="s_97caf447" formatted="false">Voller Zugriff auf Creatively</string>
+  <string name="s_97cd0d04" formatted="false">Weise und ruhig — Lehrstil</string>
+  <string name="s_97f49e10" formatted="false">Verwandle eine Excel-Datei in einen PDF-Bericht mit Diagrammen</string>
+  <string name="s_982bdb20" formatted="false">Live-Websuche</string>
+  <string name="s_98b5984f" formatted="false">Darstellung</string>
+  <string name="s_9932cca0" formatted="false">Schließen</string>
+  <string name="s_993f22e5" formatted="false">Offline: die auf diesem Gerät gespeicherte Kopie wird gezeigt. Nach unten ziehen zum Wiederholen</string>
+  <string name="s_99461f23" formatted="false">Wissenschaftskonzepte klar gemacht</string>
+  <string name="s_994f7bc4" formatted="false">Eine Welt, komplett aus bunten Blöcken gebaut, in klassischer Stop-Motion.</string>
+  <string name="s_999dd4bb" formatted="false">Sauberes weißes Studio</string>
+  <string name="s_99dae68e" formatted="false">Herunterladen</string>
+  <string name="s_9a15db7e" formatted="false">Nicht unterstützter Kontotyp</string>
+  <string name="s_9a1e0364" formatted="false">Handwerkliche Bäckerei-Süßigkeiten</string>
+  <string name="s_9a25dbbd" formatted="false">Zahlung wird sicher von Google Play abgewickelt, und Punkte landen sofort auf deinem Konto.</string>
+  <string name="s_9a311734" formatted="false">Café-Identität (Beispiel) · von der Website</string>
+  <string name="s_9a4b436d" formatted="false">Warme Kinderbuchkunst</string>
+  <string name="s_9a7f714b" formatted="false">Luxus-Nachtstadt</string>
+  <string name="s_9b2141c2" formatted="false">Klassische Abenteuer in Farben und Klängen alter Spiele.</string>
+  <string name="s_9bc53253" formatted="false">Kunden und Projekte, nicht ein Arbeitgeber</string>
+  <string name="s_9bd70279" formatted="false">Baue mir eine Landingpage für ein Parfümgeschäft mit Text und Bildern</string>
+  <string name="s_9bf83f4d" formatted="false">Luxus-Mode-Laufsteg</string>
+  <string name="s_9c4d51ef" formatted="false">Laomedeia</string>
+  <string name="s_9c6420d9" formatted="false">Ungültiges E-Mail-Format</string>
+  <string name="s_9cd59a64" formatted="false">Tief geschnitztes Detail auf natürlichem Holz, in authentischem Handwerksstil.</string>
+  <string name="s_9d37eeeb" formatted="false">Ergebnisse, die du gespeichert hast.</string>
+  <string name="s_9d6429f7" formatted="false">Fertig.</string>
+  <string name="s_9e26629f">Video wird generiert… (%1$s s)</string>
+  <string name="s_9e986a18" formatted="false">Shop öffnen</string>
+  <string name="s_9ea40c64" formatted="false">"Automatische Wahl: "</string>
+  <string name="s_9f4a9fe9" formatted="false">"\nAnhang: "</string>
+  <string name="s_9f831059" formatted="false">Neues Konto</string>
+  <string name="s_9fbcd671" formatted="false">Tief — fortgeschrittenes Schlussfolgern für Code und Strategie.</string>
+  <string name="s_a0e2ae85" formatted="false">Voiceover und Dialog</string>
+  <string name="s_a13751d3">%1$s konnte nicht geladen werden</string>
+  <string name="s_a14c6d31" formatted="false">Karriere-Spotlight</string>
+  <string name="s_a1c067e9" formatted="false">Woran sollen wir heute arbeiten?</string>
+  <string name="s_a2095ac8" formatted="false">Kunden-Testimonial</string>
+  <string name="s_a37302d1" formatted="false">Beschreibe die Oberfläche…</string>
+  <string name="s_a37b8c2c" formatted="false">Mehr Feedback hinzufügen (optional)</string>
+  <string name="s_a3e8510c" formatted="false">Eine von Hand in Bleistift und Kohle gezeichnete Skizze, mit professioneller Schattierung.</string>
+  <string name="s_a3ec6590" formatted="false">Erzählerisch und geschichtenartig — dramatisches Spiel</string>
+  <string name="s_a40b13d8" formatted="false">Sofort-Polaroid-Nostalgie</string>
+  <string name="s_a4512c68" formatted="false">Kathedralen-Buntglas</string>
+  <string name="s_a45599ca" formatted="false">Kore</string>
+  <string name="s_a45eaff2" formatted="false">Beispiel: fertig.</string>
+  <string name="s_a46beeba" formatted="false">Handgemalte natürliche Hintergründe, charmantes Detail und warme sanfte Farbe.</string>
+  <string name="s_a4cfb40b" formatted="false">Type-on</string>
+  <string name="s_a50c5b11" formatted="false">E-Mail bereits in Nutzung, melde dich stattdessen an</string>
+  <string name="s_a562a3e8" formatted="false">Zubenelgenubi</string>
+  <string name="s_a5ebef8f" formatted="false">Fertig</string>
+  <string name="s_a6368bc4" formatted="false">Ein Prompt zum Schreiben eines SEO-Artikels</string>
+  <string name="s_a651b028" formatted="false">Pflanzen und Ruhe</string>
+  <string name="s_a6810174" formatted="false">/naje-ad · Stimmen</string>
+  <string name="s_a6901c72" formatted="false">"Anhören: "</string>
+  <string name="s_a6ac2c7b" formatted="false">Warme Familie</string>
+  <string name="s_a6b8e967" formatted="false">Keine neuen Benachrichtigungen</string>
+  <string name="s_a6cc0bd9">Fehler %1$s</string>
+  <string name="s_a6d89e37" formatted="false">PDF exportieren</string>
+  <string name="s_a6f74dd3" formatted="false">Warm und melodiös — gut für Geschichten</string>
+  <string name="s_a7164d8e" formatted="false">Hast du einen Aufladecode?</string>
+  <string name="s_a72a7a8c" formatted="false">Ein Roter-Teppich-Star-Look mit Abendkleidung und blendendem Licht.</string>
+  <string name="s_a748a678" formatted="false">Eine moderne Spielumgebung mit fortgeschrittener Grafik und realistischem Licht.</string>
+  <string name="s_a7580a28" formatted="false">Luxus-Produktverpackung</string>
+  <string name="s_a761ed65" formatted="false">Generieren</string>
+  <string name="s_a786f826">Modell: %1$s</string>
+  <string name="s_a7ff7b04" formatted="false">Luft-Drohnenaufnahme</string>
+  <string name="s_a80efbb5" formatted="false">Makro-Essensaufnahme</string>
+  <string name="s_a838e35c" formatted="false">Fehlgeschlagen</string>
+  <string name="s_a88b74b1" formatted="false">Gedächtnis-Element konnte nicht gelöscht werden</string>
+  <string name="s_a8aa8a5f" formatted="false">Dein erster Schritt in echte Kreativität</string>
+  <string name="s_a94b1acd" formatted="false">Anschreiben</string>
+  <string name="s_a973cd7e" formatted="false">Mache eine Präsentation über einen Online-Shop-Launch-Plan</string>
+  <string name="s_a99acfb4">Quellen: %1$s</string>
+  <string name="s_aa0b2657" formatted="false">Podcast-Dialog</string>
+  <string name="s_aa28150a" formatted="false">Credits und Tarife</string>
+  <string name="s_aa7e939b" formatted="false">Film noir (schwarz-weiß)</string>
+  <string name="s_aa80d9c7" formatted="false">Ein Studio für jeden Job</string>
+  <string name="s_aa924464" formatted="false">Fangen wir an</string>
+  <string name="s_aaa0522d" formatted="false">Nichts wird berechnet, bevor du freigibst, und nur, was tatsächlich verwendet wird, wird berechnet.</string>
+  <string name="s_aaeceb87" formatted="false">Handgemachte Tonskulptur</string>
+  <string name="s_aaefc168" formatted="false">Instagram-Porträt</string>
+  <string name="s_aaf57d52" formatted="false">Bunte Chibi-Figuren</string>
+  <string name="s_ab09c15b" formatted="false">Preis vor Start</string>
+  <string name="s_ab6d4a0b" formatted="false">Etwas ist schiefgegangen</string>
+  <string name="s_ab79fc14" formatted="false">Suchen</string>
+  <string name="s_ab8d07e3" formatted="false">Ein Gemälde fließenden Aquarells, weicher Pinselstriche und bezaubernder Lasuren.</string>
+  <string name="s_ac20e283" formatted="false">d. MMM, HH:mm</string>
+  <string name="s_ac3ef6db" formatted="false">Pulcherrima</string>
+  <string name="s_ac419af7" formatted="false">Dateityp</string>
+  <string name="s_ac6714f6" formatted="false">Mit Google Play kaufen</string>
+  <string name="s_ad28673a" formatted="false">8-sekündige Anzeige (Beispiel)</string>
+  <string name="s_adc52b60" formatted="false">Denken</string>
+  <string name="s_add587f2" formatted="false">Naje Source</string>
+  <string name="s_ae038ebc" formatted="false">Ein verspielter, spöttischer Stil aus berühmten Internet-Memes.</string>
+  <string name="s_ae1aa436" formatted="false">Zurückgehen und abbrechen</string>
+  <string name="s_ae3d7724" formatted="false">Achird</string>
+  <string name="s_aea2613f" formatted="false">Mit der Nutzung von Naje stimmst du den Nutzungsbedingungen und der Datenschutzerklärung zu. Credits werden nur für Arbeit berechnet, die du freigibst.</string>
+  <string name="s_aebefea8">Naje · %1$s</string>
+  <string name="s_aef8ad6f" formatted="false">Naje tippt…</string>
+  <string name="s_af0eee04" formatted="false">Frischgemüse-Liefer-App</string>
+  <string name="s_af399c63" formatted="false">Ein sauberes Symbol in einem geometrischen Winkel, in moderner flacher Farbe.</string>
+  <string name="s_af6568d3" formatted="false">Klassisches Rauschen und Tracking-Linien, die an Neunziger-Videokassetten erinnern.</string>
+  <string name="s_af706aa5" formatted="false">Tanzende grüne und violette Lichter in klarem, majestätischem Nachthimmel.</string>
+  <string name="s_afb48dc6" formatted="false">Vorher und nachher</string>
+  <string name="s_b032add0" formatted="false">Bereit für Instagram</string>
+  <string name="s_b0454537" formatted="false">Kosmische Galaxienkunst</string>
+  <string name="s_b089174a" formatted="false">Sadachbia</string>
+  <string name="s_b0bdd0bd" formatted="false">6 Sekunden</string>
+  <string name="s_b0c3f89a" formatted="false">Skills ehrlich übertragen</string>
+  <string name="s_b0f5ce91" formatted="false">Sitzung abgelaufen, bitte melde dich erneut an</string>
+  <string name="s_b14ef088" formatted="false">Saubere elegante Produktaufnahme</string>
+  <string name="s_b177c3dc" formatted="false">Präzise und lehrreich — Geschichten und Lektionen</string>
+  <string name="s_b1cd8cbc" formatted="false">Nicht gestartet</string>
+  <string name="s_b22387ee" formatted="false">Elegante festliche Designs mit Funkeln und fröhlicher Farbe.</string>
+  <string name="s_b2b7a3a0">%1$s Credits</string>
+  <string name="s_b31d8b49" formatted="false">Löschung kann nicht rückgängig gemacht werden. Naje wird diese Informationen danach nicht nutzen.</string>
+  <string name="s_b33b035a" formatted="false">40 s</string>
+  <string name="s_b3416de3" formatted="false">10-30 s</string>
+  <string name="s_b42b9ec2" formatted="false">Öffnen</string>
+  <string name="s_b44aa3e3" formatted="false">Podcast</string>
+  <string name="s_b453ea20" formatted="false">Bearbeiten</string>
+  <string name="s_b489ff03" formatted="false">Ein poliertes Abenteuer zwischen Natur und sanften Tieren in einem Wildtierreservat.</string>
+  <string name="s_b4a184ba" formatted="false">15-sekündiges Video</string>
+  <string name="s_b4eaa71f" formatted="false">Filmische Autos</string>
+  <string name="s_b4ebd2b7" formatted="false">Nicht jetzt</string>
+  <string name="s_b4f889da" formatted="false">Despina</string>
+  <string name="s_b52e5b26" formatted="false">Sulafat</string>
+  <string name="s_b53887c2">Am besten für: %1$s</string>
+  <string name="s_b5700ed6" formatted="false">Ein altmodisches Anzeigendesign in warmer Farbe und attraktiver Schrift.</string>
+  <string name="s_b5b32b1a" formatted="false">Verifiziere deine E-Mail, um alle Funktionen freizuschalten</string>
+  <string name="s_b603d13f" formatted="false">Studios</string>
+  <string name="s_b603fa77" formatted="false">Neuer Marketing-Absolvent sucht ersten Job</string>
+  <string name="s_b6084977" formatted="false">Filmisches Hollywood</string>
+  <string name="s_b6b0143d">Generierung: %1$s</string>
+  <string name="s_b6ed8158" formatted="false">Pixel-Art</string>
+  <string name="s_b7b82e2b" formatted="false">Lebhaft und schnell — kurze Nachrichten</string>
+  <string name="s_b7cf30ad" formatted="false">Designe eine professionelle Statistik-Raster-Infografik der wichtigsten Leistungs- und Wachstumsindikatoren</string>
+  <string name="s_b808592c">Schreibe mir ein kurzes, professionelles Anschreiben basierend auf meinem Lebenslauf für den %1$s-Markt.</string>
+  <string name="s_b8570642" formatted="false">Identitäts-Guide (Beispiel)</string>
+  <string name="s_b8a494a8" formatted="false">Verhältnis</string>
+  <string name="s_b9508aa2" formatted="false">Hinzufügen</string>
+  <string name="s_b9568e86" formatted="false">Abbrechen</string>
+  <string name="s_b9b1ffa9" formatted="false">Projekt bereit</string>
+  <string name="s_b9da8447" formatted="false">Kreative Doodle-Effekte</string>
+  <string name="s_b9dae952" formatted="false">Chat</string>
+  <string name="s_ba842e87" formatted="false">Eine blaue technische Zeichnung mit feinen weißen Linien, die Ingenieur-Design andeutet.</string>
+  <string name="s_bb441467" formatted="false">Warmes untergehendes Licht hüllt das Motiv in romantisches goldenes Glühen.</string>
+  <string name="s_bb80adc8" formatted="false">Ein luxuriöses Arbeitszimmer in alter Holzbibliothek, mit Lederbüchern und warmem Licht.</string>
+  <string name="s_bc197513" formatted="false">Kreativstudio</string>
+  <string name="s_bc739e81" formatted="false">Schreibe einen Marketingplan für ein kleines Restaurant</string>
+  <string name="s_bc7c5a91" formatted="false">Verwandelt deine Idee in einen präzisen Prompt für jedes Modell.</string>
+  <string name="s_bc7cb5f4" formatted="false">Beschreibe das Bild…</string>
+  <string name="s_bcb10a98" formatted="false">Wüsten-Western</string>
+  <string name="s_bcb75ee3" formatted="false">Passwort</string>
+  <string name="s_bd1d1402" formatted="false">Am schnellsten und leichtesten — Sofortantworten und direktes Denken.</string>
+  <string name="s_bd4c63dd" formatted="false">Manager</string>
+  <string name="s_bd98ce60" formatted="false">Professionell</string>
+  <string name="s_bda83563" formatted="false">Generierung konnte nicht abgeschlossen werden. Keine Credits wurden berechnet.</string>
+  <string name="s_bdab407c" formatted="false">Ungültiger Code</string>
+  <string name="s_bdb28dea" formatted="false">Künstlerische Doppelbelichtung</string>
+  <string name="s_be035f0f" formatted="false">Code</string>
+  <string name="s_be35ad1f" formatted="false">Vertikal für Social</string>
+  <string name="s_be83ea16" formatted="false">Appetitliches Gebäck in warmem Licht, mit verlockender Textur.</string>
+  <string name="s_bf08afd5" formatted="false">Anfrage wird vorbereitet…</string>
+  <string name="s_bf27fb34" formatted="false">Mit Google fortfahren</string>
+  <string name="s_bfcc44bb" formatted="false">"  oder  "</string>
+  <string name="s_c004e4a3" formatted="false">Zu Favoriten hinzufügen</string>
+  <string name="s_c0c903b6" formatted="false">Titel / Tag</string>
+  <string name="s_c0f5269a" formatted="false">Mein Konto</string>
+  <string name="s_c0f7fdab" formatted="false">6 Dateien</string>
+  <string name="s_c128dcb8">Version %1$s</string>
+  <string name="s_c14705ac" formatted="false">Studium, Ehrenamt, Kurse</string>
+  <string name="s_c1504c34" formatted="false">Instagram</string>
+  <string name="s_c154c9cf" formatted="false">Querformat</string>
+  <string name="s_c156814c" formatted="false">Langsame filmische Aufnahme einer dampfenden Tasse Kaffee im Morgengrauen</string>
+  <string name="s_c15a0258" formatted="false">Acryl-Chibi-Schlüsselanhänger</string>
+  <string name="s_c1a11b69" formatted="false">Beispiel: keine echte Verbindung im Vorschau-Modus.</string>
+  <string name="s_c1b854af" formatted="false">Café-Landingpage</string>
+  <string name="s_c25a9098" formatted="false">Algenib</string>
+  <string name="s_c26b7ac2" formatted="false">Erstelle dein Konto und starte</string>
+  <string name="s_c2bd2b99">" · %1$s Credits berechnet"</string>
+  <string name="s_c345b96e" formatted="false">Mode-Editorial</string>
+  <string name="s_c3c490da" formatted="false">Geometrische Low-Poly-Kunst</string>
+  <string name="s_c3cb8bb4" formatted="false">Visuelle Erklärer und präzise wissenschaftliche Diagramme.</string>
+  <string name="s_c4024740" formatted="false">Stoff-Stickaufnäher</string>
+  <string name="s_c40ee655" formatted="false">Der Server ist gerade nicht verfügbar, versuche es gleich erneut</string>
+  <string name="s_c466d4a3" formatted="false">Zusammenfassung</string>
+  <string name="s_c53f99be" formatted="false">Zugriff auf Naje Source — Chat, verankert in deinen Quellen</string>
+  <string name="s_c5deb040" formatted="false">Zephyr</string>
+  <string name="s_c5f1a8a1" formatted="false">Beispiel: Konzept, Farben und Schriften, die Naje wählte, erscheinen hier.</string>
+  <string name="s_c5f60175" formatted="false">Bearbeitung abbrechen</string>
+  <string name="s_c61cb16d" formatted="false">Ein kosmischer Nebel in tiefem Lila und Blau, mit glitzernden Sternen.</string>
+  <string name="s_c62be539" formatted="false">Falsche Informationen</string>
+  <string name="s_c6be60f8" formatted="false">Du</string>
+  <string name="s_c79ce5ee" formatted="false">Filmische goldene Stunde</string>
+  <string name="s_c7a00bae" formatted="false">Datenschutz</string>
+  <string name="s_c7bc2d47" formatted="false">Leise und geflüstert — Entspannung und Lesen</string>
+  <string name="s_c7c47892" formatted="false">Buntglas-Porträt</string>
+  <string name="s_c8566399" formatted="false">Verkaufsbericht (Beispiel)</string>
+  <string name="s_c88db432" formatted="false">Regentropfen auf einem Fenster schaffen ein ruhiges, poetisches Gefühl von Sehnsucht.</string>
+  <string name="s_c8b1832a" formatted="false">HTML-Oberflächen-Design</string>
+  <string name="s_c8deabf2" formatted="false">Anzeigenbild</string>
+  <string name="s_c8ebe004" formatted="false">Aufgeladen</string>
+  <string name="s_c8f02387" formatted="false">Tarife</string>
+  <string name="s_c90f838a" formatted="false">Job-Match</string>
+  <string name="s_c981faa8" formatted="false">Klassisches Reiseposter</string>
+  <string name="s_c9b444ab" formatted="false">Falsche E-Mail oder falsches Passwort</string>
+  <string name="s_ca27e89f" formatted="false">Ausgewählten Bereich bearbeiten — beschreibe die Änderung</string>
+  <string name="s_ca3cda2e" formatted="false">Luxus-Produkt-Hero</string>
+  <string name="s_cb07e96d" formatted="false">Vergrößertes Bild</string>
+  <string name="s_cb8f4bba" formatted="false">" · weiblich"</string>
+  <string name="s_cbce7736" formatted="false">Sprechende Tiere</string>
+  <string name="s_cbd0aeba" formatted="false">Vielfacettiger Kristall</string>
+  <string name="s_ccac5b98" formatted="false">Auflösung</string>
+  <string name="s_cd7df8ce" formatted="false">Schnelles, dynamisches Filmen im Stil moderner Vlogs mit hoher Energie.</string>
+  <string name="s_cdbce2dd">Video wird generiert… %1$s</string>
+  <string name="s_cdd3df9b" formatted="false">Ausblenden</string>
+  <string name="s_cddbb0a6" formatted="false">Das Ergebnis erscheint hier</string>
+  <string name="s_cdfd93f4" formatted="false">Gedächtnis konnte nicht geladen werden</string>
+  <string name="s_ce49b629" formatted="false">Ist die Anzeige ein Bild oder ein Video?</string>
+  <string name="s_cf24e9fc" formatted="false">Speichere jedes Ergebnis, das dir gefällt, um es hier zu finden</string>
+  <string name="s_cf271b1f" formatted="false">Eine volle Cartoon-Fantasie aus Stoff und weichen Kissen.</string>
+  <string name="s_cfb84c6a" formatted="false">Neu generieren</string>
+  <string name="s_cff554aa" formatted="false">Video-Chat mit dieser Anfrage öffnen</string>
+  <string name="s_cffa0837" formatted="false">Figuren und Hintergründe aus weicher Wolle und Stoff.</string>
+  <string name="s_d0091352" formatted="false">Danke für dein Feedback</string>
+  <string name="s_d033b7e1" formatted="false">Bereite eine einwöchige Produkt-Launch-Kampagne auf Instagram vor</string>
+  <string name="s_d0623d6c" formatted="false">Warm</string>
+  <string name="s_d07205b3" formatted="false">The Legend</string>
+  <string name="s_d1560145" formatted="false">q3-sales.xlsx</string>
+  <string name="s_d160e29a" formatted="false">Word/PDF exportieren</string>
+  <string name="s_d1e9e49a" formatted="false">Eine elegante Marmoroberfläche mit glänzenden Goldadern, die verfeinert und reich wirkt.</string>
+  <string name="s_d1f72b91" formatted="false">Male den Bereich, den du ändern willst</string>
+  <string name="s_d2ca33b0" formatted="false">Alle Funktionen aus dem The-Spark-Paket</string>
+  <string name="s_d2d1b6bb" formatted="false">Flüssiges glänzendes Chrom</string>
+  <string name="s_d303b201" formatted="false">Modus</string>
+  <string name="s_d30c6ace" formatted="false">Weniger zeigen</string>
+  <string name="s_d31448ad" formatted="false">Bild hochladen</string>
+  <string name="s_d32deaea" formatted="false">Abgebrochen</string>
+  <string name="s_d39f6924" formatted="false">Standort</string>
+  <string name="s_d4763383" formatted="false">Gedächtnis-Element gelöscht</string>
+  <string name="s_d4a0c4a8" formatted="false">Dokumentierte historische Szenen mit gealtertem Look und antiker Farbe.</string>
+  <string name="s_d53efacb" formatted="false">X-Kopfbereich</string>
+  <string name="s_d54960fe" formatted="false">Leicht zu verstehen</string>
+  <string name="s_d558a91a" formatted="false">Vergleiche zwei Backend-Plattformen für eine kleine App</string>
+  <string name="s_d59318f5" formatted="false">Landingpage</string>
+  <string name="s_d5ac0dd2" formatted="false">Nützlich</string>
+  <string name="s_d5aeb86f" formatted="false">Eine energiegeladene Action-Aufnahme in der Luft zwischen Wolken während eines Fallschirmsprungs.</string>
+  <string name="s_d5d38cce" formatted="false">Mache ein kurzes Video für eine Café-Eröffnung</string>
+  <string name="s_d61abd3b" formatted="false">Nimmt die App Zahlungen an?</string>
+  <string name="s_d63bdf5d" formatted="false">\nDer Nutzer hängte Dateien an.</string>
+  <string name="s_d659abbe" formatted="false">Umbriel</string>
+  <string name="s_d750a074" formatted="false">Du darfst in diesem Zug bei Bedarf nur eine Frage stellen.</string>
+  <string name="s_d760b429" formatted="false">Naje</string>
+  <string name="s_d76de130" formatted="false">Instagram quadratisch</string>
+  <string name="s_d7e41bb3" formatted="false">110 Punkte für Non-Stop-Produktivität (10 von uns)</string>
+  <string name="s_d8010f46" formatted="false">Reich an Informationen</string>
+  <string name="s_d8205a44" formatted="false">Ohne Fragen fortfahren</string>
+  <string name="s_d8a0d83e" formatted="false">Immersive Szenen unter der Oberfläche, mit verträumtem blauem Licht und Zeitlupe.</string>
+  <string name="s_d8ff1f86" formatted="false">Helle Szenen vieler professioneller Jobs.</string>
+  <string name="s_d9142bf4" formatted="false">Charon</string>
+  <string name="s_d984e369" formatted="false">Eine handgeformte Tonfigur in sanftem Claymation-Stil, mit realistischen Fingerabdrücken.</string>
+  <string name="s_d9d31308" formatted="false">Vorschau</string>
+  <string name="s_d9fde492" formatted="false">Nicht nützlich</string>
+  <string name="s_da3a85e1" formatted="false">Mit E-Mail fortfahren</string>
+  <string name="s_da73a703" formatted="false">## Top-Trends\n1. **Jetzt kaufen, später zahlen** wird in jedem Shop erwartet.\n2. **Social Selling** direkt aus Video.\n3. **Lieferung am selben Tag** in großen Städten.\n\nSoll ich eins ausführen?</string>
+  <string name="s_dad0d97c" formatted="false">Süß und jugendlich — leichte moderne Auslieferung</string>
+  <string name="s_db254bf4" formatted="false">230 Punkte für maximale Produktivität und oberste Priorität (30 von uns)</string>
+  <string name="s_dbe22575" formatted="false">Fertig.</string>
+  <string name="s_dc6349fa">%1$s Folien</string>
+  <string name="s_dc69c8fc" formatted="false">Weich und freundlich — gut für Podcasts</string>
+  <string name="s_dc8b25ed" formatted="false">X-Beitrag</string>
+  <string name="s_dcc5cee0" formatted="false">Süßes Plüschtier</string>
+  <string name="s_dcc98494" formatted="false">Reels</string>
+  <string name="s_dce9de14" formatted="false">Videos werden in einem eigenen Video-Chat mit Optionen für Modell, Auflösung und Dauer gemacht. Öffne ihn und deine Anfrage wird dort bereit sein.</string>
+  <string name="s_dceca0d6">Formatiere meinen Lebenslauf im ATS-Stil für den %1$s-Markt und exportiere ihn als Word und PDF.</string>
+  <string name="s_ddc75f03" formatted="false">Freundlich und locker — Alltags-Podcast</string>
+  <string name="s_ddd59f0b" formatted="false">Ahmad: Was denkst du über KI?\nSara: Sie ist Teil unserer täglichen Arbeit geworden</string>
+  <string name="s_ddd91f23" formatted="false">Lebhaft und verspielt — interaktiver Stil</string>
+  <string name="s_de593aa8" formatted="false">Word-, PDF- und Präsentationsdateien, formatiert und bereit.</string>
+  <string name="s_de756643" formatted="false">Damit Prompt und Größen passen</string>
+  <string name="s_de7824c3" formatted="false">Design-Idee</string>
+  <string name="s_dec635e0" formatted="false">Erfahrung, dann Skills</string>
+  <string name="s_dfb9d414" formatted="false">Gefrorene dynamische Bewegung in starkem Licht, die Energie und Wettbewerb andeutet.</string>
+  <string name="s_e00c300a">%1$s\n\nAngeforderte Folienzahl: %2$s.</string>
+  <string name="s_e0513328" formatted="false">4 Sekunden</string>
+  <string name="s_e066d7ca" formatted="false">Bevor wir anfangen</string>
+  <string name="s_e085316b" formatted="false">Geheimnisvolle Tarotkarte</string>
+  <string name="s_e0889fd1">Stufe %1$s</string>
+  <string name="s_e1136822" formatted="false">Tippe deine Nachricht…</string>
+  <string name="s_e12e24f4" formatted="false">Eine Form aus scharfen geometrischen Dreiecken in moderner abgestufter Farbe.</string>
+  <string name="s_e15810b6" formatted="false">360-Fotobox</string>
+  <string name="s_e15829ed" formatted="false">Aquarell-Animation</string>
+  <string name="s_e18fb66b" formatted="false">Shop</string>
+  <string name="s_e2278351" formatted="false">Prompt weiter verbessern</string>
+  <string name="s_e26773fb" formatted="false">Fragen und Recherche, verankert in Quellen, mit Zitaten.</string>
+  <string name="s_e34f9a42">%1$s wird heruntergeladen</string>
+  <string name="s_e35d3500" formatted="false">Dieser Stil braucht ein angehängtes Foto</string>
+  <string name="s_e3aaba14" formatted="false">Ein sauberer Hintergrund und weiches Licht, die das Produkt in verfeinertem minimalem Stil präsentieren.</string>
+  <string name="s_e3c65093">Vergleiche meinen Lebenslauf mit diesem Job im %1$s-Markt: gib mir eine Match-Prozentzahl, fehlende Skills und konkrete Bearbeitungen.\n\nStellenbeschreibung:\n%2$s</string>
+  <string name="s_e43dd217" formatted="false">Datenschutzerklärung</string>
+  <string name="s_e447ab57" formatted="false">Verträumtes Aquarell</string>
+  <string name="s_e4b24166" formatted="false">Kuwait</string>
+  <string name="s_e52d3c00" formatted="false">Allgemein</string>
+  <string name="s_e54198b0" formatted="false">Generierung</string>
+  <string name="s_e5c7c893" formatted="false">Danke fürs Aufladen</string>
+  <string name="s_e5d14d90" formatted="false">Eine ruhige künstlerische Stimmung in weichem Pastell und Indie-Ästhetik.</string>
+  <string name="s_e62ff0a8" formatted="false">Al-Hara Coffee</string>
+  <string name="s_e6423e2e" formatted="false">Schreibe, was du dir vorstellst, überlass den Rest mir</string>
+  <string name="s_e65df2f7" formatted="false">Ich möchte eine Anzeige für ein Grillrestaurant</string>
+  <string name="s_e676bb79" formatted="false">Stil</string>
+  <string name="s_e6871acb" formatted="false">Eine saubere Miniaturszene in festem geometrischem Winkel, mit eleganter flacher Farbe.</string>
+  <string name="s_e6f20aa5" formatted="false">Bereite ein CSV-Monatsbudget für eine Familie von 4 vor</string>
+  <string name="s_e76e6470" formatted="false">Kurze Videoanzeigen oder Anzeigenbilder.</string>
+  <string name="s_e7777cdd">%1$s und %2$s</string>
+  <string name="s_e79097c7" formatted="false">Beschreibe das Bild</string>
+  <string name="s_e7b2485a" formatted="false">Datei konnte nicht angehängt werden</string>
+  <string name="s_e822438f" formatted="false">Farbige Szenen im Stil klassischer Comics mit Pop-Art-Punkten.</string>
+  <string name="s_e87da925" formatted="false">Hell und fröhlich — helles Marketing</string>
+  <string name="s_e8d5c5ec" formatted="false">Identität und Logo</string>
+  <string name="s_e8f9155e" formatted="false">Facebook-Cover</string>
+  <string name="s_e95fafce" formatted="false">Bild bearbeiten — beschreibe die Änderung</string>
+  <string name="s_e96f4041" formatted="false">Name wie im Logo gezeigt</string>
+  <string name="s_e9c893dd" formatted="false">Nutzerprofil</string>
+  <string name="s_e9fdcb41" formatted="false">Poliert und kommerziell — Marken und Marketing</string>
+  <string name="s_ea433dcf" formatted="false">Text</string>
+  <string name="s_eae4c59e" formatted="false">Video bearbeiten (z. B. Beleuchtung wärmer machen)</string>
+  <string name="s_eb32f766" formatted="false">Kopieren</string>
+  <string name="s_eb653a7c" formatted="false">Das Video dauert länger als erwartet; du findest es in Dateien, wenn es fertig ist</string>
+  <string name="s_eb6fbd9d" formatted="false">Ruhig und professionell — dokumentarischer Ton</string>
+  <string name="s_eb7fa1f4" formatted="false">Eine professionelle visuelle Infografik</string>
+  <string name="s_ebd34d4e" formatted="false">Callirrhoe</string>
+  <string name="s_ec896fa6" formatted="false">Die Datei ist größer als 25 MB</string>
+  <string name="s_ed25322a" formatted="false">8 Sekunden</string>
+  <string name="s_ee1806dd" formatted="false">Stop-Motion-Bausteinfiguren</string>
+  <string name="s_ee7b1e68" formatted="false">Ein lautes Wandgemälde in kräftiger Farbe, das Straßen-Geist und künstlerische Rebellion trägt.</string>
+  <string name="s_eed790a8" formatted="false">Entfernen</string>
+  <string name="s_ef63c809" formatted="false">Seitenzahl</string>
+  <string name="s_ef985b45" formatted="false">Klassisches Verbrechen und Geheimnis mit harten Schatten und dramatischem Licht.</string>
+  <string name="s_f07110a0" formatted="false">Intro</string>
+  <string name="s_f0b80743" formatted="false">Eine Tasse arabischen Kaffees auf Holztisch, ruhiges Morgenlicht</string>
+  <string name="s_f172499f" formatted="false">Große Mahagoni-Bibliothek</string>
+  <string name="s_f176671b" formatted="false">LinkedIn-Cover</string>
+  <string name="s_f3a00453" formatted="false">Pinsel</string>
+  <string name="s_f3c0b947" formatted="false">Ultimate Power</string>
+  <string name="s_f3d86af4" formatted="false">Das Bild hat viel Text</string>
+  <string name="s_f3d8cfb6" formatted="false">Auto</string>
+  <string name="s_f400354b" formatted="false">Neonzeichnungen und bewegte Cartoon-Kritzeleien über der Realität.</string>
+  <string name="s_f5196fc9">Die Mission stoppte bei: %1$s. Nur abgeschlossene Arbeit wurde berechnet (%2$s Credits).</string>
+  <string name="s_f54beaa5" formatted="false">Datei zu groß</string>
+  <string name="s_f553e839" formatted="false">Gedächtnis hinzugefügt und smarte Zusammenfassung extrahiert</string>
+  <string name="s_f56daecb" formatted="false">Live-Suche</string>
+  <string name="s_f589b18d" formatted="false">Live-Websuche</string>
+  <string name="s_f58f599d" formatted="false">Video</string>
+  <string name="s_f5d786c4" formatted="false">Energiegeladen</string>
+  <string name="s_f61e7772" formatted="false">Diagramme und Tabellen</string>
+  <string name="s_f6aa3713" formatted="false">Eine künstlerische Mischung aus Merkmalen einer Person und natürlichen Elementen, mit durchscheinendem Effekt.</string>
+  <string name="s_f6f47757" formatted="false">Dein Guthaben reicht nicht oder die Funktion ist auf deinem Konto gesperrt. Wähle einen Tarif und zahle sicher mit Google Play.</string>
+  <string name="s_f73ee1fe" formatted="false">Prüfen</string>
+  <string name="s_f7d6b297" formatted="false">Zwei Stimmen</string>
+  <string name="s_f904d2fe" formatted="false">Keine Internetverbindung</string>
+  <string name="s_f923fb69" formatted="false">Foto aufnehmen</string>
+  <string name="s_f9d987e7" formatted="false">Hell</string>
+  <string name="s_fa1abcc3" formatted="false">Ausführung fehlgeschlagen</string>
+  <string name="s_fa7d7eba" formatted="false">Bilder &amp; Videos mit den neuesten Modellen generieren</string>
+  <string name="s_fad51eac" formatted="false">Zu viele Versuche, versuche es gleich erneut</string>
+  <string name="s_fada903d" formatted="false">Vorschau, tippen zum Vergrößern</string>
+  <string name="s_fb2a9ece" formatted="false">Gleiches Konto wie auf naje-ai.qelvaai.com</string>
+  <string name="s_fb7229fa" formatted="false">Deine Chats von der Website und der App erscheinen hier</string>
+  <string name="s_fb85660d" formatted="false">Papier-Origami-Kunst</string>
+  <string name="s_fbf37e73" formatted="false">Schwebende dreidimensionale Lichtelemente, die fortgeschrittene Technik und KI andeuten.</string>
+  <string name="s_fc0b6cce" formatted="false">In Warteschlange</string>
+  <string name="s_fc2df498" formatted="false">Zeigen</string>
+  <string name="s_fc8252bd" formatted="false">Eine dreidimensionale Papierwelt, geschnitten wie die Seiten eines interaktiven Buches.</string>
+  <string name="s_fc884e77" formatted="false">Ein technischer, analytischer Look, der Daten auf futuristische Weise zeigt.</string>
+  <string name="s_fd1d7531" formatted="false">In die Geschichte eintreten</string>
+  <string name="s_fd7a1fe2" formatted="false">Führung und Zahlen</string>
+  <string name="s_fd82889c" formatted="false">Punkte werden basierend auf tatsächlicher Nutzung pro Aufgabe abgezogen.</string>
+  <string name="s_fd96a386" formatted="false">Stärker</string>
+  <string name="s_fdb2264f" formatted="false">Cartoon-Plüschwelt</string>
+  <string name="s_fe0da1ac" formatted="false">Eine helle farbige Chibi-Zeichnung mit sanftem Cartoon-Gesicht und lebhaftem Ausdruck.</string>
+  <string name="s_fe3ace0c" formatted="false">Schreibe mir einen umfassenden 5-seitigen Bericht über generative KI</string>
+  <string name="s_feafe6f4" formatted="false">Schnell</string>
+  <string name="s_ffe3e350" formatted="false">Ein glänzendes Schmuckstück in präzisem Studio-Licht, das jedes Detail enthüllt.</string>
+</resources>

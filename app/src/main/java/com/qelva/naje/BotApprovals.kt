@@ -34,7 +34,7 @@ import org.json.JSONObject
  * Naje Bot Approval Cards (P08-03), Editable Draft Cards (P08-04), and Push-Notification
  * Pending Approval Deep-Link Navigation.
  *
- * - Glass style (`Modifier.najeGlass`), Arabic-first RTL with full `Lang.en` toggle.
+ * - Glass style (`Modifier.najeGlass`), Arabic-first RTL with full `!Lang.rtl` toggle.
  * - Approval cards display full details (tool, kind, target, cost, parameters) with explicit
  *   «موافق» / «لا» actions posting to `POST /api/bot/approvals/:id`.
  * - Outgoing message draft cards let the user edit `to`, `subject`, and `body` directly;
@@ -44,7 +44,7 @@ import org.json.JSONObject
  * - All user-visible copy passes through [sanitizeBotCopy] so no model/vendor names appear.
  */
 
-private fun ba(ar: String, en: String): String = if (Lang.en) en else ar
+private fun ba(ar: String, en: String): String = Loc.pick(ar, en)
 
 // ── Models (P08-03 / P08-04) ─────────────────────────────────────────────────
 
@@ -61,12 +61,12 @@ enum class BotApprovalStatus(val wire: String) {
     /** Only an explicit pending state can still be acted on; everything else (incl. unknown) is resolved. */
     val isActionable: Boolean get() = this == PENDING
 
-    fun label(en: Boolean = Lang.en): String = when (this) {
-        PENDING -> if (en) "Waiting for you" else "بانتظار موافقتك"
-        APPROVED -> if (en) "Approved" else "تمت الموافقة"
-        DENIED -> if (en) "Declined" else "تم الرفض"
-        EXPIRED -> if (en) "Expired" else "انتهت المهلة"
-        UNKNOWN -> if (en) "Unknown status" else "حالة غير معروفة"
+    fun label(en: Boolean = !Lang.rtl): String = when (this) {
+        PENDING -> Loc.pick("بانتظار موافقتك", "Waiting for you", en)
+        APPROVED -> Loc.pick("تمت الموافقة", "Approved", en)
+        DENIED -> Loc.pick("تم الرفض", "Declined", en)
+        EXPIRED -> Loc.pick("انتهت المهلة", "Expired", en)
+        UNKNOWN -> Loc.pick("حالة غير معروفة", "Unknown status", en)
     }
 
     fun toneColor(): Color = when (this) {
@@ -104,10 +104,10 @@ enum class BotApprovalFilter {
     ALL,
     RESOLVED;
 
-    fun label(en: Boolean = Lang.en): String = when (this) {
-        PENDING -> if (en) "Pending" else "بانتظارك"
-        ALL -> if (en) "All" else "الكل"
-        RESOLVED -> if (en) "Resolved" else "مكتملة"
+    fun label(en: Boolean = !Lang.rtl): String = when (this) {
+        PENDING -> Loc.pick("بانتظارك", "Pending", en)
+        ALL -> Loc.pick("الكل", "All", en)
+        RESOLVED -> Loc.pick("مكتملة", "Resolved", en)
     }
 
     fun matches(req: BotApprovalRequest): Boolean = when (this) {
@@ -123,8 +123,8 @@ data class BotApprovalDetail(
     val labelEn: String,
     val value: String,
 ) {
-    fun label(en: Boolean = Lang.en): String {
-        val raw = if (en) labelEn.ifBlank { labelAr } else labelAr.ifBlank { labelEn }
+    fun label(en: Boolean = !Lang.rtl): String {
+        val raw = Loc.pick(labelAr, labelEn, en)
         return sanitizeBotCopy(raw).ifBlank { key }
     }
 }
@@ -144,14 +144,14 @@ data class BotMessageDraft(
     val supportsSubject: Boolean
         get() = channel.lowercase() in setOf("email", "mail", "gmail", "github", "ticket", "issue", "")
 
-    fun channelLabel(en: Boolean = Lang.en): String = when (channel.trim().lowercase()) {
-        "email", "mail", "gmail" -> if (en) "Email" else "بريد إلكتروني"
-        "whatsapp", "wa" -> if (en) "WhatsApp" else "واتساب"
-        "telegram", "tg" -> if (en) "Telegram" else "تيليجرام"
+    fun channelLabel(en: Boolean = !Lang.rtl): String = when (channel.trim().lowercase()) {
+        "email", "mail", "gmail" -> Loc.pick("بريد إلكتروني", "Email", en)
+        "whatsapp", "wa" -> Loc.pick("واتساب", "WhatsApp", en)
+        "telegram", "tg" -> Loc.pick("تيليجرام", "Telegram", en)
         "slack" -> "Slack"
         "github" -> "GitHub"
         "x", "twitter" -> "X"
-        else -> sanitizeBotCopy(channel).ifBlank { if (en) "Message" else "رسالة" }
+        else -> sanitizeBotCopy(channel).ifBlank { Loc.pick("رسالة", "Message", en) }
     }
 
     fun hasEditsFrom(original: BotMessageDraft): Boolean =
@@ -205,23 +205,23 @@ data class BotApprovalRequest(
 ) {
     val isDraftApproval: Boolean get() = draft != null
 
-    fun summary(en: Boolean = Lang.en): String {
-        val raw = if (en) summaryEn.ifBlank { summaryAr } else summaryAr.ifBlank { summaryEn }
+    fun summary(en: Boolean = !Lang.rtl): String {
+        val raw = Loc.pick(summaryAr, summaryEn, en)
         val clean = sanitizeBotCopy(raw)
         if (clean.isNotBlank()) return clean
         val tool = localizeBotToolName(toolName, en = en)
-        return if (en) "Approval needed: $tool" else "مطلوب موافقة: $tool"
+        return Loc.pick("مطلوب موافقة: $tool", "Approval needed: $tool", en)
     }
 
-    fun reason(en: Boolean = Lang.en): String {
-        val raw = if (en) reasonEn.ifBlank { reasonAr } else reasonAr.ifBlank { reasonEn }
+    fun reason(en: Boolean = !Lang.rtl): String {
+        val raw = Loc.pick(reasonAr, reasonEn, en)
         return sanitizeBotCopy(raw)
     }
 
-    fun kindLabel(en: Boolean = Lang.en): String = when (toolKind.trim().lowercase()) {
-        "write" -> if (en) "Write action" else "إجراء كتابة"
-        "external" -> if (en) "External action" else "إجراء خارجي"
-        else -> if (en) "Protected action" else "إجراء حساس"
+    fun kindLabel(en: Boolean = !Lang.rtl): String = when (toolKind.trim().lowercase()) {
+        "write" -> Loc.pick("إجراء كتابة", "Write action", en)
+        "external" -> Loc.pick("إجراء خارجي", "External action", en)
+        else -> Loc.pick("إجراء حساس", "Protected action", en)
     }
 }
 
@@ -467,7 +467,7 @@ fun sampleBotApprovals(): List<BotApprovalRequest> {
             summaryAr = "إرسال مسودة بريد إلكتروني للعميل",
             summaryEn = "Send email draft to client",
             reasonAr = "يمكنك مراجعة وتعديل المستلم والموضوع والنص قبل الإرسال.",
-            reasonEn = "Review and edit the recipient, subject, and message body before sending.",
+            reasonEn = Loc.en("Review and edit the recipient, subject, and message body before sending."),
             target = "client@example.com",
             costPoints = 0.0,
             details = listOf(
@@ -717,7 +717,7 @@ fun BotApprovalsEntryBanner(
             )
         }
         Icon(
-            imageVector = if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
+            imageVector = if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
             contentDescription = null,
             tint = W.muted,
             modifier = Modifier.size(18.dp),
@@ -862,7 +862,7 @@ fun BotDraftCard(
                     onClick = {
                         val v = currentDraft.validate()
                         if (!v.valid) {
-                            validationError = if (Lang.en) v.errorsEn.firstOrNull() else v.errorsAr.firstOrNull()
+                            validationError = Loc.pick(v.errorsAr.firstOrNull() ?: "", v.errorsEn.firstOrNull() ?: "").ifBlank { null }
                             return@Button
                         }
                         onApproveDraft(currentDraft)
@@ -936,7 +936,7 @@ fun BotApprovalCard(
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = approval.summary(Lang.en),
+                    text = approval.summary(!Lang.rtl),
                     color = Ink,
                     fontSize = 14.5.sp,
                     fontWeight = FontWeight.Bold,
@@ -945,14 +945,14 @@ fun BotApprovalCard(
                 )
                 val metaLine = buildList {
                     if (approval.botName.isNotBlank()) add(approval.botName)
-                    if (approval.toolName.isNotBlank()) add(localizeBotToolName(approval.toolName, Lang.en))
+                    if (approval.toolName.isNotBlank()) add(localizeBotToolName(approval.toolName, !Lang.rtl))
                 }.joinToString(" · ")
                 if (metaLine.isNotBlank()) {
                     Text(metaLine, color = W.muted, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             Text(
-                text = approval.status.label(Lang.en),
+                text = approval.status.label(!Lang.rtl),
                 color = statusTone,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -969,7 +969,7 @@ fun BotApprovalCard(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            ApprovalMetaChip(icon = Icons.Outlined.Security, text = approval.kindLabel(Lang.en))
+            ApprovalMetaChip(icon = Icons.Outlined.Security, text = approval.kindLabel(!Lang.rtl))
             if (approval.target.isNotBlank()) {
                 ApprovalMetaChip(icon = Icons.Outlined.AlternateEmail, text = approval.target)
             }
@@ -981,7 +981,7 @@ fun BotApprovalCard(
             }
         }
 
-        val reason = approval.reason(Lang.en)
+        val reason = approval.reason(!Lang.rtl)
         if (reason.isNotBlank()) {
             Text(text = reason, color = Ink, fontSize = 13.sp, lineHeight = 19.sp)
         }
@@ -1024,7 +1024,7 @@ fun BotApprovalCard(
                             verticalAlignment = Alignment.Top,
                         ) {
                             Text(
-                                text = "${d.label(Lang.en)}:",
+                                text = "${d.label(!Lang.rtl)}:",
                                 color = W.muted,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
@@ -1288,7 +1288,7 @@ fun BotApprovalsContent(
                         BotApprovalFilter.RESOLVED -> W.emerald
                     }
                     BotFilterPill(
-                        label = "${f.label(Lang.en)} ($count)",
+                        label = "${f.label(!Lang.rtl)} ($count)",
                         selected = filter == f,
                         accent = accent,
                         onClick = { onFilterChange(f) },
@@ -1310,8 +1310,8 @@ fun BotApprovalsContent(
                 Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = W.rose, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(err.message(Lang.en), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text(err.nextStep(Lang.en), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    Text(err.message(!Lang.rtl), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(err.nextStep(!Lang.rtl), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                 }
             }
         }
@@ -1320,7 +1320,7 @@ fun BotApprovalsContent(
             comingSoon -> {
                 BotComingSoonCard(
                     messageAr = comingSoonMsg?.first ?: "موافقات ومسودات مساعدك قريباً على حسابك.",
-                    messageEn = comingSoonMsg?.second ?: "Your Assistant approvals & drafts are coming soon.",
+                    messageEn = comingSoonMsg?.second ?: Loc.en("Your Assistant approvals & drafts are coming soon."),
                 )
             }
             !loading && filtered.isEmpty() -> {

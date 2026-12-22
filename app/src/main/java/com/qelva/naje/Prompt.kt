@@ -102,7 +102,7 @@ import java.util.zip.ZipInputStream
  * ResultCard, HistoryStrip, and SettingsStrip.
  *
  * Respects Owner Standing Rules:
- * - Levantine Arabic UI (plus Lang.en English)
+ * - Levantine Arabic UI (plus !Lang.rtl English)
  * - WebComposer: send + mic on LEFT, "+" + model picker on RIGHT (RTL), send is always send, transparent dock
  * - Light-grey user bubble (UserBubbleBg)
  * - No balance display, no price/cost confirmation screens
@@ -119,15 +119,15 @@ enum class PromptMode(val id: String, val askLimit: Int) {
     DEEP("deep", 3);
 
     fun label(): String = when (this) {
-        FAST -> if (Lang.en) "Fast" else "سريع"
-        SMART -> if (Lang.en) "Smart" else "ذكي"
-        DEEP -> if (Lang.en) "Deep" else "عميق"
+        FAST -> Loc.pick("سريع", "Fast")
+        SMART -> Loc.pick("ذكي", "Smart")
+        DEEP -> Loc.pick("عميق", "Deep")
     }
 
     fun hint(): String = when (this) {
-        FAST -> if (Lang.en) "Go straight to it — fewer questions" else "نفّذ مباشرة — أقل أسئلة"
-        SMART -> if (Lang.en) "Asks only when needed" else "بيسأل بس لما يلزم"
-        DEEP -> if (Lang.en) "Develops the idea before building" else "بيعمّق الفكرة قبل التنفيذ"
+        FAST -> Loc.pick("نفّذ مباشرة — أقل أسئلة", "Go straight to it — fewer questions")
+        SMART -> Loc.pick("بيسأل بس لما يلزم", "Asks only when needed")
+        DEEP -> Loc.pick("بيعمّق الفكرة قبل التنفيذ", "Develops the idea before building")
     }
 
     companion object {
@@ -142,10 +142,10 @@ enum class PromptDepth(val id: String, val short: String) {
     XHIGH("xhigh", "Max");
 
     fun label(): String = when (this) {
-        LOW -> if (Lang.en) "Fast" else "سريع"
-        MEDIUM -> if (Lang.en) "Balanced" else "متوازن"
-        HIGH -> if (Lang.en) "Deep" else "عميق"
-        XHIGH -> if (Lang.en) "Max" else "أقصى عمق"
+        LOW -> Loc.pick("سريع", "Fast")
+        MEDIUM -> Loc.pick("متوازن", "Balanced")
+        HIGH -> Loc.pick("عميق", "Deep")
+        XHIGH -> Loc.pick("أقصى عمق", "Max")
     }
 
     companion object {
@@ -405,15 +405,15 @@ private fun pUid(prefix: String = "p"): String =
     "${prefix}_${System.currentTimeMillis().toString(36)}_${(Math.random() * 1_000_000).toInt().toString(36)}"
 
 private fun bestForLabel(bestFor: String): String = when (bestFor) {
-    "image" -> if (Lang.en) "Image" else "صورة"
-    "video" -> if (Lang.en) "Video" else "فيديو"
-    "ad" -> if (Lang.en) "Ad" else "إعلان"
-    "intro" -> if (Lang.en) "Intro" else "انترو"
-    "outro" -> if (Lang.en) "Outro" else "أوترو"
-    "ui" -> if (Lang.en) "Interface" else "واجهة"
-    "code" -> if (Lang.en) "Code" else "كود"
-    "cv" -> if (Lang.en) "CV" else "سيرة"
-    else -> if (Lang.en) "Text" else "نص"
+    "image" -> Loc.pick("صورة", "Image")
+    "video" -> Loc.pick("فيديو", "Video")
+    "ad" -> Loc.pick("إعلان", "Ad")
+    "intro" -> Loc.pick("انترو", "Intro")
+    "outro" -> Loc.pick("أوترو", "Outro")
+    "ui" -> Loc.pick("واجهة", "Interface")
+    "code" -> Loc.pick("كود", "Code")
+    "cv" -> Loc.pick("سيرة", "CV")
+    else -> Loc.pick("نص", "Text")
 }
 
 private fun modelChoiceLabel(choice: String): String = when (choice) {
@@ -844,7 +844,7 @@ private fun parseEngineResponse(raw: String): ParsedEngineReply? {
                 platform = fObj?.optString("platform").orEmpty().trim(),
             )
             val title = obj.optString("title").trim().take(80).ifBlank {
-                if (Lang.en) "Ready prompt" else "البرومبت الجاهز"
+                Loc.pick("البرومبت الجاهز", "Ready prompt")
             }
             return ParsedEngineReply.Ready(
                 ReadyResult(
@@ -862,7 +862,7 @@ private fun parseEngineResponse(raw: String): ParsedEngineReply? {
     if (text.length > 48 && !text.startsWith("{") && !text.startsWith("```") && !looksLikeProtocol) {
         return ParsedEngineReply.Ready(
             ReadyResult(
-                title = if (Lang.en) "Ready prompt" else "البرومبت الجاهز",
+                title = Loc.pick("البرومبت الجاهز", "Ready prompt"),
                 prompt = text,
                 bestFor = "text",
             ),
@@ -906,7 +906,7 @@ private val TRAIL_LABEL_KEYS: Map<String, Pair<String, String>> = mapOf(
 
 private fun localizeTrailLabel(raw: String): String {
     val pair = TRAIL_LABEL_KEYS[raw]
-    if (pair != null) return if (Lang.en) pair.second else pair.first
+    if (pair != null) return Loc.pick(pair.first, pair.second)
     return raw
 }
 
@@ -975,16 +975,16 @@ private fun buildPromptMarkdownExport(ready: ReadyResult, resolvedPrompt: String
 private fun formatPromptRelativeTime(at: Long): String {
     val delta = System.currentTimeMillis() - at
     return when {
-        delta < 45_000L -> if (Lang.en) "Now" else "هلّق"
+        delta < 45_000L -> Loc.pick("هلّق", "Now")
         delta < 3_600_000L -> {
             val m = (delta / 60_000L).coerceAtLeast(1)
-            if (Lang.en) "${m}m" else "$m د"
+            Loc.pick("$m د", "${m}m")
         }
         delta < 86_400_000L -> {
             val h = (delta / 3_600_000L).coerceAtLeast(1)
-            if (Lang.en) "${h}h" else "$h س"
+            Loc.pick("$h س", "${h}h")
         }
-        else -> runCatching { SimpleDateFormat("d MMM", if (Lang.en) Locale.ENGLISH else Locale("ar")).format(Date(at)) }.getOrDefault("")
+        else -> runCatching { SimpleDateFormat("d MMM", Lang.locale).format(Date(at)) }.getOrDefault("")
     }
 }
 
@@ -1010,7 +1010,7 @@ private val PROMPT_ENGINE_MESSAGE_MAP: Map<String, Pair<String, String>> = mapOf
 
 private fun localizePromptEngineMessage(raw: String): String {
     val pair = PROMPT_ENGINE_MESSAGE_MAP[raw.trim()]
-    if (pair != null) return if (Lang.en) pair.second else pair.first
+    if (pair != null) return Loc.pick(pair.first, pair.second)
     return raw
 }
 
@@ -1066,7 +1066,7 @@ private fun sharePromptMarkdown(ctx: Context, filename: String, content: String)
     if (savedToDownloads) {
         Toast.makeText(
             ctx,
-            if (Lang.en) "Downloaded $filename" else "تم تنزيل الملف $filename",
+            Loc.pick("تم تنزيل الملف $filename", "Downloaded $filename"),
             Toast.LENGTH_SHORT,
         ).show()
         return
@@ -1085,7 +1085,7 @@ private fun sharePromptMarkdown(ctx: Context, filename: String, content: String)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         ctx.startActivity(Intent.createChooser(intent, filename))
     }.onFailure {
-        Toast.makeText(ctx, if (Lang.en) "Couldn't export file" else "ما قدرنا نصدّر الملف", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, Loc.pick("ما قدرنا نصدّر الملف", "Couldn't export file"), Toast.LENGTH_SHORT).show()
     }
 }
 
@@ -1193,7 +1193,7 @@ private fun readyResultFromJson(o: JSONObject?): ReadyResult? {
     if (o == null) return null
     val prompt = o.optString("prompt").trim()
     if (prompt.isEmpty()) return null
-    val title = o.optString("title").trim().take(80).ifBlank { if (Lang.en) "Ready prompt" else "البرومبت الجاهز" }
+    val title = o.optString("title").trim().take(80).ifBlank { Loc.pick("البرومبت الجاهز", "Ready prompt") }
     return ReadyResult(
         title = title,
         prompt = prompt,
@@ -1503,8 +1503,7 @@ private suspend fun readPromptAttachment(ctx: Context, uri: Uri): Result<PromptA
             mime.contains("wordprocessingml") || lower.endsWith(".docx") -> "docx"
             mime.startsWith("text/") || lower.endsWith(".txt") || lower.endsWith(".md") -> "text"
             else -> throw IllegalArgumentException(
-                if (Lang.en) "Unsupported file type. Upload an image, PDF, TXT, or DOCX."
-                else "هالنوع مش مدعوم. ارفع صورة أو PDF أو TXT أو DOCX.",
+                Loc.pick("هالنوع مش مدعوم. ارفع صورة أو PDF أو TXT أو DOCX.", "Unsupported file type. Upload an image, PDF, TXT, or DOCX."),
             )
         }
         val bytes = cr.openInputStream(uri)?.use { inp ->
@@ -1516,12 +1515,12 @@ private suspend fun readPromptAttachment(ctx: Context, uri: Uri): Result<PromptA
                 if (n < 0) break
                 total += n
                 if (total > PROMPT_MAX_ATTACH_BYTES) {
-                    throw IllegalArgumentException(if (Lang.en) "File is larger than 8MB." else "الملف أكبر من 8MB.")
+                    throw IllegalArgumentException(Loc.pick("الملف أكبر من 8MB.", "File is larger than 8MB."))
                 }
                 out.write(buf, 0, n)
             }
             out.toByteArray()
-        } ?: throw IllegalArgumentException(if (Lang.en) "Couldn't read file." else "ما قدرنا نقرأ الملف.")
+        } ?: throw IllegalArgumentException(Loc.pick("ما قدرنا نقرأ الملف.", "Couldn't read file."))
         if (size <= 0L) size = bytes.size.toLong()
         var textContent: String? = null
         var thumb: Bitmap? = null
@@ -1593,7 +1592,7 @@ fun PromptStudio(preview: Boolean) {
     val dictation = rememberNajeDictation(draft) { draft = it }
     var busy by remember { mutableStateOf(false) }
     var busyHint by remember { mutableStateOf("") }
-    var sessionTitle by remember { mutableStateOf(if (Lang.en) "Naje Prompt" else "ناجي برومبت") }
+    var sessionTitle by remember { mutableStateOf(Loc.pick("ناجي برومبت", "Naje Prompt")) }
     var activeJob by remember { mutableStateOf<Job?>(null) }
     var turnSeq by remember { mutableIntStateOf(0) }
 
@@ -1696,7 +1695,7 @@ fun PromptStudio(preview: Boolean) {
                 ?: lastReady?.title?.takeIf { it.isNotBlank() }
                 ?: originalIdea.takeIf { it.isNotBlank() }
                 ?: sessionTitle.takeIf { it.isNotBlank() }
-                ?: (if (Lang.en) "Naje Prompt" else "ناجي برومبت")
+                ?: (Loc.pick("ناجي برومبت", "Naje Prompt"))
             ).take(60)
         val now = System.currentTimeMillis()
         loadedChatId = targetId
@@ -1759,14 +1758,14 @@ fun PromptStudio(preview: Boolean) {
                 listOf(
                     PromptHistoryItem(
                         "ph1",
-                        if (Lang.en) "Specialty coffee pouch ad" else "إعلان كيس قهوة مختصة",
+                        Loc.pick("إعلان كيس قهوة مختصة", "Specialty coffee pouch ad"),
                         "Commercial product hero shot of a matte kraft coffee pouch for {{brand_name}} on warm stone, soft morning window light, 50mm macro lens, shallow depth of field, zero clutter.",
                         "ad",
                         System.currentTimeMillis() - 12 * 60_000L,
                     ),
                     PromptHistoryItem(
                         "ph2",
-                        if (Lang.en) "Android senior CV summary" else "ملخص سيرة ذاتية مطور أندرويد",
+                        Loc.pick("ملخص سيرة ذاتية مطور أندرويد", "Android senior CV summary"),
                         "Write a concise ATS-ready senior Android engineer summary emphasizing Kotlin, Jetpack Compose, and measurable app performance gains.",
                         "cv",
                         System.currentTimeMillis() - 3 * 3_600_000L,
@@ -1775,27 +1774,27 @@ fun PromptStudio(preview: Boolean) {
             )
             if (PreviewFlags.sub != "empty") {
                 val sampleReady = ReadyResult(
-                    title = if (Lang.en) "Specialty coffee hero ad" else "إعلان قهوة مختصة فاخر",
+                    title = Loc.pick("إعلان قهوة مختصة فاخر", "Specialty coffee hero ad"),
                     prompt = "Cinematic 9:16 vertical product commercial for {{brand_name}} matte kraft specialty coffee pouch, resting on travertine stone, warm directional morning light, gentle steam rising, 50mm lens, shallow depth of field, clean minimal frame, no floating badges or cluttered text.",
                     bestFor = "ad",
                     understanding = PromptUnderstanding(
-                        goal = if (Lang.en) "Luxury vertical ad for specialty coffee" else "إعلان عمودي فخم لقهوة مختصة",
-                        audience = if (Lang.en) "Specialty coffee lovers on Reels/TikTok" else "محبي القهوة المختصة على ريلز وتيك توك",
+                        goal = Loc.pick("إعلان عمودي فخم لقهوة مختصة", "Luxury vertical ad for specialty coffee"),
+                        audience = Loc.pick("محبي القهوة المختصة على ريلز وتيك توك", "Specialty coffee lovers on Reels/TikTok"),
                         format = "9:16 Video / Ad",
-                        constraints = listOf(if (Lang.en) "Assumed: 15s pacing" else "افترضت: إيقاع سريع بمدة 15 ثانية"),
-                        avoid = listOf(if (Lang.en) "cluttered text" else "نصوص مزدحمة"),
-                        must = listOf(if (Lang.en) "morning warm light" else "إضاءة صباحية دافئة"),
+                        constraints = listOf(Loc.pick("افترضت: إيقاع سريع بمدة 15 ثانية", "Assumed: 15s pacing")),
+                        avoid = listOf(Loc.pick("نصوص مزدحمة", "cluttered text")),
+                        must = listOf(Loc.pick("إضاءة صباحية دافئة", "morning warm light")),
                     ),
-                    fields = PromptFields(duration = "15s", ratio = "9:16", mood = if (Lang.en) "Luxury minimal" else "فخم وهادي", platform = "TikTok / Reels"),
+                    fields = PromptFields(duration = "15s", ratio = "9:16", mood = Loc.pick("فخم وهادي", "Luxury minimal"), platform = "TikTok / Reels"),
                 )
-                originalIdea = if (Lang.en) "Make me a luxury coffee ad without cluttered text" else "صمملي إعلان قهوة فخم بدون نصوص مزدحمة ولازم إضاءة صباحية دافئة"
+                originalIdea = Loc.pick("صمملي إعلان قهوة فخم بدون نصوص مزدحمة ولازم إضاءة صباحية دافئة", "Make me a luxury coffee ad without cluttered text")
                 pinnedMust.addAll(sampleReady.understanding.must)
                 pinnedAvoid.addAll(sampleReady.understanding.avoid)
                 trail.addAll(
                     listOf(
-                        TrailItem("t1", "idea", if (Lang.en) "Idea" else "الفكرة"),
-                        TrailItem("t2", "ask", if (Lang.en) "Question" else "سؤال"),
-                        TrailItem("t3", "ready", if (Lang.en) "Ready v1" else "جاهز v1"),
+                        TrailItem("t1", "idea", Loc.pick("الفكرة", "Idea")),
+                        TrailItem("t2", "ask", Loc.pick("سؤال", "Question")),
+                        TrailItem("t3", "ready", Loc.pick("جاهز v1", "Ready v1")),
                     ),
                 )
                 lastReady = sampleReady
@@ -1807,10 +1806,10 @@ fun PromptStudio(preview: Boolean) {
                             "q1",
                             AskQuestion(
                                 "q1",
-                                if (Lang.en) "Which platform is this ad mainly for?" else "لأي منصة هالإعلان بالأساس؟",
+                                Loc.pick("لأي منصة هالإعلان بالأساس؟", "Which platform is this ad mainly for?"),
                                 listOf("TikTok / Reels (9:16)", "YouTube (16:9)", "Instagram Post (1:1)"),
                             ),
-                            why = if (Lang.en) "Determines framing and pacing." else "بيحدد أبعاد الكادر وإيقاع المشهد.",
+                            why = Loc.pick("بيحدد أبعاد الكادر وإيقاع المشهد.", "Determines framing and pacing."),
                             answered = "TikTok / Reels (9:16)",
                         ),
                         PItem.Ready("r1", sampleReady, version = 1),
@@ -1890,7 +1889,7 @@ fun PromptStudio(preview: Boolean) {
     LaunchedEffect(busy, busyHint) {
         ChatBusy.generating = busy
         if (busy) {
-            val lbl = busyHint.ifBlank { if (Lang.en) "NAJE is reading your idea…" else "ناجي عم يقرأ الفكرة…" }
+            val lbl = busyHint.ifBlank { Loc.pick("ناجي عم يقرأ الفكرة…", "NAJE is reading your idea…") }
             BgTasks.start(liveWorkId, "prompt", lbl)
             BgTasks.update(liveWorkId, listOf(lbl))
         } else {
@@ -1916,17 +1915,17 @@ fun PromptStudio(preview: Boolean) {
         if (uris.isEmpty()) return
         val room = PROMPT_MAX_ATTACH - attachments.size
         if (room <= 0) {
-            Toast.makeText(ctx, if (Lang.en) "Limit is 3 files." else "الحد الأقصى 3 ملفات.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, Loc.pick("الحد الأقصى 3 ملفات.", "Limit is 3 files."), Toast.LENGTH_SHORT).show()
             return
         }
         scope.launch {
             for (u in uris.take(room)) {
                 val res = readPromptAttachment(ctx, u)
                 res.onSuccess { attachments.add(it) }
-                    .onFailure { e -> Toast.makeText(ctx, e.message ?: if (Lang.en) "Couldn't read file." else "ما قدرنا نقرأ الملف.", Toast.LENGTH_SHORT).show() }
+                    .onFailure { e -> Toast.makeText(ctx, e.message ?: Loc.pick("ما قدرنا نقرأ الملف.", "Couldn't read file."), Toast.LENGTH_SHORT).show() }
             }
             if (uris.size > room) {
-                Toast.makeText(ctx, if (Lang.en) "Limit is 3 files." else "الحد الأقصى 3 ملفات.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(ctx, Loc.pick("الحد الأقصى 3 ملفات.", "Limit is 3 files."), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -1951,12 +1950,11 @@ fun PromptStudio(preview: Boolean) {
     fun copyTextWithToast(text: String, successAr: String, successEn: String) {
         runCatching {
             clip.setText(AnnotatedString(text))
-            Toast.makeText(ctx, if (Lang.en) successEn else successAr, Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, Loc.pick(successAr, successEn), Toast.LENGTH_SHORT).show()
         }.onFailure {
             Toast.makeText(
                 ctx,
-                if (Lang.en) "Couldn't copy. Select the text and copy it manually."
-                else "ما قدرت أنسخ. حدّد النص وانسخه يدوياً.",
+                Loc.pick("ما قدرت أنسخ. حدّد النص وانسخه يدوياً.", "Couldn't copy. Select the text and copy it manually."),
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -1969,7 +1967,7 @@ fun PromptStudio(preview: Boolean) {
         busy = false
         busyHint = ""
         messages.removeAll { it is PItem.Result && it.text.isBlank() }
-        messages.add(PItem.Notice(pUid("n"), if (Lang.en) "Stopped." else "تم الإيقاف."))
+        messages.add(PItem.Notice(pUid("n"), Loc.pick("تم الإيقاف.", "Stopped.")))
     }
 
     fun pushTrail(kind: String, label: String) {
@@ -2025,7 +2023,7 @@ fun PromptStudio(preview: Boolean) {
         draft = ""
         busy = false
         busyHint = ""
-        sessionTitle = if (Lang.en) "Naje Prompt" else "ناجي برومبت"
+        sessionTitle = Loc.pick("ناجي برومبت", "Naje Prompt")
         modelChoice = "lite"
         tab = "chat"
     }
@@ -2066,8 +2064,8 @@ fun PromptStudio(preview: Boolean) {
         sessionTitle = item.title
         lastReady = ready
         readyStack.add(ready)
-        pushTrail("idea", if (Lang.en) "Idea" else "الفكرة")
-        pushTrail("ready", if (Lang.en) "Ready v1" else "جاهز v1")
+        pushTrail("idea", Loc.pick("الفكرة", "Idea"))
+        pushTrail("ready", Loc.pick("جاهز v1", "Ready v1"))
         messages.add(PItem.Ready(pUid("r"), ready, version = 1))
         tab = "chat"
         persistSession(titleOverride = item.title)
@@ -2147,12 +2145,12 @@ fun PromptStudio(preview: Boolean) {
         val pendingClarify = messages.lastOrNull { it is PItem.Clarification && it.answered == null } as? PItem.Clarification
         val asClarify = source == "clarify" || (source == "composer" && pendingClarify != null)
         val nextQa = if (asClarify && pendingClarify != null) {
-            qa.toList() + QaTurn(pendingClarify.question.q, trimmed.ifBlank { if (Lang.en) "Attachment" else "مرفق" })
+            qa.toList() + QaTurn(pendingClarify.question.q, trimmed.ifBlank { Loc.pick("مرفق", "Attachment") })
         } else qa.toList()
 
         val seedIdea = originalIdea.ifBlank {
             if (source == "refine") lastReady?.title ?: trimmed else trimmed
-        }.ifBlank { if (incomingFiles.isNotEmpty()) (if (Lang.en) "Attached idea" else "فكرة مرفقة") else (if (Lang.en) "Idea" else "فكرة") }
+        }.ifBlank { if (incomingFiles.isNotEmpty()) (Loc.pick("فكرة مرفقة", "Attached idea")) else (Loc.pick("فكرة", "Idea")) }
 
         val isRefine = source == "refine" || source == "followup" || (lastReady != null && !asClarify && originalIdea.isNotBlank())
         val forceReady = forceReadyNow || isRefine || askedCount >= mode.askLimit
@@ -2188,7 +2186,7 @@ fun PromptStudio(preview: Boolean) {
         // Mark pending clarification answered if replying to it
         if (asClarify && pendingClarify != null) {
             val cIdx = messages.indexOfFirst { it.id == pendingClarify.id }
-            if (cIdx >= 0) messages[cIdx] = pendingClarify.copy(answered = trimmed.ifBlank { if (Lang.en) "Attachment" else "مرفق" })
+            if (cIdx >= 0) messages[cIdx] = pendingClarify.copy(answered = trimmed.ifBlank { Loc.pick("مرفق", "Attachment") })
         }
 
         // Add user bubble (exact typed text, no rewriting)
@@ -2214,7 +2212,7 @@ fun PromptStudio(preview: Boolean) {
 
         val resolved = resolvePromptModel(modelChoice, seedIdea, thinkingDepth)
         routeReason = resolved.routeReason
-        busyHint = if (Lang.en) "NAJE is reading your idea…" else "ناجي عم يقرأ الفكرة…"
+        busyHint = Loc.pick("ناجي عم يقرأ الفكرة…", "NAJE is reading your idea…")
         busy = true
         val myTurn = ++turnSeq
         activeJob?.cancel()
@@ -2263,8 +2261,8 @@ fun PromptStudio(preview: Boolean) {
                         askedCount = nextAsked
                         pushTrail(
                             "ask",
-                            if (nextAsked == 1) (if (Lang.en) "Question" else "سؤال")
-                            else (if (Lang.en) "Question $nextAsked" else "سؤال $nextAsked"),
+                            if (nextAsked == 1) (Loc.pick("سؤال", "Question"))
+                            else (Loc.pick("سؤال $nextAsked", "Question $nextAsked")),
                         )
                         messages.add(PItem.Clarification(pUid("q"), reply.question, reply.why))
                         persistSession()
@@ -2292,7 +2290,7 @@ fun PromptStudio(preview: Boolean) {
                         val ver = readyStack.size
                         pushTrail(
                             "ready",
-                            if (ver == 1) (if (Lang.en) "Ready v1" else "جاهز v1") else "v$ver",
+                            if (ver == 1) (Loc.pick("جاهز v1", "Ready v1")) else "v$ver",
                         )
                         messages.add(PItem.Ready(pUid("r"), ready, version = ver))
                         persistSession(titleOverride = ready.title.take(60), savedHistory = saved)
@@ -2326,7 +2324,7 @@ fun PromptStudio(preview: Boolean) {
         if (preview) return
 
         val resolved = resolvePromptModel(modelChoice, promptToRun, thinkingDepth)
-        busyHint = if (Lang.en) "NAJE is running the prompt…" else "ناجي عم ينفّذ البرومبت…"
+        busyHint = Loc.pick("ناجي عم ينفّذ البرومبت…", "NAJE is running the prompt…")
         busy = true
         val myTurn = ++turnSeq
         activeJob?.cancel()
@@ -2378,7 +2376,7 @@ fun PromptStudio(preview: Boolean) {
         if (preview) return
 
         val resolved = resolvePromptModel(modelChoice, trimmed, thinkingDepth)
-        busyHint = if (Lang.en) "NAJE is revising the result…" else "ناجي عم يعدّل الناتج…"
+        busyHint = Loc.pick("ناجي عم يعدّل الناتج…", "NAJE is revising the result…")
         busy = true
         val myTurn = ++turnSeq
         activeJob?.cancel()
@@ -2426,7 +2424,7 @@ fun PromptStudio(preview: Boolean) {
         if (dictation.active) draft = dictation.commitAndStop()
         val text = draft.trim()
         if (text.isEmpty() && attachments.isEmpty()) {
-            Toast.makeText(ctx, if (Lang.en) "Tell your idea first" else "احكي فكرتك أولاً", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, Loc.pick("احكي فكرتك أولاً", "Tell your idea first"), Toast.LENGTH_SHORT).show()
             return
         }
         val last = messages.lastOrNull()
@@ -2462,7 +2460,7 @@ fun PromptStudio(preview: Boolean) {
         runTurn(
             instruction,
             "refine",
-            displayText = if (Lang.en) "Updated understanding — rebuild prompt" else "حدّثت الفهم — أعد البرومبت",
+            displayText = Loc.pick("حدّثت الفهم — أعد البرومبت", "Updated understanding — rebuild prompt"),
         )
     }
 
@@ -2506,7 +2504,7 @@ fun PromptStudio(preview: Boolean) {
         clip.setText(AnnotatedString(text))
         Toast.makeText(
             ctx,
-            if (Lang.en) "Prompt copied — opening studio" else "تم نسخ البرومبت — عم نفتح الاستوديو",
+            Loc.pick("تم نسخ البرومبت — عم نفتح الاستوديو", "Prompt copied — opening studio"),
             Toast.LENGTH_SHORT,
         ).show()
         OpenStudio.id = studioTarget
@@ -2527,7 +2525,7 @@ fun PromptStudio(preview: Boolean) {
         ) {
             // T-116: the one floating header of Naje Prompt — drawer button as a flat circle (the outer studio bar is not drawn for prompt).
             val promptOpenDrawer = LocalOpenDrawer.current
-            Box(Modifier.floatingCircle().clickable { promptOpenDrawer?.invoke() }.semantics { contentDescription = if (Lang.en) "Open menu" else "القائمة الجانبية" }, contentAlignment = Alignment.Center) {
+            Box(Modifier.floatingCircle().clickable { promptOpenDrawer?.invoke() }.semantics { contentDescription = Loc.pick("القائمة الجانبية", "Open menu") }, contentAlignment = Alignment.Center) {
                 Icon(LuPanelRight, null, Modifier.size(22.dp), tint = W.ink)
             }
             Spacer(Modifier.weight(1f))
@@ -2544,7 +2542,7 @@ fun PromptStudio(preview: Boolean) {
                 PromptTabButton(
                     selected = tab == "chat",
                     icon = LuMessageSquare,
-                    label = if (Lang.en) "Workspace" else "المحادثة",
+                    label = Loc.pick("المحادثة", "Workspace"),
                     badge = null,
                     onClick = { tab = "chat" },
                     iconOnly = true,
@@ -2552,7 +2550,7 @@ fun PromptStudio(preview: Boolean) {
                 PromptTabButton(
                     selected = tab == "library",
                     icon = LuSlidersVertical,
-                    label = if (Lang.en) "Library" else "السجل",
+                    label = Loc.pick("السجل", "Library"),
                     badge = history.size.takeIf { it > 0 },
                     onClick = { tab = "library" },
                     iconOnly = true,
@@ -2574,7 +2572,7 @@ fun PromptStudio(preview: Boolean) {
                     .clickable(enabled = !busy) { startNewPromptChat() },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(LuNewChat, if (Lang.en) "New prompt" else "محادثة جديدة", Modifier.size(16.dp), tint = W.ink)
+                Icon(LuNewChat, Loc.pick("محادثة جديدة", "New prompt"), Modifier.size(16.dp), tint = W.ink)
             }
 
             // Overflow ⋮ menu
@@ -2590,7 +2588,7 @@ fun PromptStudio(preview: Boolean) {
                 ) {
                     Icon(
                         LuEllipsisVertical,
-                        if (Lang.en) "Options" else "خيارات",
+                        Loc.pick("خيارات", "Options"),
                         Modifier.size(16.dp),
                         tint = if (showOverflowMenu) W.inverse else W.ink,
                     )
@@ -2601,18 +2599,18 @@ fun PromptStudio(preview: Boolean) {
                     containerColor = W.surface,
                 ) {
                     DropdownMenuItem(
-                        text = { Text(if (Lang.en) "New Prompt Session" else "محادثة برومبت جديدة", fontSize = 13.sp, color = W.ink) },
+                        text = { Text(Loc.pick("محادثة برومبت جديدة", "New Prompt Session"), fontSize = 13.sp, color = W.ink) },
                         leadingIcon = { Icon(LuNewChat, null, Modifier.size(16.dp), tint = W.emerald) },
                         onClick = { showOverflowMenu = false; startNewPromptChat() },
                     )
                     DropdownMenuItem(
-                        text = { Text(if (Lang.en) "Rename Session" else "إعادة تسمية المحادثة", fontSize = 13.sp, color = W.ink) },
+                        text = { Text(Loc.pick("إعادة تسمية المحادثة", "Rename Session"), fontSize = 13.sp, color = W.ink) },
                         leadingIcon = { Icon(LuPencil, null, Modifier.size(16.dp), tint = W.muted) },
                         onClick = { showOverflowMenu = false; renameDraft = sessionTitle; showRenameDialog = true },
                     )
                     if (lastReady != null) {
                         DropdownMenuItem(
-                            text = { Text(if (Lang.en) "Export Prompt (.md)" else "تصدير البرومبت (.md)", fontSize = 13.sp, color = W.ink) },
+                            text = { Text(Loc.pick("تصدير البرومبت (.md)", "Export Prompt (.md)"), fontSize = 13.sp, color = W.ink) },
                             leadingIcon = { Icon(LuDownload, null, Modifier.size(16.dp), tint = W.muted) },
                             onClick = {
                                 showOverflowMenu = false
@@ -2621,14 +2619,14 @@ fun PromptStudio(preview: Boolean) {
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text(if (Lang.en) "Library & Settings" else "السجل والإعدادات", fontSize = 13.sp, color = W.ink) },
+                        text = { Text(Loc.pick("السجل والإعدادات", "Library & Settings"), fontSize = 13.sp, color = W.ink) },
                         leadingIcon = { Icon(LuSlidersVertical, null, Modifier.size(16.dp), tint = W.muted) },
                         onClick = { showOverflowMenu = false; tab = "library" },
                     )
                     if (messages.isNotEmpty()) {
                         HorizontalDivider(color = W.line)
                         DropdownMenuItem(
-                            text = { Text(if (Lang.en) "Delete Chat" else "حذف المحادثة", fontSize = 13.sp, color = W.rose) },
+                            text = { Text(Loc.pick("حذف المحادثة", "Delete Chat"), fontSize = 13.sp, color = W.rose) },
                             leadingIcon = { Icon(LuTrash2, null, Modifier.size(16.dp), tint = W.rose) },
                             onClick = { showOverflowMenu = false; showDeleteConfirmDialog = true },
                         )
@@ -2636,7 +2634,7 @@ fun PromptStudio(preview: Boolean) {
                     if (busy) {
                         HorizontalDivider(color = W.line)
                         DropdownMenuItem(
-                            text = { Text(if (Lang.en) "Stop" else "إيقاف التوليد", fontSize = 13.sp, color = W.rose) },
+                            text = { Text(Loc.pick("إيقاف التوليد", "Stop"), fontSize = 13.sp, color = W.rose) },
                             leadingIcon = { Icon(LuX, null, Modifier.size(16.dp), tint = W.rose) },
                             onClick = { showOverflowMenu = false; stopTurn() },
                         )
@@ -2709,7 +2707,7 @@ fun PromptStudio(preview: Boolean) {
                     onClearAll = {
                         if (!preview) PromptStore.clearHistory(ctx)
                         history.clear()
-                        Toast.makeText(ctx, if (Lang.en) "Prompt history cleared" else "تم مسح سجل البرومبتات", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(ctx, Loc.pick("تم مسح سجل البرومبتات", "Prompt history cleared"), Toast.LENGTH_SHORT).show()
                     },
                 )
             }
@@ -2793,13 +2791,12 @@ fun PromptStudio(preview: Boolean) {
                                         onUpdateUnderstanding = if (isLatest) ::updateUnderstanding else null,
                                         onFeedback = if (isLatest) ({ vote ->
                                             if (vote == "up") {
-                                                Toast.makeText(ctx, if (Lang.en) "Got it — understanding kept" else "تمام، الفهم معتمد", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(ctx, Loc.pick("تمام، الفهم معتمد", "Got it — understanding kept"), Toast.LENGTH_SHORT).show()
                                             } else {
                                                 messages.add(
                                                     PItem.Notice(
                                                         pUid("n"),
-                                                        if (Lang.en) "Where did I miss it? Tell me what you meant and I'll adjust."
-                                                        else "وين فهمتك غلط؟ احكيلي شو قصدك وبأعدّل الاتجاه.",
+                                                        Loc.pick("وين فهمتك غلط؟ احكيلي شو قصدك وبأعدّل الاتجاه.", "Where did I miss it? Tell me what you meant and I'll adjust."),
                                                     ),
                                                 )
                                                 ComposerFocus.request()
@@ -2820,13 +2817,12 @@ fun PromptStudio(preview: Boolean) {
                                     onFollowUp = { instr, lbl -> executeFollowUp(instr, item.text, item.bestFor, item.title, lbl) },
                                     onFeedback = { vote ->
                                         if (vote == "up") {
-                                            Toast.makeText(ctx, if (Lang.en) "Got it — thanks for the feedback" else "تمام، شكراً على التقييم", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(ctx, Loc.pick("تمام، شكراً على التقييم", "Got it — thanks for the feedback"), Toast.LENGTH_SHORT).show()
                                         } else {
                                             messages.add(
                                                 PItem.Notice(
                                                     pUid("n"),
-                                                    if (Lang.en) "What missed the mark? Tell me and I'll adjust."
-                                                    else "شو ما عجبك؟ احكيلي وبأظبط الاتجاه.",
+                                                    Loc.pick("شو ما عجبك؟ احكيلي وبأظبط الاتجاه.", "What missed the mark? Tell me and I'll adjust."),
                                                 ),
                                             )
                                             ComposerFocus.request()
@@ -2926,13 +2922,13 @@ fun PromptStudio(preview: Boolean) {
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
             containerColor = W.surface,
-            title = { Text(if (Lang.en) "Rename chat" else "إعادة تسمية المحادثة", color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(Loc.pick("إعادة تسمية المحادثة", "Rename chat"), color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
             text = {
                 OutlinedTextField(
                     value = renameDraft,
                     onValueChange = { renameDraft = it },
                     singleLine = true,
-                    placeholder = { Text(if (Lang.en) "Chat name…" else "اكتب اسم المحادثة…") },
+                    placeholder = { Text(Loc.pick("اكتب اسم المحادثة…", "Chat name…")) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
@@ -2946,17 +2942,17 @@ fun PromptStudio(preview: Boolean) {
                             persistSession(titleOverride = clean)
                             Toast.makeText(
                                 ctx,
-                                if (Lang.en) "Chat renamed" else "تم تحديث اسم المحادثة",
+                                Loc.pick("تم تحديث اسم المحادثة", "Chat renamed"),
                                 Toast.LENGTH_SHORT,
                             ).show()
                         }
                         showRenameDialog = false
                     },
-                ) { Text(if (Lang.en) "Save" else "حفظ", color = W.ink, fontWeight = FontWeight.Bold) }
+                ) { Text(Loc.pick("حفظ", "Save"), color = W.ink, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { showRenameDialog = false }) {
-                    Text(if (Lang.en) "Cancel" else "إلغاء", color = W.muted)
+                    Text(Loc.pick("إلغاء", "Cancel"), color = W.muted)
                 }
             },
         )
@@ -2967,11 +2963,10 @@ fun PromptStudio(preview: Boolean) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
             containerColor = W.surface,
-            title = { Text(if (Lang.en) "Delete this chat?" else "تأكيد حذف هالمحادثة؟", color = W.rose, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(Loc.pick("تأكيد حذف هالمحادثة؟", "Delete this chat?"), color = W.rose, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    if (Lang.en) "Current prompt conversation will be cleared."
-                    else "رح تنحذف المحادثة الحالية ونفتح جلسة جديدة.",
+                    Loc.pick("رح تنحذف المحادثة الحالية ونفتح جلسة جديدة.", "Current prompt conversation will be cleared."),
                     color = W.muted,
                     fontSize = 13.sp,
                 )
@@ -2987,7 +2982,7 @@ fun PromptStudio(preview: Boolean) {
                             startNewPromptChat()
                             Toast.makeText(
                                 ctx,
-                                if (Lang.en) "Chat deleted" else "تم حذف المحادثة",
+                                Loc.pick("تم حذف المحادثة", "Chat deleted"),
                                 Toast.LENGTH_SHORT,
                             ).show()
                             return@TextButton
@@ -3010,7 +3005,7 @@ fun PromptStudio(preview: Boolean) {
                                 if (!remoteOk) {
                                     Toast.makeText(
                                         ctx,
-                                        if (Lang.en) "Couldn't delete, try again" else "تعذّر الحذف، جرّب مرة تانية",
+                                        Loc.pick("تعذّر الحذف، جرّب مرة تانية", "Couldn't delete, try again"),
                                         Toast.LENGTH_SHORT,
                                     ).show()
                                     return@launch
@@ -3018,14 +3013,14 @@ fun PromptStudio(preview: Boolean) {
                                 PromptStore.deleteSessionLocal(ctx, targetId)
                                 Toast.makeText(
                                     ctx,
-                                    if (Lang.en) "Chat deleted" else "تم حذف المحادثة",
+                                    Loc.pick("تم حذف المحادثة", "Chat deleted"),
                                     Toast.LENGTH_SHORT,
                                 ).show()
                                 startNewPromptChat()
                             } catch (_: Throwable) {
                                 Toast.makeText(
                                     ctx,
-                                    if (Lang.en) "Failed to delete chat" else "تعذّر حذف المحادثة",
+                                    Loc.pick("تعذّر حذف المحادثة", "Failed to delete chat"),
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             } finally {
@@ -3033,11 +3028,11 @@ fun PromptStudio(preview: Boolean) {
                             }
                         }
                     },
-                ) { Text(if (Lang.en) "Delete" else "حذف", color = W.rose, fontWeight = FontWeight.Bold) }
+                ) { Text(Loc.pick("حذف", "Delete"), color = W.rose, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text(if (Lang.en) "Cancel" else "إلغاء", color = W.muted)
+                    Text(Loc.pick("إلغاء", "Cancel"), color = W.muted)
                 }
             },
         )
@@ -3128,14 +3123,14 @@ private fun EmptyPromptStateView(modifier: Modifier, onPick: (String) -> Unit) {
         verticalArrangement = Arrangement.Center,
     ) {
         Text(
-            if (Lang.en) "Naje Prompt" else "ناجي برومبت",
+            Loc.pick("ناجي برومبت", "Naje Prompt"),
             fontSize = 24.sp,
             fontWeight = FontWeight.Normal,
             color = titleColor,
             textAlign = TextAlign.Center,
         )
         Text(
-            if (Lang.en) "Tell NAJE your idea — it will understand it" else "احكي فكرتك — ناجي بيفهمها",
+            Loc.pick("احكي فكرتك — ناجي بيفهمها", "Tell NAJE your idea — it will understand it"),
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             lineHeight = 18.sp,
@@ -3161,7 +3156,7 @@ private fun EmptyPromptStateView(modifier: Modifier, onPick: (String) -> Unit) {
                                 .clip(shape)
                                 .background(cardBg)
                                 .border(1.dp, cardBorder, shape)
-                                .clickable { onPick(if (Lang.en) chip.enPrompt else chip.arPrompt) }
+                                .clickable { onPick(Loc.pick(chip.arPrompt, chip.enPrompt)) }
                                 .padding(horizontal = 10.dp, vertical = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -3177,7 +3172,7 @@ private fun EmptyPromptStateView(modifier: Modifier, onPick: (String) -> Unit) {
                                 Icon(chip.icon, null, Modifier.size(12.dp), tint = iconTint)
                             }
                             Text(
-                                if (Lang.en) chip.enLabel else chip.arLabel,
+                                Loc.pick(chip.arLabel, chip.enLabel),
                                 color = labelColor,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Medium,
@@ -3244,18 +3239,18 @@ private fun ConstraintsPinBarView(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(vertical = 2.dp)) {
             Icon(Icons.Outlined.Lock, null, Modifier.size(12.dp), tint = W.muted)
-            Text(if (Lang.en) "Pinned" else "مثبّت", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = W.muted)
+            Text(Loc.pick("مثبّت", "Pinned"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = W.muted)
         }
         must.forEach { item ->
             ConstraintChip(
-                text = if (Lang.en) "Must: $item" else "لازم: $item",
+                text = Loc.pick("لازم: $item", "Must: $item"),
                 filled = false,
                 onRemove = { onRemove("must", item) },
             )
         }
         avoid.forEach { item ->
             ConstraintChip(
-                text = if (Lang.en) "Without: $item" else "بدون: $item",
+                text = Loc.pick("بدون: $item", "Without: $item"),
                 filled = true,
                 onRemove = { onRemove("avoid", item) },
             )
@@ -3282,7 +3277,7 @@ private fun ConstraintChip(text: String, filled: Boolean, onRemove: () -> Unit) 
                 .clickable(onClick = onRemove),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(LuX, if (Lang.en) "Remove" else "إزالة", Modifier.size(11.dp), tint = W.muted)
+            Icon(LuX, Loc.pick("إزالة", "Remove"), Modifier.size(11.dp), tint = W.muted)
         }
     }
 }
@@ -3324,7 +3319,7 @@ private fun PromptUserBubble(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Icon(LuX, null, Modifier.size(13.dp), tint = W.muted)
-                    Text(if (Lang.en) "Cancel" else "إلغاء", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = W.muted)
+                    Text(Loc.pick("إلغاء", "Cancel"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = W.muted)
                 }
                 Spacer(Modifier.width(8.dp))
                 Row(
@@ -3341,7 +3336,7 @@ private fun PromptUserBubble(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Icon(LuCheck, null, Modifier.size(13.dp), tint = W.inverse)
-                    Text(if (Lang.en) "Send" else "إرسال", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = W.inverse)
+                    Text(Loc.pick("إرسال", "Send"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = W.inverse)
                 }
             }
         }
@@ -3365,7 +3360,7 @@ private fun PromptUserBubble(
                     .clickable { editDraft = item.text; editing = true },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(LuPencil, if (Lang.en) "Edit message" else "تعديل الرسالة", Modifier.size(13.dp), tint = W.muted)
+                Icon(LuPencil, Loc.pick("تعديل الرسالة", "Edit message"), Modifier.size(13.dp), tint = W.muted)
             }
         }
         Column(
@@ -3395,7 +3390,7 @@ private fun PromptUserBubble(
                     }
                     item.imageIntent?.let { intent ->
                         Text(
-                            if (intent == "rebuild") (if (Lang.en) "Rebuild" else "أعد بناء") else (if (Lang.en) "Inspire" else "استلهام"),
+                            if (intent == "rebuild") (Loc.pick("أعد بناء", "Rebuild")) else (Loc.pick("استلهام", "Inspire")),
                             Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(W.surface.copy(alpha = 0.7f))
@@ -3516,7 +3511,7 @@ private fun PromptClarificationCard(
                     Box(Modifier.weight(1f).padding(vertical = 6.dp)) {
                         if (reply.isEmpty()) {
                             Text(
-                                if (Lang.en) "Write another answer…" else "اكتب جواب ثاني…",
+                                Loc.pick("اكتب جواب ثاني…", "Write another answer…"),
                                 color = W.muted,
                                 fontSize = 12.sp,
                             )
@@ -3542,7 +3537,7 @@ private fun PromptClarificationCard(
                             .clickable(enabled = canGo) { submitInline() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(LuArrowUpBold, if (Lang.en) "Send" else "إرسال", Modifier.size(14.dp), tint = W.inverse)
+                        Icon(LuArrowUpBold, Loc.pick("إرسال", "Send"), Modifier.size(14.dp), tint = W.inverse)
                     }
                 }
             }
@@ -3595,7 +3590,7 @@ private fun PromptReadyCard(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
                 Text(
-                    "v$version · ${if (Lang.en) "Best for: ${bestForLabel(data.bestFor)}" else "الأنسب: ${bestForLabel(data.bestFor)}"}",
+                    "v$version · ${Loc.pick("الأنسب: ${bestForLabel(data.bestFor)}", "Best for: ${bestForLabel(data.bestFor)}")}",
                     color = W.muted,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -3619,7 +3614,7 @@ private fun PromptReadyCard(
                     .clickable(enabled = !busy) { onExportMd(resolvedPrompt) },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(LuDownload, if (Lang.en) "Export (.md)" else "تصدير (.md)", Modifier.size(15.dp), tint = W.zinc700)
+                Icon(LuDownload, Loc.pick("تصدير (.md)", "Export (.md)"), Modifier.size(15.dp), tint = W.zinc700)
             }
         }
 
@@ -3650,7 +3645,7 @@ private fun PromptReadyCard(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Icon(LuSlidersVertical, null, Modifier.size(13.dp), tint = W.zinc700)
                     Text(
-                        if (Lang.en) "Template Variables" else "متغيرات قابلة للتخصيص",
+                        Loc.pick("متغيرات قابلة للتخصيص", "Template Variables"),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = W.zinc700,
@@ -3701,7 +3696,7 @@ private fun PromptReadyCard(
         ) {
             ReadyActionBtn(
                 icon = if (copied) LuCheck else LuCopy,
-                label = if (copied) (if (Lang.en) "Done" else "تم") else (if (Lang.en) "Copy" else "نسخ"),
+                label = if (copied) (Loc.pick("تم", "Done")) else (Loc.pick("نسخ", "Copy")),
                 primary = false,
                 enabled = !busy,
                 onClick = { copied = true; onCopy(resolvedPrompt) },
@@ -3709,7 +3704,7 @@ private fun PromptReadyCard(
             if (onExecute != null) {
                 ReadyActionBtn(
                     icon = Icons.Outlined.PlayArrow,
-                    label = if (Lang.en) "Run here" else "نفّذ هون",
+                    label = Loc.pick("نفّذ هون", "Run here"),
                     primary = true,
                     enabled = !busy,
                     onClick = { onExecute(resolvedPrompt) },
@@ -3718,7 +3713,7 @@ private fun PromptReadyCard(
             if (canUndo && onUndo != null) {
                 ReadyActionBtn(
                     icon = LuUndo2,
-                    label = if (Lang.en) "Previous version" else "النسخة قبل التعديل",
+                    label = Loc.pick("النسخة قبل التعديل", "Previous version"),
                     primary = false,
                     enabled = !busy,
                     onClick = onUndo,
@@ -3728,7 +3723,7 @@ private fun PromptReadyCard(
                 val recommended = data.bestFor in act.matches
                 ReadyActionBtn(
                     icon = act.icon,
-                    label = if (Lang.en) act.enLabel else act.arLabel,
+                    label = Loc.pick(act.arLabel, act.enLabel),
                     primary = recommended,
                     enabled = !busy,
                     onClick = { onHandoff(act.studioTarget, resolvedPrompt) },
@@ -3744,7 +3739,7 @@ private fun PromptReadyCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 PROMPT_REFINE_CHIPS.forEach { chip ->
-                    val lbl = if (Lang.en) chip.enLabel else chip.arLabel
+                    val lbl = Loc.pick(chip.arLabel, chip.enLabel)
                     Text(
                         lbl,
                         Modifier
@@ -3811,10 +3806,10 @@ private fun PromptUnderstandingPanel(
         s.split(Regex("\\n|؛|;")).map { it.trim() }.filter { it.isNotEmpty() }.take(12)
 
     val extras = listOfNotNull(
-        fields.duration.takeIf { it.isNotBlank() }?.let { (if (Lang.en) "Duration" else "المدة") to it },
-        fields.ratio.takeIf { it.isNotBlank() }?.let { (if (Lang.en) "Ratio" else "النسبة") to it },
-        fields.mood.takeIf { it.isNotBlank() }?.let { (if (Lang.en) "Mood" else "المزاج") to it },
-        fields.platform.takeIf { it.isNotBlank() }?.let { (if (Lang.en) "Platform" else "المنصة") to it },
+        fields.duration.takeIf { it.isNotBlank() }?.let { (Loc.pick("المدة", "Duration")) to it },
+        fields.ratio.takeIf { it.isNotBlank() }?.let { (Loc.pick("النسبة", "Ratio")) to it },
+        fields.mood.takeIf { it.isNotBlank() }?.let { (Loc.pick("المزاج", "Mood")) to it },
+        fields.platform.takeIf { it.isNotBlank() }?.let { (Loc.pick("المنصة", "Platform")) to it },
     )
     val (facts, assumptions) = splitAssumptions(understanding.constraints)
 
@@ -3848,8 +3843,8 @@ private fun PromptUnderstandingPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                if (open) (if (Lang.en) "Hide what NAJE understood" else "إخفاء شو فهم ناجي")
-                else (if (Lang.en) "Show what NAJE understood" else "أظهر شو فهم ناجي"),
+                if (open) (Loc.pick("إخفاء شو فهم ناجي", "Hide what NAJE understood"))
+                else (Loc.pick("أظهر شو فهم ناجي", "Show what NAJE understood")),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = W.zinc700,
@@ -3871,14 +3866,14 @@ private fun PromptUnderstandingPanel(
             ) {
                 HorizontalDivider(color = W.line.copy(alpha = 0.7f))
                 if (editable && onUpdatePrompt != null) {
-                    UnderstandingFieldInput(if (Lang.en) "Goal" else "الهدف", dGoal, !busy) { dGoal = it }
-                    UnderstandingFieldInput(if (Lang.en) "Audience" else "الجمهور", dAudience, !busy) { dAudience = it }
-                    UnderstandingFieldInput(if (Lang.en) "Format" else "الصيغة", dFormat, !busy) { dFormat = it }
+                    UnderstandingFieldInput(Loc.pick("الهدف", "Goal"), dGoal, !busy) { dGoal = it }
+                    UnderstandingFieldInput(Loc.pick("الجمهور", "Audience"), dAudience, !busy) { dAudience = it }
+                    UnderstandingFieldInput(Loc.pick("الصيغة", "Format"), dFormat, !busy) { dFormat = it }
                     if (expert) {
-                        UnderstandingFieldInput(if (Lang.en) "Context" else "السياق", dContext, !busy) { dContext = it }
-                        UnderstandingFieldInput(if (Lang.en) "Output" else "المخرج", dOutput, !busy) { dOutput = it }
-                        UnderstandingFieldInput(if (Lang.en) "Constraints" else "القيود والمتطلبات", dConstraints, !busy, singleLine = false) { dConstraints = it }
-                        UnderstandingFieldInput(if (Lang.en) "References" else "مراجع", dRefs, !busy, singleLine = false) { dRefs = it }
+                        UnderstandingFieldInput(Loc.pick("السياق", "Context"), dContext, !busy) { dContext = it }
+                        UnderstandingFieldInput(Loc.pick("المخرج", "Output"), dOutput, !busy) { dOutput = it }
+                        UnderstandingFieldInput(Loc.pick("القيود والمتطلبات", "Constraints"), dConstraints, !busy, singleLine = false) { dConstraints = it }
+                        UnderstandingFieldInput(Loc.pick("مراجع", "References"), dRefs, !busy, singleLine = false) { dRefs = it }
                     }
                     Row(
                         Modifier
@@ -3900,7 +3895,7 @@ private fun PromptUnderstandingPanel(
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                     ) {
                         Text(
-                            if (Lang.en) "Update prompt" else "حدّث البرومبت",
+                            Loc.pick("حدّث البرومبت", "Update prompt"),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = W.inverse,
@@ -3908,11 +3903,11 @@ private fun PromptUnderstandingPanel(
                     }
                 } else {
                     listOf(
-                        (if (Lang.en) "Goal" else "الهدف") to dGoal,
-                        (if (Lang.en) "Audience" else "الجمهور") to dAudience,
-                        (if (Lang.en) "Format" else "الصيغة") to dFormat,
-                        (if (Lang.en) "Context" else "السياق") to dContext,
-                        (if (Lang.en) "Output" else "المخرج") to dOutput,
+                        (Loc.pick("الهدف", "Goal")) to dGoal,
+                        (Loc.pick("الجمهور", "Audience")) to dAudience,
+                        (Loc.pick("الصيغة", "Format")) to dFormat,
+                        (Loc.pick("السياق", "Context")) to dContext,
+                        (Loc.pick("المخرج", "Output")) to dOutput,
                     ).filter { it.second.isNotBlank() }.forEach { (lbl, v) ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("$lbl:", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = W.muted)
@@ -3941,7 +3936,7 @@ private fun PromptUnderstandingPanel(
                         modifier = Modifier.padding(top = 4.dp),
                     ) {
                         Text(
-                            if (Lang.en) "Is this understanding right?" else "الفهم صح؟",
+                            Loc.pick("الفهم صح؟", "Is this understanding right?"),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
                             color = W.muted,
@@ -4050,9 +4045,9 @@ private fun PromptResultCard(
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                val writingTag = if (item.streaming) (if (Lang.en) " · Writing…" else " · عم يكتب…") else ""
+                val writingTag = if (item.streaming) (Loc.pick(" · عم يكتب…", " · Writing…")) else ""
                 Text(
-                    (if (Lang.en) "${bestForLabel(item.bestFor)} result" else "ناتج ${bestForLabel(item.bestFor)}") + writingTag,
+                    (Loc.pick("ناتج ${bestForLabel(item.bestFor)}", "${bestForLabel(item.bestFor)} result")) + writingTag,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = W.muted,
@@ -4069,7 +4064,7 @@ private fun PromptResultCard(
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!isCodeLike) {
                     Text(
-                        if (rawMode) (if (Lang.en) "Formatted" else "منسّق") else (if (Lang.en) "Raw" else "نص خام"),
+                        if (rawMode) (Loc.pick("منسّق", "Formatted")) else (Loc.pick("نص خام", "Raw")),
                         Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .background(W.zinc50)
@@ -4090,7 +4085,7 @@ private fun PromptResultCard(
                         .clickable(enabled = item.text.isNotBlank()) { onExportMd() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(LuDownload, if (Lang.en) "Download" else "تنزيل", Modifier.size(14.dp), tint = W.zinc700)
+                    Icon(LuDownload, Loc.pick("تنزيل", "Download"), Modifier.size(14.dp), tint = W.zinc700)
                 }
                 Row(
                     Modifier
@@ -4104,7 +4099,7 @@ private fun PromptResultCard(
                 ) {
                     Icon(if (copied) LuCheck else LuCopy, null, Modifier.size(13.dp), tint = W.ink)
                     Text(
-                        if (copied) (if (Lang.en) "Done" else "تم") else (if (Lang.en) "Copy" else "نسخ"),
+                        if (copied) (Loc.pick("تم", "Done")) else (Loc.pick("نسخ", "Copy")),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold,
                         color = W.ink,
@@ -4153,7 +4148,7 @@ private fun PromptResultCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 followUpChipsFor(item.bestFor).forEach { act ->
-                    val lbl = if (Lang.en) act.enLabel else act.arLabel
+                    val lbl = Loc.pick(act.arLabel, act.enLabel)
                     Text(
                         lbl,
                         Modifier
@@ -4189,7 +4184,7 @@ private fun PromptResultCard(
                 Box(Modifier.weight(1f).padding(vertical = 6.dp)) {
                     if (followDraft.isEmpty()) {
                         Text(
-                            if (Lang.en) "Ask for a revision on this result…" else "اطلب تعديل على هالناتج…",
+                            Loc.pick("اطلب تعديل على هالناتج…", "Ask for a revision on this result…"),
                             color = W.muted,
                             fontSize = 12.sp,
                         )
@@ -4215,12 +4210,12 @@ private fun PromptResultCard(
                         .clickable(enabled = canRevise) { submitFollowUp() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(LuArrowUpBold, if (Lang.en) "Send revision" else "إرسال التعديل", Modifier.size(14.dp), tint = W.inverse)
+                    Icon(LuArrowUpBold, Loc.pick("إرسال التعديل", "Send revision"), Modifier.size(14.dp), tint = W.inverse)
                 }
             }
 
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (Lang.en) "Useful?" else "مفيد؟", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = W.muted)
+                Text(Loc.pick("مفيد؟", "Useful?"), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = W.muted)
                 FeedbackIconBtn(LuThumbsUp, selected = vote == "up", danger = false, enabled = !busy) { vote = "up"; onFeedback?.invoke("up") }
                 FeedbackIconBtn(LuThumbsDown, selected = vote == "down", danger = true, enabled = !busy) { vote = "down"; onFeedback?.invoke("down") }
             }
@@ -4251,20 +4246,20 @@ private fun PromptSettingsStrip(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(LuSlidersVertical, null, Modifier.size(16.dp), tint = W.ink)
                 Text(
-                    if (Lang.en) "Prompt Engineering Settings" else "إعدادات هندسة البرومبت",
+                    Loc.pick("إعدادات هندسة البرومبت", "Prompt Engineering Settings"),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = W.ink,
                 )
             }
-            Text(if (Lang.en) "Routing & Depth" else "التوجيه والوضوح", fontSize = 11.sp, color = W.muted)
+            Text(Loc.pick("التوجيه والوضوح", "Routing & Depth"), fontSize = 11.sp, color = W.muted)
         }
         HorizontalDivider(color = W.line.copy(alpha = 0.7f))
 
         // G8-034, G8-038: Pinned Model Engine matching SettingsStrip.tsx (exclusively Naje Prompt / lite with Low / Medium / High)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                if (Lang.en) "Pinned Model Engine" else "نموذج التشغيل المثبّت",
+                Loc.pick("نموذج التشغيل المثبّت", "Pinned Model Engine"),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = W.zinc700,
@@ -4281,7 +4276,7 @@ private fun PromptSettingsStrip(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Naje Prompt", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = W.ink)
                     Text(
-                        if (Lang.en) "Pinned" else "مثبّت",
+                        Loc.pick("مثبّت", "Pinned"),
                         Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .background(W.ink)
@@ -4292,8 +4287,7 @@ private fun PromptSettingsStrip(
                     )
                 }
                 Text(
-                    if (Lang.en) "Runs exclusively on the Naje Prompt engine with selectable depth levels (low / medium / high) from the composer."
-                    else "بيشتغل ناجي برومبت حصرياً على نموذج Naje Prompt السريع مع مستويات العمق الثلاثة (Low / Medium / High) من شريط الكتابة.",
+                    Loc.pick("بيشتغل ناجي برومبت حصرياً على نموذج Naje Prompt السريع مع مستويات العمق الثلاثة (Low / Medium / High) من شريط الكتابة.", "Runs exclusively on the Naje Prompt engine with selectable depth levels (low / medium / high) from the composer."),
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
                     color = W.muted,
@@ -4321,7 +4315,7 @@ private fun PromptSettingsStrip(
 
         // Clarification Mode
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(if (Lang.en) "Clarification Mode" else "أسلوب الأسئلة", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = W.zinc700)
+            Text(Loc.pick("أسلوب الأسئلة", "Clarification Mode"), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = W.zinc700)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 PromptMode.values().forEach { m ->
                     val on = mode == m
@@ -4351,7 +4345,7 @@ private fun PromptSettingsStrip(
         // Workflow options (no cost/price confirmation toggle per standing rule)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                if (Lang.en) "Workflow Options" else "خيارات مسار العمل",
+                Loc.pick("خيارات مسار العمل", "Workflow Options"),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = W.zinc700,
@@ -4363,15 +4357,15 @@ private fun PromptSettingsStrip(
                     .border(1.dp, W.line, RoundedCornerShape(12.dp)),
             ) {
                 PromptToggleRow(
-                    title = if (Lang.en) "Show understanding" else "أظهر شو فهم ناجي",
-                    hint = if (Lang.en) "Show what NAJE understood" else "عرض ملخص شو فهم ناجي جوا بطاقة البرومبت",
+                    title = Loc.pick("أظهر شو فهم ناجي", "Show understanding"),
+                    hint = Loc.pick("عرض ملخص شو فهم ناجي جوا بطاقة البرومبت", "Show what NAJE understood"),
                     checked = settings.showUnderstanding,
                     onToggle = { onChange(settings.copy(showUnderstanding = !settings.showUnderstanding)) },
                 )
                 HorizontalDivider(color = W.line.copy(alpha = 0.7f))
                 PromptToggleRow(
-                    title = if (Lang.en) "Advanced edit" else "تحرير متقدم",
-                    hint = if (Lang.en) "Editable goal, context, constraints, and output" else "تعديل الهدف والسياق والقيود والمخرج",
+                    title = Loc.pick("تحرير متقدم", "Advanced edit"),
+                    hint = Loc.pick("تعديل الهدف والسياق والقيود والمخرج", "Editable goal, context, constraints, and output"),
                     checked = settings.expertMode,
                     onToggle = { onChange(settings.copy(expertMode = !settings.expertMode)) },
                 )
@@ -4431,7 +4425,7 @@ private fun PromptHistoryStrip(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(LuHistory, null, Modifier.size(16.dp), tint = W.ink)
                 Text(
-                    if (Lang.en) "Recent prompts" else "آخر البرومبتات",
+                    Loc.pick("آخر البرومبتات", "Recent prompts"),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = W.ink,
@@ -4452,7 +4446,7 @@ private fun PromptHistoryStrip(
             }
             if (items.isNotEmpty()) {
                 Text(
-                    if (Lang.en) "Clear all" else "مسح الكل",
+                    Loc.pick("مسح الكل", "Clear all"),
                     Modifier.clickable(onClick = onClearAll).padding(4.dp),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -4464,8 +4458,7 @@ private fun PromptHistoryStrip(
 
         if (items.isEmpty()) {
             Text(
-                if (Lang.en) "No saved prompts yet. Every ready prompt you craft appears here."
-                else "ما في برومبتات محفوظة لسا. كل برومبت جاهز بتبنيه بينحفظ هون تلقائياً.",
+                Loc.pick("ما في برومبتات محفوظة لسا. كل برومبت جاهز بتبنيه بينحفظ هون تلقائياً.", "No saved prompts yet. Every ready prompt you craft appears here."),
                 fontSize = 12.sp,
                 color = W.muted,
                 textAlign = TextAlign.Center,
@@ -4477,14 +4470,14 @@ private fun PromptHistoryStrip(
                 onValueChange = { query = it },
                 singleLine = true,
                 leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(16.dp), tint = W.muted) },
-                placeholder = { Text(if (Lang.en) "Search saved prompts…" else "ابحث بالبرومبتات المحفوظة…", fontSize = 12.sp) },
+                placeholder = { Text(Loc.pick("ابحث بالبرومبتات المحفوظة…", "Search saved prompts…"), fontSize = 12.sp) },
                 textStyle = TextStyle(fontSize = 12.sp, color = W.ink),
                 modifier = Modifier.fillMaxWidth(),
             )
 
             if (filtered.isEmpty()) {
                 Text(
-                    if (Lang.en) "No matching prompts." else "ما في نتائج مطابقة.",
+                    Loc.pick("ما في نتائج مطابقة.", "No matching prompts."),
                     fontSize = 12.sp,
                     color = W.muted,
                     textAlign = TextAlign.Center,
@@ -4512,9 +4505,9 @@ private fun PromptHistoryStrip(
                                     )
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    SmallSquareBtn(LuCopy, if (Lang.en) "Copy" else "نسخ") { onCopy(item) }
-                                    SmallSquareBtn(LuDownload, if (Lang.en) "Export" else "تصدير") { onExport(item) }
-                                    SmallSquareBtn(LuTrash2, if (Lang.en) "Delete" else "حذف", tint = W.rose) { onDelete(item.id) }
+                                    SmallSquareBtn(LuCopy, Loc.pick("نسخ", "Copy")) { onCopy(item) }
+                                    SmallSquareBtn(LuDownload, Loc.pick("تصدير", "Export")) { onExport(item) }
+                                    SmallSquareBtn(LuTrash2, Loc.pick("حذف", "Delete"), tint = W.rose) { onDelete(item.id) }
                                     Row(
                                         Modifier
                                             .clip(RoundedCornerShape(8.dp))
@@ -4525,7 +4518,7 @@ private fun PromptHistoryStrip(
                                         horizontalArrangement = Arrangement.spacedBy(3.dp),
                                     ) {
                                         Text(
-                                            if (Lang.en) "Open" else "فتح",
+                                            Loc.pick("فتح", "Open"),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = W.inverse,
@@ -4640,7 +4633,7 @@ private fun PromptWorkspaceIntegrationModal(
     val ctx = LocalContext.current
     val clip = LocalClipboardManager.current
     val dark = IsDark
-    val en = Lang.en
+    val en = !Lang.rtl
 
     var activeTab by remember { mutableStateOf("create") } // create | drive
     var selectedTool by remember { mutableStateOf("doc") } // doc | sheet | slides | form | note
@@ -4664,7 +4657,7 @@ private fun PromptWorkspaceIntegrationModal(
         }.onFailure {
             Toast.makeText(
                 ctx,
-                if (en) "Couldn't open Google Workspace link" else "ما قدرنا نفتح رابط Google Workspace",
+                Loc.pick("ما قدرنا نفتح رابط Google Workspace", "Couldn't open Google Workspace link"),
                 Toast.LENGTH_SHORT,
             ).show()
         }
@@ -4673,7 +4666,7 @@ private fun PromptWorkspaceIntegrationModal(
     fun executeCreate() {
         val tool = tools.firstOrNull { it.id == selectedTool } ?: tools.first()
         val dateStr = runCatching { SimpleDateFormat("yyyy/MM/dd", Locale.US).format(Date()) }.getOrDefault("")
-        val targetTitle = title.trim().ifBlank { if (en) "Naje Document - $dateStr" else "مستند ناجي - $dateStr" }
+        val targetTitle = title.trim().ifBlank { Loc.pick("مستند ناجي - $dateStr", "Naje Document - $dateStr") }
         val payloadText = buildString {
             if (targetTitle.isNotBlank()) append(targetTitle)
             if (content.isNotBlank()) {
@@ -4687,7 +4680,7 @@ private fun PromptWorkspaceIntegrationModal(
         createdResult = targetTitle to tool.createUrl
         Toast.makeText(
             ctx,
-            if (en) "Content copied — opening ${tool.label}" else "تم نسخ المحتوى — عم نفتح ${tool.label}",
+            Loc.pick("تم نسخ المحتوى — عم نفتح ${tool.label}", "Content copied — opening ${tool.label}"),
             Toast.LENGTH_SHORT,
         ).show()
         openExternalUrl(tool.createUrl)
@@ -4716,7 +4709,7 @@ private fun PromptWorkspaceIntegrationModal(
                 .padding(16.dp),
             contentAlignment = Alignment.Center,
         ) {
-            CompositionLocalProvider(LocalLayoutDirection provides if (en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+            CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -4747,7 +4740,7 @@ private fun PromptWorkspaceIntegrationModal(
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (en) "Google Workspace Connectors" else "موصلات Google Workspace الذكية",
+                                text = Loc.pick("موصلات Google Workspace الذكية", "Google Workspace Connectors"),
                                 color = titleColor,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
@@ -4755,8 +4748,7 @@ private fun PromptWorkspaceIntegrationModal(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = if (en) "Copies your text to the clipboard, then opens it in your browser"
-                                else "بنسخ النص للحافظة وبعدها بنفتحه بالمتصفح",
+                                text = Loc.pick("بنسخ النص للحافظة وبعدها بنفتحه بالمتصفح", "Copies your text to the clipboard, then opens it in your browser"),
                                 color = mutedColor,
                                 fontSize = 11.sp,
                                 maxLines = 1,
@@ -4770,7 +4762,7 @@ private fun PromptWorkspaceIntegrationModal(
                                 .clickable(onClick = onClose),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(LuX, if (en) "Close" else "إغلاق", Modifier.size(16.dp), tint = mutedColor)
+                            Icon(LuX, Loc.pick("إغلاق", "Close"), Modifier.size(16.dp), tint = mutedColor)
                         }
                     }
 
@@ -4785,8 +4777,8 @@ private fun PromptWorkspaceIntegrationModal(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         listOf(
-                            "create" to (if (en) "Instant Create & Export" else "إنشاء وتصدير فوري"),
-                            "drive" to (if (en) "Browse Google Drive" else "استعراض ملفات Google Drive"),
+                            "create" to (Loc.pick("إنشاء وتصدير فوري", "Instant Create & Export")),
+                            "drive" to (Loc.pick("استعراض ملفات Google Drive", "Browse Google Drive")),
                         ).forEach { (tabId, tabLabel) ->
                             val isSel = activeTab == tabId
                             Column(
@@ -4827,7 +4819,7 @@ private fun PromptWorkspaceIntegrationModal(
                             // Tool selector
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
-                                    text = if (en) "Select Workspace Tool:" else "اختر الأداة المطلوبة:",
+                                    text = Loc.pick("اختر الأداة المطلوبة:", "Select Workspace Tool:"),
                                     color = mutedColor,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
@@ -4884,7 +4876,7 @@ private fun PromptWorkspaceIntegrationModal(
                             // Title input
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
-                                    text = if (en) "Document Title:" else "عنوان الملف:",
+                                    text = Loc.pick("عنوان الملف:", "Document Title:"),
                                     color = mutedColor,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
@@ -4901,7 +4893,7 @@ private fun PromptWorkspaceIntegrationModal(
                                 ) {
                                     if (title.isEmpty()) {
                                         Text(
-                                            text = if (en) "e.g., Q2 Report - Naje" else "مثال: تقرير الربع السنوي - ناجي",
+                                            text = Loc.pick("مثال: تقرير الربع السنوي - ناجي", "e.g., Q2 Report - Naje"),
                                             color = Color(0xFFA1A1AA),
                                             fontSize = 12.sp,
                                             maxLines = 1,
@@ -4921,7 +4913,7 @@ private fun PromptWorkspaceIntegrationModal(
                             // Content textarea
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
-                                    text = if (en) "Content or Data:" else "المحتوى أو البيانات:",
+                                    text = Loc.pick("المحتوى أو البيانات:", "Content or Data:"),
                                     color = mutedColor,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
@@ -4937,8 +4929,7 @@ private fun PromptWorkspaceIntegrationModal(
                                 ) {
                                     if (content.isEmpty()) {
                                         Text(
-                                            text = if (en) "Enter content or leave blank for default…"
-                                            else "اكتب النص أو اتركه فاضي للإنشاء السريع…",
+                                            text = Loc.pick("اكتب النص أو اتركه فاضي للإنشاء السريع…", "Enter content or leave blank for default…"),
                                             color = Color(0xFFA1A1AA),
                                             fontSize = 12.sp,
                                         )
@@ -4976,7 +4967,7 @@ private fun PromptWorkspaceIntegrationModal(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            text = if (en) "Ready to paste in Google Workspace" else "جاهز للصق والفتح في Google Workspace",
+                                            text = Loc.pick("جاهز للصق والفتح في Google Workspace", "Ready to paste in Google Workspace"),
                                             color = if (dark) Color(0xFF34D399) else Color(0xFF047857),
                                             fontSize = 10.sp,
                                         )
@@ -4990,7 +4981,7 @@ private fun PromptWorkspaceIntegrationModal(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                                     ) {
-                                        Text(if (en) "Open in Google" else "فتح في Google", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        Text(Loc.pick("فتح في Google", "Open in Google"), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                                         Icon(LuExternalLinkPrompt, null, Modifier.size(12.dp), tint = Color.White)
                                     }
                                 }
@@ -5015,8 +5006,7 @@ private fun PromptWorkspaceIntegrationModal(
                                     Icon(LuHardDrivePrompt, null, Modifier.size(22.dp), tint = indigo)
                                 }
                                 Text(
-                                    text = if (en) "Open your Google Drive files directly."
-                                    else "افتح ملفاتك في Google Drive مباشرة.",
+                                    text = Loc.pick("افتح ملفاتك في Google Drive مباشرة.", "Open your Google Drive files directly."),
                                     color = mutedColor,
                                     fontSize = 12.sp,
                                     textAlign = TextAlign.Center,
@@ -5032,7 +5022,7 @@ private fun PromptWorkspaceIntegrationModal(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Text(
-                                        text = if (en) "Open Google Drive" else "فتح Google Drive",
+                                        text = Loc.pick("فتح Google Drive", "Open Google Drive"),
                                         color = Color.White,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
@@ -5061,7 +5051,7 @@ private fun PromptWorkspaceIntegrationModal(
                         ) {
                             Icon(Icons.Outlined.Info, null, Modifier.size(14.dp), tint = mutedColor)
                             Text(
-                                text = if (en) "Copies your text to clipboard, then opens Google Docs" else "بنسخ النص للحافظة وبعدها بنفتح Google Docs",
+                                text = Loc.pick("بنسخ النص للحافظة وبعدها بنفتح Google Docs", "Copies your text to clipboard, then opens Google Docs"),
                                 color = mutedColor,
                                 fontSize = 10.sp,
                                 maxLines = 1,
@@ -5083,7 +5073,7 @@ private fun PromptWorkspaceIntegrationModal(
                             ) {
                                 Icon(LuPlus, null, Modifier.size(14.dp), tint = Color.White)
                                 Text(
-                                    text = if (en) "Create File Now" else "إنشاء الملف الآن",
+                                    text = Loc.pick("إنشاء الملف الآن", "Create File Now"),
                                     color = Color.White,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
@@ -5147,7 +5137,7 @@ private fun PromptModeSwitcherPills(
             ) {
                 Icon(chip.icon, null, Modifier.size(14.dp), tint = fg.copy(alpha = if (isActive) 1f else 0.85f))
                 Text(
-                    text = if (Lang.en) chip.labelEn else chip.labelAr,
+                    text = Loc.pick(chip.labelAr, chip.labelEn),
                     color = fg,
                     fontSize = 11.sp,
                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
@@ -5209,7 +5199,7 @@ private fun PromptComposerDock(
         }
     }
 
-    val phrases = if (Lang.en) PROMPT_COMPOSER_PHRASES_EN else PROMPT_COMPOSER_PHRASES_AR
+    val phrases = if (Lang.rtl) PROMPT_COMPOSER_PHRASES_AR else PROMPT_COMPOSER_PHRASES_EN.map { Loc.en(it) }
     var phraseIdx by remember { mutableIntStateOf(0) }
     LaunchedEffect(draft.isEmpty(), busy, hasReady) {
         if (!draft.isEmpty() || busy || hasReady) return@LaunchedEffect
@@ -5220,7 +5210,7 @@ private fun PromptComposerDock(
     }
     val placeholderText = when {
         busy && busyHint.isNotBlank() -> busyHint
-        hasReady -> if (Lang.en) "Refine the prompt or ask for something new…" else "عدّل البرومبت أو اطلب شي جديد…"
+        hasReady -> Loc.pick("عدّل البرومبت أو اطلب شي جديد…", "Refine the prompt or ask for something new…")
         else -> phrases[phraseIdx % phrases.size]
     }
 
@@ -5305,7 +5295,7 @@ private fun PromptComposerDock(
                                     .clickable { onRemoveAttachment(idx) },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(LuX, if (Lang.en) "Remove" else "إزالة", Modifier.size(10.dp), tint = Color.White)
+                                Icon(LuX, Loc.pick("إزالة", "Remove"), Modifier.size(10.dp), tint = Color.White)
                             }
                         }
                     }
@@ -5320,8 +5310,8 @@ private fun PromptComposerDock(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     listOf(
-                        "inspire" to (if (Lang.en) "Inspire" else "استلهام"),
-                        "rebuild" to (if (Lang.en) "Rebuild this" else "أعد بناء هاد"),
+                        "inspire" to (Loc.pick("استلهام", "Inspire")),
+                        "rebuild" to (Loc.pick("أعد بناء هاد", "Rebuild this")),
                     ).forEach { (id, lbl) ->
                         val on = imageIntent == id
                         Text(
@@ -5400,7 +5390,7 @@ private fun PromptComposerDock(
                                     else (if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)),
                                 )
                                 .clickable(enabled = canSend, onClick = onSend)
-                                .semantics { contentDescription = if (Lang.en) "Send" else "إرسال" },
+                                .semantics { contentDescription = Loc.pick("إرسال", "Send") },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -5421,7 +5411,7 @@ private fun PromptComposerDock(
                                 .background(if (micActive) Color(0xFFEF4444) else Color.Transparent)
                                 .border(1.dp, chipBorder, RoundedCornerShape(12.dp))
                                 .clickable(enabled = !busy, onClick = onMic)
-                                .semantics { contentDescription = if (Lang.en) "Voice input" else "تسجيل صوتي" },
+                                .semantics { contentDescription = Loc.pick("تسجيل صوتي", "Voice input") },
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
@@ -5481,7 +5471,7 @@ private fun PromptComposerDock(
                                 containerColor = if (dark) Color(0xFF09090B) else Color.White,
                                 shadowElevation = 12.dp,
                             ) {
-                                CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                                CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
                                     Column(
                                         modifier = Modifier.padding(8.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -5508,12 +5498,12 @@ private fun PromptComposerDock(
                                         ) {
                                             Column {
                                                 Text("Naje Prompt", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = W.ink)
-                                                Text(if (Lang.en) "Prompt" else "البرومبت", fontSize = 10.sp, color = W.muted)
+                                                Text(Loc.pick("البرومبت", "Prompt"), fontSize = 10.sp, color = W.muted)
                                             }
                                             Icon(LuCheck, null, Modifier.size(14.dp), tint = W.ink)
                                         }
                                         Text(
-                                            if (Lang.en) "Thinking Strength" else "قوة التفكير",
+                                            Loc.pick("قوة التفكير", "Thinking Strength"),
                                             fontSize = 10.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = W.muted,
@@ -5570,7 +5560,7 @@ private fun PromptComposerDock(
                                     .background(if (attachMenuOpen) W.ink else Color.Transparent)
                                     .border(1.dp, if (attachMenuOpen) W.ink else chipBorder, RoundedCornerShape(12.dp))
                                     .clickable(enabled = !busy) { attachMenuOpen = !attachMenuOpen }
-                                    .semantics { contentDescription = if (Lang.en) "Attach a file" else "إرفاق ملف" },
+                                    .semantics { contentDescription = Loc.pick("إرفاق ملف", "Attach a file") },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -5591,11 +5581,11 @@ private fun PromptComposerDock(
                                 containerColor = if (dark) Color(0xFF212121) else Color.White,
                                 shadowElevation = 12.dp,
                             ) {
-                                CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                                CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
                                     Column(Modifier.padding(6.dp)) {
                                         PromptAttachRow(
                                             icon = LuPaperclip,
-                                            label = if (Lang.en) "Attach document / file" else "إرفاق ملف أو مستند",
+                                            label = Loc.pick("إرفاق ملف أو مستند", "Attach document / file"),
                                             hint = "PDF · TXT · DOCX",
                                             onClick = {
                                                 attachMenuOpen = false
@@ -5604,8 +5594,8 @@ private fun PromptComposerDock(
                                         )
                                         PromptAttachRow(
                                             icon = LuImage,
-                                            label = if (Lang.en) "Reference image" else "صورة مرجعية للتصميم",
-                                            hint = if (Lang.en) "PNG, JPG, WebP" else "للاستلهام أو إعادة البناء",
+                                            label = Loc.pick("صورة مرجعية للتصميم", "Reference image"),
+                                            hint = Loc.pick("للاستلهام أو إعادة البناء", "PNG, JPG, WebP"),
                                             onClick = {
                                                 attachMenuOpen = false
                                                 onPickImage()

@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
  * - Never displays model or vendor names.
  */
 
-private fun bt(ar: String, en: String): String = if (Lang.en) en else ar
+private fun bt(ar: String, en: String): String = Loc.pick(ar, en)
 
 /**
  * The actionable approval for an `ApprovalNeeded` stream event, or null when the event
@@ -69,7 +69,7 @@ internal fun comingSoonBanner(r: BotApiResult.ComingSoon): BotArabicError = BotA
     code = "endpoint_missing",
     messageAr = r.messageAr.ifBlank { "هذه الميزة قريباً على حسابك." },
     nextStepAr = "رح تتفعّل تلقائياً فور جاهزيتها على الخادم.",
-    messageEn = r.messageEn.ifBlank { "This feature is coming soon." },
+    messageEn = r.messageEn.ifBlank { Loc.en("This feature is coming soon.") },
     nextStepEn = "It will activate automatically once available.",
     retryable = false,
 )
@@ -82,7 +82,7 @@ fun BotTaskCard(
     onCancel: (() -> Unit)? = null,
     onResume: (() -> Unit)? = null,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val statusColor = when (task.status) {
         BotTaskStatus.RUNNING -> W.live
         BotTaskStatus.WAITING_APPROVAL -> W.amber
@@ -151,7 +151,7 @@ fun BotTaskCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (en) task.status.labelEn() else task.status.labelAr(),
+                    text = Loc.pick(task.status.labelAr(), task.status.labelEn()),
                     color = statusColor,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -273,8 +273,8 @@ fun BotTaskCard(
         }
 
         // ── Friendly Arabic error block (P01-09) ──
-        val errorMessage = sanitizeBotCopy(if (en) task.errorEn ?: task.errorAr else task.errorAr)
-        val nextStepHint = sanitizeBotCopy(if (en) task.nextStepEn ?: task.nextStepAr else task.nextStepAr)
+        val errorMessage = sanitizeBotCopy(Loc.pickOrNull(task.errorAr, task.errorEn ?: task.errorAr))
+        val nextStepHint = sanitizeBotCopy(Loc.pickOrNull(task.nextStepAr, task.nextStepEn ?: task.nextStepAr))
         if (task.status == BotTaskStatus.FAILED || errorMessage.isNotBlank()) {
             val resolvedFallback = BotArabicErrors.resolve(code = task.errorCode)
             val shownError = errorMessage.ifBlank { resolvedFallback.message(en) }
@@ -480,8 +480,8 @@ fun BotComingSoonCard(
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = if (Lang.en) {
-                sanitizeBotCopy(messageEn).ifBlank { "Your Assistant live tasks are rolling out gradually and will appear here soon." }
+            text = if (!Lang.rtl) {
+                sanitizeBotCopy(messageEn).ifBlank { Loc.en("Your Assistant live tasks are rolling out gradually and will appear here soon.") }
             } else {
                 sanitizeBotCopy(messageAr).ifBlank { "مهام مساعدك المباشرة قريباً، ورح تتفعّل على حسابك فور جاهزيتها." }
             },
@@ -815,8 +815,8 @@ fun BotBetaSheet(
                 BotPagesEntryBanner(onOpen = { pagesSheetTab = it }, preview = preview)
                 streamPages.take(3).forEach { pg ->
                     BotInlinePageCard(
-                        title = pg.displayTitle(Lang.en),
-                        subtitle = pg.summarySnippet(Lang.en),
+                        title = pg.displayTitle(!Lang.rtl),
+                        subtitle = pg.summarySnippet(!Lang.rtl),
                         shared = pg.share.shared,
                         onOpen = { Viewer.openPage(pageId = pg.id, initial = pg, preview = preview) },
                     )
@@ -862,7 +862,7 @@ fun BotBetaSheet(
                     ) {
                         BotTaskFilter.entries.forEach { f ->
                             BotFilterPill(
-                                label = "${f.label(Lang.en)} (${taskCounts[f] ?: 0})",
+                                label = "${f.label(!Lang.rtl)} (${taskCounts[f] ?: 0})",
                                 selected = taskFilter == f,
                                 accent = f.accentColor(),
                                 onClick = { taskFilter = f },
@@ -891,8 +891,8 @@ fun BotBetaSheet(
                     Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = W.rose, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(err.message(Lang.en), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        Text(err.nextStep(Lang.en), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                        Text(err.message(!Lang.rtl), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(err.nextStep(!Lang.rtl), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
             }

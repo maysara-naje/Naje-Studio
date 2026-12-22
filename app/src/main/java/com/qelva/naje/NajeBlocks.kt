@@ -156,7 +156,7 @@ private fun tone(t: String): Color = when (t.lowercase()) {
         var back by rememberSaveable(i, c.s("front")) { mutableStateOf(false) }
         Column(Modifier.fillMaxWidth().padding(top = if (i == 0) 0.dp else 8.dp).field(14.dp).clickable { back = !back }.padding(14.dp)) {
             Text(if (back) c.s("back") else c.s("front"), color = Ink, fontSize = 14.sp, lineHeight = 21.sp, fontWeight = if (back) FontWeight.Normal else FontWeight.SemiBold)
-            Text(if (back) (if (Lang.en) "Tap to flip back" else "اضغط للرجوع") else (if (Lang.en) "Tap to flip" else "اضغط لقلب البطاقة"), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+            Text(if (back) (Loc.pick("اضغط للرجوع", "Tap to flip back")) else (Loc.pick("اضغط لقلب البطاقة", "Tap to flip")), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
         }
     }
 }
@@ -179,7 +179,7 @@ private fun tone(t: String): Color = when (t.lowercase()) {
 }
 
 @Composable private fun NSources(j: JSONObject) = NCard {
-    NHead(if (Lang.en) "Sources" else "المصادر")
+    NHead(Loc.pick("المصادر", "Sources"))
     val uri = LocalUriHandler.current
     j.optJSONArray("items").objs().forEach { s ->
         val url = s.s("url")

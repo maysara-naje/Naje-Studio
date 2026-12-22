@@ -1,0 +1,4 @@
+# Documented non-UI Arabic categories (see tools/i18n_coverage.py).
+# Each line is a regex matched against the literal or its file name.
+# Arabic spelling-normalization tables and voice-command matching:
+^NajeLiveCallOverlay\.kt$

@@ -38,10 +38,10 @@ import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 
-private fun bt(ar: String, en: String) = if (Lang.en) en else ar
+private fun bt(ar: String, en: String) = Loc.pick(ar, en)
 private fun nums(v: Double): String {
     val s = if (v % 1.0 == 0.0) v.toLong().toString() else String.format(java.util.Locale.US, "%.1f", v)
-    return if (Lang.en) s else s.map { if (it in '0'..'9') ('٠' + (it - '0')) else if (it == '.') '٫' else it }.joinToString("")
+    return if (!Lang.rtl) s else s.map { if (it in '0'..'9') ('٠' + (it - '0')) else if (it == '.') '٫' else it }.joinToString("")
 }
 private fun JSONArray?.objects(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
 
@@ -288,7 +288,7 @@ fun studioChips(ctx: Context, s: JSONObject): List<String> {
     val view = rememberView()
     val still = LocalStill.current
     val segs = listOf(Triple("chat", Icons.Outlined.ChatBubbleOutline, bt("دردشة", "Chat")), Triple("studio", Icons.Outlined.Palette, bt("استديو", "Studio")))
-    val ordered = if (Lang.en) segs else segs.reversed()
+    val ordered = if (!Lang.rtl) segs else segs.reversed()
     val w = 92.dp
     val idx = ordered.indexOfFirst { it.first == tab }.coerceAtLeast(0)
     val x by androidx.compose.animation.core.animateDpAsState(w * idx, if (still) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = .82f, stiffness = 480f), label = "brandPill")

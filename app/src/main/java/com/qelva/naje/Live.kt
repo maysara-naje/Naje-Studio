@@ -122,7 +122,7 @@ import kotlin.math.log10
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-private fun L(ar: String, en: String) = if (Lang.en) en else ar
+private fun L(ar: String, en: String) = Loc.pick(ar, en)
 private val EndRed = Color(0xFFE5484D)
 /** G5-045: Vermilion active live control pill color (#f95700) + 25% shadow color (#f95700/25) from NajeLiveCallOverlay.tsx. */
 val LiveOrange = Color(0xFFF95700)
@@ -631,7 +631,7 @@ object VoicePreviewPlayer {
         fun speak(engine: TextToSpeech, targetVoiceId: String) {
             val label = resolveLabel(targetVoiceId)
             val sampleText = L("مرحباً، أنا صوت $label في منصة ناجي.", "Hello, I am the $label voice on NAJE.")
-            engine.language = if (Lang.en) Locale.ENGLISH else Locale("ar")
+            engine.language = Lang.locale
             engine.setSpeechRate(0.95f)
             engine.speak(sampleText, TextToSpeech.QUEUE_FLUSH, null, targetVoiceId)
         }
@@ -1270,7 +1270,7 @@ class LiveSession(private val ctx: Context, private val scope: CoroutineScope) {
                             .put("engineVoice", engineVoice)
                             .put("voiceId", voice)
                             .put("persona", persona)
-                            .put("lang", if (Lang.en) "en" else "ar")
+                            .put("lang", Lang.serverCode)
                         w.send(payload.toString())
                     }
                     override fun onMessage(w: WebSocket, b: ByteString) {
@@ -2372,7 +2372,7 @@ private fun LiveTranscriptHudCard(
     val chipBorder = if (dark) Color(0xFF065F46).copy(alpha = 0.50f) else Color(0xFFA7F3D0).copy(alpha = 0.70f)
     val chipFg = if (dark) Color(0xFF6EE7B7) else Color(0xFF065F46)
 
-    CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
@@ -2493,7 +2493,7 @@ private fun LiveTranscriptHudCard(
                                 textDecoration = TextDecoration.LineThrough,
                             )
                             Text(
-                                text = if (Lang.en) "→" else "←",
+                                text = Loc.pick("←", "→"),
                                 color = chipFg,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium,
@@ -2673,7 +2673,7 @@ private fun LiveStatusPill(
         ) {
             LiveEqBars(audioLevels = audioLevels, activeAnim = activeAnim, still = still, barColor = barColor)
 
-            CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+            CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
                 Text(
                     text = statusLabel,
                     color = textColor,
@@ -3087,7 +3087,7 @@ private fun LiveControlDock(
                 }
                 val hasText = inlineInput.text.isNotBlank()
 
-                CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
                     Row(
                         modifier = Modifier
                             .weight(1f)
@@ -3253,7 +3253,7 @@ private fun LiveVideoMenuOverlay(
                     scaleOut(tween(dur, easing = LinearOutSlowInEasing), targetScale = 0.96f) +
                     slideOutVertically(tween(dur, easing = LinearOutSlowInEasing)) { slideOffsetPx },
             ) {
-                CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+                CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
                     Column(
                         modifier = Modifier
                             .width(192.dp)
@@ -3409,7 +3409,7 @@ private fun LiveVoiceSettingsSheet(
                 slideOutVertically(tween(slideDur, easing = LinearOutSlowInEasing)) { it },
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
-            CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+            CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -3458,7 +3458,7 @@ private fun LiveVoiceSettingsSheet(
                     // 1. الصوت (Expandable Voice Selector Card — G5-030)
                     Column(Modifier.fillMaxWidth().padding(bottom = 20.dp)) {
                         val chevronRot by animateFloatAsState(
-                            targetValue = if (showVoicePicker) (if (Lang.en) 90f else -90f) else 0f,
+                            targetValue = if (showVoicePicker) (if (!Lang.rtl) 90f else -90f) else 0f,
                             animationSpec = if (still) snap() else NajeSpring,
                             label = "voiceChevron",
                         )
@@ -3499,7 +3499,7 @@ private fun LiveVoiceSettingsSheet(
                                     fontWeight = FontWeight.Medium,
                                 )
                                 Icon(
-                                    imageVector = if (Lang.en) LuChevronRight else LuChevronLeft,
+                                    imageVector = if (!Lang.rtl) LuChevronRight else LuChevronLeft,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp).rotate(chevronRot),
                                     tint = secondaryCol,
@@ -3694,7 +3694,7 @@ private fun LiveVoiceSettingsSheet(
                             }
                         }
 
-                        val isRtl = !Lang.en
+                        val isRtl = Lang.rtl
                         val currentOnSpeedChange by rememberUpdatedState(onSpeedChange)
                         val fillFraction = (((voiceSpeed - 0.5f) / 1.5f).coerceIn(0.08f, 0.92f))
                         var trackWidthPx by remember { mutableFloatStateOf(1f) }
@@ -4816,7 +4816,7 @@ fun DualSpeakersSetupModal(
                 }
             }
         }
-        CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+        CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -5774,7 +5774,7 @@ fun VoiceStudioSettingsScreen(
     val primaryFg = if (dark) Color.Black else Color.White
     val selectedVoiceAr = allVoices.firstOrNull { it.id.equals(selectedVoice, ignoreCase = true) }?.ar ?: selectedVoice
 
-    CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
         Box(
             modifier = Modifier
                 .fillMaxSize()

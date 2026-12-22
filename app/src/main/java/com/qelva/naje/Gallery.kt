@@ -169,17 +169,17 @@ object GallerySource {
                         val intent = android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).setType("*/*")
                         // best-effort: share first as text links when remote
                         intent.putExtra(android.content.Intent.EXTRA_TEXT, urls.joinToString("\n"))
-                        ctx.startActivity(android.content.Intent.createChooser(intent, if (Lang.en) "Share" else "شارك"))
+                        ctx.startActivity(android.content.Intent.createChooser(intent, Loc.pick("شارك", "Share")))
                     }
-                }) { Text(if (Lang.en) "Share" else "شارك") }
+                }) { Text(Loc.pick("شارك", "Share")) }
                 TextButton({
                     val urls = selected.toSet()
                     items = items?.filterNot { it.url in urls }
                     // local files only
                     urls.forEach { u -> if (u.startsWith("file:")) runCatching { java.io.File(u.removePrefix("file://")).delete() } }
                     selected.clear(); selecting = false
-                }) { Text(if (Lang.en) "Delete" else "احذف", color = MaterialTheme.colorScheme.error) }
-                TextButton({ selecting = false; selected.clear() }) { Text(if (Lang.en) "Done" else "تم") }
+                }) { Text(Loc.pick("احذف", "Delete"), color = MaterialTheme.colorScheme.error) }
+                TextButton({ selecting = false; selected.clear() }) { Text(Loc.pick("تم", "Done")) }
             }
         }
         if (tab == 2) { FilesScreen(preview); return@Column }
@@ -223,7 +223,7 @@ object GallerySource {
             }
         }
         val mb = Local.files(ctx).sumOf { java.io.File(it.first.removePrefix("file://")).takeIf { f -> f.exists() }?.length() ?: 0L } / (1024.0 * 1024.0)
-        Text(if (Lang.en) "%.0f MB on this phone".format(mb) else "%.0f ميغابايت على الجهاز".format(mb),
+        Text(Loc.pick("%.0f ميغابايت على الجهاز", "%.0f MB on this phone").format(mb),
             Modifier.fillMaxWidth().padding(16.dp, 8.dp), color = Muted, fontSize = 12.sp)
     }
     zoom?.let { u -> ZoomDialog(u, { zoom = null }) }

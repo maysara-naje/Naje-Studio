@@ -206,7 +206,7 @@ object Billing : PurchasesUpdatedListener {
             suspend fun launched(r: BillingResult) {
                 if (r.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) {
                     recover(); busy.value = null
-                    if (status.value == null) status.value = if (Lang.en) "This purchase is already on the account." else "هذا الشراء موجود على الحساب."
+                    if (status.value == null) status.value = Loc.pick("هذا الشراء موجود على الحساب.", "This purchase is already on the account.")
                     return
                 }
                 if (r.responseCode != BillingClient.BillingResponseCode.OK) { if (r.debugMessage.isNotBlank()) lastDebug = r.debugMessage; fail(reason(r.responseCode, pid)); return }
@@ -331,7 +331,7 @@ object Billing : PurchasesUpdatedListener {
                 val pts = j.optInt("points_added")
                 val restored = st == "already_credited" || recovering
                 status.value = if (restored)
-                    (if (Lang.en) "Purchase restored · $pts points" else "استُعيد الشراء · $pts نقطة")
+                    (Loc.pick("استُعيد الشراء · $pts نقطة", "Purchase restored · $pts points"))
                 else tr(R.string.bill_done, pts)
                 hapticView?.let { Haptic.confirm(it) }
                 // Receipt for settings (§159)
@@ -379,7 +379,7 @@ object Billing : PurchasesUpdatedListener {
                 "naje_dev_pro_monthly" -> BrandAccess.specialist = (BrandAccess.specialist + "dev_pro").distinct()
             }
             val pts = j.optInt("points_added")
-            status.value = if (pts > 0) tr(R.string.bill_done, pts) else if (Lang.en) "Subscription is active" else "اشتراكك فعّال"
+            status.value = if (pts > 0) tr(R.string.bill_done, pts) else Loc.pick("اشتراكك فعّال", "Subscription is active")
             hapticView?.let { Haptic.confirm(it) }
             runCatching { val app = hapticView?.context?.applicationContext; if (app != null && pts > 0) Prefs.setLastPurchase(app, pid, pts, System.currentTimeMillis()) }
             // Subscriptions are acknowledged (the server does it; this is the fallback), never consumed.

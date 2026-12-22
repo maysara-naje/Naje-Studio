@@ -72,7 +72,7 @@ private fun classLabel(ctx: android.content.Context, id: String) = WebData.t(ctx
         OutlinedTextField(owner, { owner = it }, Modifier.fillMaxWidth().padding(top = 10.dp), label = { Text(tr(R.string.pj_owner)) }, singleLine = true, shape = RoundedCornerShape(14.dp))
         Text(tr(R.string.pj_class), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp, bottom = 6.dp))
         @OptIn(ExperimentalLayoutApi::class) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { CLASSES.forEach { (id, ar) ->
-            FilterChip(cls == id, { cls = id }, { Text(if (id == "other") tr(R.string.pj_other) else if (Lang.en) id.replaceFirstChar { it.uppercase() } else ar) }) } }
+            FilterChip(cls == id, { cls = id }, { Text(if (id == "other") tr(R.string.pj_other) else if (!Lang.rtl) id.replaceFirstChar { it.uppercase() } else ar) }) } }
         if (cls == "other") OutlinedTextField(other, { other = it }, Modifier.fillMaxWidth().padding(top = 8.dp), singleLine = true, shape = RoundedCornerShape(14.dp))
         err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp)) }
         Button({ busy = true; scope.launch {

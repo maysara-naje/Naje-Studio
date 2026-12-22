@@ -684,7 +684,7 @@ fun AssistantRobot(
     val inspection = LocalInspectionMode.current
     val reduced = reducedMotion() || animatorDurationScale(context) == 0f
     val clampedSize = size.coerceIn(44.dp, 56.dp)
-    val description = if (Lang.en) "My assistant robot" else "روبوت مساعدك"
+    val description = Loc.pick("روبوت مساعدك", "My assistant robot")
     val stage = LocalAssistantRobotStage.current
     val role = if (stage != null) RobotSceneRole.DOCK else RobotSceneRole.SOLO
 
@@ -760,7 +760,7 @@ fun AssistantRobot(
             .size(clampedSize)
             .semantics {
                 contentDescription = description
-                onClick(if (Lang.en) "Play with the robot" else "العب مع الروبوت") {
+                onClick(Loc.pick("العب مع الروبوت", "Play with the robot")) {
                     handleTap("single")
                     true
                 }

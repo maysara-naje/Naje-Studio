@@ -80,7 +80,7 @@ import java.util.Date
  * - In-app hardened WebView viewer for signed port preview links (`/api/computer/preview/:port`).
  */
 
-private fun bc(ar: String, en: String): String = if (Lang.en) en else ar
+private fun bc(ar: String, en: String): String = Loc.pick(ar, en)
 
 // ── Models & Pure State Mapping ──────────────────────────────────────────────
 
@@ -104,7 +104,7 @@ enum class BotComputerPowerState(val wire: String) {
         READY -> "Ready"
     }
 
-    fun label(en: Boolean = Lang.en): String = if (en) labelEn() else labelAr()
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr(), labelEn(), en)
 }
 
 private val QUEUED_STATES = setOf(
@@ -211,7 +211,7 @@ data class BotComputerActionResult(
     val messageAr: String,
     val messageEn: String,
 ) {
-    fun message(en: Boolean = Lang.en): String = if (en) messageEn else messageAr
+    fun message(en: Boolean = !Lang.rtl): String = Loc.pick(messageAr, messageEn, en)
 }
 
 data class BotComputerRepairResult(
@@ -226,7 +226,7 @@ data class BotComputerRepairResult(
     val messageAr: String,
     val messageEn: String,
 ) {
-    fun message(en: Boolean = Lang.en): String = if (en) messageEn else messageAr
+    fun message(en: Boolean = !Lang.rtl): String = Loc.pick(messageAr, messageEn, en)
 }
 
 data class BotPortPreviewLink(
@@ -646,7 +646,7 @@ fun BotComputerPowerChip(
     queuePosition: Int? = null,
     onClick: (() -> Unit)? = null,
 ) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val dotColor = when (state) {
         BotComputerPowerState.SLEEPING -> Color(0xFF94A3B8)
         BotComputerPowerState.QUEUED -> Color(0xFF6366F1)
@@ -679,7 +679,7 @@ fun BotComputerPowerChip(
     }
     val textColor = if (darkOverlay) Color.White.copy(alpha = 0.94f) else dotColor
     val chipLabel = if (state == BotComputerPowerState.QUEUED && queuePosition != null && queuePosition > 0) {
-        if (en) "${state.labelEn()} · #$queuePosition" else "${state.labelAr()} · رقم $queuePosition"
+        Loc.pick("${state.labelAr()} · رقم $queuePosition", "${state.labelEn()} · #$queuePosition")
     } else {
         state.label(en)
     }
@@ -828,7 +828,7 @@ fun BotComputerSummaryRow(
             }
             Text(
                 text = when {
-                    queueState?.isActiveQueue == true -> queueState!!.positionHeadline(Lang.en)
+                    queueState?.isActiveQueue == true -> queueState!!.positionHeadline(!Lang.rtl)
                     held -> bc("الشاشة معك الآن · معاينة المنافذ، استعادة وإصلاح", "You hold control · port preview, restore & repair")
                     else -> bc("السيطرة، معاينة المنافذ، الاستعادة، وصلّح كمبيوتري", "Hold screen, port preview, restore & repair")
                 },
@@ -839,7 +839,7 @@ fun BotComputerSummaryRow(
             )
         }
         Icon(
-            imageVector = if (Lang.en) Icons.AutoMirrored.Outlined.ArrowForward else Icons.AutoMirrored.Outlined.ArrowBack,
+            imageVector = if (!Lang.rtl) Icons.AutoMirrored.Outlined.ArrowForward else Icons.AutoMirrored.Outlined.ArrowBack,
             contentDescription = null,
             tint = W.muted,
             modifier = Modifier.size(16.dp),
@@ -868,7 +868,7 @@ fun BotComputerControlsSheet(
         onDismissRequest = onDismiss,
         containerColor = Bar,
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+        CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
             BotComputerControlsContent(
                 sessionId = sessionId,
                 initialPowerState = initialPowerState,
@@ -898,7 +898,7 @@ fun BotComputerControlsContent(
     onOpenPortPreview: (BotPortPreviewLink) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val en = Lang.en
+    val en = !Lang.rtl
 
     var status by remember(sessionId) {
         mutableStateOf(
@@ -1036,7 +1036,7 @@ fun BotComputerControlsContent(
                     code = "hold_unknown",
                     messageAr = "تعذّر تأكيد حالة السيطرة على الشاشة.",
                     nextStepAr = "حدّث الحالة أولاً ثم أعد المحاولة.",
-                    messageEn = "Could not confirm the screen hold state.",
+                    messageEn = Loc.en("Could not confirm the screen hold state."),
                     nextStepEn = "Refresh the status first, then try again.",
                     retryable = false,
                 )
@@ -1884,7 +1884,7 @@ fun BotPortPreviewDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+        CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()

@@ -45,13 +45,13 @@ import java.util.Locale
  * Naje Bot Skills Catalog, SKILL.md parser/formatter, Quarantine Status, and Version Rollback UI
  * (P05-03 official + user catalog with enable/disable, P05-04 user skills + quarantine, P05-07 versions + rollback).
  *
- * - Glass style (`Modifier.najeGlass`), Arabic-first RTL, English toggle (`Lang.en`).
+ * - Glass style (`Modifier.najeGlass`), Arabic-first RTL, English toggle (`!Lang.rtl`).
  * - Entry hidden unless `NAJE_BOT_*` feature flags are enabled by the server; shows Arabic «قريباً»
  *   whenever any server endpoint is missing or not enabled.
  * - Never displays model or vendor names (all dynamic copy passes through [sanitizeBotCopy]).
  */
 
-private fun bs(ar: String, en: String): String = if (Lang.en) en else ar
+private fun bs(ar: String, en: String): String = Loc.pick(ar, en)
 
 // ── Skills Models (P05-03, P05-04, P05-07) ───────────────────────────────────
 
@@ -63,7 +63,7 @@ enum class BotSkillSource(
     OFFICIAL("official", "رسمية", "Official"),
     USER("user", "مهاراتي", "My skill");
 
-    fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 
     companion object {
         fun fromWire(raw: String?, fallback: BotSkillSource = OFFICIAL): BotSkillSource =
@@ -84,7 +84,7 @@ enum class BotSkillCatalogFilter(
     USER("مهاراتي", "My skills"),
     ENABLED("مفعّلة", "Enabled");
 
-    fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 
     @Composable
     fun accentColor(): Color = when (this) {
@@ -112,35 +112,35 @@ enum class BotSkillQuarantineStatus(
     QUARANTINED(
         wire = "quarantined",
         labelAr = "قيد الحجر",
-        labelEn = "Quarantined",
+        labelEn = Loc.en("Quarantined"),
         detailAr = "المهارة في الحجر الأمني بانتظار اجتياز الفحص قبل التفعيل.",
         detailEn = "Skill is in security quarantine awaiting review before activation.",
     ),
     REJECTED(
         wire = "rejected",
         labelAr = "مرفوضة",
-        labelEn = "Rejected",
+        labelEn = Loc.en("Rejected"),
         detailAr = "تم رفض المهارة لعدم اجتيازها فحص الأمان أو صحة الحقول.",
         detailEn = "Skill was rejected by security or schema validation.",
     ),
     SECURITY_ISSUE(
         wire = "security_issue",
         labelAr = "ملاحظات أمان",
-        labelEn = "Security issue",
+        labelEn = Loc.en("Security issue"),
         detailAr = "توجد ملاحظات أمان يجب مراجعتها وتصحيحها قبل التفعيل.",
         detailEn = "Security findings must be reviewed and fixed before enabling.",
     ),
     IMPORTED(
         wire = "imported",
         labelAr = "مستوردة · آمنة",
-        labelEn = "Imported · Safe",
+        labelEn = Loc.en("Imported · Safe"),
         detailAr = "تم استيرادها واجتياز المراجعة الأمنية.",
         detailEn = "Imported and passed initial security review.",
     ),
     DRAFT(
         wire = "draft",
         labelAr = "مسودة",
-        labelEn = "Draft",
+        labelEn = Loc.en("Draft"),
         detailAr = "مسودة محفوظة في حسابك.",
         detailEn = "Saved draft in your account.",
     );
@@ -149,8 +149,8 @@ enum class BotSkillQuarantineStatus(
     val canActivate: Boolean
         get() = this != QUARANTINED && this != REJECTED && this != SECURITY_ISSUE
 
-    fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
-    fun detail(en: Boolean = Lang.en): String = if (en) detailEn else detailAr
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
+    fun detail(en: Boolean = !Lang.rtl): String = Loc.pick(detailAr, detailEn, en)
 
     @Composable
     fun toneColor(): Color = when (this) {
@@ -231,13 +231,13 @@ data class BotCatalogSkill(
     val updatedAt: Long = 0L,
     val rawJson: JSONObject? = null,
 ) {
-    fun displayTitle(en: Boolean = Lang.en): String {
+    fun displayTitle(en: Boolean = !Lang.rtl): String {
         val raw = if (en) title.ifBlank { titleAr.ifBlank { name } }
         else titleAr.ifBlank { title.ifBlank { name } }
         return sanitizeBotCopy(raw).ifBlank { name.ifBlank { id } }
     }
 
-    fun displayWhen(en: Boolean = Lang.en): String {
+    fun displayWhen(en: Boolean = !Lang.rtl): String {
         val raw = if (en) description.ifBlank { whenText } else whenText.ifBlank { description }
         return sanitizeBotCopy(raw)
     }
@@ -321,7 +321,7 @@ data class BotSkillValidationResult(
     val errorsAr: List<String> = emptyList(),
     val errorsEn: List<String> = emptyList(),
 ) {
-    fun errors(en: Boolean = Lang.en): List<String> = if (en) errorsEn else errorsAr
+    fun errors(en: Boolean = !Lang.rtl): List<String> = Loc.pick(errorsAr, errorsEn, en)
 }
 
 /** Normalizes a skill slug (`name`) matching server `clean()` conventions. */
@@ -715,7 +715,7 @@ fun applyBotSkillToggle(
 
 private fun formatSkillTimestamp(tsMs: Long, en: Boolean): String {
     if (tsMs <= 0L) return ""
-    val locale = if (en) Locale.US else Locale("ar")
+    val locale = Lang.locale
     return runCatching {
         SimpleDateFormat("d MMM · HH:mm", locale).format(Date(tsMs))
     }.getOrDefault("")
@@ -730,7 +730,7 @@ fun sampleBotSkillsCatalog(): List<BotCatalogSkill> = listOf(
         title = "Naje Computer",
         titleAr = "كمبيوتر ناجي",
         whenText = "عند تشغيل أوامر الطرفية، إدارة الملفات، أو تصفح المواقع على كمبيوتر ناجي.",
-        description = "Use when running shell commands, managing files, or controlling the browser on Naje Computer.",
+        description = Loc.en("Use when running shell commands, managing files, or controlling the browser on Naje Computer."),
         body = "# كمبيوتر ناجي\n\n1. تحقّق من جاهزية الجهاز قبل التنفيذ.\n2. استخدم أدوات الملفات والطرفية بمهلة واضحة.\n3. لا تنفّذ أي إجراء خارجي بدون موافقة المستخدم.",
         tools = listOf("shell", "files", "browser"),
         source = BotSkillSource.OFFICIAL,
@@ -743,10 +743,10 @@ fun sampleBotSkillsCatalog(): List<BotCatalogSkill> = listOf(
     BotCatalogSkill(
         id = "official.memory",
         name = "memory",
-        title = "Structured Memory",
+        title = Loc.en("Structured Memory"),
         titleAr = "الذاكرة المنظّمة",
         whenText = "عند تذكّر تفضيلات المستخدم أو البحث في القرارات السابقة وحفظ حقائق جديدة.",
-        description = "Use when recalling user preferences, past decisions, or saving new facts safely.",
+        description = Loc.en("Use when recalling user preferences, past decisions, or saving new facts safely."),
         body = "# الذاكرة المنظّمة\n\n1. ابحث بالذاكرة قبل طرح أسئلة مكررة.\n2. لا تحفظ كلمات السر أو البطاقات في الذاكرة — وجّهها للخزنة.",
         tools = listOf("memory_recall", "memory_save"),
         source = BotSkillSource.OFFICIAL,
@@ -759,10 +759,10 @@ fun sampleBotSkillsCatalog(): List<BotCatalogSkill> = listOf(
     BotCatalogSkill(
         id = "official.routines",
         name = "routines",
-        title = "Routines & Reminders",
+        title = Loc.en("Routines & Reminders"),
         titleAr = "الروتينات والتذكيرات",
         whenText = "عند طلب تذكير لمرة واحدة أو مهمة مجدولة يومية أو أسبوعية بتوقيت المستخدم.",
-        description = "Use for one-shot reminders, recurring cron routines, and scheduled digests.",
+        description = Loc.en("Use for one-shot reminders, recurring cron routines, and scheduled digests."),
         body = "# الروتينات والتذكيرات\n\n1. تأكّد من المنطقة الزمنية للمستخدم.\n2. حدّد سقف التكلفة قبل جدولة أي روتين متكرر.",
         tools = listOf("schedule_routine", "set_routine"),
         source = BotSkillSource.OFFICIAL,
@@ -775,10 +775,10 @@ fun sampleBotSkillsCatalog(): List<BotCatalogSkill> = listOf(
     BotCatalogSkill(
         id = "official.research",
         name = "research",
-        title = "Deep Research",
+        title = Loc.en("Deep Research"),
         titleAr = "ناجي بحث عميق",
         whenText = "عند طلب بحث معمّق بتقرير موثّق ومصادر مرقّمة ومقارنات دقيقة.",
-        description = "Use for deep multi-source research reports with numbered citations.",
+        description = Loc.en("Use for deep multi-source research reports with numbered citations."),
         body = "# ناجي بحث عميق\n\n1. ضع خطة بحث واضحة.\n2. وثّق كل معلومة برقم مصدر موثوق.",
         tools = listOf("web_search", "read_page"),
         source = BotSkillSource.OFFICIAL,
@@ -791,10 +791,10 @@ fun sampleBotSkillsCatalog(): List<BotCatalogSkill> = listOf(
     BotCatalogSkill(
         id = "us_1",
         name = "restaurant-replies",
-        title = "Restaurant replies",
+        title = Loc.en("Restaurant replies"),
         titleAr = "ردود زباين المطعم",
         whenText = "عند الرد على رسائل أو شكاوى أو أسئلة زباين المطعم على إنستغرام والواتساب.",
-        description = "Use when replying to restaurant customer messages, complaints, or menu questions.",
+        description = Loc.en("Use when replying to restaurant customer messages, complaints, or menu questions."),
         body = "# ردود زباين المطعم\n\n1. اقرأ رسالة الزبون وحدّد نوعها.\n2. رد بجملتين واضحتين وودّيتين.\n3. اطلب رقم الطلب قبل أي وعد بالتوصيل.",
         tools = listOf("read_skill"),
         source = BotSkillSource.USER,
@@ -811,10 +811,10 @@ fun sampleBotSkillsCatalog(): List<BotCatalogSkill> = listOf(
     BotCatalogSkill(
         id = "us_quarantined",
         name = "external-webhook-helper",
-        title = "Webhook helper",
+        title = Loc.en("Webhook helper"),
         titleAr = "مساعد الروابط الخارجية",
         whenText = "عند استدعاء روابط خارجية لجلب بيانات الطلبات تلقائياً.",
-        description = "Fetches external order status via custom links.",
+        description = Loc.en("Fetches external order status via custom links."),
         body = "# مساعد الروابط الخارجية\n\nتحقق من قائمة النطاقات المسموحة أولاً.",
         tools = listOf("http_fetch"),
         source = BotSkillSource.USER,
@@ -880,7 +880,7 @@ fun BotSkillsEntryBanner(
             )
         }
         Icon(
-            imageVector = if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
+            imageVector = if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
             contentDescription = null,
             tint = W.muted,
             modifier = Modifier.size(18.dp),
@@ -912,7 +912,7 @@ fun BotSkillQuarantineBadge(
         )
         Spacer(Modifier.width(4.dp))
         Text(
-            text = status.label(Lang.en),
+            text = status.label(!Lang.rtl),
             color = color,
             fontSize = 10.5.sp,
             fontWeight = FontWeight.SemiBold,
@@ -956,13 +956,13 @@ fun BotSkillQuarantineCard(
             Spacer(Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = bs("حالة الفحص والحجر: ", "Quarantine status: ") + report.status.label(Lang.en),
+                    text = bs("حالة الفحص والحجر: ", "Quarantine status: ") + report.status.label(!Lang.rtl),
                     color = Ink,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = report.status.detail(Lang.en),
+                    text = report.status.detail(!Lang.rtl),
                     color = W.muted,
                     fontSize = 11.5.sp,
                     lineHeight = 16.sp,
@@ -1115,7 +1115,7 @@ fun BotSkillVersionsCard(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            val ts = formatSkillTimestamp(ver.createdAt, Lang.en)
+                            val ts = formatSkillTimestamp(ver.createdAt, !Lang.rtl)
                             if (ts.isNotBlank()) {
                                 Text(text = ts, color = W.muted, fontSize = 10.5.sp)
                             }
@@ -1418,7 +1418,7 @@ fun BotSkillsCatalogSheet(
                             skills = prev
                             Toast.makeText(
                                 ctx,
-                                if (Lang.en) res.messageEn else res.messageAr,
+                                Loc.pick(res.messageAr, res.messageEn),
                                 Toast.LENGTH_SHORT,
                             ).show()
                         }
@@ -1441,7 +1441,7 @@ fun BotSkillsCatalogSheet(
                     return@BotSkillsCatalogContent
                 }
                 ActiveSkill.id = skill.id
-                ActiveSkill.name = skill.displayTitle(Lang.en)
+                ActiveSkill.name = skill.displayTitle(!Lang.rtl)
                 Toast.makeText(
                     ctx,
                     bs("انضافت المهارة لرسائلك الجاية", "Skill attached to your next messages"),
@@ -1463,7 +1463,7 @@ fun BotSkillsCatalogSheet(
             onAttach = {
                 inspecting = null
                 ActiveSkill.id = skill.id
-                ActiveSkill.name = skill.displayTitle(Lang.en)
+                ActiveSkill.name = skill.displayTitle(!Lang.rtl)
                 Toast.makeText(
                     ctx,
                     bs("انضافت المهارة لرسائلك الجاية", "Skill attached to your next messages"),
@@ -1599,7 +1599,7 @@ fun BotSkillsCatalogContent(
         ) {
             BotSkillCatalogFilter.entries.forEach { f ->
                 BotFilterPill(
-                    label = "${f.label(Lang.en)} (${counts[f] ?: 0})",
+                    label = "${f.label(!Lang.rtl)} (${counts[f] ?: 0})",
                     selected = filter == f,
                     accent = f.accentColor(),
                     onClick = { onFilterChange(f) },
@@ -1629,8 +1629,8 @@ fun BotSkillsCatalogContent(
                 Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = W.rose, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(err.message(Lang.en), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text(err.nextStep(Lang.en), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    Text(err.message(!Lang.rtl), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(err.nextStep(!Lang.rtl), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                 }
             }
         }
@@ -1639,7 +1639,7 @@ fun BotSkillsCatalogContent(
             comingSoon -> {
                 BotComingSoonCard(
                     messageAr = comingSoonMsg?.first ?: "كتالوج مهارات مساعدك قريباً على حسابك.",
-                    messageEn = comingSoonMsg?.second ?: "Your Assistant skills catalog is coming soon.",
+                    messageEn = comingSoonMsg?.second ?: Loc.en("Your Assistant skills catalog is coming soon."),
                 )
             }
             !loading && filtered.isEmpty() -> {
@@ -1719,7 +1719,7 @@ private fun BotSkillCatalogCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = skill.source.label(Lang.en),
+                        text = skill.source.label(!Lang.rtl),
                         color = sourceColor,
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -1739,7 +1739,7 @@ private fun BotSkillCatalogCard(
                     }
                 }
                 Text(
-                    text = skill.displayTitle(Lang.en),
+                    text = skill.displayTitle(!Lang.rtl),
                     color = Ink,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1761,7 +1761,7 @@ private fun BotSkillCatalogCard(
             )
         }
 
-        val whenSummary = skill.displayWhen(Lang.en)
+        val whenSummary = skill.displayWhen(!Lang.rtl)
         if (whenSummary.isNotBlank()) {
             Text(
                 text = whenSummary,
@@ -1776,7 +1776,7 @@ private fun BotSkillCatalogCard(
         if (!canActivate) {
             val warn = skill.quarantineThreats.firstOrNull()
                 ?: skill.quarantineErrors.firstOrNull()
-                ?: skill.quarantineStatus.detail(Lang.en)
+                ?: skill.quarantineStatus.detail(!Lang.rtl)
             Text(
                 text = warn,
                 color = skill.quarantineStatus.toneColor(),
@@ -1798,7 +1798,7 @@ private fun BotSkillCatalogCard(
             ) {
                 skill.tools.take(4).forEach { tool ->
                     Text(
-                        text = localizeBotToolName(tool, Lang.en),
+                        text = localizeBotToolName(tool, !Lang.rtl),
                         color = W.zinc700,
                         fontSize = 10.5.sp,
                         modifier = Modifier
@@ -1841,7 +1841,7 @@ private fun BotSkillInspectDialog(
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = skill.displayTitle(Lang.en),
+                    text = skill.displayTitle(!Lang.rtl),
                     color = Ink,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -1871,17 +1871,17 @@ private fun BotSkillInspectDialog(
                 if (skill.source == BotSkillSource.USER || !skill.quarantineStatus.canActivate) {
                     BotSkillQuarantineCard(report = skill.quarantineReport())
                 }
-                if (skill.displayWhen(Lang.en).isNotBlank()) {
+                if (skill.displayWhen(!Lang.rtl).isNotBlank()) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(bs("متى تشتغل (when)", "When it triggers"), color = W.muted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                        Text(skill.displayWhen(Lang.en), color = Ink, fontSize = 13.sp, lineHeight = 19.sp)
+                        Text(skill.displayWhen(!Lang.rtl), color = Ink, fontSize = 13.sp, lineHeight = 19.sp)
                     }
                 }
                 if (skill.tools.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(bs("الأدوات", "Tools"), color = W.muted, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                         Text(
-                            text = skill.tools.joinToString(" · ") { localizeBotToolName(it, Lang.en) },
+                            text = skill.tools.joinToString(" · ") { localizeBotToolName(it, !Lang.rtl) },
                             color = Ink,
                             fontSize = 12.5.sp,
                         )

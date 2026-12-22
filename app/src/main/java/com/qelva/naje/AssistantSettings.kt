@@ -96,7 +96,7 @@ import java.util.Locale
  *   saving is not live yet instead of pretending it saved.
  */
 
-private fun a(ar: String, en: String): String = if (Lang.en) en else ar
+private fun a(ar: String, en: String): String = Loc.pick(ar, en)
 
 /** Gold is reserved for selected states only (flat theme rule). */
 internal val AssistantSettingsGold = Color(0xFFC9A227)
@@ -225,9 +225,8 @@ data class AssistantComputerSpec(
         storageGiB = snapToOption(storageGiB, STORAGE_OPTIONS_GIB),
     )
 
-    fun summary(en: Boolean = Lang.en): String =
-        if (en) "$vCpu vCPU · $ramGiB GiB RAM · $storageGiB GiB storage"
-        else "$vCpu vCPU · ذاكرة $ramGiB GiB · تخزين $storageGiB GiB"
+    fun summary(en: Boolean = !Lang.rtl): String =
+        Loc.pick("$vCpu vCPU · ذاكرة $ramGiB GiB · تخزين $storageGiB GiB", "$vCpu vCPU · $ramGiB GiB RAM · $storageGiB GiB storage", en)
 
     companion object {
         val VCPU_OPTIONS = listOf(2, 4, 8)
@@ -260,15 +259,15 @@ fun computerSpecLocked(rank: Int, isAdmin: Boolean): Boolean = !isPaidPlanForCom
  * computer specs, so a null/invalid rate is shown as server-computed rather
  * than inventing a number.
  */
-fun formatComputerRate(pointsPerMinute: Double?, en: Boolean = Lang.en): String {
+fun formatComputerRate(pointsPerMinute: Double?, en: Boolean = !Lang.rtl): String {
     val rate = pointsPerMinute?.takeIf { it.isFinite() && it > 0.0 }
-        ?: return if (en) "Rate calculated by the server" else "السعر يُحسب من الخادم"
+        ?: return Loc.pick("السعر يُحسب من الخادم", "Rate calculated by the server", en)
     val shown = if (rate == rate.toLong().toDouble()) {
         rate.toLong().toString()
     } else {
         String.format(Locale.US, "%.2f", rate).trimEnd('0').trimEnd('.')
     }
-    return if (en) "$shown points/min" else "$shown نقطة/دقيقة"
+    return Loc.pick("$shown نقطة/دقيقة", "$shown points/min", en)
 }
 
 private fun JSONObject.specInt(vararg keys: String): Int? {
@@ -376,15 +375,15 @@ fun telegramEntryDecision(surface: TelegramEntrySurface): TelegramEntryDecision 
 }
 
 /** Telegram status line for the channels row, from the channels list. */
-fun telegramStatusLabel(channels: List<BotChannelAccount>?, en: Boolean = Lang.en): String {
-    if (channels == null) return if (en) "Telegram" else "تيليجرام"
+fun telegramStatusLabel(channels: List<BotChannelAccount>?, en: Boolean = !Lang.rtl): String {
+    if (channels == null) return Loc.pick("تيليجرام", "Telegram", en)
     val telegram = channels.firstOrNull { it.channel == BotChannelKind.TELEGRAM }
     return when {
         telegram == null || telegram.status == BotChannelStatus.DISCONNECTED ->
-            if (en) "Telegram · not linked" else "تيليجرام · غير مرتبط"
+            Loc.pick("تيليجرام · غير مرتبط", "Telegram · not linked", en)
         telegram.identityVerified ->
-            if (en) "Telegram · linked" else "تيليجرام · مرتبط"
-        else -> if (en) "Telegram · awaiting verification" else "تيليجرام · بانتظار التأكيد"
+            Loc.pick("تيليجرام · مرتبط", "Telegram · linked", en)
+        else -> Loc.pick("تيليجرام · بانتظار التأكيد", "Telegram · awaiting verification", en)
     }
 }
 
@@ -429,7 +428,7 @@ private fun SettingsRow(
             }
         }
         if (onClick != null) {
-            Text(if (Lang.en) "›" else "‹", color = W.muted, fontSize = 18.sp)
+            Text(Loc.pick("‹", "›"), color = W.muted, fontSize = 18.sp)
         }
     }
     HorizontalDivider(thickness = 1.dp, color = W.line)
@@ -776,7 +775,7 @@ fun AssistantSettingsScreen(
                 }
                 is BotApiResult.Error -> {
                     proactive = before
-                    err = res.error.message(Lang.en)
+                    err = res.error.message(!Lang.rtl)
                 }
             }
             proactiveBusy = false
@@ -941,7 +940,7 @@ fun AssistantSettingsScreen(
             SettingsRow(
                 icon = Icons.Outlined.Home,
                 title = a("ضبط الواجهة الرئيسية للتطبيق", "Default start screen"),
-                subtitle = startScreen.summary(Lang.en),
+                subtitle = startScreen.summary(!Lang.rtl),
                 tag = "assistant_settings_start_screen",
             ) { destination = AssistantSettingsDestination.START_SCREEN }
 
@@ -1298,7 +1297,7 @@ internal fun AssistantStartScreenDestination(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(choice.title(Lang.en), color = W.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                Text(choice.title(!Lang.rtl), color = W.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                                 Text(
                                     when (choice) {
                                         StartScreenChoice.ASSISTANT -> a("يفتح التطبيق على دردشة مساعدك مباشرة.", "The app opens straight into your assistant chat.")

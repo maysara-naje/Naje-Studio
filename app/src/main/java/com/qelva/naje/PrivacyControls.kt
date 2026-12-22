@@ -71,10 +71,10 @@ object PrivacyControls {
     }
 
     fun freedLabel(bytes: Long, en: Boolean): String {
-        if (bytes <= 0L) return if (en) "Nothing cached locally" else "ما في كاش محلي"
+        if (bytes <= 0L) return Loc.pick("ما في كاش محلي", "Nothing cached locally", en)
         val mb = bytes / (1024.0 * 1024.0)
         val shown = if (mb < 0.1) String.format(Locale.US, "%.2f", mb) else String.format(Locale.US, "%.1f", mb)
-        return if (en) "Freed $shown MB" else "تحرّر $shown م.ب"
+        return Loc.pick("تحرّر $shown م.ب", "Freed $shown MB", en)
     }
 
     @Composable
@@ -83,28 +83,28 @@ object PrivacyControls {
         val scope = rememberCoroutineScope()
         var busy by androidx.compose.runtime.remember { mutableStateOf(false) }
         var freed by androidx.compose.runtime.remember { mutableStateOf<String?>(null) }
-        SetLabel(if (Lang.en) "Data" else "البيانات")
+        SetLabel(Loc.pick("البيانات", "Data"))
         SetCard {
             AppearanceToggle(
-                if (Lang.en) "Naje memory" else "ذاكرة ناجي",
-                if (Lang.en) "Remember details across chats on this device" else "يتذكر ناجي التفاصيل بين المحادثات على هذا الجهاز",
+                Loc.pick("ذاكرة ناجي", "Naje memory"),
+                Loc.pick("يتذكر ناجي التفاصيل بين المحادثات على هذا الجهاز", "Remember details across chats on this device"),
                 Icons.Outlined.Psychology,
                 memoryOn,
                 "naje_memory_toggle",
             ) { setMemory(ctx, it) }
             SetDivider()
             SetRow(
-                if (Lang.en) "Clear local cache" else "مسح الكاش المحلي",
+                Loc.pick("مسح الكاش المحلي", "Clear local cache"),
                 Icons.Outlined.DeleteSweep,
-                freed ?: if (Lang.en) "Images and shared files on this device" else "الصور والملفات المشتركة على هذا الجهاز",
+                freed ?: Loc.pick("الصور والملفات المشتركة على هذا الجهاز", "Images and shared files on this device"),
             ) {
                 if (busy) return@SetRow
                 busy = true
                 scope.launch {
                     val bytes = runCatching { withContext(Dispatchers.IO) { clearLocal(ctx) } }.getOrNull()
                     freed = if (bytes == null) {
-                        if (Lang.en) "Couldn't clear the cache" else "تعذّر مسح الكاش"
-                    } else freedLabel(bytes, Lang.en)
+                        Loc.pick("تعذّر مسح الكاش", "Couldn't clear the cache")
+                    } else freedLabel(bytes, !Lang.rtl)
                     busy = false
                 }
             }
@@ -112,7 +112,7 @@ object PrivacyControls {
             SetRow(
                 tr(R.string.pf_danger),
                 Icons.Outlined.DeleteForever,
-                if (Lang.en) "The same two-step confirmation" else "نفس التأكيد على خطوتين",
+                Loc.pick("نفس التأكيد على خطوتين", "The same two-step confirmation"),
                 onClick = onDeleteAccount,
             )
         }

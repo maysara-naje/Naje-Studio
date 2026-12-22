@@ -668,7 +668,7 @@ fun ForYouStudioSection(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.FavoriteBorder, null, Modifier.size(16.dp), tint = ink)
             Text(
-                if (Lang.en) "Pick a design type" else "اختر نوع التصميم",
+                Loc.pick("اختر نوع التصميم", "Pick a design type"),
                 Modifier.padding(start = 6.dp).weight(1f),
                 color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold,
             )
@@ -689,7 +689,7 @@ fun ForYouStudioSection(
         // Category chips
         Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             cats.forEach { c ->
-                ForYouChip(if (Lang.en) c.labelEn else c.labelAr, c.id == category, dark) {
+                ForYouChip(Loc.pick(c.labelAr, c.labelEn), c.id == category, dark) {
                     onCategory(c.id)
                     onTemplate(null)
                 }
@@ -699,7 +699,7 @@ fun ForYouStudioSection(
         // Template chips for the selected category
         Row(Modifier.padding(top = 8.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             templates.forEach { t ->
-                ForYouChip(if (Lang.en) t.nameEn else t.nameAr, t.id == templateId, dark) {
+                ForYouChip(Loc.pick(t.nameAr, t.nameEn), t.id == templateId, dark) {
                     onTemplate(if (t.id == templateId) null else t.id)
                 }
             }
@@ -708,14 +708,14 @@ fun ForYouStudioSection(
         // Fields form for the active template
         if (activeTemplate != null) {
             Text(
-                if (Lang.en) activeTemplate.descEn else activeTemplate.descAr,
+                Loc.pick(activeTemplate.descAr, activeTemplate.descEn),
                 Modifier.padding(top = 10.dp),
                 color = muted, fontSize = 11.sp,
             )
             activeTemplate.fields.forEach { f ->
                 Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
                     Text(
-                        if (Lang.en) f.labelEn else f.labelAr,
+                        Loc.pick(f.labelAr, f.labelEn),
                         color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                     )
                     when (f.type) {
@@ -726,7 +726,7 @@ fun ForYouStudioSection(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 f.options.forEach { o ->
-                                    ForYouChip(if (Lang.en) o.labelEn else o.labelAr, values[f.id] == o.value, dark) {
+                                    ForYouChip(Loc.pick(o.labelAr, o.labelEn), values[f.id] == o.value, dark) {
                                         values[f.id] = o.value
                                     }
                                 }
@@ -737,7 +737,7 @@ fun ForYouStudioSection(
                                 values[f.id].orEmpty(),
                                 { values[f.id] = it },
                                 Modifier.fillMaxWidth().padding(top = 6.dp),
-                                placeholder = { Text(if (Lang.en) f.placeholderEn else f.placeholderAr, fontSize = 12.sp) },
+                                placeholder = { Text(Loc.pick(f.placeholderAr, f.placeholderEn), fontSize = 12.sp) },
                                 minLines = 3,
                                 shape = RoundedCornerShape(10.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -753,9 +753,9 @@ fun ForYouStudioSection(
                                 values[f.id].orEmpty(),
                                 { values[f.id] = it },
                                 Modifier.fillMaxWidth().padding(top = 6.dp),
-                                placeholder = { Text(if (Lang.en) f.placeholderEn else f.placeholderAr, fontSize = 12.sp) },
+                                placeholder = { Text(Loc.pick(f.placeholderAr, f.placeholderEn), fontSize = 12.sp) },
                                 supportingText = {
-                                    val ex = if (Lang.en) f.exampleEn else f.exampleAr
+                                    val ex = Loc.pick(f.exampleAr, f.exampleEn)
                                     if (ex.isNotBlank()) Text(ex, fontSize = 10.sp, color = muted)
                                 },
                                 singleLine = true,

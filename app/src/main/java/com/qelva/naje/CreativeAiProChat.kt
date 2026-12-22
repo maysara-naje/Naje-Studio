@@ -96,7 +96,7 @@ val CREATIVE_PRO_MODES: List<CreativeProModeSpec> = listOf(
         nameAr = "المساعد الافتراضي",
         nameEn = "Virtual Assistant",
         descAr = "سريع وذكي جداً، بيجاوبك على أي تفصيلة جوّا وبرّا الاستوديو.",
-        descEn = "Fast & smart virtual assistant for quick, comprehensive answers.",
+        descEn = Loc.en("Fast & smart virtual assistant for quick, comprehensive answers."),
         icon = Icons.Outlined.AutoAwesome,
         accentColor = Color(0xFFFBBF24),      // amber-400
         accentColorLight = Color(0xFFD97706), // amber-600
@@ -110,7 +110,7 @@ val CREATIVE_PRO_MODES: List<CreativeProModeSpec> = listOf(
         nameAr = "نمط التفكير العميق",
         nameEn = "Deep Thinking",
         descAr = "تفكير عميق ومنطقي لحل أعقد المسائل الرياضية والبرمجية.",
-        descEn = "Supercharged model reasoning for mathematics, code, and complex analytics.",
+        descEn = Loc.en("Supercharged model reasoning for mathematics, code, and complex analytics."),
         icon = Icons.Outlined.Psychology,
         accentColor = Color(0xFFE4E4E7),      // zinc-200
         accentColorLight = Color(0xFF3F3F46), // zinc-700
@@ -124,7 +124,7 @@ val CREATIVE_PRO_MODES: List<CreativeProModeSpec> = listOf(
         nameAr = "البحث المباشر بالويب",
         nameEn = "Web Search",
         descAr = "بيتصفّح الإنترنت مباشرة ليعطيك وقائع حية وآخر المستجدات.",
-        descEn = "Integrates live internet browsing to answer queries with real-time facts.",
+        descEn = Loc.en("Integrates live internet browsing to answer queries with real-time facts."),
         icon = Icons.Outlined.Public,
         accentColor = Color(0xFF34D399),      // emerald-400
         accentColorLight = Color(0xFF059669), // emerald-600
@@ -138,7 +138,7 @@ val CREATIVE_PRO_MODES: List<CreativeProModeSpec> = listOf(
         nameAr = "مصمم الصور الفنية",
         nameEn = "Image Designer",
         descAr = "بيصيغ وبينشئ صور فنية فائقة الخيال بتفاصيل سينمائية.",
-        descEn = "Expands simple text into cinematic, high-detail prompts and generates premium images.",
+        descEn = Loc.en("Expands simple text into cinematic, high-detail prompts and generates premium images."),
         icon = Icons.Outlined.Image,
         accentColor = Color(0xFFF472B6),      // pink-400
         accentColorLight = Color(0xFFDB2777), // pink-600
@@ -152,7 +152,7 @@ val CREATIVE_PRO_MODES: List<CreativeProModeSpec> = listOf(
         nameAr = "صانع ومخرج الفيديو AI",
         nameEn = "AI Video Creator",
         descAr = "بيحوّل أفكارك لمشاهد سينمائية غنية وبينتج فيديو بجودة عالية.",
-        descEn = "Converts simple requests into detailed cinematic scenes and produces up to 10-second HD clips.",
+        descEn = Loc.en("Converts simple requests into detailed cinematic scenes and produces up to 10-second HD clips."),
         icon = Icons.Outlined.Videocam,
         accentColor = Color(0xFFFB7185),      // rose-400
         accentColorLight = Color(0xFFE11D48), // rose-600
@@ -166,7 +166,7 @@ val CREATIVE_PRO_MODES: List<CreativeProModeSpec> = listOf(
         nameAr = "ذاكر وتعلم وتلخيص",
         nameEn = "Study & Learn",
         descAr = "بيبسّط المفاهيم الصعبة، بيساعدك عالحفظ، وبيلخّص المقالات.",
-        descEn = "Simplifies complex definitions, structures study plans, and breaks down knowledge easily.",
+        descEn = Loc.en("Simplifies complex definitions, structures study plans, and breaks down knowledge easily."),
         icon = Icons.Outlined.MenuBook,
         accentColor = Color(0xFF38BDF8),      // sky-400
         accentColorLight = Color(0xFF0284C7), // sky-600
@@ -370,7 +370,7 @@ private object CreativeProStore {
         }
         ProChatSession(
             id = id,
-            title = o.optString("title", if (Lang.en) "New Intelligent Chat" else "محادثة ذكية جديدة"),
+            title = o.optString("title", Loc.pick("محادثة ذكية جديدة", "New Intelligent Chat")),
             messages = msgs,
             proMode = o.optString("proMode", "standard").ifBlank { "standard" },
             createdAt = o.optLong("createdAt", System.currentTimeMillis()),
@@ -488,7 +488,7 @@ fun CreativeProModePills(
                 ) {
                     Icon(m.icon, contentDescription = null, modifier = Modifier.size(15.dp), tint = iconTint)
                     Text(
-                        text = if (Lang.en) m.nameEn else m.nameAr,
+                        text = Loc.pick(m.nameAr, m.nameEn),
                         color = labelCol,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
@@ -582,7 +582,7 @@ internal fun CreativeGalleryModal(
                                 tint = Color(0xFFFBBF24), // amber-400
                             )
                             Text(
-                                text = WebData.t(ctx, "creative.m218", if (Lang.en) "My Personal Media Library" else "مكتبتي الفنية الشخصية للوسائط"),
+                                text = WebData.t(ctx, "creative.m218", Loc.pick("مكتبتي الفنية الشخصية للوسائط", "My Personal Media Library")),
                                 color = Color.White,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Black,
@@ -594,7 +594,7 @@ internal fun CreativeGalleryModal(
                                 color = Color(0x1AF59E0B), // amber-500/10
                             ) {
                                 Text(
-                                    text = "${items.size} ${WebData.t(ctx, "creative.m217", if (Lang.en) "items" else "عنصر")}",
+                                    text = "${items.size} ${WebData.t(ctx, "creative.m217", Loc.pick("عنصر", "items"))}",
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                     color = Color(0xFFFBBF24),
                                     fontSize = 10.sp,
@@ -660,7 +660,7 @@ internal fun CreativeGalleryModal(
                             }
                             Spacer(Modifier.height(12.dp))
                             Text(
-                                text = WebData.t(ctx, "creative.m216", if (Lang.en) "No media generated yet." else "ما في وسائط مولّدة لسا."),
+                                text = WebData.t(ctx, "creative.m216", Loc.pick("ما في وسائط مولّدة لسا.", "No media generated yet.")),
                                 color = Color(0xFF94A3B8),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
@@ -668,7 +668,7 @@ internal fun CreativeGalleryModal(
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = WebData.t(ctx, "creative.m215", if (Lang.en) "Use Image Designer or AI Video Creator to save creations here!" else "استخدم مصمّم الصور أو صانع الفيديو لتنحفظ إبداعاتك هون تلقائياً!"),
+                                text = WebData.t(ctx, "creative.m215", Loc.pick("استخدم مصمّم الصور أو صانع الفيديو لتنحفظ إبداعاتك هون تلقائياً!", "Use Image Designer or AI Video Creator to save creations here!")),
                                 color = Color(0xFF64748B),
                                 fontSize = 12.sp,
                                 textAlign = TextAlign.Center,
@@ -703,7 +703,7 @@ internal fun CreativeGalleryModal(
                     // Footer
                     HorizontalDivider(color = Color.White.copy(alpha = 0.06f))
                     Text(
-                        text = if (Lang.en) "All creations are saved locally on your device for privacy." else "كل إبداعاتك محفوظة محلياً على جهازك لخصوصية تامة.",
+                        text = Loc.pick("كل إبداعاتك محفوظة محلياً على جهازك لخصوصية تامة.", "All creations are saved locally on your device for privacy."),
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Color.Black.copy(alpha = 0.40f))
@@ -723,7 +723,7 @@ internal fun CreativeGalleryModal(
             containerColor = Color(0xFF18181B),
             title = {
                 Text(
-                    WebData.t(ctx, "creative.m213", if (Lang.en) "Delete this item?" else "بدك تحذف هاد التصميم من مكتبتك؟"),
+                    WebData.t(ctx, "creative.m213", Loc.pick("بدك تحذف هاد التصميم من مكتبتك؟", "Delete this item?")),
                     color = Color.White,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
@@ -731,12 +731,12 @@ internal fun CreativeGalleryModal(
             },
             confirmButton = {
                 TextButton(onClick = { onDelete(delId); pendingDeleteId = null }) {
-                    Text(WebData.t(ctx, "common.delete", if (Lang.en) "Delete" else "حذف"), color = Color(0xFFF87171))
+                    Text(WebData.t(ctx, "common.delete", Loc.pick("حذف", "Delete")), color = Color(0xFFF87171))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDeleteId = null }) {
-                    Text(WebData.t(ctx, "common.cancel", if (Lang.en) "Cancel" else "إلغاء"), color = Color(0xFFA1A1AA))
+                    Text(WebData.t(ctx, "common.cancel", Loc.pick("إلغاء", "Cancel")), color = Color(0xFFA1A1AA))
                 }
             },
         )
@@ -755,9 +755,9 @@ private fun PersonalGalleryCard(
     var playing by remember { mutableStateOf(false) }
     var zoom by remember { mutableStateOf(false) }
     val isVideo = item.type == "video" || item.url.lowercase(Locale.US).substringBefore("?").endsWith(".mp4")
-    val dateLabel = remember(item.createdAt, Lang.en) {
+    val dateLabel = remember(item.createdAt, !Lang.rtl) {
         runCatching {
-            SimpleDateFormat("d MMM yyyy", if (Lang.en) Locale.US else Locale("ar")).format(Date(item.createdAt))
+            SimpleDateFormat("d MMM yyyy", Lang.locale).format(Date(item.createdAt))
         }.getOrDefault("")
     }
 
@@ -824,7 +824,7 @@ private fun PersonalGalleryCard(
                 ) {
                     Icon(
                         Icons.Outlined.Download,
-                        contentDescription = WebData.t(ctx, "creative.m214", if (Lang.en) "Download" else "تنزيل"),
+                        contentDescription = WebData.t(ctx, "creative.m214", Loc.pick("تنزيل", "Download")),
                         modifier = Modifier
                             .padding(7.dp)
                             .size(16.dp),
@@ -835,7 +835,7 @@ private fun PersonalGalleryCard(
 
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = item.prompt.ifBlank { WebData.t(ctx, "creative.noDescription", if (Lang.en) "No description" else "بدون وصف") },
+                    text = item.prompt.ifBlank { WebData.t(ctx, "creative.noDescription", Loc.pick("بدون وصف", "No description")) },
                     color = Color(0xFFCBD5E1),
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
@@ -852,7 +852,7 @@ private fun PersonalGalleryCard(
                     IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
                         Icon(
                             Icons.Outlined.Delete,
-                            contentDescription = WebData.t(ctx, "common.delete", if (Lang.en) "Delete" else "حذف"),
+                            contentDescription = WebData.t(ctx, "common.delete", Loc.pick("حذف", "Delete")),
                             modifier = Modifier.size(15.dp),
                             tint = Color(0xFFF87171),
                         )
@@ -890,9 +890,9 @@ fun CreativeAiProChat(
     fun newSession(index: Int = 1): ProChatSession = ProChatSession(
         id = "session-${System.currentTimeMillis()}-${(1000..9999).random()}",
         title = if (index <= 1) {
-            WebData.t(ctx, "creative.m290", if (Lang.en) "New Intelligent Chat" else "محادثة ذكية جديدة")
+            WebData.t(ctx, "creative.m290", Loc.pick("محادثة ذكية جديدة", "New Intelligent Chat"))
         } else {
-            WebData.t(ctx, "creative.m303", if (Lang.en) "Intelligent Chat $index" else "محادثة ذكية $index").replace("{{p0}}", "$index")
+            WebData.t(ctx, "creative.m303", Loc.pick("محادثة ذكية $index", "Intelligent Chat $index")).replace("{{p0}}", "$index")
         },
         messages = listOf(
             ProChatMessage(
@@ -901,7 +901,7 @@ fun CreativeAiProChat(
                 text = WebData.t(
                     ctx,
                     "creative.m302",
-                    if (Lang.en) "Welcome to **Creative AI Pro**. How can I help you create today?" else "أهلاً فيك بجلسة **Creative AI Pro** الجديدة! كيف بقدر ساعدك بالإبداع اليوم؟",
+                    Loc.pick("أهلاً فيك بجلسة **Creative AI Pro** الجديدة! كيف بقدر ساعدك بالإبداع اليوم؟", "Welcome to **Creative AI Pro**. How can I help you create today?"),
                 ),
             )
         ),
@@ -913,27 +913,27 @@ fun CreativeAiProChat(
             if (preview) listOf(
                 ProChatSession(
                     id = "pv-1",
-                    title = if (Lang.en) "Luxury Coffee Campaign" else "حملة قهوة مختصة",
+                    title = Loc.pick("حملة قهوة مختصة", "Luxury Coffee Campaign"),
                     proMode = "image",
                     messages = listOf(
-                        ProChatMessage("u1", "user", if (Lang.en) "Give me 5 campaign concepts for a specialty coffee brand." else "اقترح لي 5 مفاهيم إعلانية مبتكرة لعلامة قهوة مختصة فاخرة."),
+                        ProChatMessage("u1", "user", Loc.pick("اقترح لي 5 مفاهيم إعلانية مبتكرة لعلامة قهوة مختصة فاخرة.", "Give me 5 campaign concepts for a specialty coffee brand.")),
                         ProChatMessage(
                             id = "m1",
                             role = "model",
-                            text = if (Lang.en) "Here are 5 distinct creative directions tailored for your brand:" else "هي 5 توجهات إبداعية مخصصة لعلامتك التجارية:",
-                            thought = if (Lang.en) "Evaluating tactile minimalism, warm roast palette, and sculptural typography..." else "عم حلّل الهوية البصرية، الألوان الدافئة لحبات البن، وتوازن الخطوط العربية الفاخرة...",
+                            text = Loc.pick("هي 5 توجهات إبداعية مخصصة لعلامتك التجارية:", "Here are 5 distinct creative directions tailored for your brand:"),
+                            thought = Loc.pick("عم حلّل الهوية البصرية، الألوان الدافئة لحبات البن، وتوازن الخطوط العربية الفاخرة...", "Evaluating tactile minimalism, warm roast palette, and sculptural typography..."),
                             conceptOptions = listOf(
                                 JSONObject()
-                                    .put("philosophyName", if (Lang.en) "Liquid Gold Ritual" else "طقس الذهب السائل")
+                                    .put("philosophyName", Loc.pick("طقس الذهب السائل", "Liquid Gold Ritual"))
                                     .put("artMovementUsed", "Neo-Minimalism")
                                     .put("synthesisPrincipleUsed", "Chiaroscuro Lighting")
-                                    .put("whyItWorks", if (Lang.en) "High contrast amber pour highlights craft quality instantly." else "التباين العالي مع الإضاءة الكهرمانية بيبرز فخامة الحرفية فوراً.")
+                                    .put("whyItWorks", Loc.pick("التباين العالي مع الإضاءة الكهرمانية بيبرز فخامة الحرفية فوراً.", "High contrast amber pour highlights craft quality instantly."))
                                     .put("imagePromptDraft", "Specialty coffee pour chiaroscuro luxury minimal campaign"),
                                 JSONObject()
-                                    .put("philosophyName", if (Lang.en) "Architectural Roast" else "التحميص المعماري")
+                                    .put("philosophyName", Loc.pick("التحميص المعماري", "Architectural Roast"))
                                     .put("artMovementUsed", "Bauhaus")
                                     .put("synthesisPrincipleUsed", "Geometric Grid")
-                                    .put("whyItWorks", if (Lang.en) "Clean geometry signals precision and modern taste." else "الهندسة النظيفة بتعكس الدقة والذوق العصري.")
+                                    .put("whyItWorks", Loc.pick("الهندسة النظيفة بتعكس الدقة والذوق العصري.", "Clean geometry signals precision and modern taste."))
                                     .put("imagePromptDraft", "Bauhaus geometric specialty coffee poster"),
                             ),
                         ),
@@ -966,7 +966,7 @@ fun CreativeAiProChat(
     var clearingAll by remember { mutableStateOf(false) }
 
     // Live rotating placeholder every 4500ms (CREATIVE_AI_PHRASES)
-    val phrases = if (Lang.en) CREATIVE_AI_PHRASES_EN else CREATIVE_AI_PHRASES_AR
+    val phrases = if (Lang.rtl) CREATIVE_AI_PHRASES_AR else CREATIVE_AI_PHRASES_EN.map { Loc.en(it) }
     var phraseIndex by remember { mutableIntStateOf(0) }
     LaunchedEffect(preview) {
         if (preview) return@LaunchedEffect
@@ -1067,8 +1067,8 @@ fun CreativeAiProChat(
         updateSession(activeSession.id) { it.copy(proMode = modeId) }
         val spec = CREATIVE_PRO_MODES.firstOrNull { it.id == modeId }
         if (spec != null) {
-            val label = if (Lang.en) spec.nameEn else spec.nameAr
-            modeNotification = WebData.t(ctx, "creative.m304", if (Lang.en) "Activated: $label" else "تم تفعيل: $label بنجاح")
+            val label = Loc.pick(spec.nameAr, spec.nameEn)
+            modeNotification = WebData.t(ctx, "creative.m304", Loc.pick("تم تفعيل: $label بنجاح", "Activated: $label"))
                 .replace("{{p0}}", label)
             scope.launch {
                 delay(2800L)
@@ -1233,7 +1233,7 @@ fun CreativeAiProChat(
                                     isGeneratingVideo = true,
                                     videoStatus = "processing",
                                     videoProgress = 0,
-                                    text = WebData.t(ctx, "creative.m299", if (Lang.en) "Video is processing..." else "الفيديو قيد المعالجة (ممكن ياخد كم دقيقة)..."),
+                                    text = WebData.t(ctx, "creative.m299", Loc.pick("الفيديو قيد المعالجة (ممكن ياخد كم دقيقة)...", "Video is processing...")),
                                 ) else m
                             })
                         }
@@ -1257,7 +1257,7 @@ fun CreativeAiProChat(
                                         videoStatus = "ready",
                                         videoProgress = 100,
                                         generatedVideoUrl = pollRes.url,
-                                        text = WebData.t(ctx, "creative.m297", if (Lang.en) "Video generated successfully!" else "تم إنشاء الفيديو بنجاح!"),
+                                        text = WebData.t(ctx, "creative.m297", Loc.pick("تم إنشاء الفيديو بنجاح!", "Video generated successfully!")),
                                     ) else m
                                 })
                             }
@@ -1267,7 +1267,7 @@ fun CreativeAiProChat(
                                     if (m.id == messageId) m.copy(
                                         isGeneratingVideo = false,
                                         videoStatus = "failed",
-                                        text = pollRes.error ?: WebData.t(ctx, "creative.m296", if (Lang.en) "Failed to generate video." else "فشل إنشاء الفيديو."),
+                                        text = pollRes.error ?: WebData.t(ctx, "creative.m296", Loc.pick("فشل إنشاء الفيديو.", "Failed to generate video.")),
                                     ) else m
                                 })
                             }
@@ -1293,7 +1293,7 @@ fun CreativeAiProChat(
                                     if (m.id == messageId) m.copy(
                                         isGeneratingVideo = false,
                                         videoStatus = "failed",
-                                        text = WebData.t(ctx, "creative.m296", if (Lang.en) "Failed to generate video." else "فشل إنشاء الفيديو."),
+                                        text = WebData.t(ctx, "creative.m296", Loc.pick("فشل إنشاء الفيديو.", "Failed to generate video.")),
                                     ) else m
                                 })
                             }
@@ -1325,7 +1325,7 @@ fun CreativeAiProChat(
         val mediaUrls = attachments.map { it.dataUrl }.filter { it.isNotBlank() }
         val previewThumb = attachments.firstOrNull { it.isImage }?.dataUrl
         val displayMsg = if (attachments.isNotEmpty()) {
-            "$textToSend\n\n[${attachments.size} ${if (Lang.en) "attached" else "مرفق"}]".trim()
+            "$textToSend\n\n[${attachments.size} ${Loc.pick("مرفق", "attached")}]".trim()
         } else textToSend
 
         val sessId = activeSession.id
@@ -1363,7 +1363,7 @@ fun CreativeAiProChat(
                     .put("proMode", proMode)
                     .put("najeTier", if (modelTier == "max") "pro" else modelTier)
                     .put("thinkingLevel", thinkingLevel)
-                    .put("lang", if (Lang.en) "en" else "ar")
+                    .put("lang", Lang.serverCode)
                     .put("history", historyJson)
                     .put("media", JSONArray(mediaUrls))
                 applyCreativeActivationCode(reqBody, loadVerifiedCreativeActivationCode(ctx))
@@ -1381,7 +1381,7 @@ fun CreativeAiProChat(
                     id = aiMsgId,
                     role = "model",
                     text = data.optString("text").ifBlank {
-                        data.optString("error").ifBlank { WebData.t(ctx, "creative.m300", if (Lang.en) "An error occurred" else "صار شي غلط") }
+                        data.optString("error").ifBlank { WebData.t(ctx, "creative.m300", Loc.pick("صار شي غلط", "An error occurred")) }
                     },
                     thought = data.optString("thought").takeIf { it.isNotBlank() },
                     conceptOptions = conceptsList,
@@ -1528,7 +1528,7 @@ fun CreativeAiProChat(
                       Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Outlined.Menu,
-                            contentDescription = WebData.t(ctx, "creative.m275", if (Lang.en) "Open Sidebar" else "فتح المحادثات"),
+                            contentDescription = WebData.t(ctx, "creative.m275", Loc.pick("فتح المحادثات", "Open Sidebar")),
                             modifier = Modifier.size(22.dp),
                             tint = if (dark) Color.White else Color(0xFF3F3F46),
                         )
@@ -1571,7 +1571,7 @@ fun CreativeAiProChat(
                                 ) {
                                     Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(13.dp), tint = Color(0xFFA855F7))
                                     Text(
-                                        if (Lang.en) "Standard" else "عادي",
+                                        Loc.pick("عادي", "Standard"),
                                         color = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B),
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.Bold,
@@ -1588,7 +1588,7 @@ fun CreativeAiProChat(
                             ) {
                                 Icon(Icons.Outlined.Bolt, null, Modifier.size(13.dp), tint = Color(0xFF09090B))
                                 Text(
-                                    if (Lang.en) "Pro" else "برو",
+                                    Loc.pick("برو", "Pro"),
                                     color = Color(0xFF09090B),
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Black,
@@ -1633,7 +1633,7 @@ fun CreativeAiProChat(
                     ) {
                         Icon(
                             Icons.Outlined.Close,
-                            contentDescription = WebData.t(ctx, "creative.m270", if (Lang.en) "Exit Pro" else "خروج"),
+                            contentDescription = WebData.t(ctx, "creative.m270", Loc.pick("خروج", "Exit Pro")),
                             modifier = Modifier.padding(7.dp).size(17.dp),
                             tint = Color(0xFFEF4444),
                         )
@@ -1662,23 +1662,23 @@ fun CreativeAiProChat(
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 Text(
-                                    text = WebData.t(ctx, "creative.m268", if (Lang.en) "What shall we create today?" else "شو بدنا نُبدع اليوم؟"),
+                                    text = WebData.t(ctx, "creative.m268", Loc.pick("شو بدنا نُبدع اليوم؟", "What shall we create today?")),
                                     color = Ink,
                                     fontSize = 24.sp,
                                     fontWeight = FontWeight.Black,
                                     textAlign = TextAlign.Center,
                                 )
                                 Text(
-                                    text = WebData.t(ctx, "creative.m267", if (Lang.en) "Start chatting now by describing what you want below..." else "ابدأ المحادثة واكتب شو ببالك تحت..."),
+                                    text = WebData.t(ctx, "creative.m267", Loc.pick("ابدأ المحادثة واكتب شو ببالك تحت...", "Start chatting now by describing what you want below...")),
                                     color = Muted,
                                     fontSize = 13.sp,
                                     textAlign = TextAlign.Center,
                                 )
                                 val starters = listOf(
-                                    Triple("image", if (Lang.en) "5 Divergent Visual Concepts" else "5 مفاهيم تصميم بصري", if (Lang.en) "Generate 5 distinct visual campaign concepts for a specialty coffee brand." else "اقترح لي 5 مفاهيم إعلانية مبتكرة لعلامة قهوة مختصة فاخرة وصمّم الأبرز."),
-                                    Triple("thinking", if (Lang.en) "Deep Strategic Thinking" else "تفكير تحليلي واستراتيجي", if (Lang.en) "Analyze a digital product launch strategy step by step including key risks." else "حلّل لي استراتيجية إطلاق منتج رقمي جديد خطوة بخطوة مع أبرز المخاطر."),
-                                    Triple("search", if (Lang.en) "Live Grounded Web Search" else "بحث ويب حي وموثّق", if (Lang.en) "Search the latest visual identity and brand design trends with key takeaways." else "ابحث عن أحدث اتجاهات التصميم والهوية البصرية لهالسنة مع الخلاصة."),
-                                    Triple("video", if (Lang.en) "Cinematic Video Concept" else "مشهد فيديو سينمائي", if (Lang.en) "Create a 6-second cinematic product ad video for a modern smartwatch." else "صمّم مشهد سينمائي احترافي مدته 6 ثواني لإعلان ساعة ذكية."),
+                                    Triple("image", Loc.pick("5 مفاهيم تصميم بصري", "5 Divergent Visual Concepts"), Loc.pick("اقترح لي 5 مفاهيم إعلانية مبتكرة لعلامة قهوة مختصة فاخرة وصمّم الأبرز.", "Generate 5 distinct visual campaign concepts for a specialty coffee brand.")),
+                                    Triple("thinking", Loc.pick("تفكير تحليلي واستراتيجي", "Deep Strategic Thinking"), Loc.pick("حلّل لي استراتيجية إطلاق منتج رقمي جديد خطوة بخطوة مع أبرز المخاطر.", "Analyze a digital product launch strategy step by step including key risks.")),
+                                    Triple("search", Loc.pick("بحث ويب حي وموثّق", "Live Grounded Web Search"), Loc.pick("ابحث عن أحدث اتجاهات التصميم والهوية البصرية لهالسنة مع الخلاصة.", "Search the latest visual identity and brand design trends with key takeaways.")),
+                                    Triple("video", Loc.pick("مشهد فيديو سينمائي", "Cinematic Video Concept"), Loc.pick("صمّم مشهد سينمائي احترافي مدته 6 ثواني لإعلان ساعة ذكية.", "Create a 6-second cinematic product ad video for a modern smartwatch.")),
                                 )
                                 starters.chunked(2).forEach { pair ->
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1764,7 +1764,7 @@ fun CreativeAiProChat(
                                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                     Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(15.dp), tint = if (dark) Color(0xFFFBBF24) else Color(0xFFB45309))
                                                     Text(
-                                                        WebData.t(ctx, "creative.m266", if (Lang.en) "INTELLIGENT PRO" else "مساعد PRO الذكي"),
+                                                        WebData.t(ctx, "creative.m266", Loc.pick("مساعد PRO الذكي", "INTELLIGENT PRO")),
                                                         color = if (dark) Color(0xFFFCD34D) else Color(0xFF18181B),
                                                         fontSize = 11.sp,
                                                         fontWeight = FontWeight.ExtraBold,
@@ -1773,7 +1773,7 @@ fun CreativeAiProChat(
                                                 val modeSpec = CREATIVE_PRO_MODES.firstOrNull { it.id == proMode }
                                                 if (proMode != "standard" && modeSpec != null) {
                                                     Text(
-                                                        if (Lang.en) modeSpec.nameEn else modeSpec.nameAr,
+                                                        Loc.pick(modeSpec.nameAr, modeSpec.nameEn),
                                                         color = Muted,
                                                         fontSize = 10.sp,
                                                         fontWeight = FontWeight.Medium,
@@ -1802,7 +1802,7 @@ fun CreativeAiProChat(
                                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                             Icon(Icons.Outlined.Psychology, null, Modifier.size(15.dp), tint = Ink)
                                                             Text(
-                                                                WebData.t(ctx, "creative.m261", if (Lang.en) "Detailed Logic & Thinking Process" else "عملية التفكير والتحليل المنطقي المتكاملة"),
+                                                                WebData.t(ctx, "creative.m261", Loc.pick("عملية التفكير والتحليل المنطقي المتكاملة", "Detailed Logic & Thinking Process")),
                                                                 color = Ink,
                                                                 fontSize = 11.sp,
                                                                 fontWeight = FontWeight.Bold,
@@ -1895,7 +1895,7 @@ fun CreativeAiProChat(
                                                     color = Color.Black.copy(alpha = 0.65f),
                                                 ) {
                                                     Text(
-                                                        WebData.t(ctx, "creative.m259", if (Lang.en) "View Options" else "عرض الخيارات"),
+                                                        WebData.t(ctx, "creative.m259", Loc.pick("عرض الخيارات", "View Options")),
                                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                                         color = Color.White,
                                                         fontSize = 11.sp,
@@ -1916,22 +1916,18 @@ fun CreativeAiProChat(
                                                     ) {
                                                         Icon(Icons.Outlined.Download, null, Modifier.size(15.dp))
                                                         Spacer(Modifier.width(5.dp))
-                                                        Text(WebData.t(ctx, "common.download", if (Lang.en) "Download" else "تنزيل"), fontSize = 12.sp)
+                                                        Text(WebData.t(ctx, "common.download", Loc.pick("تنزيل", "Download")), fontSize = 12.sp)
                                                     }
                                                     OutlinedButton(
                                                         onClick = {
                                                             attachGeneratedForEdit(vidUrl, "edit-video.mp4", false)
-                                                            input = if (Lang.en) {
-                                                                "I want to edit this video. Please follow my instructions carefully: "
-                                                            } else {
-                                                                "بدي عدّل هاد الفيديو. التزم بتعليماتي بدون ما تغيّر باقي التفاصيل: "
-                                                            }
+                                                            input = Loc.pick("بدي عدّل هاد الفيديو. التزم بتعليماتي بدون ما تغيّر باقي التفاصيل: ", "I want to edit this video. Please follow my instructions carefully: ")
                                                         },
                                                         shape = RoundedCornerShape(10.dp),
                                                     ) {
                                                         Icon(Icons.Outlined.Edit, null, Modifier.size(15.dp))
                                                         Spacer(Modifier.width(5.dp))
-                                                        Text(WebData.t(ctx, "creative.m237", if (Lang.en) "Edit Design" else "تعديل التصميم"), fontSize = 12.sp)
+                                                        Text(WebData.t(ctx, "creative.m237", Loc.pick("تعديل التصميم", "Edit Design")), fontSize = 12.sp)
                                                     }
                                                 }
                                             }
@@ -1974,7 +1970,7 @@ fun CreativeAiProChat(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        WebData.t(ctx, "creative.m255", if (Lang.en) "ATTACH PRO CONTENT" else "إرفاق محتوى أو وسائط"),
+                                        WebData.t(ctx, "creative.m255", Loc.pick("إرفاق محتوى أو وسائط", "ATTACH PRO CONTENT")),
                                         color = if (dark) Color(0xFFFBBF24) else Ink,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.ExtraBold,
@@ -1985,9 +1981,9 @@ fun CreativeAiProChat(
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf(
-                                        Triple(Icons.Outlined.Image, WebData.t(ctx, "creative.m254", if (Lang.en) "Photos" else "الصور")) { imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                                        Triple(Icons.Outlined.PhotoCamera, WebData.t(ctx, "creative.m253", if (Lang.en) "Camera" else "الكاميرا")) { cameraLauncher.launch(null) },
-                                        Triple(Icons.Outlined.AttachFile, WebData.t(ctx, "creative.m252", if (Lang.en) "Files" else "الملفات")) { filePicker.launch(arrayOf("*/*")) },
+                                        Triple(Icons.Outlined.Image, WebData.t(ctx, "creative.m254", Loc.pick("الصور", "Photos"))) { imagePicker.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                                        Triple(Icons.Outlined.PhotoCamera, WebData.t(ctx, "creative.m253", Loc.pick("الكاميرا", "Camera"))) { cameraLauncher.launch(null) },
+                                        Triple(Icons.Outlined.AttachFile, WebData.t(ctx, "creative.m252", Loc.pick("الملفات", "Files"))) { filePicker.launch(arrayOf("*/*")) },
                                     ).forEach { (ic, lbl, act) ->
                                         Surface(
                                             onClick = act,
@@ -2141,7 +2137,7 @@ fun CreativeAiProChat(
                                     ) {
                                         Icon(
                                             Icons.Outlined.Add,
-                                            contentDescription = WebData.t(ctx, "creative.m244", if (Lang.en) "Attach" else "إرفاق"),
+                                            contentDescription = WebData.t(ctx, "creative.m244", Loc.pick("إرفاق", "Attach")),
                                             modifier = Modifier.padding(8.dp).size(20.dp),
                                             tint = if (showAttachmentMenu) Color(0xFFF59E0B) else Ink,
                                         )
@@ -2174,9 +2170,9 @@ fun CreativeAiProChat(
                                             onDismissRequest = { showModelMenu = false },
                                         ) {
                                             listOf(
-                                                Triple("lite", "Naje Lite", if (Lang.en) "Fast everyday responses" else "سريع للمهام اليومية"),
-                                                Triple("core", "Naje Core", if (Lang.en) "Balanced intelligence" else "توازن مثالي بالذكاء"),
-                                                Triple("max", "Naje Max", if (Lang.en) "Maximum creative depth" else "أقصى عمق وإبداع"),
+                                                Triple("lite", "Naje Lite", Loc.pick("سريع للمهام اليومية", "Fast everyday responses")),
+                                                Triple("core", "Naje Core", Loc.pick("توازن مثالي بالذكاء", "Balanced intelligence")),
+                                                Triple("max", "Naje Max", Loc.pick("أقصى عمق وإبداع", "Maximum creative depth")),
                                             ).forEach { (id, name, sub) ->
                                                 DropdownMenuItem(
                                                     text = {
@@ -2192,7 +2188,7 @@ fun CreativeAiProChat(
                                                 )
                                             }
                                             HorizontalDivider()
-                                            listOf("low" to (if (Lang.en) "Thinking: Low" else "تفكير: خفيف"), "medium" to (if (Lang.en) "Thinking: Medium" else "تفكير: متوسط"), "high" to (if (Lang.en) "Thinking: Deep" else "تفكير: عميق")).forEach { (lvl, lbl) ->
+                                            listOf("low" to (Loc.pick("تفكير: خفيف", "Thinking: Low")), "medium" to (Loc.pick("تفكير: متوسط", "Thinking: Medium")), "high" to (Loc.pick("تفكير: عميق", "Thinking: Deep"))).forEach { (lvl, lbl) ->
                                                 DropdownMenuItem(
                                                     text = { Text(lbl, fontSize = 12.sp) },
                                                     trailingIcon = {
@@ -2217,7 +2213,7 @@ fun CreativeAiProChat(
                                     ) {
                                         Icon(
                                             Icons.Outlined.Mic,
-                                            contentDescription = if (Lang.en) "Voice input" else "إدخال صوتي",
+                                            contentDescription = Loc.pick("إدخال صوتي", "Voice input"),
                                             modifier = Modifier.padding(8.dp).size(20.dp),
                                             tint = if (dictation.active) Color(0xFFEF4444) else Muted,
                                         )
@@ -2231,7 +2227,7 @@ fun CreativeAiProChat(
                                     ) {
                                         Icon(
                                             Icons.Outlined.ArrowUpward,
-                                            contentDescription = if (Lang.en) "Send" else "إرسال",
+                                            contentDescription = Loc.pick("إرسال", "Send"),
                                             modifier = Modifier.padding(9.dp).size(18.dp),
                                             tint = if (dark) Color(0xFF09090B) else Color.White,
                                         )
@@ -2309,7 +2305,7 @@ fun CreativeAiProChat(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(17.dp), tint = Color(0xFFF59E0B))
                             Text(
-                                WebData.t(ctx, "creative.m295", if (Lang.en) "PRO LIBRARY" else "مكتبة برو"),
+                                WebData.t(ctx, "creative.m295", Loc.pick("مكتبة برو", "PRO LIBRARY")),
                                 color = Ink,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
@@ -2337,7 +2333,7 @@ fun CreativeAiProChat(
                             Icon(Icons.Outlined.Add, null, Modifier.size(17.dp), tint = Ink)
                             Spacer(Modifier.width(6.dp))
                             Text(
-                                WebData.t(ctx, "creative.m293", if (Lang.en) "New Intelligent Chat" else "دردشة ذكية جديدة"),
+                                WebData.t(ctx, "creative.m293", Loc.pick("دردشة ذكية جديدة", "New Intelligent Chat")),
                                 color = Ink,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -2352,7 +2348,7 @@ fun CreativeAiProChat(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            WebData.t(ctx, "creative.m292", if (Lang.en) "PREVIOUS CONVERSATIONS" else "المحادثات السابقة"),
+                            WebData.t(ctx, "creative.m292", Loc.pick("المحادثات السابقة", "PREVIOUS CONVERSATIONS")),
                             color = Color(0x99F59E0B),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -2516,7 +2512,7 @@ fun CreativeAiProChat(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                WebData.t(ctx, "creative.m239", if (Lang.en) "Design Options" else "خيارات التصميم"),
+                                WebData.t(ctx, "creative.m239", Loc.pick("خيارات التصميم", "Design Options")),
                                 color = Color.White,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
@@ -2552,12 +2548,12 @@ fun CreativeAiProChat(
                             ) {
                                 Icon(Icons.Outlined.Download, null, Modifier.size(16.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text(WebData.t(ctx, "creative.m238", if (Lang.en) "Download" else "تنزيل"), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text(WebData.t(ctx, "creative.m238", Loc.pick("تنزيل", "Download")), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                             OutlinedButton(
                                 onClick = {
                                     attachGeneratedForEdit(url, "edit-image.jpg", true)
-                                    input = if (Lang.en) "[Edit Image]: Edit or add to the image:\n" else "[تعديل الصورة]: عدّل أو ضيف على الصورة:\n"
+                                    input = Loc.pick("[تعديل الصورة]: عدّل أو ضيف على الصورة:\n", "[Edit Image]: Edit or add to the image:\n")
                                     selectedImageModal = null
                                 },
                                 modifier = Modifier.weight(1f),
@@ -2566,12 +2562,12 @@ fun CreativeAiProChat(
                             ) {
                                 Icon(Icons.Outlined.Edit, null, Modifier.size(15.dp), tint = Color.White)
                                 Spacer(Modifier.width(4.dp))
-                                Text(WebData.t(ctx, "creative.m237", if (Lang.en) "Edit" else "تعديل"), color = Color.White, fontSize = 12.sp, maxLines = 1)
+                                Text(WebData.t(ctx, "creative.m237", Loc.pick("تعديل", "Edit")), color = Color.White, fontSize = 12.sp, maxLines = 1)
                             }
                             Surface(
                                 onClick = {
                                     attachGeneratedForEdit(url, "redesign-image.jpg", true)
-                                    input = if (Lang.en) "[Redesign]: Redesign this image based on original idea:\n$origPrompt" else "[إعادة التصميم]: أعد تصميم هالصورة بناءً عالفكرة الأصلية:\n$origPrompt"
+                                    input = Loc.pick("[إعادة التصميم]: أعد تصميم هالصورة بناءً عالفكرة الأصلية:\n$origPrompt", "[Redesign]: Redesign this image based on original idea:\n$origPrompt")
                                     selectedImageModal = null
                                 },
                                 modifier = Modifier.weight(1f),
@@ -2586,7 +2582,7 @@ fun CreativeAiProChat(
                                 ) {
                                     Icon(Icons.Outlined.Refresh, null, Modifier.size(15.dp), tint = Color(0xFFF0ABFC))
                                     Spacer(Modifier.width(4.dp))
-                                    Text(WebData.t(ctx, "creative.m236", if (Lang.en) "Redesign" else "إعادة تصميم"), color = Color(0xFFF0ABFC), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Text(WebData.t(ctx, "creative.m236", Loc.pick("إعادة تصميم", "Redesign")), color = Color(0xFFF0ABFC), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                 }
                             }
                         }
@@ -2608,7 +2604,7 @@ fun CreativeAiProChat(
     if (confirmClearAll) {
         AlertDialog(
             onDismissRequest = { confirmClearAll = false },
-            title = { Text(WebData.t(ctx, "creative.m291", if (Lang.en) "Delete all chats?" else "متأكد بدك تحذف كل المحادثات؟"), fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(WebData.t(ctx, "creative.m291", Loc.pick("متأكد بدك تحذف كل المحادثات؟", "Delete all chats?")), fontSize = 15.sp, fontWeight = FontWeight.Bold) },
             confirmButton = {
                 TextButton(enabled = !clearingAll, onClick = {
                     if (clearingAll) return@TextButton
@@ -2630,10 +2626,10 @@ fun CreativeAiProChat(
                     CreativeProStore.saveCurrentId(ctx, fresh.id)
                     confirmClearAll = false
                     clearingAll = false
-                }) { Text(WebData.t(ctx, "common.delete", if (Lang.en) "Delete" else "حذف"), color = Color(0xFFEF4444)) }
+                }) { Text(WebData.t(ctx, "common.delete", Loc.pick("حذف", "Delete")), color = Color(0xFFEF4444)) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmClearAll = false }) { Text(WebData.t(ctx, "common.cancel", if (Lang.en) "Cancel" else "إلغاء")) }
+                TextButton(onClick = { confirmClearAll = false }) { Text(WebData.t(ctx, "common.cancel", Loc.pick("إلغاء", "Cancel"))) }
             },
         )
     }

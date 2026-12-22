@@ -67,7 +67,7 @@ fun isValidAssistantName(raw: String): Boolean {
  * help. Arabic-first; [en] picks the English twin. Pure.
  */
 fun assistantGreeting(userName: String?, assistantName: String, en: Boolean): String {
-    val me = normalizeAssistantName(assistantName).ifBlank { if (en) "your assistant" else "مساعدك" }
+    val me = normalizeAssistantName(assistantName).ifBlank { Loc.pick("مساعدك", "your assistant", en) }
     val user = userName?.trim()?.takeIf { it.isNotEmpty() }
     return if (en) {
         val hello = if (user != null) "Hi $user! " else "Hi! "
@@ -92,7 +92,7 @@ enum class AssistantMenuAction(val id: String, val ar: String, val en: String) {
     SHARE_TEMPLATE("share_template", "مشاركة كقالب…", "Share as template…"),
     SETTINGS("settings", "إعدادات المساعد", "Assistant settings");
 
-    val title: String get() = if (Lang.en) en else ar
+    val title: String get() = Loc.pick(ar, en)
 }
 
 /** The ⋮ menu in display order (spec §7). Pure data, unit-tested. */
@@ -164,18 +164,14 @@ fun CreateAssistantCard(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                if (Lang.en) "Create your assistant" else "إنشاء مساعد",
+                Loc.pick("إنشاء مساعد", "Create your assistant"),
                 color = W.ink,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                if (Lang.en) {
-                    "Name it, pick its colours, and let it help you every day."
-                } else {
-                    "سمّيه، اختر ألوانه، وخليه يساعدك كل يوم."
-                },
+                Loc.pick("سمّيه، اختر ألوانه، وخليه يساعدك كل يوم.", "Name it, pick its colours, and let it help you every day."),
                 color = W.muted,
                 fontSize = 12.sp,
                 lineHeight = 17.sp,
@@ -185,7 +181,7 @@ fun CreateAssistantCard(
         // AutoMirrored: points "forward" in both RTL and LTR.
         Icon(
             Icons.AutoMirrored.Outlined.ArrowForward,
-            contentDescription = if (Lang.en) "Create assistant" else "إنشاء مساعد",
+            contentDescription = Loc.pick("إنشاء مساعد", "Create assistant"),
             tint = W.muted,
             modifier = Modifier.size(20.dp),
         )

@@ -130,7 +130,7 @@ import kotlin.math.roundToInt
 /** Sends a structured reply back into the thread (ask-form answers, quiz results). Provided by MessageView. */
 val LocalReply = staticCompositionLocalOf<(String) -> Unit> { {} }
 
-private fun L(ar: String, en: String) = if (Lang.en) en else ar
+private fun L(ar: String, en: String) = Loc.pick(ar, en)
 
 /** Fenced interactive blocks inside a reply (1:1 parity with website Chat.tsx). Returns false when the fence is not one of ours (render as code). */
 @Composable fun NajeBlock(lang: String, body: String, live: Boolean = false): Boolean {
@@ -3511,7 +3511,7 @@ private fun NajeInteractivePollBlock(
     var selectedOption by rememberSaveable(raw) { mutableStateOf<String?>(null) }
     var sendState by rememberSaveable(raw) { mutableStateOf(PollSendState.IDLE) }
     val shape = RoundedCornerShape(18.dp)
-    val dir = if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl
+    val dir = Lang.layoutDirection
 
     CompositionLocalProvider(LocalLayoutDirection provides dir) {
         Column(
@@ -3578,7 +3578,7 @@ private fun NajeInteractivePollBlock(
                             Icon(Icons.Outlined.CheckCircle, null, Modifier.size(16.dp), tint = Paper)
                         } else {
                             Icon(
-                                imageVector = if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
+                                imageVector = if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
                                 contentDescription = null,
                                 tint = Muted.copy(alpha = 0.7f),
                                 modifier = Modifier.size(16.dp),
@@ -3774,11 +3774,7 @@ private fun NajeAssessmentBlock(
             val ans = answers[idx]?.trim().orEmpty()
             "### [${L("السؤال", "Question")} ${q.number} | ${q.title}]\n${L("السؤال", "Question")}: ${q.scenario}\n${L("الإجابة", "Answer")}: ${ans.ifBlank { L("— (لم يقم بالإجابة)", "— (no answer)") }}\n"
         }.joinToString("\n")
-        val promptText = if (Lang.en) {
-            "I answered the «$title» test ($totalCount questions). Here are my answers for psychological and behavioral analysis:\n\n$formatted\nRequested:\nAnalyze my personality deeply and accurately, uncover hidden drivers, reactions under pressure, and silent contradictions between my answers, and give me a candid perspective."
-        } else {
-            "لقد أجبت على اختبار «$title» ($totalCount سؤالًا). إليك إجاباتي للتحليل النفسي والسلوكي:\n\n$formatted\nالمطلوب:\nحلل شخصيتي بعمق ودقة عالية، واكشف المحركات الخفية، ردود الفعل تحت الضغط، والتناقضات الصامتة بين إجاباتي، وقدّم لي رؤية صريحة تجعلني أرى نفسي من زاوية لم أنتبه لها من قبل."
-        }
+        val promptText = Loc.pick("لقد أجبت على اختبار «$title» ($totalCount سؤالًا). إليك إجاباتي للتحليل النفسي والسلوكي:\n\n$formatted\nالمطلوب:\nحلل شخصيتي بعمق ودقة عالية، واكشف المحركات الخفية، ردود الفعل تحت الضغط، والتناقضات الصامتة بين إجاباتي، وقدّم لي رؤية صريحة تجعلني أرى نفسي من زاوية لم أنتبه لها من قبل.", "I answered the «$title» test ($totalCount questions). Here are my answers for psychological and behavioral analysis:\n\n$formatted\nRequested:\nAnalyze my personality deeply and accurately, uncover hidden drivers, reactions under pressure, and silent contradictions between my answers, and give me a candid perspective.")
         isSubmitted = true
         onSubmitAnswers(promptText)
     }
@@ -3789,7 +3785,7 @@ private fun NajeAssessmentBlock(
     val progress = if (showSummary) answeredCount.toFloat() / totalCount else (safeIndex + 1).toFloat() / totalCount
     val pct = (progress * 100f).roundToInt().coerceIn(0, 100)
     val shape = RoundedCornerShape(24.dp)
-    val dir = if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl
+    val dir = Lang.layoutDirection
 
     CompositionLocalProvider(LocalLayoutDirection provides dir) {
         Column(
@@ -4145,7 +4141,7 @@ private fun NajeAssessmentBlock(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(if (Lang.en) Icons.Outlined.ChevronLeft else Icons.Outlined.ChevronRight, null, Modifier.size(14.dp), tint = Ink)
+                        Icon(if (!Lang.rtl) Icons.Outlined.ChevronLeft else Icons.Outlined.ChevronRight, null, Modifier.size(14.dp), tint = Ink)
                         Text(L("السابق", "Prev"), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
 
@@ -4215,7 +4211,7 @@ private fun NajeAssessmentBlock(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Text(L("التالي", "Next"), color = Paper, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Icon(if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(14.dp), tint = Paper)
+                            Icon(if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(14.dp), tint = Paper)
                         }
                     }
                 }
@@ -4950,7 +4946,7 @@ private fun WorkFileGrid(jobId: String, expected: Int? = null) {
                     ) {
                         Icon(Icons.Outlined.InsertDriveFile, null, Modifier.size(16.dp), tint = Muted)
                         Text(
-                            text = item.name.ifBlank { "file ${index + 1}" },
+                            text = item.name.ifBlank { Loc.en("file ${index + 1}") },
                             color = Ink,
                             fontSize = 12.5.sp,
                             maxLines = 1,
@@ -5516,7 +5512,7 @@ private fun downloadStagePayload(
 ) {
     // Cheap length gate on the caller thread: never regex/decode a huge payload on the main thread.
     if (stageDataUrlTooLarge(payload)) {
-        main.post { onToast(if (Lang.en) "File is too large to download" else "الملف كبير جداً ولا يمكن تنزيله", StageToastKind.INFO) }
+        main.post { onToast(Loc.pick("الملف كبير جداً ولا يمكن تنزيله", "File is too large to download"), StageToastKind.INFO) }
         return
     }
 
@@ -5533,7 +5529,7 @@ private fun downloadStagePayload(
                 else java.net.URLDecoder.decode(body, "UTF-8").toByteArray(Charsets.UTF_8)
             }.getOrNull()
                 ?: run {
-                    main.post { onToast(if (Lang.en) "Could not download this file" else "تعذر تنزيل هذا الملف", StageToastKind.INFO) }
+                    main.post { onToast(Loc.pick("تعذر تنزيل هذا الملف", "Could not download this file"), StageToastKind.INFO) }
                     return@launch
                 }
         } else if (!STAGE_UNSAFE_SCHEME_RX.containsMatchIn(payload)) {
@@ -5560,7 +5556,7 @@ private fun downloadStagePayload(
         } else if (baseMime == "image/svg+xml" || baseMime == "application/svg+xml") {
             val clean = runCatching { sanitizeSvgMarkup(bytes.toString(Charsets.UTF_8)) }.getOrNull()
             if (clean == null) {
-                main.post { onToast(if (Lang.en) "This file was blocked for safety" else "تم حظر هذا الملف لأسباب تتعلق بالسلامة", StageToastKind.INFO) }
+                main.post { onToast(Loc.pick("تم حظر هذا الملف لأسباب تتعلق بالسلامة", "This file was blocked for safety"), StageToastKind.INFO) }
                 return@launch
             }
             outBytes = clean.toByteArray(Charsets.UTF_8)
@@ -5589,7 +5585,7 @@ private fun downloadStagePayload(
                 true
             }.getOrDefault(false)
             if (savedToDownloads) {
-                main.post { onToast(if (Lang.en) "Downloaded $outName" else "تم تنزيل $outName", StageToastKind.SUCCESS) }
+                main.post { onToast(Loc.pick("تم تنزيل $outName", "Downloaded $outName"), StageToastKind.SUCCESS) }
                 return@launch
             }
         }
@@ -5927,7 +5923,7 @@ internal fun buildContextualStatusLabel(
     waitingThree: Boolean = false
 ): String {
     if (waitingThree) {
-        return if (en) "Creating 3D scene..." else "جارٍ إنشاء المشهد الثلاثي..."
+        return Loc.pick("جارٍ إنشاء المشهد الثلاثي...", "Creating 3D scene...", en)
     }
 
     val fromTitle = extractShortSubject(stageTitle(raw))
@@ -5935,26 +5931,26 @@ internal fun buildContextualStatusLabel(
     val chosen = fromPrompt ?: fromTitle
 
     if (!chosen.isNullOrBlank()) {
-        return if (en) "Creating $chosen..." else "جارٍ إنشاء $chosen..."
+        return Loc.pick("جارٍ إنشاء $chosen...", "Creating $chosen...", en)
     }
 
     // Fallback keyword inference from incoming raw markup or prompt
     val lower = (raw + " " + prompt).lowercase()
     return when {
         Regex("chess|شطرنج").containsMatchIn(lower) ->
-            if (en) "Creating chess board..." else "جارٍ إنشاء رقعة شطرنج..."
+            Loc.pick("جارٍ إنشاء رقعة شطرنج...", "Creating chess board...", en)
         Regex("three|webgl|orbitcontrols").containsMatchIn(lower) ->
-            if (en) "Creating 3D scene..." else "جارٍ إنشاء مشهد ثلاثي الأبعاد..."
+            Loc.pick("جارٍ إنشاء مشهد ثلاثي الأبعاد...", "Creating 3D scene...", en)
         Regex("chart|graph|plot|canvas").containsMatchIn(lower) ->
-            if (en) "Creating interactive chart..." else "جارٍ إنشاء مخطط تفاعلي..."
+            Loc.pick("جارٍ إنشاء مخطط تفاعلي...", "Creating interactive chart...", en)
         Regex("calc|حاسب").containsMatchIn(lower) ->
-            if (en) "Creating calculator..." else "جارٍ إنشاء أداة حسابية..."
+            Loc.pick("جارٍ إنشاء أداة حسابية...", "Creating calculator...", en)
         Regex("quiz|اختبار|سؤال").containsMatchIn(lower) ->
-            if (en) "Creating interactive quiz..." else "جارٍ إنشاء اختبار تفاعلي..."
+            Loc.pick("جارٍ إنشاء اختبار تفاعلي...", "Creating interactive quiz...", en)
         Regex("game|لعبة|score").containsMatchIn(lower) ->
-            if (en) "Creating interactive game..." else "جارٍ إنشاء لعبة تفاعلية..."
+            Loc.pick("جارٍ إنشاء لعبة تفاعلية...", "Creating interactive game...", en)
         else ->
-            if (en) "Creating interactive view..." else "جارٍ إنشاء عرض تفاعلي..."
+            Loc.pick("جارٍ إنشاء عرض تفاعلي...", "Creating interactive view...", en)
     }
 }
 
@@ -5982,7 +5978,7 @@ internal fun stageFullFresh(reset: Int, resetAtOpen: Int): Boolean = reset != re
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val atts = LocalStageAttachments.current
     val contextPrompt = LocalStageContextPrompt.current
-    val dark = IsDark; val rtl = !Lang.en
+    val dark = IsDark; val rtl = Lang.rtl
     val screenW = LocalConfiguration.current.screenWidthDp
     var reset by remember { mutableIntStateOf(0) }
     val sid = remember(raw) { StageRuntime.stageId(raw) }
@@ -6022,8 +6018,8 @@ internal fun stageFullFresh(reset: Int, resetAtOpen: Int): Boolean = reset != re
     }
 
     if (live) {
-        val statusText = remember(contextPrompt, raw, Lang.en) {
-            buildContextualStatusLabel(contextPrompt, raw, Lang.en)
+        val statusText = remember(contextPrompt, raw, !Lang.rtl) {
+            buildContextualStatusLabel(contextPrompt, raw, !Lang.rtl)
         }
         Text(
             text = statusText,
@@ -6041,8 +6037,8 @@ internal fun stageFullFresh(reset: Int, resetAtOpen: Int): Boolean = reset != re
     }
 
     if (html == null) {
-        val statusText = remember(contextPrompt, raw, Lang.en) {
-            buildContextualStatusLabel(contextPrompt, raw, Lang.en)
+        val statusText = remember(contextPrompt, raw, !Lang.rtl) {
+            buildContextualStatusLabel(contextPrompt, raw, !Lang.rtl)
         }
         Text(
             text = statusText,

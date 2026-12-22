@@ -47,13 +47,13 @@ import java.util.TimeZone
 /**
  * Naje Bot Routines & Triggers management screen (P06-10, P06-09, P06-11).
  *
- * - Glass style (`Modifier.najeGlass`), Arabic-first RTL, English toggle (`Lang.en`).
+ * - Glass style (`Modifier.najeGlass`), Arabic-first RTL, English toggle (`!Lang.rtl`).
  * - Entry hidden unless `NAJE_BOT_*` feature flags are enabled by the server; shows Arabic «قريباً»
  *   whenever any server endpoint is missing or not enabled — never crashes.
  * - Never displays model or vendor names (all dynamic copy passes through [sanitizeBotCopy]).
  */
 
-private fun br(ar: String, en: String): String = if (Lang.en) en else ar
+private fun br(ar: String, en: String): String = Loc.pick(ar, en)
 
 const val DEFAULT_BOT_ROUTINE_TIMEZONE = "Asia/Hebron"
 const val BOT_ROUTINE_RUNS_MAX = 50
@@ -70,7 +70,7 @@ enum class BotRoutineTriggerType(
     WEBHOOK("webhook", "Webhook", "Webhook"),
     WATCH("watch", "مراقبة", "Watch");
 
-    fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 
     fun icon(): ImageVector = when (this) {
         SCHEDULE -> Icons.Outlined.Schedule
@@ -109,7 +109,7 @@ enum class BotRoutineStatus(
     BUDGET_PAUSED("budget_paused", "موقوف للسقف", "Budget paused"),
     COMPLETED("completed", "مكتمل", "Completed");
 
-    fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 
     @Composable
     fun toneColor(): Color = when (this) {
@@ -150,7 +150,7 @@ enum class BotRoutineFilter(
     PAUSED("متوقّفة", "Paused"),
     WEBHOOK("Webhook", "Webhook");
 
-    fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 
     @Composable
     fun accentColor(): Color = when (this) {
@@ -173,7 +173,7 @@ enum class BotRoutineRunStatus(
     CANCELLED("cancelled", "أُلغيت", "Cancelled"),
     UNKNOWN("unknown", "غير معروف", "Unknown");
 
-    fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 
     @Composable
     fun toneColor(): Color = when (this) {
@@ -216,7 +216,7 @@ enum class BotRoutineRunFilter(
     SUCCEEDED("نجحت", "Succeeded"),
     FAILED("فشلت", "Failed");
 
-    fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 }
 
 data class BotRoutineBudget(
@@ -270,7 +270,7 @@ data class BotRoutineRunRecord(
 ) {
     fun displaySummary(): String = sanitizeBotCopy(summary)
 
-    fun displayError(en: Boolean = Lang.en): String? {
+    fun displayError(en: Boolean = !Lang.rtl): String? {
         val raw = if (en) errorEn?.ifBlank { errorAr } else errorAr?.ifBlank { errorEn }
         return sanitizeBotCopy(raw).ifBlank { null }
     }
@@ -323,15 +323,15 @@ data class BotRoutineRecord(
     fun displayName(): String = sanitizeBotCopy(name).ifBlank { id }
     fun displayGoal(): String = sanitizeBotCopy(goal)
 
-    fun displaySchedule(en: Boolean = Lang.en): String {
+    fun displaySchedule(en: Boolean = !Lang.rtl): String {
         val natural = sanitizeBotCopy(scheduleText)
         if (natural.isNotBlank()) return natural
         if (cron.isNotBlank()) return cron
         return when (triggerType) {
-            BotRoutineTriggerType.WEBHOOK -> if (en) "Triggered by signed webhook" else "يعمل عند وصول Webhook موقّع"
-            BotRoutineTriggerType.ONE_SHOT -> if (en) "One-time reminder" else "تذكير لمرة واحدة"
-            BotRoutineTriggerType.WATCH -> if (en) "Periodic watch check" else "فحص مراقبة دوري"
-            BotRoutineTriggerType.SCHEDULE -> if (en) "Scheduled routine" else "روتين مجدول"
+            BotRoutineTriggerType.WEBHOOK -> Loc.pick("يعمل عند وصول Webhook موقّع", "Triggered by signed webhook", en)
+            BotRoutineTriggerType.ONE_SHOT -> Loc.pick("تذكير لمرة واحدة", "One-time reminder", en)
+            BotRoutineTriggerType.WATCH -> Loc.pick("فحص مراقبة دوري", "Periodic watch check", en)
+            BotRoutineTriggerType.SCHEDULE -> Loc.pick("روتين مجدول", "Scheduled routine", en)
         }
     }
 
@@ -399,7 +399,7 @@ data class BotRoutineTimezoneOption(
     val labelAr: String,
     val labelEn: String,
 ) {
-    fun label(en: Boolean = Lang.en): String = if (en) labelEn else labelAr
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 }
 
 data class BotRoutineSchedulePreset(
@@ -407,7 +407,7 @@ data class BotRoutineSchedulePreset(
     val phraseEn: String,
     val triggerType: BotRoutineTriggerType = BotRoutineTriggerType.SCHEDULE,
 ) {
-    fun phrase(en: Boolean = Lang.en): String = if (en) phraseEn else phraseAr
+    fun phrase(en: Boolean = !Lang.rtl): String = Loc.pick(phraseAr, phraseEn, en)
 }
 
 val BOT_ROUTINE_TIMEZONES: List<BotRoutineTimezoneOption> = listOf(
@@ -458,40 +458,40 @@ fun isValidIanaTimezone(zone: String): Boolean {
 fun describeScheduleHint(
     scheduleText: String,
     triggerType: BotRoutineTriggerType,
-    en: Boolean = Lang.en,
+    en: Boolean = !Lang.rtl,
 ): String {
     val clean = normalizeArabicDigits(scheduleText.trim())
     if (clean.isEmpty()) {
         return when (triggerType) {
-            BotRoutineTriggerType.WEBHOOK -> if (en) "Runs whenever a signed webhook hits its endpoint." else "يعمل فور وصول طلب Webhook موقّع للرابط."
-            BotRoutineTriggerType.ONE_SHOT -> if (en) "Example: \"In 2 hours\" or \"Tomorrow 8 AM\"" else "مثال: «بعد ساعتين» أو «بكرا ٨ الصبح»"
-            BotRoutineTriggerType.WATCH -> if (en) "Example: \"Every 2 hours\" or \"Every day 9 AM\"" else "مثال: «كل ساعتين» أو «كل يوم ٩ الصبح»"
-            BotRoutineTriggerType.SCHEDULE -> if (en) "Example: \"Every Thursday 9 AM\" or \"0 8 * * *\"" else "مثال: «كل خميس ٩ الصبح» أو «أول يوم بكل شهر» أو «0 8 * * *»"
+            BotRoutineTriggerType.WEBHOOK -> Loc.pick("يعمل فور وصول طلب Webhook موقّع للرابط.", "Runs whenever a signed webhook hits its endpoint.", en)
+            BotRoutineTriggerType.ONE_SHOT -> Loc.pick("مثال: «بعد ساعتين» أو «بكرا ٨ الصبح»", "Example: \"In 2 hours\" or \"Tomorrow 8 AM\"", en)
+            BotRoutineTriggerType.WATCH -> Loc.pick("مثال: «كل ساعتين» أو «كل يوم ٩ الصبح»", "Example: \"Every 2 hours\" or \"Every day 9 AM\"", en)
+            BotRoutineTriggerType.SCHEDULE -> Loc.pick("مثال: «كل خميس ٩ الصبح» أو «أول يوم بكل شهر» أو «0 8 * * *»", "Example: \"Every Thursday 9 AM\" or \"0 8 * * *\"", en)
         }
     }
     if (CRON_FIVE_FIELD_REGEX.matches(clean)) {
-        return if (en) "Cron expression recognized ($clean)" else "تعبير Cron صالح ($clean)"
+        return Loc.pick("تعبير Cron صالح ($clean)", "Cron expression recognized ($clean)", en)
     }
     val lower = clean.lowercase()
     return when {
         lower.contains("أول يوم") || lower.contains("اول يوم") || lower.contains("first day") ->
-            if (en) "Monthly on day 1" else "شهرياً في أول يوم من كل شهر"
+            Loc.pick("شهرياً في أول يوم من كل شهر", "Monthly on day 1", en)
         lower.contains("كل خميس") || lower.contains("every thursday") ->
-            if (en) "Weekly every Thursday" else "أسبوعياً كل يوم خميس"
+            Loc.pick("أسبوعياً كل يوم خميس", "Weekly every Thursday", en)
         lower.contains("كل جمعة") || lower.contains("كل جمعه") || lower.contains("every friday") ->
-            if (en) "Weekly every Friday" else "أسبوعياً كل يوم جمعة"
+            Loc.pick("أسبوعياً كل يوم جمعة", "Weekly every Friday", en)
         lower.contains("كل أحد") || lower.contains("كل احد") || lower.contains("every sunday") ->
-            if (en) "Weekly every Sunday" else "أسبوعياً كل يوم أحد"
+            Loc.pick("أسبوعياً كل يوم أحد", "Weekly every Sunday", en)
         lower.contains("كل يوم") || lower.contains("يومياً") || lower.contains("يوميا") || lower.contains("every day") || lower.contains("daily") ->
-            if (en) "Daily recurring schedule" else "جدول يومي متكرر"
+            Loc.pick("جدول يومي متكرر", "Daily recurring schedule", en)
         lower.contains("كل ساعة") || lower.contains("كل ساعه") || lower.contains("every hour") || lower.contains("hourly") ->
-            if (en) "Hourly recurring schedule" else "جدول متكرر كل ساعة"
+            Loc.pick("جدول متكرر كل ساعة", "Hourly recurring schedule", en)
         lower.contains("كل ساعتين") || lower.contains("every 2 hours") ->
-            if (en) "Repeats every 2 hours" else "يتكرر كل ساعتين"
+            Loc.pick("يتكرر كل ساعتين", "Repeats every 2 hours", en)
         lower.contains("بعد ") || lower.startsWith("in ") || lower.contains("بكرا") || lower.contains("غداً") || lower.contains("tomorrow") ->
-            if (en) "One-shot reminder time" else "تذكير لمرة واحدة بالموعد المحدد"
+            Loc.pick("تذكير لمرة واحدة بالموعد المحدد", "One-shot reminder time", en)
         else ->
-            if (en) "Natural-language schedule (parsed by server)" else "صيغة طبيعية — سيحلّلها المجدول حسب منطقتك"
+            Loc.pick("صيغة طبيعية — سيحلّلها المجدول حسب منطقتك", "Natural-language schedule (parsed by server)", en)
     }
 }
 
@@ -523,9 +523,9 @@ fun parseOptionalBudgetCap(raw: String): Result<Double?> {
 internal fun formatCapInput(value: Double): String =
     if (value % 1.0 == 0.0) value.toLong().toString() else String.format(Locale.US, "%.2f", value)
 
-fun formatRoutinePoints(value: Double, en: Boolean = Lang.en): String {
+fun formatRoutinePoints(value: Double, en: Boolean = !Lang.rtl): String {
     val num = if (value % 1.0 == 0.0) value.toLong().toString() else String.format(Locale.US, "%.2f", value)
-    return if (en) "$num pts" else "$num نقطة"
+    return Loc.pick("$num نقطة", "$num pts", en)
 }
 
 fun normalizeRoutineRuns(runs: List<BotRoutineRunRecord>): List<BotRoutineRunRecord> =
@@ -1111,16 +1111,16 @@ fun copyRoutineWebhookUrl(context: Context, url: String): Boolean {
         cm.setPrimaryClip(ClipData.newPlainText("Naje Routine Webhook URL", clean))
         Toast.makeText(
             context,
-            if (Lang.en) "Webhook URL copied" else "تم نسخ رابط الـ Webhook",
+            Loc.pick("تم نسخ رابط الـ Webhook", "Webhook URL copied"),
             Toast.LENGTH_SHORT,
         ).show()
         true
     }.getOrDefault(false)
 }
 
-internal fun formatRoutineTimestamp(epochMs: Long, en: Boolean = Lang.en): String {
+internal fun formatRoutineTimestamp(epochMs: Long, en: Boolean = !Lang.rtl): String {
     if (epochMs <= 0L) return ""
-    val fmt = SimpleDateFormat("dd MMM · HH:mm", if (en) Locale.US else Locale("ar"))
+    val fmt = SimpleDateFormat("dd MMM · HH:mm", Lang.locale)
     return fmt.format(Date(epochMs))
 }
 
@@ -1178,7 +1178,7 @@ fun BotRoutinesEntryBanner(
             )
         }
         Icon(
-            imageVector = if (Lang.en) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
+            imageVector = if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
             contentDescription = null,
             tint = W.muted,
             modifier = Modifier.size(18.dp),
@@ -1323,7 +1323,7 @@ fun BotRoutinesScreenSheet(
             onSave = { draft ->
                 val validation = validateBotRoutineDraft(draft)
                 if (!validation.valid) {
-                    editorError = if (Lang.en) validation.errorsEn.firstOrNull() else validation.errorsAr.firstOrNull()
+                    editorError = Loc.pick(validation.errorsAr.firstOrNull() ?: "", validation.errorsEn.firstOrNull() ?: "").ifBlank { null }
                     return@BotRoutineEditorSheet
                 }
                 if (preview) {
@@ -1376,7 +1376,7 @@ fun BotRoutinesScreenSheet(
                             editingRoutine = null
                         }
                         is BotApiResult.Error -> {
-                            editorError = res.error.message(Lang.en)
+                            editorError = res.error.message(!Lang.rtl)
                         }
                     }
                     savingEditor = false
@@ -1621,7 +1621,7 @@ fun BotRoutinesContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "${f.label(Lang.en)} (${counts[f] ?: 0})",
+                            text = "${f.label(!Lang.rtl)} (${counts[f] ?: 0})",
                             color = if (selected) accent else Ink,
                             fontSize = 12.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -1648,8 +1648,8 @@ fun BotRoutinesContent(
                 Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = W.rose, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(err.message(Lang.en), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text(err.nextStep(Lang.en), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    Text(err.message(!Lang.rtl), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(err.nextStep(!Lang.rtl), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                 }
             }
         }
@@ -1658,7 +1658,7 @@ fun BotRoutinesContent(
             comingSoon -> {
                 BotComingSoonCard(
                     messageAr = comingSoonMsg?.first ?: "شاشة الروتينات والمحفّزات قريباً على حسابك.",
-                    messageEn = comingSoonMsg?.second ?: "Routines & triggers are coming soon.",
+                    messageEn = comingSoonMsg?.second ?: Loc.en("Routines & triggers are coming soon."),
                 )
             }
             !loading && visible.isEmpty() -> {
@@ -1774,13 +1774,13 @@ fun BotRoutineCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = routine.triggerType.label(Lang.en),
+                    text = routine.triggerType.label(!Lang.rtl),
                     color = W.muted,
                     fontSize = 11.5.sp,
                 )
             }
             Text(
-                text = routine.status.label(Lang.en),
+                text = routine.status.label(!Lang.rtl),
                 color = statusColor,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -1813,7 +1813,7 @@ fun BotRoutineCard(
         ) {
             RoutineMetaChip(
                 icon = Icons.Outlined.EventRepeat,
-                text = routine.displaySchedule(Lang.en),
+                text = routine.displaySchedule(!Lang.rtl),
             )
             RoutineMetaChip(
                 icon = Icons.Outlined.Public,
@@ -1822,7 +1822,7 @@ fun BotRoutineCard(
             if (routine.nextRunAt > 0L && !routine.isPaused) {
                 RoutineMetaChip(
                     icon = Icons.Outlined.Schedule,
-                    text = br("القادم: ", "Next: ") + formatRoutineTimestamp(routine.nextRunAt, Lang.en),
+                    text = br("القادم: ", "Next: ") + formatRoutineTimestamp(routine.nextRunAt, !Lang.rtl),
                 )
             }
         }
@@ -2062,7 +2062,7 @@ fun BotRoutineEditorSheet(
                         Icon(t.icon(), contentDescription = null, tint = if (selected) accent else W.muted, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            text = t.label(Lang.en),
+                            text = t.label(!Lang.rtl),
                             color = if (selected) accent else Ink,
                             fontSize = 12.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -2096,7 +2096,7 @@ fun BotRoutineEditorSheet(
                 )
 
                 Text(
-                    text = describeScheduleHint(scheduleText, triggerType, Lang.en),
+                    text = describeScheduleHint(scheduleText, triggerType, !Lang.rtl),
                     color = W.muted,
                     fontSize = 11.5.sp,
                     modifier = Modifier.testTag("bot_routine_schedule_hint"),
@@ -2115,7 +2115,7 @@ fun BotRoutineEditorSheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     relevantPresets.forEach { preset ->
-                        val phrase = preset.phrase(Lang.en)
+                        val phrase = preset.phrase(!Lang.rtl)
                         Text(
                             text = phrase,
                             color = Ink,
@@ -2212,7 +2212,7 @@ fun BotRoutineEditorSheet(
                 BOT_ROUTINE_TIMEZONES.forEach { tz ->
                     val selected = timezone.trim().equals(tz.id, ignoreCase = true)
                     Text(
-                        text = "${tz.label(Lang.en)} · ${tz.id}",
+                        text = "${tz.label(!Lang.rtl)} · ${tz.id}",
                         color = if (selected) W.live else Ink,
                         fontSize = 11.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
@@ -2508,7 +2508,7 @@ private fun BudgetBarRow(
         ) {
             Text(text = label, color = W.muted, fontSize = 11.sp)
             Text(
-                text = "${formatRoutinePoints(spent, Lang.en)} / ${formatRoutinePoints(cap, Lang.en)}",
+                text = "${formatRoutinePoints(spent, !Lang.rtl)} / ${formatRoutinePoints(cap, !Lang.rtl)}",
                 color = Ink,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -2673,7 +2673,7 @@ fun BotRoutineRunsContent(
                 )
                 RunStatPill(
                     label = br("التكلفة", "Cost"),
-                    value = formatRoutinePoints(summary.totalCost, Lang.en),
+                    value = formatRoutinePoints(summary.totalCost, !Lang.rtl),
                     accent = W.amber,
                     modifier = Modifier.weight(1.2f),
                 )
@@ -2688,7 +2688,7 @@ fun BotRoutineRunsContent(
                 BotRoutineRunFilter.entries.forEach { f ->
                     val selected = filter == f
                     Text(
-                        text = f.label(Lang.en),
+                        text = f.label(!Lang.rtl),
                         color = if (selected) W.live else Ink,
                         fontSize = 12.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -2710,7 +2710,7 @@ fun BotRoutineRunsContent(
 
         error?.let { err ->
             Text(
-                text = err.message(Lang.en),
+                text = err.message(!Lang.rtl),
                 color = W.rose,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Medium,
@@ -2721,7 +2721,7 @@ fun BotRoutineRunsContent(
             comingSoon -> {
                 BotComingSoonCard(
                     messageAr = comingSoonMsg?.first ?: "سجل تشغيلات الروتين قريباً على حسابك.",
-                    messageEn = comingSoonMsg?.second ?: "Routine run history is coming soon.",
+                    messageEn = comingSoonMsg?.second ?: Loc.en("Routine run history is coming soon."),
                 )
             }
             !loading && visible.isEmpty() -> {
@@ -2789,7 +2789,7 @@ private fun BotRoutineRunRow(run: BotRoutineRunRecord) {
             Icon(run.status.icon(), contentDescription = null, tint = color, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(
-                text = run.status.label(Lang.en),
+                text = run.status.label(!Lang.rtl),
                 color = color,
                 fontSize = 12.5.sp,
                 fontWeight = FontWeight.Bold,
@@ -2797,7 +2797,7 @@ private fun BotRoutineRunRow(run: BotRoutineRunRecord) {
             Spacer(Modifier.weight(1f))
             if (run.cost > 0.0) {
                 Text(
-                    text = formatRoutinePoints(run.cost, Lang.en),
+                    text = formatRoutinePoints(run.cost, !Lang.rtl),
                     color = W.amber,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -2806,7 +2806,7 @@ private fun BotRoutineRunRow(run: BotRoutineRunRecord) {
             }
             if (run.startedAt > 0L) {
                 Text(
-                    text = formatRoutineTimestamp(run.startedAt, Lang.en),
+                    text = formatRoutineTimestamp(run.startedAt, !Lang.rtl),
                     color = W.muted,
                     fontSize = 11.sp,
                 )
@@ -2828,7 +2828,7 @@ private fun BotRoutineRunRow(run: BotRoutineRunRecord) {
                 lineHeight = 18.sp,
             )
         }
-        run.displayError(Lang.en)?.let { errMsg ->
+        run.displayError(!Lang.rtl)?.let { errMsg ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

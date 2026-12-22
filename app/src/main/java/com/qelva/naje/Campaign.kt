@@ -29,16 +29,16 @@ import androidx.compose.ui.unit.sp
 
 /* Campaign wave 1 (t448u): thinking timeline (f4) and cost receipt (f6). Every number here comes from the run's own events — nothing is estimated or invented. */
 
-private fun L(ar: String, en: String) = if (Lang.en) en else ar
+private fun L(ar: String, en: String) = Loc.pick(ar, en)
 private fun num(v: Double): String { val r = Math.round(v * 100) / 100.0; return if (r % 1.0 == 0.0) r.toLong().toString() else r.toString() }
 
 /** Arabic counted nouns: 1 · 2 (dual) · 3–10 (plural) · 11+ (singular accusative). */
 private fun arCount(n: Int, one: String, two: String, few: String, many: String) = when { n == 1 -> one; n == 2 -> two; n in 3..10 -> "$n $few"; else -> "$n $many" }
-private fun stepsLabel(n: Int) = if (Lang.en) "$n ${if (n == 1) "step" else "steps"}" else arCount(n, "خطوة واحدة", "خطوتين", "خطوات", "خطوة")
-private fun searchLabel(n: Int) = if (Lang.en) "$n ${if (n == 1) "search" else "searches"}" else arCount(n, "بحث واحد", "بحثين", "عمليات بحث", "عملية بحث")
+private fun stepsLabel(n: Int) = if (!Lang.rtl) "$n ${if (n == 1) "step" else "steps"}" else arCount(n, "خطوة واحدة", "خطوتين", "خطوات", "خطوة")
+private fun searchLabel(n: Int) = if (!Lang.rtl) "$n ${if (n == 1) "search" else "searches"}" else arCount(n, "بحث واحد", "بحثين", "عمليات بحث", "عملية بحث")
 private fun secLabel(ms: Long): String {
     val s = maxOf(1L, Math.round(ms / 1000.0))
-    if (Lang.en) return "Thought for ${s}s"
+    if (!Lang.rtl) return "Thought for ${s}s"
     return when (s) {
         1L -> "فكّر ثانية"
         2L -> "فكّر ثانيتين"
@@ -114,7 +114,7 @@ fun hasTimeline(m: Msg) = m.role == "assistant" && (m.thought.isNotBlank() || m.
 /** AI Studio v7 parseThoughtTimeline: split on blank lines; a standalone **bold** / # heading line becomes the step title;
  *  internal engine names read as «نظام ناجي الذكي». */
 fun parseThoughtTimeline(raw: String): List<Pair<String, String>> {
-    val clean = raw.replace(Regex("(?i)google adk|naje_adk_computer_agent|gemini-[\\w.\\-]+"), if (Lang.en) "Naje smart system" else "نظام ناجي الذكي").trim()
+    val clean = raw.replace(Regex("(?i)google adk|naje_adk_computer_agent|gemini-[\\w.\\-]+"), Loc.pick("نظام ناجي الذكي", "Naje smart system")).trim()
     val out = mutableListOf<Pair<String, String>>()
     clean.split(Regex("\\n{2,}")).map { it.trim() }.filter { it.isNotBlank() }.forEach { chunk ->
         val lines = chunk.lines(); val first = lines.first().trim()
@@ -125,7 +125,7 @@ fun parseThoughtTimeline(raw: String): List<Pair<String, String>> {
         else if (title == null && out.isNotEmpty() && out.last().second.isBlank()) out[out.lastIndex] = out.last().first to body
         else out += (title ?: "") to body
     }
-    if (out.isNotEmpty() && out.first().first.isBlank()) out[0] = (if (Lang.en) "Thinking summary" else "ملخص التفكير") to out[0].second
+    if (out.isNotEmpty() && out.first().first.isBlank()) out[0] = (Loc.pick("ملخص التفكير", "Thinking summary")) to out[0].second
     return out
 }
 
@@ -135,7 +135,7 @@ fun wantsReceipt(m: Msg, hasUi: Boolean) = false && m.role == "assistant" // own
 @Composable fun CostReceipt(m: Msg, startOpen: Boolean = false) {
     val c = m.cost ?: return
     var open by remember { mutableStateOf(startOpen) }
-    val line = (if (Lang.en) "Cost ${num(c)} ${if (c == 1.0) "point" else "points"}" else "كلّفت ${num(c)} نقطة") +
+    val line = (Loc.pick("كلّفت ${num(c)} نقطة", "Cost ${num(c)} ${if (c == 1.0) "point" else "points"}")) +
         ""
     Column(Modifier.padding(top = 8.dp)) {
         Row(Modifier.clip(RoundedCornerShape(8.dp)).clickable { open = !open }.heightIn(min = 32.dp).padding(horizontal = 4.dp)
@@ -154,7 +154,7 @@ fun wantsReceipt(m: Msg, hasUi: Boolean) = false && m.role == "assistant" // own
                 if (m.media.isNotEmpty()) R(L("ملفات وسائط", "Media files"), m.media.size.toString())
                 m.refunded?.takeIf { it > 0 }?.let { R(L("رجعنالك", "Refunded"), num(it)) }
                 HorizontalDivider(color = W.line)
-                R(L("المجموع", "Total"), num(c) + if (Lang.en) " pts" else " نقطة")
+                R(L("المجموع", "Total"), num(c) + Loc.pick(" نقطة", " pts"))
             }
         }
     }

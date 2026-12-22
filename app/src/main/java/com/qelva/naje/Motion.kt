@@ -119,7 +119,7 @@ internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.
     val safeAspect = safeAspectRatio(aspect)
     val still = reducedMotion(); val t = if (still) 0f else clock()
     val ink = MaterialTheme.colorScheme.onSurface; val bg = MaterialTheme.colorScheme.surfaceContainerHigh
-    val lines = if (Lang.en) listOf("Setting the scene…", "Sharpening the details…", "Last touches…") else listOf("بجهّز المشهد…", "بصقل التفاصيل…", "آخر لمسات…")
+    val lines = listOf(Loc.pick("بجهّز المشهد…", "Setting the scene…"), Loc.pick("بصقل التفاصيل…", "Sharpening the details…"), Loc.pick("آخر لمسات…", "Last touches…"))
     val line = lines[((t * .45f).toInt()) % lines.size]
     Column {
         Box(Modifier.fillMaxWidth(if (kind == "voice") 1f else .82f).then(if (kind == "voice") Modifier.height(72.dp) else Modifier.aspectRatio(safeAspect))
@@ -173,7 +173,7 @@ internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.
     val view = LocalView.current
     var onScreen by remember { mutableStateOf(true) }
     val still = preview || LocalStill.current || reducedMotion() || LocalInspectionMode.current
-    val description = if (Lang.en) "Loading" else "عم يتحمّل"
+    val description = Loc.pick("عم يتحمّل", "Loading")
     Row(
         modifier = modifier.onGloballyPositioned { coordinates ->
             val bounds = coordinates.boundsInWindow()
@@ -244,7 +244,7 @@ internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.
     val pulse by pulseState
     val onDarkSurface = androidx.compose.material3.LocalContentColor.current.luminance() > 0.5f
     val ringRes = if (onDarkSurface) R.drawable.naje_n_ring_dark else R.drawable.naje_n_ring_light
-    val cd = if (Lang.en) "Loading" else "عم يتحمّل"
+    val cd = Loc.pick("عم يتحمّل", "Loading")
     androidx.compose.foundation.Image(
         painter = androidx.compose.ui.res.painterResource(ringRes),
         contentDescription = cd,
@@ -279,7 +279,7 @@ internal fun clampSegmentIndex(index: Int, count: Int): Int = if (count <= 0) 1 
             repeat(count) { i -> val n = i + 1
                 Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).let { m -> m.then(Modifier.graphicsLayer { alpha = if (n == index) br else 1f }) }
                     .then(Modifier.drawBehindColor(if (n <= index) ink else line))) } }
-        Text(if (Lang.en) "Scene ${clampSegmentIndex(index, count)} of $count" else "مشهد ${clampSegmentIndex(index, count)} من $count",
+        Text(Loc.pick("مشهد ${clampSegmentIndex(index, count)} من $count", "Scene ${clampSegmentIndex(index, count)} of $count"),
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 6.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite })
     }
@@ -735,7 +735,7 @@ fun NajeSendReadyGlyph(
     preview: Boolean = false,
 ) {
     val dashOffsetUnits = rememberNajeSendDrawOffset(ready = ready, preview = preview)
-    val cd = if (Lang.en) "Send" else "إرسال"
+    val cd = Loc.pick("إرسال", "Send")
     Canvas(modifier.size(size).semantics { contentDescription = cd }) {
         val u = this.size.minDimension / 24f
         val sw = strokeWidth.toPx() * (this.size.minDimension / 20.dp.toPx()).coerceIn(0.85f, 1.25f)
@@ -994,7 +994,7 @@ fun NajeLivingCharacterInline(
         dark -> LivingInkDark
         else -> LivingPaperLight
     }
-    val cd = if (Lang.en) "Naje is thinking" else "ناجي عم يفكّر"
+    val cd = Loc.pick("ناجي عم يفكّر", "Naje is thinking")
 
     Canvas(
         modifier = modifier
@@ -1152,7 +1152,7 @@ private fun NajeLivingCharacterDuoFull(
     val mainEyes = if (dark) LivingInkDark else LivingPaperLight
     val shadowCol = if (dark) Color.White.copy(alpha = 0.10f) else Color(0xFF18181B).copy(alpha = 0.08f)
     val cubeSecondary = if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA)
-    val cd = if (Lang.en) "Tap to interact with Naje" else "اضغط تتفاعل مع ناجي"
+    val cd = Loc.pick("اضغط تتفاعل مع ناجي", "Tap to interact with Naje")
 
     Canvas(
         modifier = modifier

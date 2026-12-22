@@ -70,7 +70,7 @@ fun assistantHomeCardMode(loaded: Boolean, botCount: Int, failed: Boolean): Assi
 /** «اسأل يزن» / `Ask Yazan`; blank names fall back to «اسأل مساعدك» / `Ask your assistant`. */
 fun askAssistantLabel(name: String?, en: Boolean): String {
     val clean = name?.trim().orEmpty()
-    return if (en) "Ask ${clean.ifEmpty { "your assistant" }}" else "اسأل ${clean.ifEmpty { "مساعدك" }}"
+    return Loc.pick("اسأل ${clean.ifEmpty { "مساعدك" }}", "Ask ${clean.ifEmpty { "your assistant" }}", en)
 }
 
 /** Bridge from the compact «اسأل <name>» pill to MainActivity's assistant surface. */
@@ -111,7 +111,7 @@ fun AssistantHomeEntryCard(
 /** Compact flat pill «اسأل <اسم المساعد>». */
 @Composable
 fun AskAssistantPill(name: String, bot: Bot?, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val label = askAssistantLabel(name, Lang.en)
+    val label = askAssistantLabel(name, !Lang.rtl)
     Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
             modifier = Modifier
@@ -160,14 +160,14 @@ enum class StartScreenChoice(val id: String) {
     ASSISTANT("assistant");
 
     fun title(en: Boolean): String = when (this) {
-        ASSISTANT -> if (en) "Assistant as default chat" else "ضبط المساعد كواجهة دردشة أولى في التطبيق"
-        TEXT_CHAT -> if (en) "Standard text chat" else "ضبط الواجهة الأولى دردشة نصية"
+        ASSISTANT -> Loc.pick("ضبط المساعد كواجهة دردشة أولى في التطبيق", "Assistant as default chat", en)
+        TEXT_CHAT -> Loc.pick("ضبط الواجهة الأولى دردشة نصية", "Standard text chat", en)
     }
 
     /** Short subtitle for the settings row. */
     fun summary(en: Boolean): String = when (this) {
-        ASSISTANT -> if (en) "Assistant as default chat" else "المساعد كواجهة دردشة أولى"
-        TEXT_CHAT -> if (en) "Standard text chat" else "دردشة نصية"
+        ASSISTANT -> Loc.pick("المساعد كواجهة دردشة أولى", "Assistant as default chat", en)
+        TEXT_CHAT -> Loc.pick("دردشة نصية", "Standard text chat", en)
     }
 
     companion object {

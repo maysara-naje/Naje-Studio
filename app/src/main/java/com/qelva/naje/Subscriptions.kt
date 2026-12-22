@@ -22,7 +22,7 @@ fun walletDate(ms: Long): String {
     // Arabic devices), which garbles the year and can index AR_MONTHS out of bounds.
     val c = java.util.GregorianCalendar().apply { timeInMillis = ms }
     val d = c.get(java.util.Calendar.DAY_OF_MONTH); val m = c.get(java.util.Calendar.MONTH); val y = c.get(java.util.Calendar.YEAR)
-    return if (Lang.en) "$d ${EN_MONTHS[m]} $y" else "$d ${AR_MONTHS[m]} $y"
+    return Loc.pick("$d ${AR_MONTHS[m]} $y", "$d ${EN_MONTHS[m]} $y")
 }
 
 /** Active subscription for a plan id (lite/core/…/dev/design) from the server wallet, if any. */
@@ -37,16 +37,16 @@ fun activeSub(planId: String): JSONObject? {
     val w = Billing.wallet.value ?: return
     val lines = mutableListOf<String>()
     val bal = w.optDouble("balance", 0.0)
-    lines += if (Lang.en) "Balance: ${Insufficient.fmtPts(bal)} points" else "رصيدك: ${Insufficient.fmtPts(bal)} نقطة"
+    lines += Loc.pick("رصيدك: ${Insufficient.fmtPts(bal)} نقطة", "Balance: ${Insufficient.fmtPts(bal)} points")
     val exp = w.optLong("nextExpiry", 0L); val expPts = w.optDouble("nextExpiryPoints", 0.0)
-    if (exp > 0 && expPts > 0) lines += if (Lang.en) "${Insufficient.fmtPts(expPts)} of your points expire on ${walletDate(exp)}" else "نقاطك بتخلص بتاريخ ${walletDate(exp)} (${Insufficient.fmtPts(expPts)} نقطة)"
+    if (exp > 0 && expPts > 0) lines += Loc.pick("نقاطك بتخلص بتاريخ ${walletDate(exp)} (${Insufficient.fmtPts(expPts)} نقطة)", "${Insufficient.fmtPts(expPts)} of your points expire on ${walletDate(exp)}")
     val subs = w.optJSONArray("subscriptions")
     if (subs != null) for (i in 0 until subs.length()) { val s = subs.optJSONObject(i) ?: continue; if (!s.optBoolean("active")) continue
         val name = planPkg(s.optString("plan"))?.name ?: s.optString("plan")
         val renews = s.optLong("renewsAt", 0L); val ends = s.optLong("endsAt", 0L)
         lines += when {
-            renews > 0 -> if (Lang.en) "$name renews on ${walletDate(renews)}" else "$name بيتجدد بتاريخ ${walletDate(renews)}"
-            ends > 0 -> if (Lang.en) "$name ends on ${walletDate(ends)} (renewal is off)" else "$name بينتهي بتاريخ ${walletDate(ends)} (التجديد موقّف)"
+            renews > 0 -> Loc.pick("$name بيتجدد بتاريخ ${walletDate(renews)}", "$name renews on ${walletDate(renews)}")
+            ends > 0 -> Loc.pick("$name بينتهي بتاريخ ${walletDate(ends)} (التجديد موقّف)", "$name ends on ${walletDate(ends)} (renewal is off)")
             else -> name } }
     Column(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(14.dp)).background(Raised).padding(12.dp)) {
         lines.forEach { Text(it, color = Ink, fontSize = 13.sp, modifier = Modifier.padding(vertical = 2.dp)) }
@@ -54,11 +54,11 @@ fun activeSub(planId: String): JSONObject? {
 }
 
 /** Shown under a plan: monthly renewal + 3-month expiry, said plainly. */
-fun subscriptionTerms(points: Int): String = PlanCatalog.pointsLine.t.replace("{points}", points.toString()) + (if (Lang.en) ". " else ". ") + PlanCatalog.renewNote.t
+fun subscriptionTerms(points: Int): String = PlanCatalog.pointsLine.t.replace("{points}", points.toString()) + (Loc.pick(". ", ". ")) + PlanCatalog.renewNote.t
 
 @Composable fun ManageSubscriptionButton(productId: String?) {
     val ctx = LocalContext.current
     OutlinedButton({ runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Billing.manageUrl(productId)))) } }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(12.dp)) {
-        Text(if (Lang.en) "Manage in Google Play" else "إدارة الاشتراك من Google Play")
+        Text(Loc.pick("إدارة الاشتراك من Google Play", "Manage in Google Play"))
     }
 }

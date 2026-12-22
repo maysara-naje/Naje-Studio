@@ -79,8 +79,8 @@ object CheaperModel {
     val frac = (botUsage?.div(100.0) ?: coverage).coerceIn(0.0, 1.0).toFloat()
     val reason = when {
         ins.feature == "first_topup" && ins.message.isNotBlank() -> ins.message
-        ins.stopped -> if (Lang.en) "We stopped because your points ran out. The work so far is saved." else "وقّفنا لأن رصيدك خلص. الشغل اللي خلص محفوظ."
-        else -> if (Lang.en) "Your points don't cover this request." else "رصيدك ما بيكفي هالطلب."
+        ins.stopped -> Loc.pick("وقّفنا لأن رصيدك خلص. الشغل اللي خلص محفوظ.", "We stopped because your points ran out. The work so far is saved.")
+        else -> Loc.pick("رصيدك ما بيكفي هالطلب.", "Your points don't cover this request.")
     }
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Raised).padding(14.dp),
@@ -89,13 +89,13 @@ object CheaperModel {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.Wallet, null, Modifier.size(18.dp), tint = Ink)
             Text(
-                if (Lang.en) "You've reached the limit" else "وصلت الحد",
+                Loc.pick("وصلت الحد", "You've reached the limit"),
                 Modifier.padding(start = 8.dp), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold,
             )
         }
         Text(reason, color = Ink, fontSize = 13.sp, lineHeight = 19.sp)
         Text(
-            if (Lang.en) {
+            if (!Lang.rtl) {
                 if (estimate > 0.0) "Left: ${Insufficient.fmtPts(balance)} points · this request needs about ${Insufficient.fmtPts(estimate)}"
                 else "Left: ${Insufficient.fmtPts(balance)} points"
             } else {
@@ -112,9 +112,9 @@ object CheaperModel {
         )
         Text(
             when {
-                botUsage != null -> if (Lang.en) "Assistant plan usage: ${botUsage.toInt()}%" else "استخدام باقة المساعد: ${botUsage.toInt()}٪"
-                estimate > 0.0 -> if (Lang.en) "Your balance covers ${(coverage * 100).toInt()}% of this request." else "رصيدك بغطي ${(coverage * 100).toInt()}٪ من تكلفة هالطلب."
-                else -> if (Lang.en) "Your current balance is shown above." else "رصيدك الحالي مكتوب فوق."
+                botUsage != null -> Loc.pick("استخدام باقة المساعد: ${botUsage.toInt()}٪", "Assistant plan usage: ${botUsage.toInt()}%")
+                estimate > 0.0 -> Loc.pick("رصيدك بغطي ${(coverage * 100).toInt()}٪ من تكلفة هالطلب.", "Your balance covers ${(coverage * 100).toInt()}% of this request.")
+                else -> Loc.pick("رصيدك الحالي مكتوب فوق.", "Your current balance is shown above.")
             },
             color = Muted, fontSize = 11.sp,
         )
@@ -123,14 +123,14 @@ object CheaperModel {
                 onClick = { PayGate.reason = ins; PayGate.show = true },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(22.dp),
-            ) { Text(if (Lang.en) "Top up" else "شحن", fontWeight = FontWeight.SemiBold) }
+            ) { Text(Loc.pick("شحن", "Top up"), fontWeight = FontWeight.SemiBold) }
             if (canCheapen) OutlinedButton(
                 onClick = { picker = true },
                 modifier = Modifier.weight(1f),
                 shape = RoundedCornerShape(22.dp),
             ) {
                 Icon(Icons.Outlined.TrendingDown, null, Modifier.size(15.dp))
-                Text(if (Lang.en) "Cheaper model" else "اختر نموذج أرخص", Modifier.padding(start = 6.dp), fontSize = 12.sp)
+                Text(Loc.pick("اختر نموذج أرخص", "Cheaper model"), Modifier.padding(start = 6.dp), fontSize = 12.sp)
             }
         }
     }
@@ -138,7 +138,7 @@ object CheaperModel {
         val cheaper = TEXT_TIERS.filter { it.id in listOf("lite", "core") }
         AlertDialog(
             onDismissRequest = { picker = false },
-            title = { Text(if (Lang.en) "Pick a lighter model" else "اختار نموذج أخف", color = Ink) },
+            title = { Text(Loc.pick("اختار نموذج أخف", "Pick a lighter model"), color = Ink) },
             text = {
                 Column {
                     cheaper.forEach { t ->
@@ -149,7 +149,7 @@ object CheaperModel {
                     }
                 }
             },
-            confirmButton = { TextButton({ picker = false }) { Text(if (Lang.en) "Cancel" else "إلغاء", color = Ink) } },
+            confirmButton = { TextButton({ picker = false }) { Text(Loc.pick("إلغاء", "Cancel"), color = Ink) } },
             containerColor = Tile,
         )
     }

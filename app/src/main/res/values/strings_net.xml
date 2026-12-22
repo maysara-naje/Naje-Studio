@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="ct_slow">عم ياخد وقت أطول من العادة</string>
-    <string name="ct_stalled">ما وصل رد خلال 90 ثانية. جرّب كمان مرة.</string>
-    <string name="ct_stopped">وقّفت الرد.</string>
-    <string name="ct_retry_btn">إعادة المحاولة</string>
-    <string name="ct_net_timeout">انتهت مهلة الاتصال بالخادم. جرّب كمان مرة.</string>
-    <string name="ct_net_error">تعذّر الاتصال. تأكد من الإنترنت وجرّب كمان مرة.</string>
-    <string name="ct_sse_stalled">انقطع الاتصال أثناء الانتظار. عم نتحقق من النتيجة قبل ما نعيد المحاولة.</string>
+    <string name="ct_slow">Taking longer than usual</string>
+    <string name="ct_stalled">No reply arrived within 90 seconds. Please try again.</string>
+    <string name="ct_stopped">Reply stopped.</string>
+    <string name="ct_retry_btn">Retry</string>
+    <string name="ct_net_timeout">The server took too long to respond. Please try again.</string>
+    <string name="ct_net_error">Couldn’t connect. Check your internet and try again.</string>
+    <string name="ct_sse_stalled">The connection dropped while waiting. Checking the result before retrying.</string>
 </resources>

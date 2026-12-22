@@ -48,7 +48,7 @@ import org.json.JSONObject
  * Payloads are parsed liberally so a missing/newer field never crashes the client.
  */
 
-private fun bcu(ar: String, en: String): String = if (Lang.en) en else ar
+private fun bcu(ar: String, en: String): String = Loc.pick(ar, en)
 
 /**
  * Thumbnails only: a full-screen base64 shot must never sit in the in-memory
@@ -71,7 +71,7 @@ data class BotComputerHandoff(
 ) {
     val isOneTimeCode: Boolean get() = reason == "one_time_code"
 
-    fun message(en: Boolean = Lang.en): String = sanitizeBotCopy(if (en) messageEn else messageAr)
+    fun message(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(messageAr, messageEn, en))
 }
 
 data class BotComputerShot(
@@ -81,7 +81,7 @@ data class BotComputerShot(
     val captionEn: String,
     val sessionId: String? = null,
 ) {
-    fun caption(en: Boolean = Lang.en): String = sanitizeBotCopy(if (en) captionEn else captionAr)
+    fun caption(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(captionAr, captionEn, en))
 }
 
 data class BotComputerProgress(
@@ -99,7 +99,7 @@ data class BotComputerProgress(
             "failed", "error", "cancelled", "canceled", "stopped", "expired",
         )
 
-    fun text(en: Boolean = Lang.en): String = sanitizeBotCopy(if (en) textEn else textAr)
+    fun text(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(textAr, textEn, en))
 }
 
 data class BotComputerApproval(
@@ -114,7 +114,7 @@ data class BotComputerApproval(
 ) {
     val isPending: Boolean get() = status.lowercase() in setOf("pending", "waiting", "waiting_approval", "open", "requested")
 
-    fun reason(en: Boolean = Lang.en): String = sanitizeBotCopy(if (en) reasonEn else reasonAr)
+    fun reason(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(reasonAr, reasonEn, en))
 }
 
 sealed class BotComputerFeedEvent {
@@ -511,7 +511,7 @@ object BotComputerUseFeed {
                 val hay = (t.kind + " " + t.currentTool + " " + t.title + " " + t.statusLineAr).lowercase()
                 if (hay.contains("computer") || hay.contains("browser") || hay.contains("desktop")) {
                     val textAr = t.statusLineAr.ifBlank { t.currentStep }.ifBlank { t.title }.ifBlank { "عم يفحص الشاشة…" }
-                    val textEn = t.statusLineEn.ifBlank { t.currentStep }.ifBlank { t.title }.ifBlank { "Checking the screen…" }
+                    val textEn = t.statusLineEn.ifBlank { t.currentStep }.ifBlank { t.title }.ifBlank { Loc.en("Checking the screen…") }
                     screenProgress = BotComputerProgress(
                         id = "task_${t.id}_${t.updatedAt}",
                         textAr = sanitizeBotCopy(textAr),
@@ -654,7 +654,7 @@ fun BotComputerUseMessageExtras(msgId: Long) {
 
 @Composable
 fun BotComputerChatHandoffCard(handoff: BotComputerHandoff, modifier: Modifier = Modifier) {
-    val arrow = if (Lang.en) Icons.AutoMirrored.Outlined.ArrowForward else Icons.AutoMirrored.Outlined.ArrowBack
+    val arrow = if (!Lang.rtl) Icons.AutoMirrored.Outlined.ArrowForward else Icons.AutoMirrored.Outlined.ArrowBack
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -689,7 +689,7 @@ fun BotComputerChatHandoffCard(handoff: BotComputerHandoff, modifier: Modifier =
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                handoff.message(Lang.en),
+                handoff.message(!Lang.rtl),
                 color = W.muted,
                 fontSize = 11.5.sp,
                 lineHeight = 17.sp,
@@ -730,7 +730,7 @@ fun BotComputerProgressChatRow(progress: BotComputerProgress, modifier: Modifier
             Icon(LuMonitor, null, Modifier.size(14.dp), tint = if (local.status.contains("fail")) W.rose else W.emerald)
         }
         Text(
-            local.text(Lang.en),
+            local.text(!Lang.rtl),
             color = Ink,
             fontSize = 12.sp,
             lineHeight = 17.sp,
@@ -755,10 +755,10 @@ fun BotComputerProgressChatRow(progress: BotComputerProgress, modifier: Modifier
                                     BotComputerUseFeed.markScreenProgressCancelled(local.taskId)
                                 }
                                 is BotApiResult.ComingSoon -> {
-                                    android.widget.Toast.makeText(ctx, if (Lang.en) res.messageEn else res.messageAr, android.widget.Toast.LENGTH_SHORT).show()
+                                    android.widget.Toast.makeText(ctx, Loc.pick(res.messageAr, res.messageEn), android.widget.Toast.LENGTH_SHORT).show()
                                 }
                                 is BotApiResult.Error -> {
-                                    android.widget.Toast.makeText(ctx, res.error.message(Lang.en), android.widget.Toast.LENGTH_SHORT).show()
+                                    android.widget.Toast.makeText(ctx, res.error.message(!Lang.rtl), android.widget.Toast.LENGTH_SHORT).show()
                                 }
                             }
                             busy = false
@@ -792,7 +792,7 @@ fun BotComputerShotCard(shot: BotComputerShot, modifier: Modifier = Modifier) {
         ) {
             AsyncImage(
                 model = imageModel(shot.image),
-                contentDescription = shot.caption(Lang.en),
+                contentDescription = shot.caption(!Lang.rtl),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -800,7 +800,7 @@ fun BotComputerShotCard(shot: BotComputerShot, modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(LuCamera, null, Modifier.size(13.dp), tint = W.muted)
             Text(
-                shot.caption(Lang.en),
+                shot.caption(!Lang.rtl),
                 color = Ink,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Medium,
@@ -840,7 +840,7 @@ private fun BotComputerShotPreview(shot: BotComputerShot, onDismiss: () -> Unit)
         ) {
             AsyncImage(
                 model = imageModel(shot.image),
-                contentDescription = shot.caption(Lang.en),
+                contentDescription = shot.caption(!Lang.rtl),
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
@@ -857,7 +857,7 @@ private fun BotComputerShotPreview(shot: BotComputerShot, onDismiss: () -> Unit)
                 Icon(Icons.Outlined.Close, bcu("إغلاق", "Close"), tint = Color.White)
             }
             Text(
-                shot.caption(Lang.en),
+                shot.caption(!Lang.rtl),
                 color = Color.White.copy(alpha = 0.9f),
                 fontSize = 12.sp,
                 modifier = Modifier
@@ -901,10 +901,10 @@ fun BotComputerApprovalChatCard(approval: BotComputerApproval, modifier: Modifie
                     BotComputerUseFeed.resolveApproval(local, status)
                 }
                 is BotApiResult.ComingSoon -> {
-                    android.widget.Toast.makeText(ctx, if (Lang.en) res.messageEn else res.messageAr, android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(ctx, Loc.pick(res.messageAr, res.messageEn), android.widget.Toast.LENGTH_SHORT).show()
                 }
                 is BotApiResult.Error -> {
-                    android.widget.Toast.makeText(ctx, res.error.message(Lang.en), android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(ctx, res.error.message(!Lang.rtl), android.widget.Toast.LENGTH_SHORT).show()
                 }
             }
             busy = false
@@ -967,7 +967,7 @@ fun BotComputerHandoffBanner(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Text(handoff.message(Lang.en), color = bodyColor, fontSize = 12.5.sp, lineHeight = 18.sp)
+        Text(handoff.message(!Lang.rtl), color = bodyColor, fontSize = 12.5.sp, lineHeight = 18.sp)
         Text(
             bcu(
                 "اكتب كلمة السر أو الرمز على شاشة الكمبيوتر مباشرة — ما تبعتهم بالدردشة.",
@@ -1039,7 +1039,7 @@ fun BotComputerApprovalCard(
                 )
             }
         }
-        Text(approval.reason(Lang.en), color = bodyColor, fontSize = 12.5.sp, lineHeight = 18.sp)
+        Text(approval.reason(!Lang.rtl), color = bodyColor, fontSize = 12.5.sp, lineHeight = 18.sp)
         if (approval.target.isNotBlank()) {
             Text(
                 approval.target,
@@ -1089,7 +1089,7 @@ fun BotComputerProgressPill(progress: BotComputerProgress, modifier: Modifier = 
             Icon(LuCheck, null, Modifier.size(12.dp), tint = Color.White.copy(alpha = 0.9f))
         }
         Text(
-            progress.text(Lang.en),
+            progress.text(!Lang.rtl),
             color = Color.White.copy(alpha = 0.9f),
             fontSize = 11.5.sp,
             maxLines = 1,

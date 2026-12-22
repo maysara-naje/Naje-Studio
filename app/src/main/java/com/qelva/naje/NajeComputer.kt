@@ -116,7 +116,7 @@ import kotlin.math.roundToInt
  */
 const val USER_DESKTOP_TAKEOVER_ENABLED: Boolean = false
 
-private fun nc(ar: String, en: String): String = if (Lang.en) en else ar
+private fun nc(ar: String, en: String): String = Loc.pick(ar, en)
 
 fun hasNajeComputerAccess(now: Long = System.currentTimeMillis()): Boolean {
     if (UserFlags.admin || UserTier.isAdmin) return true
@@ -1317,8 +1317,8 @@ private fun NajeComputerDesktopScreen(
                         )
                     }
                 }
-                is BotApiResult.ComingSoon -> showToast(if (Lang.en) res.messageEn else res.messageAr)
-                is BotApiResult.Error -> showToast(res.error.message(Lang.en))
+                is BotApiResult.ComingSoon -> showToast(Loc.pick(res.messageAr, res.messageEn))
+                is BotApiResult.Error -> showToast(res.error.message(!Lang.rtl))
             }
             busyAction = null
         }
@@ -1342,8 +1342,8 @@ private fun NajeComputerDesktopScreen(
                         else nc("تم رفض الإجراء.", "Action denied."),
                     )
                 }
-                is BotApiResult.ComingSoon -> showToast(if (Lang.en) res.messageEn else res.messageAr)
-                is BotApiResult.Error -> showToast(res.error.message(Lang.en))
+                is BotApiResult.ComingSoon -> showToast(Loc.pick(res.messageAr, res.messageEn))
+                is BotApiResult.Error -> showToast(res.error.message(!Lang.rtl))
             }
             busyAction = null
         }
@@ -1359,8 +1359,8 @@ private fun NajeComputerDesktopScreen(
                     BotComputerUseFeed.markScreenProgressCancelled(taskId)
                     showToast(nc("تم إيقاف المهمة.", "Task cancelled."))
                 }
-                is BotApiResult.ComingSoon -> showToast(if (Lang.en) res.messageEn else res.messageAr)
-                is BotApiResult.Error -> showToast(res.error.message(Lang.en))
+                is BotApiResult.ComingSoon -> showToast(Loc.pick(res.messageAr, res.messageEn))
+                is BotApiResult.Error -> showToast(res.error.message(!Lang.rtl))
             }
             busyAction = null
         }
@@ -1562,7 +1562,7 @@ private fun NajeComputerDesktopScreen(
         label = "alpha",
     )
 
-    CompositionLocalProvider(LocalLayoutDirection provides if (Lang.en) LayoutDirection.Ltr else LayoutDirection.Rtl) {
+    CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
         Box(
             Modifier
                 .fillMaxSize()

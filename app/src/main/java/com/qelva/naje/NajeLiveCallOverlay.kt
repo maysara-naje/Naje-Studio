@@ -305,9 +305,9 @@ fun liveCallTurnErrorText(e: Throwable, en: Boolean): String {
     if (fromServer.isNotBlank()) return fromServer
     val api = e as? ApiError
     return when (api?.code) {
-        401 -> if (en) "Please sign in to continue the call." else "يرجى تسجيل الدخول لمتابعة المكالمة."
-        429 -> if (en) "Too many requests. Try again in a moment." else "طلبات كثيرة، حاول مجدداً بعد لحظات."
-        else -> if (en) "Couldn't complete the turn. Try again." else "تعذّر إكمال الدور، حاول مجدداً."
+        401 -> Loc.pick("يرجى تسجيل الدخول لمتابعة المكالمة.", "Please sign in to continue the call.", en)
+        429 -> Loc.pick("طلبات كثيرة، حاول مجدداً بعد لحظات.", "Too many requests. Try again in a moment.", en)
+        else -> Loc.pick("تعذّر إكمال الدور، حاول مجدداً.", "Couldn't complete the turn. Try again.", en)
     }
 }
 
@@ -329,7 +329,7 @@ data class LiveCallDraftState(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LiveCallDraftBubbles(draft: LiveCallDraftState, modifier: Modifier = Modifier) {
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
     val still = LocalStill.current || reducedMotion()
     val hasUser = draft.userDraftText.isNotBlank() || draft.status == "speaking" || draft.status == "processing" || draft.status == "listening"
@@ -386,8 +386,8 @@ fun LiveCallDraftBubbles(draft: LiveCallDraftState, modifier: Modifier = Modifie
                             }
                             Text(
                                 when (draft.status) {
-                                    "processing", "thinking" -> if (en) "Smart spell-checking & replying..." else "عم يدقّق إملائياً ويرد..."
-                                    else -> if (en) "Transcribing live..." else "عم يكتب كلامك أول بأول..."
+                                    "processing", "thinking" -> Loc.pick("عم يدقّق إملائياً ويرد...", "Smart spell-checking & replying...")
+                                    else -> Loc.pick("عم يكتب كلامك أول بأول...", "Transcribing live...")
                                 },
                                 color = emerald,
                                 fontSize = 11.sp,
@@ -407,7 +407,7 @@ fun LiveCallDraftBubbles(draft: LiveCallDraftState, modifier: Modifier = Modifie
                         ) {
                             Icon(LuCheckCircle2, null, Modifier.size(12.dp), tint = emerald)
                             Text(
-                                if (en) "Smart spellcheck" else "تدقيق إملائي ذكي",
+                                Loc.pick("تدقيق إملائي ذكي", "Smart spellcheck"),
                                 color = if (dark) Color(0xFF3F3F46) else Color(0xFFE4E4E7),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -420,7 +420,7 @@ fun LiveCallDraftBubbles(draft: LiveCallDraftState, modifier: Modifier = Modifie
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             draft.userDraftText.ifBlank {
-                                if (en) "Keep speaking... converting your voice to text live" else "كمّل حكي... عم يحوّل صوتك لنص فوراً"
+                                Loc.pick("كمّل حكي... عم يحوّل صوتك لنص فوراً", "Keep speaking... converting your voice to text live")
                             },
                             Modifier.weight(1f, fill = false),
                             color = bubbleFg,
@@ -453,7 +453,7 @@ fun LiveCallDraftBubbles(draft: LiveCallDraftState, modifier: Modifier = Modifie
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                if (en) "Auto-fixed:" else "تصحيح تلقائي:",
+                                Loc.pick("تصحيح تلقائي:", "Auto-fixed:"),
                                 color = if (dark) Color(0xFF52525B) else Color(0xFFD4D4D8),
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
@@ -474,7 +474,7 @@ fun LiveCallDraftBubbles(draft: LiveCallDraftState, modifier: Modifier = Modifie
                                         fontSize = 10.sp,
                                         textDecoration = TextDecoration.LineThrough,
                                     )
-                                    Text(if (en) "→" else "←", color = bubbleFg.copy(alpha = 0.7f), fontSize = 10.sp)
+                                    Text(Loc.pick("←", "→"), color = bubbleFg.copy(alpha = 0.7f), fontSize = 10.sp)
                                     Text(
                                         item.corrected,
                                         color = emeraldCorr,
@@ -518,9 +518,9 @@ fun LiveCallDraftBubbles(draft: LiveCallDraftState, modifier: Modifier = Modifie
                         )
                         Text(
                             if (draft.assistantStreamingText.isNotBlank()) {
-                                if (en) "Naje is speaking now..." else "ناجي عم يحكي هلق..."
+                                Loc.pick("ناجي عم يحكي هلق...", "Naje is speaking now...")
                             } else {
-                                if (en) "Naje is analyzing & replying..." else "ناجي عم يحلّل ويجاوب..."
+                                Loc.pick("ناجي عم يحلّل ويجاوب...", "Naje is analyzing & replying...")
                             },
                             color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
                             fontSize = 11.sp,
@@ -636,7 +636,7 @@ fun NajeLiveCallOverlay(
 ) {
     if (!isActive) return
     val ctx = LocalContext.current
-    val en = Lang.en
+    val en = !Lang.rtl
     val dark = IsDark
     val scope = rememberCoroutineScope()
     val prefs = remember { ctx.getSharedPreferences("naje_live_overlay", 0) }
@@ -1084,7 +1084,7 @@ fun NajeLiveCallOverlay(
             },
         )
         sttClient = client
-        client.start(language = if (en) "en-US" else "ar-PS")
+        client.start(language = Lang.locale.toLanguageTag())
     }
 
     // Microphone permission is requested once per call mount — never again on unrelated
@@ -1174,16 +1174,16 @@ fun NajeLiveCallOverlay(
 
     val activeVoiceObj = OVERLAY_VOICES.firstOrNull { it.id == selectedVoiceId } ?: OVERLAY_VOICES.first()
     val statusLabel = when {
-        isMicMuted -> if (en) "Mic muted" else "الميكروفون مكتوم"
+        isMicMuted -> Loc.pick("الميكروفون مكتوم", "Mic muted")
         !hasAudioPerm || callStatus == "permission_denied" ->
-            if (en) "Mic permission needed — tap to allow" else "يلزم إذن الميكروفون — اضغط للسماح"
-        callStatus == "thinking" -> if (en) "Naje is thinking..." else "ناجي عم يفكّر..."
-        callStatus == "speaking" -> if (en) "Naje is speaking..." else "ناجي عم يحكي..."
+            Loc.pick("يلزم إذن الميكروفون — اضغط للسماح", "Mic permission needed — tap to allow")
+        callStatus == "thinking" -> Loc.pick("ناجي عم يفكّر...", "Naje is thinking...")
+        callStatus == "speaking" -> Loc.pick("ناجي عم يحكي...", "Naje is speaking...")
         callStatus == "error" ->
-            if (en) "Listening failed — tap to retry" else "تعذّر الاستماع — اضغط لإعادة المحاولة"
-        activationMode == "ptt" && !isPttPressed -> if (en) "Hold to speak" else "اضغط مطوّلاً للحكي"
-        isUserSpeakingNow -> if (en) "Listening & transcribing..." else "عم يسمعك ويكتب..."
-        else -> if (en) "Go ahead" else "تفضل"
+            Loc.pick("تعذّر الاستماع — اضغط لإعادة المحاولة", "Listening failed — tap to retry")
+        activationMode == "ptt" && !isPttPressed -> Loc.pick("اضغط مطوّلاً للحكي", "Hold to speak")
+        isUserSpeakingNow -> Loc.pick("عم يسمعك ويكتب...", "Listening & transcribing...")
+        else -> Loc.pick("تفضل", "Go ahead")
     }
 
     val pillBg = if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5)
@@ -1222,9 +1222,9 @@ fun NajeLiveCallOverlay(
                         Box(Modifier.size(8.dp).clip(CircleShape).background(Color(0xFF10B981)))
                         Text(
                             if (callStatus == "speaking") {
-                                if (en) "Naje live reply" else "رد ناجي المباشر"
+                                Loc.pick("رد ناجي المباشر", "Naje live reply")
                             } else {
-                                if (en) "Transcribing live" else "كتابة كلامك أول بأول"
+                                Loc.pick("كتابة كلامك أول بأول", "Transcribing live")
                             },
                             color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
                             fontSize = 11.sp,
@@ -1242,7 +1242,7 @@ fun NajeLiveCallOverlay(
                     ) {
                         Icon(LuCheck, null, Modifier.size(12.dp), tint = if (dark) Color(0xFF34D399) else Color(0xFF059669))
                         Text(
-                            if (en) "Smart spellcheck" else "تدقيق إملائي ذكي",
+                            Loc.pick("تدقيق إملائي ذكي", "Smart spellcheck"),
                             color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -1251,7 +1251,7 @@ fun NajeLiveCallOverlay(
                 }
 
                 Text(
-                    liveTranscript.ifBlank { if (en) "Listening to your voice..." else "عم يلتقط كلامك ويكتبه فوراً..." },
+                    liveTranscript.ifBlank { Loc.pick("عم يلتقط كلامك ويكتبه فوراً...", "Listening to your voice...") },
                     color = if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B),
                     fontSize = 14.sp,
                     lineHeight = 22.sp,
@@ -1265,7 +1265,7 @@ fun NajeLiveCallOverlay(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
-                            if (en) "Auto-fixed:" else "تم التصحيح تلقائياً:",
+                            Loc.pick("تم التصحيح تلقائياً:", "Auto-fixed:"),
                             color = W.muted,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Medium,
@@ -1287,7 +1287,7 @@ fun NajeLiveCallOverlay(
                                     fontSize = 11.sp,
                                     textDecoration = TextDecoration.LineThrough,
                                 )
-                                Text(if (en) "→" else "←", color = if (dark) Color(0xFF6EE7B7) else Color(0xFF065F46), fontSize = 11.sp)
+                                Text(Loc.pick("←", "→"), color = if (dark) Color(0xFF6EE7B7) else Color(0xFF065F46), fontSize = 11.sp)
                                 Text(
                                     corr.corrected,
                                     color = if (dark) Color(0xFF6EE7B7) else Color(0xFF065F46),
@@ -1302,7 +1302,7 @@ fun NajeLiveCallOverlay(
                 if (liveAssistantStream.isNotBlank()) {
                     Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(if (dark) Color(0xFF27272A) else Color(0xB3E4E4E7)))
                     Text(
-                        (if (en) "Naje: " else "ناجي: ") + liveAssistantStream,
+                        (Loc.pick("ناجي: ", "Naje: ")) + liveAssistantStream,
                         color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46),
                         fontSize = 13.sp,
                         lineHeight = 20.sp,
@@ -1429,7 +1429,7 @@ fun NajeLiveCallOverlay(
                     .clickable(enabled = cameraEnabled) { onOpenCamera?.invoke() }
                     .semantics {
                         role = Role.Button
-                        contentDescription = if (en) "Camera" else "الكاميرا"
+                        contentDescription = Loc.pick("الكاميرا", "Camera")
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -1510,7 +1510,7 @@ fun NajeLiveCallOverlay(
                     }
                     .semantics {
                         role = Role.Button
-                        contentDescription = if (isMicMuted) (if (en) "Unmute mic" else "إلغاء كتم الميكروفون") else (if (en) "Mute mic" else "كتم الميكروفون")
+                        contentDescription = if (isMicMuted) (Loc.pick("إلغاء كتم الميكروفون", "Unmute mic")) else (Loc.pick("كتم الميكروفون", "Mute mic"))
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -1551,7 +1551,7 @@ fun NajeLiveCallOverlay(
                         .clickable { showSettingsSheet = true }
                         .semantics {
                             role = Role.Button
-                            contentDescription = if (en) "Voice & persona settings" else "إعدادات الصوت والشخصية"
+                            contentDescription = Loc.pick("إعدادات الصوت والشخصية", "Voice & persona settings")
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1599,7 +1599,7 @@ fun NajeLiveCallOverlay(
                     .padding(horizontal = 24.dp)
                     .semantics {
                         role = Role.Button
-                        contentDescription = if (en) "End call" else "إنهاء المكالمة"
+                        contentDescription = Loc.pick("إنهاء المكالمة", "End call")
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -1620,7 +1620,7 @@ fun NajeLiveCallOverlay(
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (inlineInput.isEmpty()) {
                         Text(
-                            if (en) "Ask anything (smart spellcheck)" else "اسأل عن أي شيء (مع تدقيق إملائي ذكي)",
+                            Loc.pick("اسأل عن أي شيء (مع تدقيق إملائي ذكي)", "Ask anything (smart spellcheck)"),
                             color = W.muted,
                             fontSize = 13.sp,
                             maxLines = 1,
@@ -1707,7 +1707,7 @@ fun NajeLiveCallOverlay(
                             },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(LuArrowUpBold, if (en) "Send" else "إرسال", Modifier.size(16.dp), tint = W.inverse)
+                        Icon(LuArrowUpBold, Loc.pick("إرسال", "Send"), Modifier.size(16.dp), tint = W.inverse)
                     }
                 } else {
                     // Dead when neither callback is wired: visibly disabled instead of a
@@ -1721,7 +1721,7 @@ fun NajeLiveCallOverlay(
                             .clickable(enabled = attachEnabled) { onOpenAttachmentMenu?.invoke() ?: onOpenCamera?.invoke() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(LuPlus, if (en) "Add attachment" else "إضافة مرفق", Modifier.size(18.dp), tint = W.icon)
+                        Icon(LuPlus, Loc.pick("إضافة مرفق", "Add attachment"), Modifier.size(18.dp), tint = W.icon)
                     }
                 }
             }
@@ -1763,7 +1763,7 @@ fun NajeLiveCallOverlay(
                         Box(Modifier.size(40.dp, 5.dp).clip(CircleShape).background(if (dark) Color(0xFF3A3A3A) else Color(0xFFD4D4D8)))
                     }
                     Text(
-                        if (en) "Voice Settings" else "إعدادات الصوت",
+                        Loc.pick("إعدادات الصوت", "Voice Settings"),
                         Modifier.fillMaxWidth(),
                         color = pillFg,
                         fontSize = 18.sp,
@@ -1783,7 +1783,7 @@ fun NajeLiveCallOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text(if (en) "Voice" else "الصوت", color = pillFg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(Loc.pick("الصوت", "Voice"), color = pillFg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(activeVoiceObj.label, color = W.icon, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                                 Icon(if (showVoicePicker) LuChevronDown else LuChevronLeft, null, Modifier.size(16.dp), tint = W.icon)
@@ -1817,7 +1817,7 @@ fun NajeLiveCallOverlay(
                                         Column(Modifier.weight(1f)) {
                                             Text(v.label, color = if (isSel) W.inverse else pillFg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                             Text(
-                                                if (en) v.descEn else v.descAr,
+                                                Loc.pick(v.descAr, v.descEn),
                                                 color = if (isSel) W.inverse.copy(alpha = 0.7f) else W.muted,
                                                 fontSize = 12.sp,
                                             )
@@ -1831,7 +1831,7 @@ fun NajeLiveCallOverlay(
 
                     // 2. Persona Horizontal Carousel
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(if (en) "Persona" else "الشخصية", color = pillFg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(Loc.pick("الشخصية", "Persona"), color = pillFg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Row(
                             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1852,8 +1852,8 @@ fun NajeLiveCallOverlay(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Icon(personaIcon(p.id), null, Modifier.size(18.dp), tint = pillFg)
-                                    Text(if (en) p.titleEn else p.titleAr, color = pillFg, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    val sub = if (en) p.subEn else p.subAr
+                                    Text(Loc.pick(p.titleAr, p.titleEn), color = pillFg, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    val sub = Loc.pickOrNull(p.subAr, p.subEn)
                                     if (sub != null) {
                                         Text(sub, color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                     }
@@ -1864,9 +1864,9 @@ fun NajeLiveCallOverlay(
 
                     // 3. Activation Mode (Default / Push-to-Talk)
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(if (en) "Voice Activation" else "تفعيل الصوت", color = pillFg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(Loc.pick("تفعيل الصوت", "Voice Activation"), color = pillFg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            listOf("auto" to (if (en) "Default" else "الافتراضي"), "ptt" to (if (en) "Push to Talk" else "اضغط للكلام")).forEach { (id, lbl) ->
+                            listOf("auto" to (Loc.pick("الافتراضي", "Default")), "ptt" to (Loc.pick("اضغط للكلام", "Push to Talk"))).forEach { (id, lbl) ->
                                 val isSel = activationMode == id
                                 Box(
                                     Modifier
@@ -1953,11 +1953,11 @@ fun NajeLiveCallOverlay(
                             .padding(horizontal = 20.dp, vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text(if (en) "Audio Output Device" else "جهاز تشغيل الصوت", color = pillFg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(Loc.pick("جهاز تشغيل الصوت", "Audio Output Device"), color = pillFg, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(LuVolume2, null, Modifier.size(14.dp), tint = W.muted)
                             Text(
-                                if (audioOutputDevice == "speaker") (if (en) "Speaker" else "مكبر الصوت") else (if (en) "Earpiece" else "سماعة الجهاز"),
+                                if (audioOutputDevice == "speaker") (Loc.pick("مكبر الصوت", "Speaker")) else (Loc.pick("سماعة الجهاز", "Earpiece")),
                                 color = W.muted,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,

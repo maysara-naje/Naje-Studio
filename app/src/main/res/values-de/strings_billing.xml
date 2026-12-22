@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="bill_login">Bitte melde dich zuerst an.</string>
+  <string name="bill_unavailable">Verbindung zu Google Play gerade nicht möglich. Versuche es gleich erneut.</string>
+  <string name="bill_no_play">Google Play ist auf diesem Gerät oder Konto nicht verfügbar. Öffne den Play Store, stelle sicher, dass du angemeldet bist und er aktuell ist.</string>
+  <string name="bill_not_from_play">Käufe funktionieren nur, wenn die App von Google Play installiert ist. Installiere sie aus dem Store und versuche es erneut.</string>
+  <string name="bill_not_found">Dieser Tarif ist auf Google Play noch nicht aktiv. Dir wurde nichts berechnet; versuche es später erneut.</string>
+  <string name="bill_network">Verbindungsproblem. Prüfe dein Internet und versuche es erneut.</string>
+  <string name="bill_code">Kauf konnte nicht gestartet werden (Code %1$d). Dir wurde nichts berechnet; versuche es erneut.</string>
+  <string name="bill_failed">Kauf ging nicht durch. Dir wurde nichts berechnet.</string>
+  <string name="bill_pending">Zahlung ausstehend; Punkte kommen, sobald sie abgeschlossen ist.</string>
+  <string name="bill_done">%1$d Punkte hinzugefügt ✓</string>
+  <string name="bill_retry">Zahlung erhalten; wir fügen deine Punkte automatisch fertig hinzu.</string>
+  <string name="bill_no_billing">Google Play nimmt auf diesem Konto keine Zahlungen. Meist unterstützt das Land des Play-Kontos keine In-App-Käufe oder es ist keine Zahlungsmethode gesetzt. Öffne Play → Konto → Zahlungen &amp; Abos und prüfe Land und Zahlungsmethode.</string>
+  <string name="bill_dev_error">Es gibt einen Einrichtungsfehler bei diesem Tarif auf unserer Seite. Dir wurde nichts berechnet; wir beheben ihn.</string>
+  <string name="bill_old_play">Dein Play Store ist zu alt für diesen Kauf. Aktualisiere den Play Store und versuche es erneut.</string>
+  <string name="bill_play_error">Google Play gab einen Fehler zurück. Dir wurde nichts berechnet; versuche es gleich erneut.</string>
+  <string name="bill_detail">Play-Code: %1$d</string>
+  <string name="bill_no_sheet">Das Google-Play-Zahlungsblatt öffnete sich nicht. Dir wurde nichts berechnet. Öffne den Play Store, stelle sicher, dass du angemeldet bist, und versuche es dann erneut.</string>
+  <string name="bill_no_activity">Zahlung konnte von diesem Bildschirm nicht gestartet werden. Schließe Tarife, öffne es erneut und versuche es noch einmal.</string>
+</resources>

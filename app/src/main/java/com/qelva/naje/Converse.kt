@@ -140,4 +140,4 @@ data class ConvMsg(val who: String, val text: String, val at: Long = System.curr
         )
     }
 }
-private fun L(ar: String, en: String) = if (Lang.en) en else ar
+private fun L(ar: String, en: String) = Loc.pick(ar, en)

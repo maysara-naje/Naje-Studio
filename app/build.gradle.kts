@@ -56,7 +56,7 @@ val lp = Properties().apply { rootProject.file("local.properties").takeIf { it.e
 android {
   namespace = "com.qelva.naje"; compileSdk = 36
   defaultConfig {
-    applicationId = "com.qelva.naje"; minSdk = 26; targetSdk = 36; versionCode = 232; versionName = "2.0.0.32"
+    applicationId = "com.qelva.naje"; minSdk = 26; targetSdk = 36; versionCode = 233; versionName = "2.0.0.33"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     // FIREBASE_API_KEY is a public client key, not a secret — but a blank one means a broken
     // auth/notification setup. Warn loudly in every build; refuse release builds without it.

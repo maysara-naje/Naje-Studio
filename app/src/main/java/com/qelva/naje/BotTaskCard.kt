@@ -273,8 +273,8 @@ fun BotTaskCard(
         }
 
         // ── Friendly Arabic error block (P01-09) ──
-        val errorMessage = sanitizeBotCopy(Loc.pick(task.errorAr, task.errorEn ?: ""))
-        val nextStepHint = sanitizeBotCopy(Loc.pick(task.nextStepAr, task.nextStepEn ?: ""))
+        val errorMessage = sanitizeBotCopy(Loc.pickOrNull(task.errorAr, task.errorEn ?: task.errorAr))
+        val nextStepHint = sanitizeBotCopy(Loc.pickOrNull(task.nextStepAr, task.nextStepEn ?: task.nextStepAr))
         if (task.status == BotTaskStatus.FAILED || errorMessage.isNotBlank()) {
             val resolvedFallback = BotArabicErrors.resolve(code = task.errorCode)
             val shownError = errorMessage.ifBlank { resolvedFallback.message(en) }

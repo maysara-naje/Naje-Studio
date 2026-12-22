@@ -3153,8 +3153,9 @@ private fun OmniVideoDurationControl(df: MutableMap<String, Any>, disabled: Bool
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
+                val ptsWord = if (currentPts in 3..10) "نقاط" else "نقطة"
                 Text(
-                    text = Loc.pick("$currentSec ثوانٍ = $currentPts ${if (currentPts in 3..10) ", "${currentSec}s = $currentPts pts")نقاط" else "نقطة"}",
+                    text = Loc.pick("$currentSec ثوانٍ = $currentPts $ptsWord", "${currentSec}s = $currentPts pts"),
                     color = Ink,
                     fontSize = 12.sp,
                     fontFamily = FontFamily.Monospace,

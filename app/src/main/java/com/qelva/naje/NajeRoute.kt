@@ -154,7 +154,7 @@ data class NajeRoute(
         internal fun voiceDisplayLabel(voiceRaw: String, en: Boolean): String {
             val canonical = resolveVoiceId(voiceRaw)
             val pair = canonical?.let { VOICE_LABELS[it] }
-            return if (pair != null) (Loc.pick(pair.first, pair.second)) else (Loc.pick("صوت", "Voice"))
+            return if (pair != null) (Loc.pick(pair.first, pair.second, en)) else (Loc.pick("صوت", "Voice", en))
         }
 
         internal fun deliveryDisplayLabel(style: String, en: Boolean): String {
@@ -172,7 +172,7 @@ data class NajeRoute(
             val fromRes = if (resId != 0) tr(resId) else ""
             if (fromRes.isNotBlank()) return fromRes
             val pair = DELIVERY_LABELS[style] ?: DELIVERY_LABELS.getValue("default")
-            return Loc.pick(pair.first, pair.second)
+            return Loc.pick(pair.first, pair.second, en)
         }
 
         internal fun ultraActionDisplayLabel(action: String, en: Boolean): String? {
@@ -187,7 +187,7 @@ data class NajeRoute(
             val fromRes = tr(resId)
             if (fromRes.isNotBlank()) return fromRes
             val pair = ULTRA_ACTION_LABELS[action] ?: return null
-            return Loc.pick(pair.first, pair.second)
+            return Loc.pick(pair.first, pair.second, en)
         }
 
         private fun exactInt(value: Any?): Int? = when (value) {
@@ -617,15 +617,15 @@ data class NajeRoute(
             listOfNotNull(tierLabel, actionTag, effQuality, img.aspectRatio).joinToString(" · ")
         }
         "video" -> video?.let { vid ->
-            val kindLabel = tr(R.string.route_chip_video).ifBlank { Loc.pick("فيديو", "Video") }
+            val kindLabel = tr(R.string.route_chip_video).ifBlank { Loc.pick("فيديو", "Video", en) }
             val resLabel = if (vid.resolution == "4k") "4K" else vid.resolution
-            val secUnit = tr(R.string.route_chip_sec_unit).ifBlank { Loc.pick("ث", "s") }
+            val secUnit = tr(R.string.route_chip_sec_unit).ifBlank { Loc.pick("ث", "s", en) }
             listOf(kindLabel, resLabel, "${vid.durationSec} $secUnit", vid.aspectRatio).joinToString(" · ")
         }
         "voice" -> voice?.let { vc ->
-            val kindLabel = tr(R.string.route_chip_voice).ifBlank { Loc.pick("صوت", "Voice") }
+            val kindLabel = tr(R.string.route_chip_voice).ifBlank { Loc.pick("صوت", "Voice", en) }
             val who = if (vc.mode == "dual") {
-                tr(R.string.route_chip_two_voices).ifBlank { Loc.pick("صوتان", "Two voices") }
+                tr(R.string.route_chip_two_voices).ifBlank { Loc.pick("صوتان", "Two voices", en) }
             } else {
                 voiceDisplayLabel(vc.voice, en)
             }

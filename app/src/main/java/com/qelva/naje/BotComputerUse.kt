@@ -71,7 +71,7 @@ data class BotComputerHandoff(
 ) {
     val isOneTimeCode: Boolean get() = reason == "one_time_code"
 
-    fun message(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(messageAr, messageEn))
+    fun message(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(messageAr, messageEn, en))
 }
 
 data class BotComputerShot(
@@ -81,7 +81,7 @@ data class BotComputerShot(
     val captionEn: String,
     val sessionId: String? = null,
 ) {
-    fun caption(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(captionAr, captionEn))
+    fun caption(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(captionAr, captionEn, en))
 }
 
 data class BotComputerProgress(
@@ -99,7 +99,7 @@ data class BotComputerProgress(
             "failed", "error", "cancelled", "canceled", "stopped", "expired",
         )
 
-    fun text(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(textAr, textEn))
+    fun text(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(textAr, textEn, en))
 }
 
 data class BotComputerApproval(
@@ -114,7 +114,7 @@ data class BotComputerApproval(
 ) {
     val isPending: Boolean get() = status.lowercase() in setOf("pending", "waiting", "waiting_approval", "open", "requested")
 
-    fun reason(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(reasonAr, reasonEn))
+    fun reason(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(reasonAr, reasonEn, en))
 }
 
 sealed class BotComputerFeedEvent {

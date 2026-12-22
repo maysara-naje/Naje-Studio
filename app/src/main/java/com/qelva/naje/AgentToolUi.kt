@@ -277,9 +277,9 @@ enum class AgentApprovalChoice(val wire: String) {
     DENY("deny");
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        ONCE -> Loc.pick("السماح مرة", "Allow once")
-        PROJECT -> Loc.pick("السماح دائماً في هذا المشروع", "Always allow in this project")
-        DENY -> Loc.pick("رفض", "Deny")
+        ONCE -> Loc.pick("السماح مرة", "Allow once", en)
+        PROJECT -> Loc.pick("السماح دائماً في هذا المشروع", "Always allow in this project", en)
+        DENY -> Loc.pick("رفض", "Deny", en)
     }
 }
 
@@ -402,29 +402,29 @@ fun agentToolTitle(toolName: String, kind: String = "", hint: String = "", en: B
     val mapped = when {
         key in setOf("apply_patch", "applypatch", "edit_file", "write_file", "str_replace", "replace_in_file", "patch") ||
             agentKey(kind) in setOf("edit", "patch", "file_edit") ->
-            Loc.pick("تعديل ملف", "Edit file")
+            Loc.pick("تعديل ملف", "Edit file", en)
         key in setOf("shell", "bash", "exec", "run_command", "terminal", "sh", "zsh", "command") ||
             agentKey(kind) in setOf("exec", "shell", "terminal") ->
-            Loc.pick("أمر في الطرفية", "Terminal command")
+            Loc.pick("أمر في الطرفية", "Terminal command", en)
         key in setOf("read_file", "open_file", "view_file", "cat", "list_files", "ls") ->
-            Loc.pick("قراءة ملف", "Read file")
+            Loc.pick("قراءة ملف", "Read file", en)
         key in setOf("search", "grep", "rg", "find", "web_search", "deep_research") ->
-            Loc.pick("بحث", "Search")
+            Loc.pick("بحث", "Search", en)
         key in setOf("browser", "browse", "open_url", "click", "type", "capture_screen") ->
-            Loc.pick("تصفح الويب", "Browser")
+            Loc.pick("تصفح الويب", "Browser", en)
         else -> ""
     }
     if (mapped.isNotBlank()) return mapped
     val cleanHint = agentClean(hint)
     if (cleanHint.isNotBlank()) return cleanHint
-    return agentClean(localizeBotToolName(toolName, en)).ifBlank { Loc.pick("أداة", "Tool") }
+    return agentClean(localizeBotToolName(toolName, en)).ifBlank { Loc.pick("أداة", "Tool", en) }
 }
 
 fun agentToolStatusLabel(status: AgentToolStatus, en: Boolean = !Lang.rtl): String = when (status) {
-    AgentToolStatus.RUNNING -> Loc.pick("يعمل الآن", "Running")
-    AgentToolStatus.DONE -> Loc.pick("تم", "Done")
-    AgentToolStatus.FAILED -> Loc.pick("تعذّر", "Failed")
-    AgentToolStatus.WAITING_APPROVAL -> Loc.pick("بانتظار موافقتك", "Waiting for you")
+    AgentToolStatus.RUNNING -> Loc.pick("يعمل الآن", "Running", en)
+    AgentToolStatus.DONE -> Loc.pick("تم", "Done", en)
+    AgentToolStatus.FAILED -> Loc.pick("تعذّر", "Failed", en)
+    AgentToolStatus.WAITING_APPROVAL -> Loc.pick("بانتظار موافقتك", "Waiting for you", en)
 }
 
 private fun parseAgentToolStatus(raw: String?, ok: Boolean? = null, type: String = ""): AgentToolStatus {

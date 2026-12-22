@@ -94,8 +94,8 @@ enum class BotMemoryType(
         descEn = Loc.en("General facts & context"),
     );
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
-    fun desc(en: Boolean = !Lang.rtl): String = Loc.pick(descAr, descEn)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
+    fun desc(en: Boolean = !Lang.rtl): String = Loc.pick(descAr, descEn, en)
 
     fun icon(): ImageVector = when (this) {
         PROFILE -> Icons.Outlined.Person
@@ -134,13 +134,13 @@ data class BotMemoryItem(
     val scopeProjectId: String? = null,
 ) {
     fun localizedSource(en: Boolean = !Lang.rtl): String = when (source.trim().lowercase()) {
-        "manual", "user" -> Loc.pick("أضفتها بنفسك", "Added by you")
-        "extracted", "suggestion", "auto" -> Loc.pick("من محادثة", "From conversation")
-        "conversation", "chat" -> Loc.pick("محادثة", "Chat")
-        "brand_dna", "brand" -> Loc.pick("هوية العلامة", "Brand DNA")
-        "agent_memory", "lesson", "lessons" -> Loc.pick("دروس سابقة", "Agent lessons")
-        "bot", "memory_save", "save_memory" -> Loc.pick("حفظها مساعدك", "Saved by Assistant")
-        else -> sanitizeBotCopy(source).ifBlank { Loc.pick("الذاكرة", "Memory") }
+        "manual", "user" -> Loc.pick("أضفتها بنفسك", "Added by you", en)
+        "extracted", "suggestion", "auto" -> Loc.pick("من محادثة", "From conversation", en)
+        "conversation", "chat" -> Loc.pick("محادثة", "Chat", en)
+        "brand_dna", "brand" -> Loc.pick("هوية العلامة", "Brand DNA", en)
+        "agent_memory", "lesson", "lessons" -> Loc.pick("دروس سابقة", "Agent lessons", en)
+        "bot", "memory_save", "save_memory" -> Loc.pick("حفظها مساعدك", "Saved by Assistant", en)
+        else -> sanitizeBotCopy(source).ifBlank { Loc.pick("الذاكرة", "Memory", en) }
     }
 
     fun toExportJson(): JSONObject = JSONObject().apply {
@@ -406,7 +406,7 @@ internal fun shareOrCopyMemoryExport(
 
 private fun formatMemoryTimestamp(tsMs: Long, en: Boolean): String {
     if (tsMs <= 0L) return ""
-    val pattern = Loc.pick("d MMM yyyy", "MMM d, yyyy")
+    val pattern = Loc.pick("d MMM yyyy", "MMM d, yyyy", en)
     val locale = Lang.locale
     return runCatching { SimpleDateFormat(pattern, locale).format(Date(tsMs)) }.getOrDefault("")
 }
@@ -1634,10 +1634,10 @@ enum class BotTodoStatus(val wire: String) {
     CANCELLED("cancelled");
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        PENDING -> Loc.pick("معلّقة", "Pending")
-        IN_PROGRESS -> Loc.pick("قيد التنفيذ", "In progress")
-        COMPLETED -> Loc.pick("مكتملة", "Completed")
-        CANCELLED -> Loc.pick("ملغاة", "Cancelled")
+        PENDING -> Loc.pick("معلّقة", "Pending", en)
+        IN_PROGRESS -> Loc.pick("قيد التنفيذ", "In progress", en)
+        COMPLETED -> Loc.pick("مكتملة", "Completed", en)
+        CANCELLED -> Loc.pick("ملغاة", "Cancelled", en)
     }
 
     companion object {
@@ -1930,7 +1930,7 @@ enum class BotTaskFilter(
     WAITING("waiting", "بانتظار موافقة", "Waiting"),
     FAILED("failed", "فاشلة", "Failed");
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 
     @Composable
     fun accentColor(): Color = when (this) {

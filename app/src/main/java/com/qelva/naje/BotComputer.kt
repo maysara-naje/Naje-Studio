@@ -104,7 +104,7 @@ enum class BotComputerPowerState(val wire: String) {
         READY -> "Ready"
     }
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr(), labelEn())
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr(), labelEn(), en)
 }
 
 private val QUEUED_STATES = setOf(
@@ -211,7 +211,7 @@ data class BotComputerActionResult(
     val messageAr: String,
     val messageEn: String,
 ) {
-    fun message(en: Boolean = !Lang.rtl): String = Loc.pick(messageAr, messageEn)
+    fun message(en: Boolean = !Lang.rtl): String = Loc.pick(messageAr, messageEn, en)
 }
 
 data class BotComputerRepairResult(
@@ -226,7 +226,7 @@ data class BotComputerRepairResult(
     val messageAr: String,
     val messageEn: String,
 ) {
-    fun message(en: Boolean = !Lang.rtl): String = Loc.pick(messageAr, messageEn)
+    fun message(en: Boolean = !Lang.rtl): String = Loc.pick(messageAr, messageEn, en)
 }
 
 data class BotPortPreviewLink(

@@ -63,7 +63,7 @@ enum class BotSkillSource(
     OFFICIAL("official", "رسمية", "Official"),
     USER("user", "مهاراتي", "My skill");
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 
     companion object {
         fun fromWire(raw: String?, fallback: BotSkillSource = OFFICIAL): BotSkillSource =
@@ -84,7 +84,7 @@ enum class BotSkillCatalogFilter(
     USER("مهاراتي", "My skills"),
     ENABLED("مفعّلة", "Enabled");
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 
     @Composable
     fun accentColor(): Color = when (this) {
@@ -149,8 +149,8 @@ enum class BotSkillQuarantineStatus(
     val canActivate: Boolean
         get() = this != QUARANTINED && this != REJECTED && this != SECURITY_ISSUE
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
-    fun detail(en: Boolean = !Lang.rtl): String = Loc.pick(detailAr, detailEn)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
+    fun detail(en: Boolean = !Lang.rtl): String = Loc.pick(detailAr, detailEn, en)
 
     @Composable
     fun toneColor(): Color = when (this) {
@@ -321,7 +321,7 @@ data class BotSkillValidationResult(
     val errorsAr: List<String> = emptyList(),
     val errorsEn: List<String> = emptyList(),
 ) {
-    fun errors(en: Boolean = !Lang.rtl): List<String> = Loc.pick(errorsAr, errorsEn)
+    fun errors(en: Boolean = !Lang.rtl): List<String> = Loc.pick(errorsAr, errorsEn, en)
 }
 
 /** Normalizes a skill slug (`name`) matching server `clean()` conventions. */

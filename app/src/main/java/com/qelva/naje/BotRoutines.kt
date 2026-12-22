@@ -70,7 +70,7 @@ enum class BotRoutineTriggerType(
     WEBHOOK("webhook", "Webhook", "Webhook"),
     WATCH("watch", "مراقبة", "Watch");
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 
     fun icon(): ImageVector = when (this) {
         SCHEDULE -> Icons.Outlined.Schedule
@@ -109,7 +109,7 @@ enum class BotRoutineStatus(
     BUDGET_PAUSED("budget_paused", "موقوف للسقف", "Budget paused"),
     COMPLETED("completed", "مكتمل", "Completed");
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 
     @Composable
     fun toneColor(): Color = when (this) {
@@ -150,7 +150,7 @@ enum class BotRoutineFilter(
     PAUSED("متوقّفة", "Paused"),
     WEBHOOK("Webhook", "Webhook");
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 
     @Composable
     fun accentColor(): Color = when (this) {
@@ -173,7 +173,7 @@ enum class BotRoutineRunStatus(
     CANCELLED("cancelled", "أُلغيت", "Cancelled"),
     UNKNOWN("unknown", "غير معروف", "Unknown");
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 
     @Composable
     fun toneColor(): Color = when (this) {
@@ -216,7 +216,7 @@ enum class BotRoutineRunFilter(
     SUCCEEDED("نجحت", "Succeeded"),
     FAILED("فشلت", "Failed");
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 }
 
 data class BotRoutineBudget(
@@ -328,10 +328,10 @@ data class BotRoutineRecord(
         if (natural.isNotBlank()) return natural
         if (cron.isNotBlank()) return cron
         return when (triggerType) {
-            BotRoutineTriggerType.WEBHOOK -> Loc.pick("يعمل عند وصول Webhook موقّع", "Triggered by signed webhook")
-            BotRoutineTriggerType.ONE_SHOT -> Loc.pick("تذكير لمرة واحدة", "One-time reminder")
-            BotRoutineTriggerType.WATCH -> Loc.pick("فحص مراقبة دوري", "Periodic watch check")
-            BotRoutineTriggerType.SCHEDULE -> Loc.pick("روتين مجدول", "Scheduled routine")
+            BotRoutineTriggerType.WEBHOOK -> Loc.pick("يعمل عند وصول Webhook موقّع", "Triggered by signed webhook", en)
+            BotRoutineTriggerType.ONE_SHOT -> Loc.pick("تذكير لمرة واحدة", "One-time reminder", en)
+            BotRoutineTriggerType.WATCH -> Loc.pick("فحص مراقبة دوري", "Periodic watch check", en)
+            BotRoutineTriggerType.SCHEDULE -> Loc.pick("روتين مجدول", "Scheduled routine", en)
         }
     }
 
@@ -399,7 +399,7 @@ data class BotRoutineTimezoneOption(
     val labelAr: String,
     val labelEn: String,
 ) {
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
 }
 
 data class BotRoutineSchedulePreset(
@@ -407,7 +407,7 @@ data class BotRoutineSchedulePreset(
     val phraseEn: String,
     val triggerType: BotRoutineTriggerType = BotRoutineTriggerType.SCHEDULE,
 ) {
-    fun phrase(en: Boolean = !Lang.rtl): String = Loc.pick(phraseAr, phraseEn)
+    fun phrase(en: Boolean = !Lang.rtl): String = Loc.pick(phraseAr, phraseEn, en)
 }
 
 val BOT_ROUTINE_TIMEZONES: List<BotRoutineTimezoneOption> = listOf(
@@ -463,35 +463,35 @@ fun describeScheduleHint(
     val clean = normalizeArabicDigits(scheduleText.trim())
     if (clean.isEmpty()) {
         return when (triggerType) {
-            BotRoutineTriggerType.WEBHOOK -> Loc.pick("يعمل فور وصول طلب Webhook موقّع للرابط.", "Runs whenever a signed webhook hits its endpoint.")
-            BotRoutineTriggerType.ONE_SHOT -> Loc.pick("مثال: «بعد ساعتين» أو «بكرا ٨ الصبح»", "Example: \"In 2 hours\" or \"Tomorrow 8 AM\"")
-            BotRoutineTriggerType.WATCH -> Loc.pick("مثال: «كل ساعتين» أو «كل يوم ٩ الصبح»", "Example: \"Every 2 hours\" or \"Every day 9 AM\"")
-            BotRoutineTriggerType.SCHEDULE -> Loc.pick("مثال: «كل خميس ٩ الصبح» أو «أول يوم بكل شهر» أو «0 8 * * *»", "Example: \"Every Thursday 9 AM\" or \"0 8 * * *\"")
+            BotRoutineTriggerType.WEBHOOK -> Loc.pick("يعمل فور وصول طلب Webhook موقّع للرابط.", "Runs whenever a signed webhook hits its endpoint.", en)
+            BotRoutineTriggerType.ONE_SHOT -> Loc.pick("مثال: «بعد ساعتين» أو «بكرا ٨ الصبح»", "Example: \"In 2 hours\" or \"Tomorrow 8 AM\"", en)
+            BotRoutineTriggerType.WATCH -> Loc.pick("مثال: «كل ساعتين» أو «كل يوم ٩ الصبح»", "Example: \"Every 2 hours\" or \"Every day 9 AM\"", en)
+            BotRoutineTriggerType.SCHEDULE -> Loc.pick("مثال: «كل خميس ٩ الصبح» أو «أول يوم بكل شهر» أو «0 8 * * *»", "Example: \"Every Thursday 9 AM\" or \"0 8 * * *\"", en)
         }
     }
     if (CRON_FIVE_FIELD_REGEX.matches(clean)) {
-        return Loc.pick("تعبير Cron صالح ($clean)", "Cron expression recognized ($clean)")
+        return Loc.pick("تعبير Cron صالح ($clean)", "Cron expression recognized ($clean)", en)
     }
     val lower = clean.lowercase()
     return when {
         lower.contains("أول يوم") || lower.contains("اول يوم") || lower.contains("first day") ->
-            Loc.pick("شهرياً في أول يوم من كل شهر", "Monthly on day 1")
+            Loc.pick("شهرياً في أول يوم من كل شهر", "Monthly on day 1", en)
         lower.contains("كل خميس") || lower.contains("every thursday") ->
-            Loc.pick("أسبوعياً كل يوم خميس", "Weekly every Thursday")
+            Loc.pick("أسبوعياً كل يوم خميس", "Weekly every Thursday", en)
         lower.contains("كل جمعة") || lower.contains("كل جمعه") || lower.contains("every friday") ->
-            Loc.pick("أسبوعياً كل يوم جمعة", "Weekly every Friday")
+            Loc.pick("أسبوعياً كل يوم جمعة", "Weekly every Friday", en)
         lower.contains("كل أحد") || lower.contains("كل احد") || lower.contains("every sunday") ->
-            Loc.pick("أسبوعياً كل يوم أحد", "Weekly every Sunday")
+            Loc.pick("أسبوعياً كل يوم أحد", "Weekly every Sunday", en)
         lower.contains("كل يوم") || lower.contains("يومياً") || lower.contains("يوميا") || lower.contains("every day") || lower.contains("daily") ->
-            Loc.pick("جدول يومي متكرر", "Daily recurring schedule")
+            Loc.pick("جدول يومي متكرر", "Daily recurring schedule", en)
         lower.contains("كل ساعة") || lower.contains("كل ساعه") || lower.contains("every hour") || lower.contains("hourly") ->
-            Loc.pick("جدول متكرر كل ساعة", "Hourly recurring schedule")
+            Loc.pick("جدول متكرر كل ساعة", "Hourly recurring schedule", en)
         lower.contains("كل ساعتين") || lower.contains("every 2 hours") ->
-            Loc.pick("يتكرر كل ساعتين", "Repeats every 2 hours")
+            Loc.pick("يتكرر كل ساعتين", "Repeats every 2 hours", en)
         lower.contains("بعد ") || lower.startsWith("in ") || lower.contains("بكرا") || lower.contains("غداً") || lower.contains("tomorrow") ->
-            Loc.pick("تذكير لمرة واحدة بالموعد المحدد", "One-shot reminder time")
+            Loc.pick("تذكير لمرة واحدة بالموعد المحدد", "One-shot reminder time", en)
         else ->
-            Loc.pick("صيغة طبيعية — سيحلّلها المجدول حسب منطقتك", "Natural-language schedule (parsed by server)")
+            Loc.pick("صيغة طبيعية — سيحلّلها المجدول حسب منطقتك", "Natural-language schedule (parsed by server)", en)
     }
 }
 
@@ -525,7 +525,7 @@ internal fun formatCapInput(value: Double): String =
 
 fun formatRoutinePoints(value: Double, en: Boolean = !Lang.rtl): String {
     val num = if (value % 1.0 == 0.0) value.toLong().toString() else String.format(Locale.US, "%.2f", value)
-    return Loc.pick("$num نقطة", "$num pts")
+    return Loc.pick("$num نقطة", "$num pts", en)
 }
 
 fun normalizeRoutineRuns(runs: List<BotRoutineRunRecord>): List<BotRoutineRunRecord> =

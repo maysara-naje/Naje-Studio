@@ -13,10 +13,23 @@ class CopyGuardTest {
         RegexOption.IGNORE_CASE,
     )
     private val allowedPlatformGoogle = Regex(
-        """(?:Google\s+Play|Google\s+Workspace|Google\s+Drive|Google\s+Docs|Google\s+Sheets|Google\s+Slides|Google\s+Forms|Google\s+Keep(?:/Note)?|Google\s+OAuth|Google\s+Connectors?|Google\s*/\s*Drive|Open\s+in\s+Google|Continue\s+with\s+Google|No\s+Google\s+account|Connect\s+your\s+Google\s+account|موصلات\s+Google|فتح\s+في\s+Google|حساب\s+Google|باستخدام\s+Google|مع\s+Google)""",
+        """(?:Google\s+Play|Google\s+Workspace|Google\s+Drive|Google\s+Docs|Google\s+Sheets|Google\s+Slides|Google\s+Forms|Google\s+Keep(?:/Note)?|Google\s+OAuth|Google\s+Connectors?|Google\s*/\s*Drive|Open\s+in\s+Google|Continue\s+with\s+Google|No\s+Google\s+account|Connect\s+your\s+Google\s+account|Google\s+settings|Google\s+Maps|Google\s+sign-in|Google\s+closed\s+the\s+sign-in|sign(?:ing)?\s+in\s+with\s+Google|Google\s+account|Google\s+button|Google\s+search\s+preview|appearance\s+in\s+Google|Copy\s*&\s*Open\s+in\s+Google|Continuar\s+con\s+Google|cuenta\s+de\s+Google|bot[oó]n\s+de\s+Google|Conectores\s+de\s+Google|abrir\s+en\s+Google|b[uú]squeda\s+de\s+Google|apariencia\s+en\s+Google|Continuer\s+avec\s+Google|compte\s+Google|bouton\s+Google|Connecteurs\s+Google|ouvrir\s+dans\s+Google|recherche\s+Google|apparence\s+dans\s+Google|Continuar\s+com\s+o\s+Google|conta\s+Google|bot[aã]o\s+do\s+Google|Conectores\s+Google|abrir\s+no\s+Google|busca\s+do\s+Google|apar[eê]ncia\s+no\s+Google|Mit\s+Google\s+fortfahren|Google-Konto|Google-Play|Google-Schaltfl[aä]che|Google-Connectors?|Google-Workspace|Google-Drive|in\s+Google\s+[oö]ffnen|Google-Suchvorschau|Darstellung\s+in\s+Google|Google\s+ile\s+devam\s+et|Google\s+hesab[ıi]|Google\s+d[uü][gğ]me\w*|Google\s+Ba[gğ]lay[ıi]c[ıi]\w*|Google['’]da\s+a[çc]|Google\s+arama\s+[oö]nizlemesi|Google\s+ve\s+sosyal|使用\s*Google\s*继续|Google\s*账户|Google\s*按钮|Google\s*连接器|在\s*Google\s*中打开|Google\s*搜索预览|在\s*Google\s*和|Google\s*で続ける|Google\s*アカウント|Google\s*ボタン|Google\s*コネクタ|Google\s*で開く|Google\s*検索プレビュー|Google\s*とソーシャル|Google\s*से\s*जारी\s*रखें|Google\s*खाता|Google\s*बटन|Google\s*कनेक्टर|Google\s*में\s*खोलें|Google\s*खोज\s*पूर्वावलोकन|Google\s*और\s*सोशल|موصلات\s+Google|فتح\s+في\s+Google|حساب\s+Google|باستخدام\s+Google|مع\s+Google)""",
         RegexOption.IGNORE_CASE,
     )
     // Mirrors the checkVendorStrings exemptions: a url is a technical token — strip it, then scan the prose.
+    /** Ordinary words in their own language, not model names (mirrors checkVendorStrings):
+     *  Spanish "imagen"/"llama", French "flux"; Turkish "nım" (dotless ı) only matches "nim"
+     *  through Unicode case folding, so it is masked before scanning. */
+    private fun neutralizeLocalWords(text: String, fileName: String): String {
+        var t = text.replace("nım", "n_m")
+        t = when (fileName) {
+            "values-es", "I18nDictEs.kt" -> t.replace(Regex("""(?i)\b(?:imagen|llama)\b"""), "")
+            "values-fr", "I18nDictFr.kt" -> t.replace(Regex("""(?i)\bflux\b"""), "")
+            else -> t
+        }
+        return t
+    }
+
     private val urlRe = Regex("""https?://\S+""")
     private val technicalTokenRe = Regex("""com\.google\.|googleapis\.com|play-services|android\.permission\.|cloud\.google\.com|googleusercontent\.com""")
 
@@ -157,7 +170,7 @@ class CopyGuardTest {
                     val isDisplayed = sinks.any { start in it } || start in descPoints
                     if (isCompareOperand || isPairKey || !isDisplayed) continue
                 }
-                var c = domainWithGoogle.replace(lit, "")
+                var c = domainWithGoogle.replace(neutralizeLocalWords(lit, f.name), "")
                 c = allowedKtGoogle.replace(c, "")
                 c = allowedPlatformGoogle.replace(c, "")
                 if (banned.containsMatchIn(c)) {
@@ -184,7 +197,7 @@ class CopyGuardTest {
                     val name = el.getAttribute("name").trim()
                     if (name.startsWith("admin_")) continue
                     val text = el.textContent.orEmpty()
-                    val cleaned = allowedPlatformGoogle.replace(text, "")
+                    val cleaned = allowedPlatformGoogle.replace(neutralizeLocalWords(text, f.parentFile.name), "")
                     if (banned.containsMatchIn(cleaned)) {
                         hits += "${f.parentFile.name}/${f.name} [$name]: ${text.trim().take(120)}"
                     }

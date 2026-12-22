@@ -71,10 +71,10 @@ object PrivacyControls {
     }
 
     fun freedLabel(bytes: Long, en: Boolean): String {
-        if (bytes <= 0L) return Loc.pick("ما في كاش محلي", "Nothing cached locally")
+        if (bytes <= 0L) return Loc.pick("ما في كاش محلي", "Nothing cached locally", en)
         val mb = bytes / (1024.0 * 1024.0)
         val shown = if (mb < 0.1) String.format(Locale.US, "%.2f", mb) else String.format(Locale.US, "%.1f", mb)
-        return Loc.pick("تحرّر $shown م.ب", "Freed $shown MB")
+        return Loc.pick("تحرّر $shown م.ب", "Freed $shown MB", en)
     }
 
     @Composable

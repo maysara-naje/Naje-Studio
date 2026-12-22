@@ -1603,20 +1603,20 @@ object CurrentChat { var id by mutableStateOf<String?>(null); var title by mutab
 
 /** Exact AI Studio `getSameTypeStartLabel` from startChatSession.ts. */
 fun sameTypeStartLabel(type: String?, en: Boolean = !Lang.rtl): String = when (type.orEmpty()) {
-    "image" -> Loc.pick("بدء دردشة توليد الصور", "Start Image Chat")
-    "video" -> Loc.pick("بدء دردشة توليد الفيديو", "Start Video Chat")
-    "voice" -> Loc.pick("بدء دردشة استوديو الصوت", "Start Voice Studio")
-    "build", "najeBuild", "naje-build" -> Loc.pick("بدء دردشة ناجي بيلد", "Start Naje Build")
-    "uidesign", "ui", "ui-design" -> Loc.pick("بدء تصميم الواجهات", "Start UI Design")
-    "document" -> Loc.pick("بدء دردشة المستندات", "Start Document Chat")
-    "design" -> Loc.pick("بدء دردشة التصميم الإبداعي", "Start Creative Design")
-    "cv", "najeCv" -> Loc.pick("بدء دردشة السيرة الذاتية", "Start CV Chat")
-    "developer", "dev", "najeDeveloper" -> Loc.pick("بدء دردشة مطور ناجي", "Start Developer Chat")
-    "source", "najeSource" -> Loc.pick("بدء دردشة ناجي من مصادرك", "Start Source Chat")
-    "prompt", "najePrompt" -> Loc.pick("بدء دردشة هندسة الأوامر", "Start Prompt Chat")
-    "agent" -> Loc.pick("بدء دردشة وكيل ناجي", "Start Naje Agent")
-    "brand", "najeBrand" -> Loc.pick("بدء دردشة الهوية البصرية", "Start Brand Identity")
-    else -> Loc.pick("بدء دردشة نصية", "Start Text Chat")
+    "image" -> Loc.pick("بدء دردشة توليد الصور", "Start Image Chat", en)
+    "video" -> Loc.pick("بدء دردشة توليد الفيديو", "Start Video Chat", en)
+    "voice" -> Loc.pick("بدء دردشة استوديو الصوت", "Start Voice Studio", en)
+    "build", "najeBuild", "naje-build" -> Loc.pick("بدء دردشة ناجي بيلد", "Start Naje Build", en)
+    "uidesign", "ui", "ui-design" -> Loc.pick("بدء تصميم الواجهات", "Start UI Design", en)
+    "document" -> Loc.pick("بدء دردشة المستندات", "Start Document Chat", en)
+    "design" -> Loc.pick("بدء دردشة التصميم الإبداعي", "Start Creative Design", en)
+    "cv", "najeCv" -> Loc.pick("بدء دردشة السيرة الذاتية", "Start CV Chat", en)
+    "developer", "dev", "najeDeveloper" -> Loc.pick("بدء دردشة مطور ناجي", "Start Developer Chat", en)
+    "source", "najeSource" -> Loc.pick("بدء دردشة ناجي من مصادرك", "Start Source Chat", en)
+    "prompt", "najePrompt" -> Loc.pick("بدء دردشة هندسة الأوامر", "Start Prompt Chat", en)
+    "agent" -> Loc.pick("بدء دردشة وكيل ناجي", "Start Naje Agent", en)
+    "brand", "najeBrand" -> Loc.pick("بدء دردشة الهوية البصرية", "Start Brand Identity", en)
+    else -> Loc.pick("بدء دردشة نصية", "Start Text Chat", en)
 }
 
 /**
@@ -2959,7 +2959,11 @@ private val StealthGhostEyes: ImageVector by lazy {
                 Box(Modifier.fillMaxWidth().height(1.dp).background(divider))
                 // Points
                 Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    val points = listOf(Loc.pick("ما في حفظ بالسجل:", "No History Saved:"), Loc.pick("الرسائل بتضل موجودة بس خلال جلستك، وما بتنضاف لقائمة محادثاتك.", "Messages exist only in your current session and are not added to your chat history."), Loc.pick("حذف تلقائي:", "Automatic Deletion:"), Loc.pick("لما تكبس «إغلاق» أو تطلع من المحادثة، بتختفي فوراً وما فيك ترجّعها.", "Tapping Close or leaving the chat clears everything permanently."), Loc.pick("ضمن الجلسة فقط:", "Session Only:"), Loc.pick("الرسائل ما بتنضاف لسجل محادثاتك، وبتنحذف من هالجلسة بس تتسكر.", "Messages are not added to your chat list and disappear from this session when closed."))
+                    val points = listOf(
+                        Loc.pick("ما في حفظ بالسجل:", "No History Saved:") to Loc.pick("الرسائل بتضل موجودة بس خلال جلستك، وما بتنضاف لقائمة محادثاتك.", "Messages exist only in your current session and are not added to your chat history."),
+                        Loc.pick("حذف تلقائي:", "Automatic Deletion:") to Loc.pick("لما تكبس «إغلاق» أو تطلع من المحادثة، بتختفي فوراً وما فيك ترجّعها.", "Tapping Close or leaving the chat clears everything permanently."),
+                        Loc.pick("ضمن الجلسة فقط:", "Session Only:") to Loc.pick("الرسائل ما بتنضاف لسجل محادثاتك، وبتنحذف من هالجلسة بس تتسكر.", "Messages are not added to your chat list and disappear from this session when closed."),
+                    )
                     points.forEach { (label, body) ->
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Box(Modifier.padding(top = 8.dp).size(6.dp).clip(CircleShape).background(Color(0xFFA1A1AA)))
@@ -3472,12 +3476,12 @@ internal val IMAGE_PANEL_PRESETS = listOf(
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(Loc.pick("جودة الصورة", "Image Quality"), color = labelColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                             val qualOpts = if (GenPricing.isLiteImageModel(st.imageModel)) {
-                                listOf("standard" to Loc.en("Standard 1K (${qualityMultText(")lite", "standard")})")
+                                listOf("standard" to Loc.en("Standard 1K (${qualityMultText("lite", "standard")})"))
                             } else {
                                 listOf(
-                                    "standard" to Loc.en("Standard 1K (${qualityMultText(st.imageModel, ")standard")})",
-                                    "hd" to Loc.en("HD 2K (${qualityMultText(st.imageModel, ")hd")})",
-                                    "ultra" to Loc.en("Ultra 4K (${qualityMultText(st.imageModel, ")ultra")})",
+                                    "standard" to Loc.en("Standard 1K (${qualityMultText(st.imageModel, "standard")})"),
+                                    "hd" to Loc.en("HD 2K (${qualityMultText(st.imageModel, "hd")})"),
+                                    "ultra" to Loc.en("Ultra 4K (${qualityMultText(st.imageModel, "ultra")})"),
                                 )
                             }
                             NajeSelectField(

@@ -127,12 +127,12 @@ data class BotUnifiedTask(
         val clean = sanitizeBotCopy(title)
         if (clean.isNotBlank()) return clean
         return when (kind.lowercase()) {
-            "computer", "browser", "shell" -> Loc.pick("مهمة كمبيوتر ناجي", "Naje Computer task")
-            "research", "deep_research" -> Loc.pick("بحث عميق", "Deep research")
-            "build" -> Loc.pick("مهمة بناء", "Build task")
-            "brand", "studio", "image", "video" -> Loc.pick("مهمة استوديو", "Studio task")
-            "routine" -> Loc.pick("روتين مجدول", "Scheduled routine")
-            else -> Loc.pick("مهمة مساعدك", "Assistant task")
+            "computer", "browser", "shell" -> Loc.pick("مهمة كمبيوتر ناجي", "Naje Computer task", en)
+            "research", "deep_research" -> Loc.pick("بحث عميق", "Deep research", en)
+            "build" -> Loc.pick("مهمة بناء", "Build task", en)
+            "brand", "studio", "image", "video" -> Loc.pick("مهمة استوديو", "Studio task", en)
+            "routine" -> Loc.pick("روتين مجدول", "Scheduled routine", en)
+            else -> Loc.pick("مهمة مساعدك", "Assistant task", en)
         }
     }
 }
@@ -147,8 +147,8 @@ data class BotArabicError(
     val nextStepEn: String,
     val retryable: Boolean = true,
 ) {
-    fun message(en: Boolean = !Lang.rtl): String = Loc.pick(messageAr, messageEn)
-    fun nextStep(en: Boolean = !Lang.rtl): String = Loc.pick(nextStepAr, nextStepEn)
+    fun message(en: Boolean = !Lang.rtl): String = Loc.pick(messageAr, messageEn, en)
+    fun nextStep(en: Boolean = !Lang.rtl): String = Loc.pick(nextStepAr, nextStepEn, en)
 }
 
 object BotArabicErrors {
@@ -1262,17 +1262,17 @@ fun localizeBotToolName(toolName: String, en: Boolean = !Lang.rtl): String {
     val clean = toolName.trim().lowercase()
     if (clean.isEmpty()) return ""
     return when (clean) {
-        "shell", "exec", "run_command" -> Loc.pick("الطرفية", "Terminal")
-        "files", "read_file", "write_file", "list_files" -> Loc.pick("الملفات", "Files")
-        "browser", "browse", "open_url", "click", "type", "capture_screen" -> Loc.pick("المتصفح", "Browser")
-        "web_search", "search", "deep_research" -> Loc.pick("بحث الويب", "Web search")
-        "memory_save", "save_memory", "memory_recall" -> Loc.pick("الذاكرة", "Memory")
-        "find_skill", "read_skill" -> Loc.pick("المهارات", "Skills")
-        "schedule_routine" -> Loc.pick("روتين مجدول", "Routine")
-        "handoff", "subagent" -> Loc.pick("مساعد فرعي", "Sub-assistant")
-        "save_page", "page_write", "page_edit" -> Loc.pick("صفحات ناجي", "Pages")
-        "artifact_write", "create_artifact", "compose_artifact" -> Loc.pick("مخرج تفاعلي", "Artifact")
-        "todo_write", "todo_update" -> Loc.pick("قائمة المهام", "Task list")
+        "shell", "exec", "run_command" -> Loc.pick("الطرفية", "Terminal", en)
+        "files", "read_file", "write_file", "list_files" -> Loc.pick("الملفات", "Files", en)
+        "browser", "browse", "open_url", "click", "type", "capture_screen" -> Loc.pick("المتصفح", "Browser", en)
+        "web_search", "search", "deep_research" -> Loc.pick("بحث الويب", "Web search", en)
+        "memory_save", "save_memory", "memory_recall" -> Loc.pick("الذاكرة", "Memory", en)
+        "find_skill", "read_skill" -> Loc.pick("المهارات", "Skills", en)
+        "schedule_routine" -> Loc.pick("روتين مجدول", "Routine", en)
+        "handoff", "subagent" -> Loc.pick("مساعد فرعي", "Sub-assistant", en)
+        "save_page", "page_write", "page_edit" -> Loc.pick("صفحات ناجي", "Pages", en)
+        "artifact_write", "create_artifact", "compose_artifact" -> Loc.pick("مخرج تفاعلي", "Artifact", en)
+        "todo_write", "todo_update" -> Loc.pick("قائمة المهام", "Task list", en)
         else -> sanitizeBotCopy(toolName.replace('_', ' '))
     }
 }

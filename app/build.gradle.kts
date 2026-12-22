@@ -241,7 +241,10 @@ val checkVendorStrings by tasks.registering {
     val technicalTokenRe = Regex("""com\.google\.|googleapis\.com|play-services|android\.permission\.|cloud\.google\.com|googleusercontent\.com""")
     // Scrub/blocklist definitions must name vendor terms to catch them — never user-visible.
     val blocklistStartRe = Regex("""^\s*(?:private\s+|internal\s+)?val\s+(?:BLOCKED_\w+|GROUNDING_\w+)\s*=\s*(?:listOf|setOf)\(""")
-    val scrubReStartRe = Regex("""\bval\s+\w+_RE\b\s*=\s*Regex\s*\(""")
+    // Scrub/denylist regexes named *_RE, *VENDOR*, *PROVIDER* or *SCRUB* (e.g. VENDOR_OR_TECH, SERVER_PROVIDER_REGEX, VENDOR_IN_ERROR).
+    val scrubReStartRe = Regex("""\bval\s+\w*(?:_RE|VENDOR|PROVIDER|SCRUB)\w*\s*=\s*Regex\s*\(""")
+    // Same declaration split across lines: val NAME = then Regex(...) on the next line.
+    val scrubReDeclOnlyRe = Regex("""\bval\s+\w*(?:_RE|VENDOR|PROVIDER|SCRUB)\w*\s*=\s*$""")
 
     // Net quote-aware parenthesis depth of a snippet (regex patterns are self-balanced,
     // so parens inside their strings never corrupt the balance).
@@ -384,6 +387,12 @@ val checkVendorStrings by tasks.registering {
           if (blocklistStartRe.containsMatchIn(code)) { inBlocklist = true; continue }
           if (inScrubRe) {
             scrubDepth += parenDepth(code)
+            if (scrubDepth <= 0) inScrubRe = false
+            continue
+          }
+          if (scrubReDeclOnlyRe.containsMatchIn(code)) { inScrubRe = true; scrubDepth = 0; continue }
+          if (inScrubRe && scrubDepth == 0 && code.trimStart().startsWith("Regex(")) {
+            scrubDepth = parenDepth(code.substring(code.indexOf("Regex(") + 5))
             if (scrubDepth <= 0) inScrubRe = false
             continue
           }

@@ -96,7 +96,7 @@ enum class BotSubagentKind(val wire: String) {
         GENERAL -> "Sub-assistant"
     }
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr(), labelEn())
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr(), labelEn(), en)
 
     fun icon(): ImageVector = when (this) {
         EXECUTOR -> Icons.Outlined.Terminal
@@ -136,9 +136,9 @@ data class BotSubagentBudget(
         val u = stepsUsed ?: return null
         val m = maxSteps?.takeIf { it > 0 }
         return if (m != null) {
-            Loc.pick("الخطوة $u من $m", "Step $u/$m")
+            Loc.pick("الخطوة $u من $m", "Step $u/$m", en)
         } else {
-            Loc.pick("$u خطوات", "$u steps")
+            Loc.pick("$u خطوات", "$u steps", en)
         }
     }
 }
@@ -184,30 +184,30 @@ data class BotSubagentRun(
      */
     fun displayStatusLine(en: Boolean = !Lang.rtl): String {
         if (cancelling) {
-            return Loc.pick("جاري إيقاف المساعد…", "Stopping sub-assistant…")
+            return Loc.pick("جاري إيقاف المساعد…", "Stopping sub-assistant…", en)
         }
         val explicit = sanitizeBotCopy(if (en) statusLineEn.ifBlank { statusLineAr } else statusLineAr)
         if (explicit.isNotBlank()) return explicit
         if (currentTool.isNotBlank() && status == BotTaskStatus.RUNNING) {
             val toolLabel = localizeBotToolName(currentTool, en)
-            return Loc.pick("عم يستخدم $toolLabel…", "Using $toolLabel…")
+            return Loc.pick("عم يستخدم $toolLabel…", "Using $toolLabel…", en)
         }
         val lastStep = steps.lastOrNull()?.title?.takeIf { it.isNotBlank() }
         if (lastStep != null && status.isActive) return sanitizeBotCopy(lastStep)
         if (partialResult) {
-            return Loc.pick("وصل للحد المسموح ورجّع نتيجة جزئية.", "Reached limit — returned partial result.")
+            return Loc.pick("وصل للحد المسموح ورجّع نتيجة جزئية.", "Reached limit — returned partial result.", en)
         }
         if (status == BotTaskStatus.SUCCEEDED && summaryAr.isNotBlank() && !en) {
             return sanitizeBotCopy(summaryAr)
         }
         return when (status) {
-            BotTaskStatus.QUEUED -> Loc.pick("بالانتظار وعم يجهّز السياق…", "Queued and preparing context…")
-            BotTaskStatus.RUNNING -> Loc.pick("شغّال على تنفيذ الخطوات…", "Working on the assigned steps…")
-            BotTaskStatus.WAITING_APPROVAL -> Loc.pick("بانتظار موافقتك قبل المتابعة.", "Waiting for your approval to continue.")
-            BotTaskStatus.SUCCEEDED -> Loc.pick("خلص ورجّع النتيجة للمدير.", "Completed and sent results back.")
-            BotTaskStatus.FAILED -> sanitizeBotCopy(Loc.pick(errorAr, errorEn ?: ""))
-                .ifBlank { Loc.pick("تعذّر إكمال مهمة المساعد.", "Could not finish this sub-task.") }
-            BotTaskStatus.CANCELLED -> Loc.pick("تم الإيقاف بناءً على طلبك.", "Stopped by your request.")
+            BotTaskStatus.QUEUED -> Loc.pick("بالانتظار وعم يجهّز السياق…", "Queued and preparing context…", en)
+            BotTaskStatus.RUNNING -> Loc.pick("شغّال على تنفيذ الخطوات…", "Working on the assigned steps…", en)
+            BotTaskStatus.WAITING_APPROVAL -> Loc.pick("بانتظار موافقتك قبل المتابعة.", "Waiting for your approval to continue.", en)
+            BotTaskStatus.SUCCEEDED -> Loc.pick("خلص ورجّع النتيجة للمدير.", "Completed and sent results back.", en)
+            BotTaskStatus.FAILED -> sanitizeBotCopy(Loc.pickOrNull(errorAr, errorEn ?: errorAr))
+                .ifBlank { Loc.pick("تعذّر إكمال مهمة المساعد.", "Could not finish this sub-task.", en) }
+            BotTaskStatus.CANCELLED -> Loc.pick("تم الإيقاف بناءً على طلبك.", "Stopped by your request.", en)
         }
     }
 }
@@ -287,7 +287,7 @@ enum class BotTranscriptEntryKind(val wire: String) {
         SYSTEM -> "System"
     }
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr(), labelEn())
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr(), labelEn(), en)
 
     fun icon(): ImageVector = when (this) {
         MANAGER -> Icons.Outlined.Flag
@@ -325,10 +325,10 @@ enum class BotTranscriptFilter {
     NOTES;
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        ALL -> Loc.pick("الكل", "All")
-        TOOLS -> Loc.pick("الأدوات", "Tools")
-        STEPS -> Loc.pick("الخطوات", "Steps")
-        NOTES -> Loc.pick("الملاحظات", "Notes")
+        ALL -> Loc.pick("الكل", "All", en)
+        TOOLS -> Loc.pick("الأدوات", "Tools", en)
+        STEPS -> Loc.pick("الخطوات", "Steps", en)
+        NOTES -> Loc.pick("الملاحظات", "Notes", en)
     }
 
     fun matches(entry: BotTranscriptEntry): Boolean = when (this) {
@@ -937,7 +937,7 @@ fun formatTranscriptForClipboard(
     en: Boolean = !Lang.rtl,
 ): String = buildString {
     appendLine(run.displayTitle(en))
-    appendLine("${run.kind.label(en)} · ${Loc.pick(run.status.labelAr(), run.status.labelEn())}")
+    appendLine("${run.kind.label(en)} · ${Loc.pick(run.status.labelAr(), run.status.labelEn(), en)}")
     appendLine("—".repeat(24))
     for (entry in entries) {
         val header = buildList {
@@ -1519,8 +1519,8 @@ fun BotSubagentProgressCard(
         }
 
         // ── Friendly Arabic error box when failed ──
-        val errorMsg = sanitizeBotCopy(Loc.pick(run.errorAr, run.errorEn ?: ""))
-        val hintMsg = sanitizeBotCopy(Loc.pick(run.nextStepAr, run.nextStepEn ?: ""))
+        val errorMsg = sanitizeBotCopy(Loc.pickOrNull(run.errorAr, run.errorEn ?: run.errorAr))
+        val hintMsg = sanitizeBotCopy(Loc.pickOrNull(run.nextStepAr, run.nextStepEn ?: run.nextStepAr))
         if (run.status == BotTaskStatus.FAILED && errorMsg.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             Row(
@@ -2111,9 +2111,9 @@ private fun BotTranscriptEntryCard(
             entry.durationMs?.takeIf { it > 0L }?.let { ms ->
                 val durLabel = if (ms >= 1000L) {
                     val sec = String.format(java.util.Locale.US, "%.1f", ms / 1000.0)
-                    Loc.pick("${sec}ث", "${sec}s")
+                    Loc.pick("${sec}ث", "${sec}s", en)
                 } else {
-                    Loc.pick("${ms}م.ث", "${ms}ms")
+                    Loc.pick("${ms}م.ث", "${ms}ms", en)
                 }
                 Text(text = durLabel, color = W.muted, fontSize = 10.sp)
             }

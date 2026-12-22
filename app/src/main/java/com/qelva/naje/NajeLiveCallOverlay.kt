@@ -305,9 +305,9 @@ fun liveCallTurnErrorText(e: Throwable, en: Boolean): String {
     if (fromServer.isNotBlank()) return fromServer
     val api = e as? ApiError
     return when (api?.code) {
-        401 -> Loc.pick("يرجى تسجيل الدخول لمتابعة المكالمة.", "Please sign in to continue the call.")
-        429 -> Loc.pick("طلبات كثيرة، حاول مجدداً بعد لحظات.", "Too many requests. Try again in a moment.")
-        else -> Loc.pick("تعذّر إكمال الدور، حاول مجدداً.", "Couldn't complete the turn. Try again.")
+        401 -> Loc.pick("يرجى تسجيل الدخول لمتابعة المكالمة.", "Please sign in to continue the call.", en)
+        429 -> Loc.pick("طلبات كثيرة، حاول مجدداً بعد لحظات.", "Too many requests. Try again in a moment.", en)
+        else -> Loc.pick("تعذّر إكمال الدور، حاول مجدداً.", "Couldn't complete the turn. Try again.", en)
     }
 }
 
@@ -1853,7 +1853,7 @@ fun NajeLiveCallOverlay(
                                 ) {
                                     Icon(personaIcon(p.id), null, Modifier.size(18.dp), tint = pillFg)
                                     Text(Loc.pick(p.titleAr, p.titleEn), color = pillFg, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    val sub = Loc.pick(p.subAr, p.subEn)
+                                    val sub = Loc.pickOrNull(p.subAr, p.subEn)
                                     if (sub != null) {
                                         Text(sub, color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                                     }

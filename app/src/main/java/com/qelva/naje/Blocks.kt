@@ -5923,7 +5923,7 @@ internal fun buildContextualStatusLabel(
     waitingThree: Boolean = false
 ): String {
     if (waitingThree) {
-        return Loc.pick("جارٍ إنشاء المشهد الثلاثي...", "Creating 3D scene...")
+        return Loc.pick("جارٍ إنشاء المشهد الثلاثي...", "Creating 3D scene...", en)
     }
 
     val fromTitle = extractShortSubject(stageTitle(raw))
@@ -5931,26 +5931,26 @@ internal fun buildContextualStatusLabel(
     val chosen = fromPrompt ?: fromTitle
 
     if (!chosen.isNullOrBlank()) {
-        return Loc.pick("جارٍ إنشاء $chosen...", "Creating $chosen...")
+        return Loc.pick("جارٍ إنشاء $chosen...", "Creating $chosen...", en)
     }
 
     // Fallback keyword inference from incoming raw markup or prompt
     val lower = (raw + " " + prompt).lowercase()
     return when {
         Regex("chess|شطرنج").containsMatchIn(lower) ->
-            Loc.pick("جارٍ إنشاء رقعة شطرنج...", "Creating chess board...")
+            Loc.pick("جارٍ إنشاء رقعة شطرنج...", "Creating chess board...", en)
         Regex("three|webgl|orbitcontrols").containsMatchIn(lower) ->
-            Loc.pick("جارٍ إنشاء مشهد ثلاثي الأبعاد...", "Creating 3D scene...")
+            Loc.pick("جارٍ إنشاء مشهد ثلاثي الأبعاد...", "Creating 3D scene...", en)
         Regex("chart|graph|plot|canvas").containsMatchIn(lower) ->
-            Loc.pick("جارٍ إنشاء مخطط تفاعلي...", "Creating interactive chart...")
+            Loc.pick("جارٍ إنشاء مخطط تفاعلي...", "Creating interactive chart...", en)
         Regex("calc|حاسب").containsMatchIn(lower) ->
-            Loc.pick("جارٍ إنشاء أداة حسابية...", "Creating calculator...")
+            Loc.pick("جارٍ إنشاء أداة حسابية...", "Creating calculator...", en)
         Regex("quiz|اختبار|سؤال").containsMatchIn(lower) ->
-            Loc.pick("جارٍ إنشاء اختبار تفاعلي...", "Creating interactive quiz...")
+            Loc.pick("جارٍ إنشاء اختبار تفاعلي...", "Creating interactive quiz...", en)
         Regex("game|لعبة|score").containsMatchIn(lower) ->
-            Loc.pick("جارٍ إنشاء لعبة تفاعلية...", "Creating interactive game...")
+            Loc.pick("جارٍ إنشاء لعبة تفاعلية...", "Creating interactive game...", en)
         else ->
-            Loc.pick("جارٍ إنشاء عرض تفاعلي...", "Creating interactive view...")
+            Loc.pick("جارٍ إنشاء عرض تفاعلي...", "Creating interactive view...", en)
     }
 }
 

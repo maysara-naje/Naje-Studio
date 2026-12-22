@@ -143,17 +143,17 @@ enum class BotVaultItemKind(val wire: String) {
     CONTACT("contact");
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        LOGIN -> Loc.pick("تسجيل دخول", "Login")
-        CARD -> Loc.pick("بطاقة دفع", "Card")
-        ADDRESS -> Loc.pick("عنوان", "Address")
-        CONTACT -> Loc.pick("جهة اتصال", "Contact")
+        LOGIN -> Loc.pick("تسجيل دخول", "Login", en)
+        CARD -> Loc.pick("بطاقة دفع", "Card", en)
+        ADDRESS -> Loc.pick("عنوان", "Address", en)
+        CONTACT -> Loc.pick("جهة اتصال", "Contact", en)
     }
 
     fun pluralLabel(en: Boolean = !Lang.rtl): String = when (this) {
-        LOGIN -> Loc.pick("تسجيلات الدخول", "Logins")
-        CARD -> Loc.pick("البطاقات", "Cards")
-        ADDRESS -> Loc.pick("العناوين", "Addresses")
-        CONTACT -> Loc.pick("جهات الاتصال", "Contacts")
+        LOGIN -> Loc.pick("تسجيلات الدخول", "Logins", en)
+        CARD -> Loc.pick("البطاقات", "Cards", en)
+        ADDRESS -> Loc.pick("العناوين", "Addresses", en)
+        CONTACT -> Loc.pick("جهات الاتصال", "Contacts", en)
     }
 
     fun icon(): ImageVector = when (this) {
@@ -189,7 +189,7 @@ enum class BotVaultFilter(val kind: BotVaultItemKind?) {
     CONTACT(BotVaultItemKind.CONTACT);
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        ALL -> Loc.pick("الكل", "All")
+        ALL -> Loc.pick("الكل", "All", en)
         else -> kind!!.pluralLabel(en)
     }
 
@@ -207,9 +207,9 @@ enum class BotVaultCategory(val kinds: Set<BotVaultItemKind>) {
     PERSONAL_INFO(setOf(BotVaultItemKind.ADDRESS, BotVaultItemKind.CONTACT));
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        LOGINS -> Loc.pick("تسجيلات الدخول", "Logins")
-        CARDS -> Loc.pick("البطاقات", "Cards")
-        PERSONAL_INFO -> Loc.pick("معلومات شخصية", "Personal info")
+        LOGINS -> Loc.pick("تسجيلات الدخول", "Logins", en)
+        CARDS -> Loc.pick("البطاقات", "Cards", en)
+        PERSONAL_INFO -> Loc.pick("معلومات شخصية", "Personal info", en)
     }
 
     fun matches(item: BotVaultItem): Boolean = item.kind in kinds
@@ -258,13 +258,13 @@ data class BotVaultItem(
         val cleanLabel = sanitizeBotCopy(label)
         if (cleanLabel.isNotBlank()) return cleanLabel
         return when (kind) {
-            BotVaultItemKind.LOGIN -> sanitizeBotCopy(site).ifBlank { Loc.pick("تسجيل دخول محفوظ", "Saved login") }
+            BotVaultItemKind.LOGIN -> sanitizeBotCopy(site).ifBlank { Loc.pick("تسجيل دخول محفوظ", "Saved login", en) }
             BotVaultItemKind.CARD -> {
-                val br = sanitizeBotCopy(cardBrand).ifBlank { Loc.pick("بطاقة", "Card") }
+                val br = sanitizeBotCopy(cardBrand).ifBlank { Loc.pick("بطاقة", "Card", en) }
                 if (cardLast4.isNotBlank()) "$br •••• $cardLast4" else br
             }
-            BotVaultItemKind.ADDRESS -> sanitizeBotCopy(city).ifBlank { sanitizeBotCopy(addressLine) }.ifBlank { Loc.pick("عنوان محفوظ", "Saved address") }
-            BotVaultItemKind.CONTACT -> sanitizeBotCopy(contactName).ifBlank { Loc.pick("جهة اتصال محفوظة", "Saved contact") }
+            BotVaultItemKind.ADDRESS -> sanitizeBotCopy(city).ifBlank { sanitizeBotCopy(addressLine) }.ifBlank { Loc.pick("عنوان محفوظ", "Saved address", en) }
+            BotVaultItemKind.CONTACT -> sanitizeBotCopy(contactName).ifBlank { Loc.pick("جهة اتصال محفوظة", "Saved contact", en) }
         }
     }
 
@@ -273,13 +273,13 @@ data class BotVaultItem(
             sanitizeBotCopy(username).takeIf { it.isNotBlank() }?.let { add(it) }
             sanitizeBotCopy(site).takeIf { it.isNotBlank() && it != title(en) }?.let { add(it) }
             if (hasPassword) add("••••••••")
-            if (hasAuthenticatorKey) add(Loc.pick("مفتاح مصادقة", "Authenticator"))
+            if (hasAuthenticatorKey) add(Loc.pick("مفتاح مصادقة", "Authenticator", en))
             websites.firstOrNull { it.isNotBlank() && it != site }?.let { add(it) }
         }.joinToString(" · ")
         BotVaultItemKind.CARD -> buildList {
             if (cardLast4.isNotBlank()) add("•••• $cardLast4")
             if (cardExpMonth.isNotBlank() && cardExpYear.isNotBlank()) add("$cardExpMonth/$cardExpYear")
-            if (tokenRefMasked.isNotBlank()) add(Loc.pick("مرجع مشفّر", "Tokenized"))
+            if (tokenRefMasked.isNotBlank()) add(Loc.pick("مرجع مشفّر", "Tokenized", en))
         }.joinToString(" · ")
         BotVaultItemKind.ADDRESS -> listOf(addressLine, city, country, postalCode)
             .map { sanitizeBotCopy(it) }
@@ -1930,12 +1930,12 @@ enum class BotSecureFormFieldKind(val wire: String) {
         get() = this == OTP || this == PIN
 
     fun defaultLabel(en: Boolean = !Lang.rtl): String = when (this) {
-        PASSWORD -> Loc.pick("كلمة المرور", "Password")
-        OTP -> Loc.pick("رمز التحقق (OTP)", "One-time code (OTP)")
-        PIN -> Loc.pick("الرمز السري", "PIN code")
-        SECRET -> Loc.pick("قيمة سرّية", "Secret value")
-        EMAIL -> Loc.pick("البريد الإلكتروني", "Email")
-        TEXT -> Loc.pick("القيمة", "Value")
+        PASSWORD -> Loc.pick("كلمة المرور", "Password", en)
+        OTP -> Loc.pick("رمز التحقق (OTP)", "One-time code (OTP)", en)
+        PIN -> Loc.pick("الرمز السري", "PIN code", en)
+        SECRET -> Loc.pick("قيمة سرّية", "Secret value", en)
+        EMAIL -> Loc.pick("البريد الإلكتروني", "Email", en)
+        TEXT -> Loc.pick("القيمة", "Value", en)
     }
 
     companion object {
@@ -1961,12 +1961,12 @@ data class BotSecureFormField(
     val maxLength: Int = 128,
 ) {
     fun label(en: Boolean = !Lang.rtl): String {
-        val raw = Loc.pick(labelAr, labelEn)
+        val raw = Loc.pick(labelAr, labelEn, en)
         return sanitizeBotCopy(raw).ifBlank { kind.defaultLabel(en) }
     }
 
     fun placeholder(en: Boolean = !Lang.rtl): String {
-        val raw = Loc.pick(placeholderAr, placeholderEn)
+        val raw = Loc.pick(placeholderAr, placeholderEn, en)
         return sanitizeBotCopy(raw)
     }
 }
@@ -1985,12 +1985,12 @@ data class BotSecureFormRequest(
     val expiresAt: Long = 0L,
 ) {
     fun title(en: Boolean = !Lang.rtl): String {
-        val raw = Loc.pick(titleAr, titleEn)
-        return sanitizeBotCopy(raw).ifBlank { Loc.pick("مطلوب إدخال بيانات آمنة", "Secure input required") }
+        val raw = Loc.pick(titleAr, titleEn, en)
+        return sanitizeBotCopy(raw).ifBlank { Loc.pick("مطلوب إدخال بيانات آمنة", "Secure input required", en) }
     }
 
     fun reason(en: Boolean = !Lang.rtl): String {
-        val raw = Loc.pick(reasonAr, reasonEn)
+        val raw = Loc.pick(reasonAr, reasonEn, en)
         return sanitizeBotCopy(raw)
     }
 }

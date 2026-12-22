@@ -388,7 +388,7 @@ fun NajeRouteParamsChip(
 internal fun NajeRouteCardsArabicDarkPreview() {
     val prevLang = !Lang.rtl
     val prevBuild = Caps.build
-    !Lang.rtl = false
+    Lang.en = false
     Caps.build = true
     MaterialTheme(colorScheme = DarkC) {
         Column(
@@ -418,7 +418,7 @@ internal fun NajeRouteCardsArabicDarkPreview() {
             )
         }
     }
-    !Lang.rtl = prevLang
+    Lang.en = prevLang
     Caps.build = prevBuild
 }
 
@@ -426,7 +426,7 @@ internal fun NajeRouteCardsArabicDarkPreview() {
 internal fun NajeRouteCardsEnglishLightPreview() {
     val prevLang = !Lang.rtl
     val prevBuild = Caps.build
-    !Lang.rtl = true
+    Lang.en = true
     Caps.build = true
     MaterialTheme(colorScheme = LightC) {
         Column(
@@ -457,6 +457,6 @@ internal fun NajeRouteCardsEnglishLightPreview() {
             )
         }
     }
-    !Lang.rtl = prevLang
+    Lang.en = prevLang
     Caps.build = prevBuild
 }

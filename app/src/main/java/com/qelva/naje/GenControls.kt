@@ -523,11 +523,11 @@ internal class AboveAnchor(val gap: Int) : androidx.compose.ui.window.PopupPosit
                         // 4K Ultra is a Spectra/Pro quality (GenPricing qualityMultiplier); Lite stays 1K-only.
                         // The (x..) suffix is the real GenPricing multiplier — Pro 2K is x1.0, not x1.5.
                         val qs = if (GenPricing.isLiteImageModel(st.imageModel)) {
-                            listOf("standard" to Loc.en("Standard 1K (${qualityMultText(")lite", "standard")})")
+                            listOf("standard" to Loc.en("Standard 1K (${qualityMultText("lite", "standard")})"))
                         } else listOf(
-                                "standard" to Loc.en("Standard 1K (${qualityMultText(st.imageModel, ")standard")})",
-                                "hd" to Loc.en("HD 2K (${qualityMultText(st.imageModel, ")hd")})",
-                                "ultra" to Loc.en("Ultra 4K (${qualityMultText(st.imageModel, ")ultra")})")
+                                "standard" to Loc.en("Standard 1K (${qualityMultText(st.imageModel, "standard")})"),
+                                "hd" to Loc.en("HD 2K (${qualityMultText(st.imageModel, "hd")})"),
+                                "ultra" to Loc.en("Ultra 4K (${qualityMultText(st.imageModel, "ultra")})"))
                         DockBox(L("الجودة", "Quality"), qs.firstOrNull { it.first == st.imageQuality }?.second ?: st.imageQuality, qs) { q -> val need = needImage(if (q == "ultra") "ultra" else if (q == "hd") "hd" else "standard"); if (locked(need)) PayGate.show = true else st.imageQuality = q }
                     }
                 }

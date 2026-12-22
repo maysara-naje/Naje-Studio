@@ -148,9 +148,9 @@ enum class BotUsageRange(val wire: String, val days: Int) {
     DAYS_30("30d", 30);
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        TODAY -> Loc.pick("اليوم", "Today")
-        DAYS_7 -> Loc.pick("٧ أيام", "7 days")
-        DAYS_30 -> Loc.pick("٣٠ يوم", "30 days")
+        TODAY -> Loc.pick("اليوم", "Today", en)
+        DAYS_7 -> Loc.pick("٧ أيام", "7 days", en)
+        DAYS_30 -> Loc.pick("٣٠ يوم", "30 days", en)
     }
 
     companion object {
@@ -168,9 +168,9 @@ enum class BotUsageBreakdownTab {
     BY_FEATURE;
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        BY_DAY -> Loc.pick("حسب اليوم", "By day")
-        BY_BOT -> Loc.pick("حسب المساعد", "By assistant")
-        BY_FEATURE -> Loc.pick("حسب الميزة", "By feature")
+        BY_DAY -> Loc.pick("حسب اليوم", "By day", en)
+        BY_BOT -> Loc.pick("حسب المساعد", "By assistant", en)
+        BY_FEATURE -> Loc.pick("حسب الميزة", "By feature", en)
     }
 }
 
@@ -183,10 +183,10 @@ enum class BotBudgetAlertLevel(val thresholdPct: Int) {
     LIMIT_100(100);
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        OK -> Loc.pick("ضمن الحد الطبيعي", "Within budget")
-        WARN_50 -> Loc.pick("وصلت ٥٠٪", "50% reached")
-        WARN_80 -> Loc.pick("وصلت ٨٠٪", "80% reached")
-        LIMIT_100 -> Loc.pick("وصلت ١٠٠٪", "100% limit reached")
+        OK -> Loc.pick("ضمن الحد الطبيعي", "Within budget", en)
+        WARN_50 -> Loc.pick("وصلت ٥٠٪", "50% reached", en)
+        WARN_80 -> Loc.pick("وصلت ٨٠٪", "80% reached", en)
+        LIMIT_100 -> Loc.pick("وصلت ١٠٠٪", "100% limit reached", en)
     }
 
     companion object {
@@ -228,7 +228,7 @@ data class BotUsageAlertItem(
     val softStop: Boolean = false,
 ) {
     fun message(en: Boolean = !Lang.rtl): String =
-        Loc.pick(messageAr, messageEn)
+        Loc.pick(messageAr, messageEn, en)
 }
 
 data class BotUsageAlertState(
@@ -251,26 +251,26 @@ data class BotUsageAlertState(
         get() = softStopped || level != BotBudgetAlertLevel.OK
 
     fun summaryMessage(en: Boolean = !Lang.rtl): String {
-        val explicit = Loc.pick(messageAr, messageEn)
+        val explicit = Loc.pick(messageAr, messageEn, en)
         if (explicit.isNotBlank()) return explicit
         return when (level) {
             // LIMIT_100 is a budget-level alert; only claim an actual stop when the
             // server explicitly set softStopped — never invent it from the threshold.
             BotBudgetAlertLevel.LIMIT_100 -> if (softStopped) {
-                Loc.pick("وصلت إلى ١٠٠٪ من حد باقة المساعد. تم تفعيل الإيقاف المؤقت — يمكنك الترقية للمتابعة فوراً.", "You've reached 100% of your assistant plan budget. Soft stop is active — upgrade your plan to keep running.")
+                Loc.pick("وصلت إلى ١٠٠٪ من حد باقة المساعد. تم تفعيل الإيقاف المؤقت — يمكنك الترقية للمتابعة فوراً.", "You've reached 100% of your assistant plan budget. Soft stop is active — upgrade your plan to keep running.", en)
             } else {
-                Loc.pick("وصلت إلى ١٠٠٪ من حد باقة المساعد لهذه الفترة.", "You've reached 100% of your assistant plan budget for this period.")
+                Loc.pick("وصلت إلى ١٠٠٪ من حد باقة المساعد لهذه الفترة.", "You've reached 100% of your assistant plan budget for this period.", en)
             }
-            BotBudgetAlertLevel.WARN_80 -> Loc.pick("استخدمت ٨٠٪ من حد باقة المساعد لهذه الفترة.", "You've used 80% of your assistant plan budget for this period.")
-            BotBudgetAlertLevel.WARN_50 -> Loc.pick("تجاوزت ٥٠٪ من حد باقة المساعد لهذه الفترة.", "You've passed 50% of your assistant plan budget for this period.")
-            BotBudgetAlertLevel.OK -> Loc.pick("استخدام المساعد ضمن الحدود الطبيعية. تصلك تنبيهات تلقائياً عند ٥٠٪ و٨٠٪ و١٠٠٪.", "Assistant usage is within normal limits. Alerts trigger automatically at 50%, 80%, and 100%.")
+            BotBudgetAlertLevel.WARN_80 -> Loc.pick("استخدمت ٨٠٪ من حد باقة المساعد لهذه الفترة.", "You've used 80% of your assistant plan budget for this period.", en)
+            BotBudgetAlertLevel.WARN_50 -> Loc.pick("تجاوزت ٥٠٪ من حد باقة المساعد لهذه الفترة.", "You've passed 50% of your assistant plan budget for this period.", en)
+            BotBudgetAlertLevel.OK -> Loc.pick("استخدام المساعد ضمن الحدود الطبيعية. تصلك تنبيهات تلقائياً عند ٥٠٪ و٨٠٪ و١٠٠٪.", "Assistant usage is within normal limits. Alerts trigger automatically at 50%, 80%, and 100%.", en)
         }
     }
 
     fun upgradeMessage(en: Boolean = !Lang.rtl): String {
-        val explicit = Loc.pick(upgradeMessageAr, upgradeMessageEn)
+        val explicit = Loc.pick(upgradeMessageAr, upgradeMessageEn, en)
         if (explicit.isNotBlank()) return explicit
-        return Loc.pick("رقِّ باقتك للحصول على حدود أعلى لمساعدين ناجي.", "Upgrade your plan for higher assistant limits.")
+        return Loc.pick("رقِّ باقتك للحصول على حدود أعلى لمساعدين ناجي.", "Upgrade your plan for higher assistant limits.", en)
     }
 }
 
@@ -375,8 +375,8 @@ data class BotPlanExtraLimit(
     val valueTextAr: String,
     val valueTextEn: String,
 ) {
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
-    fun valueText(en: Boolean = !Lang.rtl): String = Loc.pick(valueTextAr, valueTextEn)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
+    fun valueText(en: Boolean = !Lang.rtl): String = Loc.pick(valueTextAr, valueTextEn, en)
 }
 
 /**
@@ -423,14 +423,14 @@ data class BotPlanTierSpec(
         val raw = if (en) nameEn?.takeIf { it.isNotBlank() } else nameAr?.takeIf { it.isNotBlank() }
         if (raw != null) return sanitizeBotCopy(raw)
         return when (id.trim().lowercase(Locale.US)) {
-            "free" -> Loc.pick("مجاني", "Free")
+            "free" -> Loc.pick("مجاني", "Free", en)
             "pro" -> "Pro"
             "max" -> "Max"
             "core" -> "Core"
             "lite" -> "Lite"
             "ultra" -> "Ultra"
             "studio" -> "Studio"
-            "enterprise" -> Loc.pick("للشركات", "Enterprise")
+            "enterprise" -> Loc.pick("للشركات", "Enterprise", en)
             else -> sanitizeBotCopy(id)
         }
     }
@@ -487,28 +487,28 @@ data class BotComputerQueueState(
         get() = queued || (position != null && position > 0)
 
     fun badgeText(en: Boolean = !Lang.rtl): String {
-        val base = Loc.pick("بالدور", "In queue")
+        val base = Loc.pick("بالدور", "In queue", en)
         val pos = position?.takeIf { it > 0 } ?: return base
-        return Loc.pick("$base · رقم $pos", "$base · #$pos")
+        return Loc.pick("$base · رقم $pos", "$base · #$pos", en)
     }
 
     fun positionHeadline(en: Boolean = !Lang.rtl): String {
         val pos = position?.takeIf { it > 0 }
         val total = queueLength?.takeIf { it > 0 && (pos == null || it >= pos) }
         return when {
-            pos != null && total != null -> Loc.pick("دورك رقم $pos من $total", "Position #$pos of $total")
-            pos != null -> Loc.pick("دورك رقم $pos في الانتظار", "Position #$pos in queue")
-            else -> Loc.pick("بانتظار دورك لتشغيل الجهاز", "Waiting in queue")
+            pos != null && total != null -> Loc.pick("دورك رقم $pos من $total", "Position #$pos of $total", en)
+            pos != null -> Loc.pick("دورك رقم $pos في الانتظار", "Position #$pos in queue", en)
+            else -> Loc.pick("بانتظار دورك لتشغيل الجهاز", "Waiting in queue", en)
         }
     }
 
     fun etaLabel(en: Boolean = !Lang.rtl): String? {
         val sec = estimatedWaitSec?.takeIf { it > 0 } ?: return null
         return when {
-            sec < 60 -> Loc.pick("الوقت المتوقع: نحو $sec ثانية", "Est. wait: ~${sec}s")
+            sec < 60 -> Loc.pick("الوقت المتوقع: نحو $sec ثانية", "Est. wait: ~${sec}s", en)
             else -> {
                 val mins = max(1, (sec + 30) / 60)
-                Loc.pick("الوقت المتوقع: نحو $mins دقيقة", "Est. wait: ~$mins min")
+                Loc.pick("الوقت المتوقع: نحو $mins دقيقة", "Est. wait: ~$mins min", en)
             }
         }
     }
@@ -516,7 +516,7 @@ data class BotComputerQueueState(
     fun description(en: Boolean = !Lang.rtl): String {
         val explicit = if (en) reasonEn?.takeIf { it.isNotBlank() } else reasonAr?.takeIf { it.isNotBlank() }
         if (explicit != null) return sanitizeBotCopy(explicit)
-        return Loc.pick("الكمبيوتر القوي عليه ضغط حالياً — حجزنا لك مكانك بالدور ورح يشتغل جهازك تلقائياً فور توفر الموارد، بدون الحاجة لإعادة المحاولة.", "Heavy computers are currently at regional capacity. Your spot is reserved and the machine will start automatically as soon as resources free up.")
+        return Loc.pick("الكمبيوتر القوي عليه ضغط حالياً — حجزنا لك مكانك بالدور ورح يشتغل جهازك تلقائياً فور توفر الموارد، بدون الحاجة لإعادة المحاولة.", "Heavy computers are currently at regional capacity. Your spot is reserved and the machine will start automatically as soon as resources free up.", en)
     }
 }
 
@@ -533,46 +533,46 @@ fun localizedBotFeatureLabel(key: String, en: Boolean = !Lang.rtl): String {
     val norm = key.trim().lowercase(Locale.US)
     return when {
         norm in setOf("computer", "computer_heavy", "heavy", "desktop", "vm") ->
-            Loc.pick("الكمبيوتر القوي", "Heavy computer")
+            Loc.pick("الكمبيوتر القوي", "Heavy computer", en)
         norm in setOf("burst", "computer_burst") ->
-            Loc.pick("كمبيوتر Burst", "Burst computer (8 vCPU)")
+            Loc.pick("كمبيوتر Burst", "Burst computer (8 vCPU)", en)
         norm in setOf("chat_computer", "computer_chat", "chat_container") ->
-            Loc.pick("حاوية الدردشة", "Chat container")
+            Loc.pick("حاوية الدردشة", "Chat container", en)
         norm in setOf("standard", "computer_standard") ->
-            Loc.pick("الكمبيوتر القياسي", "Standard computer")
+            Loc.pick("الكمبيوتر القياسي", "Standard computer", en)
         norm.startsWith("shell") || norm == "terminal" ->
-            Loc.pick("الطرفية والأوامر", "Shell & terminal")
+            Loc.pick("الطرفية والأوامر", "Shell & terminal", en)
         norm.startsWith("file") || norm == "files" ->
-            Loc.pick("ملفات الكمبيوتر", "Workspace files")
+            Loc.pick("ملفات الكمبيوتر", "Workspace files", en)
         norm.startsWith("browser") ->
-            Loc.pick("المتصفح الآلي", "Browser automation")
+            Loc.pick("المتصفح الآلي", "Browser automation", en)
         norm.startsWith("tool") ->
-            Loc.pick("استدعاءات الأدوات", "Tool calls")
+            Loc.pick("استدعاءات الأدوات", "Tool calls", en)
         norm.startsWith("research") || norm == "search" || norm == "web" ->
-            Loc.pick("البحث العميق", "Deep research & search")
+            Loc.pick("البحث العميق", "Deep research & search", en)
         norm.startsWith("routine") || norm.startsWith("trigger") || norm == "cron" ->
-            Loc.pick("الروتينات والمحفّزات", "Routines & triggers")
+            Loc.pick("الروتينات والمحفّزات", "Routines & triggers", en)
         norm.startsWith("connector") || norm == "mcp" ->
-            Loc.pick("الموصّلات", "Connectors")
+            Loc.pick("الموصّلات", "Connectors", en)
         norm.startsWith("memory") ->
-            Loc.pick("الذاكرة", "Assistant memory")
+            Loc.pick("الذاكرة", "Assistant memory", en)
         norm.startsWith("page") || norm == "canvas" || norm.startsWith("artifact") ->
-            Loc.pick("الصفحات والـ Artifacts", "Pages & Artifacts")
+            Loc.pick("الصفحات والـ Artifacts", "Pages & Artifacts", en)
         norm.startsWith("voice") || norm == "audio" || norm == "tts" || norm == "stt" ->
-            Loc.pick("الصوت والمذكرات", "Voice & audio")
+            Loc.pick("الصوت والمذكرات", "Voice & audio", en)
         norm.startsWith("storage") || norm == "disk" ->
-            Loc.pick("التخزين", "Storage")
+            Loc.pick("التخزين", "Storage", en)
         norm.startsWith("image") || norm.startsWith("brand") ->
-            Loc.pick("الصور والهوية", "Images & Brand")
+            Loc.pick("الصور والهوية", "Images & Brand", en)
         norm.startsWith("video") || norm.startsWith("motion") ->
-            Loc.pick("الفيديو والحركة", "Video & Motion")
+            Loc.pick("الفيديو والحركة", "Video & Motion", en)
         norm.startsWith("build") || norm == "code" ->
-            Loc.pick("ناجي Build", "Naje Build")
+            Loc.pick("ناجي Build", "Naje Build", en)
         norm.startsWith("token") || norm == "text" || norm == "chat" ->
-            Loc.pick("المحادثات والتوكنز", "Chat & tokens")
+            Loc.pick("المحادثات والتوكنز", "Chat & tokens", en)
         norm.startsWith("subagent") ->
-            Loc.pick("المساعدين الفرعيين", "Subagents")
-        else -> sanitizeBotCopy(key.replace('_', ' ')).ifBlank { Loc.pick("أخرى", "Other") }
+            Loc.pick("المساعدين الفرعيين", "Subagents", en)
+        else -> sanitizeBotCopy(key.replace('_', ' ')).ifBlank { Loc.pick("أخرى", "Other", en) }
     }
 }
 
@@ -1222,17 +1222,17 @@ internal fun formatMinutesValue(minutes: Double, en: Boolean = !Lang.rtl): Strin
     } else {
         String.format(Locale.US, "%.1f", minutes)
     }
-    return Loc.pick("$rounded د", "$rounded min")
+    return Loc.pick("$rounded د", "$rounded min", en)
 }
 
 internal fun formatStorageValue(gb: Double?, mb: Double?, en: Boolean = !Lang.rtl): String? = when {
     gb != null -> {
         val s = if (abs(gb - gb.roundToInt()) < 0.05) gb.roundToInt().toString() else String.format(Locale.US, "%.1f", gb)
-        Loc.pick("$s غيغابايت", "$s GB")
+        Loc.pick("$s غيغابايت", "$s GB", en)
     }
     mb != null -> {
         val s = if (abs(mb - mb.roundToInt()) < 0.05) mb.roundToInt().toString() else String.format(Locale.US, "%.0f", mb)
-        Loc.pick("$s ميغابايت", "$s MB")
+        Loc.pick("$s ميغابايت", "$s MB", en)
     }
     else -> null
 }
@@ -1631,7 +1631,7 @@ fun BotPlanLimitsCard(
                 }
 
                 if (selectedTier == null) {
-                    val note = (Loc.pick(snap.noteAr, snap.noteEn))?.takeIf { it.isNotBlank() }
+                    val note = (Loc.pickOrNull(snap.noteAr, snap.noteEn))?.takeIf { it.isNotBlank() }
                         ?: bu("لا توجد حدود مهيّأة على الخادم حالياً.", "No assistant plan limits configured on the server yet.")
                     Text(note, color = W.muted, fontSize = 12.5.sp, lineHeight = 18.sp)
                 } else {
@@ -1743,12 +1743,12 @@ fun BotPlanLimitsCard(
                     }
 
                     if (selectedTier.pendingOwnerConfig || !snap.configured) {
-                        val note = (Loc.pick(snap.noteAr, snap.noteEn))?.takeIf { it.isNotBlank() }
+                        val note = (Loc.pickOrNull(snap.noteAr, snap.noteEn))?.takeIf { it.isNotBlank() }
                             ?: bu("بعض الحدود قيد الضبط من الإدارة على الخادم.", "Some limits are pending final server configuration.")
                         Text(note, color = W.muted, fontSize = 11.5.sp, lineHeight = 16.sp)
                     }
 
-                    val upgMsg = Loc.pick(selectedTier.upgradeMessageAr, selectedTier.upgradeMessageEn)
+                    val upgMsg = Loc.pickOrNull(selectedTier.upgradeMessageAr, selectedTier.upgradeMessageEn)
                     if (!upgMsg.isNullOrBlank()) {
                         Text(sanitizeBotCopy(upgMsg), color = W.row, fontSize = 12.sp, lineHeight = 17.sp)
                     }
@@ -2398,11 +2398,11 @@ private fun BotUsageSummaryGrid(report: BotUsageReport) {
 
 private fun buildTierSummary(t: BotUsageTotals, en: Boolean): String {
     val parts = buildList {
-        t.heavyMinutes?.takeIf { it > 0.0 }?.let { add(Loc.pick("قوي ${formatMinutesValue(it, false)}", "Heavy ${formatMinutesValue(it, true)}")) }
+        t.heavyMinutes?.takeIf { it > 0.0 }?.let { add(Loc.pick("قوي ${formatMinutesValue(it, false)}", "Heavy ${formatMinutesValue(it, true)}", en)) }
         t.burstMinutes?.takeIf { it > 0.0 }?.let { add("Burst ${formatMinutesValue(it, en)}") }
-        t.chatMinutes?.takeIf { it > 0.0 }?.let { add(Loc.pick("دردشة ${formatMinutesValue(it, false)}", "Chat ${formatMinutesValue(it, true)}")) }
+        t.chatMinutes?.takeIf { it > 0.0 }?.let { add(Loc.pick("دردشة ${formatMinutesValue(it, false)}", "Chat ${formatMinutesValue(it, true)}", en)) }
     }
-    return if (parts.isNotEmpty()) parts.joinToString(" · ") else Loc.pick("كل الطبقات", "All tiers")
+    return if (parts.isNotEmpty()) parts.joinToString(" · ") else Loc.pick("كل الطبقات", "All tiers", en)
 }
 
 @Composable

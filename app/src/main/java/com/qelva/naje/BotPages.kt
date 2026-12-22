@@ -206,7 +206,7 @@ data class BotPageDocument(
     val share: BotPageShareState = BotPageShareState(),
 ) {
     fun displayTitle(en: Boolean = !Lang.rtl): String =
-        sanitizeBotCopy(title).ifBlank { Loc.pick("صفحة بدون عنوان", "Untitled page") }
+        sanitizeBotCopy(title).ifBlank { Loc.pick("صفحة بدون عنوان", "Untitled page", en) }
 
     fun summarySnippet(en: Boolean = !Lang.rtl): String {
         val cleanSub = sanitizeBotCopy(subtitle)
@@ -217,10 +217,10 @@ data class BotPageDocument(
                 is BotPageBlock.Heading -> if (b.text.isNotBlank()) return b.text.take(120)
                 is BotPageBlock.ChecklistBlock -> if (b.items.isNotEmpty()) {
                     val done = b.items.count { it.checked }
-                    return Loc.pick("قائمة مهام · $done/${b.items.size} مكتمل", "Checklist · $done/${b.items.size} done")
+                    return Loc.pick("قائمة مهام · $done/${b.items.size} مكتمل", "Checklist · $done/${b.items.size} done", en)
                 }
                 is BotPageBlock.TableBlock -> if (b.rows.isNotEmpty()) {
-                    return Loc.pick("جدول · ${b.rows.size} صفوف", "Table · ${b.rows.size} rows")
+                    return Loc.pick("جدول · ${b.rows.size} صفوف", "Table · ${b.rows.size} rows", en)
                 }
                 is BotPageBlock.MapLinkBlock -> if (b.label.isNotBlank()) return b.label
                 else -> Unit
@@ -240,11 +240,11 @@ enum class BotArtifactKind(val wire: String) {
     MARKDOWN("markdown");
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        HTML -> Loc.pick("صفحة تفاعلية", "Interactive HTML")
-        CHART -> Loc.pick("رسم بياني", "Chart")
-        SVG -> Loc.pick("رسم متجهي", "Vector Graphic")
-        CODE -> Loc.pick("كود", "Code")
-        MARKDOWN -> Loc.pick("مستند", "Document")
+        HTML -> Loc.pick("صفحة تفاعلية", "Interactive HTML", en)
+        CHART -> Loc.pick("رسم بياني", "Chart", en)
+        SVG -> Loc.pick("رسم متجهي", "Vector Graphic", en)
+        CODE -> Loc.pick("كود", "Code", en)
+        MARKDOWN -> Loc.pick("مستند", "Document", en)
     }
 
     companion object {
@@ -275,7 +275,7 @@ data class BotArtifactDocument(
     val version: Int = 1,
 ) {
     fun displayTitle(en: Boolean = !Lang.rtl): String =
-        sanitizeBotCopy(title).ifBlank { Loc.pick("مخرج تفاعلي", "Untitled artifact") }
+        sanitizeBotCopy(title).ifBlank { Loc.pick("مخرج تفاعلي", "Untitled artifact", en) }
 
     fun inspectableSource(): String = when {
         html.isNotBlank() -> html

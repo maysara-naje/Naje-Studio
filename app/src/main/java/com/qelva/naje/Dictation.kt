@@ -166,21 +166,21 @@ fun formatSttErrorMessage(
     val cleanEn = serverEn?.let { scrubSttVendorNames(it) }?.takeIf { it.isNotBlank() }
     return when {
         code == "insufficient_balance" || httpCode == 402 ->
-            Loc.pick(cleanAr ?: "رصيدك غير كافٍ للإملاء الصوتي.", cleanEn ?: "Not enough points for voice dictation.")
+            Loc.pick(cleanAr ?: "رصيدك غير كافٍ للإملاء الصوتي.", cleanEn ?: "Not enough points for voice dictation.", en)
         code == "unauthenticated" || httpCode == 401 ->
-            Loc.pick(cleanAr ?: "يرجى تسجيل الدخول لاستخدام الإملاء الصوتي.", cleanEn ?: "Please sign in to use voice dictation.")
+            Loc.pick(cleanAr ?: "يرجى تسجيل الدخول لاستخدام الإملاء الصوتي.", cleanEn ?: "Please sign in to use voice dictation.", en)
         code == "account_blocked" || code == "scope_denied" || httpCode == 403 ->
-            Loc.pick(cleanAr ?: "الإملاء الصوتي غير متاح لهذا الحساب.", cleanEn ?: "Voice dictation is not available on this account.")
+            Loc.pick(cleanAr ?: "الإملاء الصوتي غير متاح لهذا الحساب.", cleanEn ?: "Voice dictation is not available on this account.", en)
         code == "rate_limited" || code == "concurrent_limit" || httpCode == 429 ->
-            Loc.pick(cleanAr ?: "تجاوزت الحد المسموح، حاول مجدداً بعد لحظات.", cleanEn ?: "Too many requests. Please try again in a moment.")
+            Loc.pick(cleanAr ?: "تجاوزت الحد المسموح، حاول مجدداً بعد لحظات.", cleanEn ?: "Too many requests. Please try again in a moment.", en)
         code == "max_duration" ->
-            Loc.pick(cleanAr ?: "تم الوصول للحد الأقصى لمدة الإملاء الصوتي.", cleanEn ?: "Reached maximum dictation length.")
+            Loc.pick(cleanAr ?: "تم الوصول للحد الأقصى لمدة الإملاء الصوتي.", cleanEn ?: "Reached maximum dictation length.", en)
         code == "service_unavailable" || code == "unavailable" || httpCode == 404 || httpCode == 503 ->
-            Loc.pick(cleanAr ?: "خدمة الإملاء الصوتي غير متاحة حالياً.", cleanEn ?: "Voice dictation is temporarily unavailable.")
+            Loc.pick(cleanAr ?: "خدمة الإملاء الصوتي غير متاحة حالياً.", cleanEn ?: "Voice dictation is temporarily unavailable.", en)
         throwable is UnknownHostException || throwable is ConnectException || throwable is SocketTimeoutException || throwable is IOException ->
-            Loc.pick("لا يوجد اتصال بالإنترنت، تأكد من الشبكة وحاول مجدداً.", "No internet connection. Check your network and try again.")
+            Loc.pick("لا يوجد اتصال بالإنترنت، تأكد من الشبكة وحاول مجدداً.", "No internet connection. Check your network and try again.", en)
         else ->
-            Loc.pick(cleanAr ?: "تعذّر الإملاء الصوتي، حاول مجدداً.", cleanEn ?: "Voice dictation failed. Please try again.")
+            Loc.pick(cleanAr ?: "تعذّر الإملاء الصوتي، حاول مجدداً.", cleanEn ?: "Voice dictation failed. Please try again.", en)
     }
 }
 

@@ -67,7 +67,7 @@ fun isValidAssistantName(raw: String): Boolean {
  * help. Arabic-first; [en] picks the English twin. Pure.
  */
 fun assistantGreeting(userName: String?, assistantName: String, en: Boolean): String {
-    val me = normalizeAssistantName(assistantName).ifBlank { Loc.pick("مساعدك", "your assistant") }
+    val me = normalizeAssistantName(assistantName).ifBlank { Loc.pick("مساعدك", "your assistant", en) }
     val user = userName?.trim()?.takeIf { it.isNotEmpty() }
     return if (en) {
         val hello = if (user != null) "Hi $user! " else "Hi! "

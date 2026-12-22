@@ -260,9 +260,10 @@ class NajeRouteMappingTest {
             RegexOption.IGNORE_CASE,
         )
         val resRoot = listOf(File("app/src/main/res"), File("src/main/res")).first { it.exists() }
+        // Ten-language layout: values/ is the English default, Arabic lives in values-ar/.
         val files = listOf(
+            File(resRoot, "values-ar/strings_router.xml"),
             File(resRoot, "values/strings_router.xml"),
-            File(resRoot, "values-en/strings_router.xml"),
         )
         val dbf = DocumentBuilderFactory.newInstance()
         val arKeys = mutableSetOf<String>()
@@ -277,7 +278,7 @@ class NajeRouteMappingTest {
                 val text = el.textContent.orEmpty()
                 assertTrue("Empty string $key in ${f.path}", text.isNotBlank())
                 assertFalse("Banned term in ${f.path} [$key]: $text", banned.containsMatchIn(text))
-                if (f.parentFile?.name == "values") arKeys.add(key) else enKeys.add(key)
+                if (f.parentFile?.name == "values-ar") arKeys.add(key) else enKeys.add(key)
             }
         }
         assertEquals("Arabic and English router strings must have matching keys", arKeys, enKeys)

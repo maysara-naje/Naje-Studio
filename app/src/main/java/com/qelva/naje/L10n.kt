@@ -20,9 +20,12 @@ import java.util.Locale
  * Arabic is the only RTL language.
  */
 object Lang {
-    var code by mutableStateOf("en")
+    var code by mutableStateOf("ar")
     var pref by mutableStateOf("system")
-    val en: Boolean get() = code == "en"
+    /** Legacy bilingual switch kept for tests/previews: true -> English, false -> Arabic. */
+    var en: Boolean
+        get() = code == "en"
+        set(value) { code = if (value) "en" else "ar" }
     val ar: Boolean get() = code == "ar"
     val rtl: Boolean get() = code == "ar"
     val locale: Locale get() = if (code == "zh") Locale.forLanguageTag("zh-Hans") else Locale(code)
@@ -47,6 +50,26 @@ object Loc {
             .ifBlank { I18nDict.fromEn(I18nDict.fromAr(ar, "en"), Lang.code) }
             .ifBlank { en.ifBlank { I18nDict.fromAr(ar, "en") } }
             .ifBlank { ar }
+    }
+    /**
+     * Legacy bilingual call sites pass an explicit "English?" flag (tests pass true/false directly).
+     * When the flag agrees with the current language direction the current language wins (so fr/es/...
+     * get their own translation); when a caller forces the other side, that side is returned.
+     */
+    fun pick(ar: String, en: String, english: Boolean): String =
+        if (english == !Lang.rtl) pick(ar, en) else if (english) en.ifBlank { I18nDict.fromAr(ar, "en").ifBlank { ar } } else ar.ifBlank { I18nDict.fromEn(en, "ar").ifBlank { en } }
+    fun pickOrNull(ar: String?, en: String?, english: Boolean): String? =
+        if (ar == null && en == null) null else pick(ar ?: "", en ?: "", english)
+    fun pick(ar: List<String>, en: List<String>, english: Boolean): List<String> =
+        if (english == !Lang.rtl) pick(ar, en) else if (english) en else ar
+    /** Nullable Arabic/English pair (server-provided copy): null stays null. */
+    fun pickOrNull(ar: String?, en: String?): String? =
+        if (ar == null && en == null) null else pick(ar ?: "", en ?: "")
+    /** Parallel Arabic/English lists: Arabic in Arabic, English in English, dictionary lookup elsewhere. */
+    fun pick(ar: List<String>, en: List<String>): List<String> = when (Lang.code) {
+        "ar" -> ar
+        "en" -> en
+        else -> List(maxOf(ar.size, en.size)) { i -> pick(ar.getOrElse(i) { "" }, en.getOrElse(i) { "" }) }
     }
     /** Arabic-only source text, translated for every other language. */
     fun ar(s: String): String = pick(s, "")
@@ -124,7 +147,8 @@ object L10n {
      * Screenshot runs skip the system write — they call [apply] with an explicit code.
      */
     fun boot(ctx: Context) {
-        if (Build.FINGERPRINT == "robolectric") { apply(ctx); return }
+        // JVM unit tests historically ran with the Arabic default; keep that unless a preference is stored.
+        if (Build.FINGERPRINT == "robolectric") { val pref = preference(ctx); apply(ctx, if (pref == SYSTEM) "ar" else pref); return }
         adopt(ctx)
         AppLocale.push(ctx, preference(ctx))
     }

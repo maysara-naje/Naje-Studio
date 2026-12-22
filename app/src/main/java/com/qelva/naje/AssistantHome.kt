@@ -70,7 +70,7 @@ fun assistantHomeCardMode(loaded: Boolean, botCount: Int, failed: Boolean): Assi
 /** «اسأل يزن» / `Ask Yazan`; blank names fall back to «اسأل مساعدك» / `Ask your assistant`. */
 fun askAssistantLabel(name: String?, en: Boolean): String {
     val clean = name?.trim().orEmpty()
-    return Loc.pick("اسأل ${clean.ifEmpty { "مساعدك" }}", "Ask ${clean.ifEmpty { "your assistant" }}")
+    return Loc.pick("اسأل ${clean.ifEmpty { "مساعدك" }}", "Ask ${clean.ifEmpty { "your assistant" }}", en)
 }
 
 /** Bridge from the compact «اسأل <name>» pill to MainActivity's assistant surface. */
@@ -160,14 +160,14 @@ enum class StartScreenChoice(val id: String) {
     ASSISTANT("assistant");
 
     fun title(en: Boolean): String = when (this) {
-        ASSISTANT -> Loc.pick("ضبط المساعد كواجهة دردشة أولى في التطبيق", "Assistant as default chat")
-        TEXT_CHAT -> Loc.pick("ضبط الواجهة الأولى دردشة نصية", "Standard text chat")
+        ASSISTANT -> Loc.pick("ضبط المساعد كواجهة دردشة أولى في التطبيق", "Assistant as default chat", en)
+        TEXT_CHAT -> Loc.pick("ضبط الواجهة الأولى دردشة نصية", "Standard text chat", en)
     }
 
     /** Short subtitle for the settings row. */
     fun summary(en: Boolean): String = when (this) {
-        ASSISTANT -> Loc.pick("المساعد كواجهة دردشة أولى", "Assistant as default chat")
-        TEXT_CHAT -> Loc.pick("دردشة نصية", "Standard text chat")
+        ASSISTANT -> Loc.pick("المساعد كواجهة دردشة أولى", "Assistant as default chat", en)
+        TEXT_CHAT -> Loc.pick("دردشة نصية", "Standard text chat", en)
     }
 
     companion object {

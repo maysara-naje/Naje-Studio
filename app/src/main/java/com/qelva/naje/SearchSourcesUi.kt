@@ -390,9 +390,9 @@ fun formatSitesChipLabel(count: Int, en: Boolean = !Lang.rtl): String {
 fun formatThinkingSearchLabel(count: Int, isDone: Boolean, en: Boolean = !Lang.rtl): String {
     if (count <= 0) {
         return if (isDone) {
-            Loc.pick("تم البحث في الويب", "Searched the web")
+            Loc.pick("تم البحث في الويب", "Searched the web", en)
         } else {
-            Loc.pick("يبحث في الويب…", "Searching the web…")
+            Loc.pick("يبحث في الويب…", "Searching the web…", en)
         }
     }
     if (en) {

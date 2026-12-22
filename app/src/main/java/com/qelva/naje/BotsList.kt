@@ -121,7 +121,7 @@ fun BotsListScreen(preview: Boolean, onClose: () -> Unit, onOpen: (Bot) -> Unit,
 @Composable
 fun BotsDrawerButton(onClick: () -> Unit) = SystemFontTheme {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.AutoAwesome, null, tint = W.ink, modifier = Modifier.size(22.dp))
+        BotMark(0, "#111111", 34.dp)
         Spacer(Modifier.width(12.dp))
         Text(Loc.pick("مساعدك", "Your Assistant"), color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
         Icon(if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, tint = W.muted, modifier = Modifier.size(18.dp))

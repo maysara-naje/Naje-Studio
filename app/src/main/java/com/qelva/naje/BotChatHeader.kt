@@ -133,11 +133,30 @@ internal fun BotChatHeader(
                 onClick = openSettings,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
-            AssistantActivityPillView(
-                activity = activity,
-                onClick = openSettings,
-                modifier = Modifier.align(Alignment.TopCenter).offset(y = 46.dp),
-            )
+            if (activity != null) {
+                AssistantActivityPillView(
+                    activity = activity,
+                    onClick = openSettings,
+                    modifier = Modifier.align(Alignment.TopCenter).offset(y = 46.dp),
+                )
+            } else {
+                // Small white name badge under the robot (owner reference).
+                Box(
+                    Modifier.align(Alignment.TopCenter).offset(y = 48.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(if (IsDark) W.elevated else Color.White)
+                        .border(1.dp, W.line, RoundedCornerShape(50))
+                        .clickable(role = Role.Button, onClick = openSettings)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        bot.name, color = W.ink, fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 140.dp),
+                    )
+                }
+            }
         }
 
         // RTL end: ONE floating circular ⋮ button (symmetrical with the start button).

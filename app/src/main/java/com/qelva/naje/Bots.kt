@@ -2297,6 +2297,24 @@ private fun BotChat(
                     onRename = { renameText = bot.name; renameOn = true },
                     activity = resolveAssistantActivityPill(tasks),
                 )
+            // Floating scroll-down button when the thread is not at the end.
+            if (tasks.isNotEmpty() && listState.canScrollForward) {
+                Box(
+                    Modifier.align(Alignment.BottomCenter)
+                        .padding(bottom = dockH + 84.dp)
+                        .size(38.dp).clip(CircleShape).background(W.groupedCard)
+                        .border(1.dp, W.line.copy(alpha = .6f), CircleShape)
+                        .clickable {
+                            scope.launch {
+                                if (thread.isNotEmpty()) listState.animateScrollToItem(thread.lastIndex)
+                                if (listState.canScrollForward) listState.scrollBy(100_000f)
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(LuChevronDown, b("النزول للآخر", "Scroll to latest"), Modifier.size(18.dp), tint = W.ink)
+                }
+            }
             // Transparent area around composer per OWNER RULE; Send+Mic LEFT, "+" attach RIGHT
             Column(
                 Modifier
@@ -2537,14 +2555,14 @@ private fun BotTaskTurn(
                 Modifier
                     .widthIn(max = 312.dp)
                     .clip(RoundedCornerShape(22.dp))
-                    .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
+                    .background(if (IsDark) Color(0xFFF4F4F5) else Color(0xFF09090B))
                     .combinedClickable(
                         onClick = { userBar = !userBar },
                         onLongClick = { if (reactionsEnabled) pickerUser = !pickerUser },
                     )
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
-                Text(task.goal, color = W.ink, fontSize = 15.sp, lineHeight = 28.sp)
+                Text(task.goal, color = if (IsDark) Color(0xFF09090B) else Color.White, fontSize = 15.sp, lineHeight = 28.sp)
             }
             if (task.userReactions.isNotEmpty()) {
                 ReactionPills(
@@ -2652,8 +2670,7 @@ private fun BotTaskTurn(
                         Modifier
                             .widthIn(max = 336.dp)
                             .clip(BlackBubbleShape)
-                            .background(BlackBubbleBg)
-                            .then(if (IsDark) Modifier.border(1.dp, BlackBubbleDarkBorder, BlackBubbleShape) else Modifier)
+                            .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
                             .combinedClickable(
                                 onClick = {
                                     if (activeBar != null) activeBar.value = if (activeBar.value == task.id) null else task.id
@@ -2662,7 +2679,7 @@ private fun BotTaskTurn(
                             )
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
-                        CompositionLocalProvider(LocalOnDarkBubble provides true, LocalReply provides onSendClarification) {
+                        CompositionLocalProvider(LocalOnDarkBubble provides false, LocalReply provides onSendClarification) {
                             RichText(body)
                         }
                         if (task.status == "running") {

@@ -353,29 +353,56 @@ private fun AssistantResultCardView(
                     onAction(AssistantCardAction.OpenConnectors(card))
                 }
             }
-        }
-        AssistantCardKind.APPROVAL -> CardShell(card, LuCheck) {
-            card.costPoints?.takeIf { it > 0 }?.let { cost ->
+            if (card.subtitle.isBlank()) {
                 Text(
                     rc(
-                        "الكلفة: ${fmtNajePoints(cost)} نقطة",
-                        "Cost: ${fmtNajePoints(cost)} points",
+                        "اربط حسابك ليستخدمه مساعدك كأداة، وتقدر تفصله أي وقت من إضافاتك.",
+                        "Connect your account so your assistant can use it as a tool; disconnect anytime from Your add-ons.",
                     ),
-                    color = W.muted,
-                    fontSize = 12.sp,
+                    color = W.muted, fontSize = 12.sp, lineHeight = 18.sp,
                 )
             }
-            if (card.approvalActionable) {
-                ActionRow {
-                    PrimaryAction(rc("موافق", "Approve")) {
-                        onAction(AssistantCardAction.ApprovalDecision(card, approve = true))
+        }
+        AssistantCardKind.APPROVAL -> CardShell(card, LuShieldCheck) {
+            var decided by remember(card.dedupeKey) { mutableStateOf<Boolean?>(null) }
+            card.costPoints?.takeIf { it > 0 }?.let { cost ->
+                Box(
+                    Modifier.clip(RoundedCornerShape(20.dp)).background(W.zinc100)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Text(
+                        rc(
+                            "الكلفة: ${fmtNajePoints(cost)} نقطة",
+                            "Cost: ${fmtNajePoints(cost)} points",
+                        ),
+                        color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+            when {
+                decided != null -> Text(
+                    if (decided == true) rc("تمت الموافقة.", "Approved.")
+                    else rc("تم الرفض.", "Declined."),
+                    color = W.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                )
+                card.approvalActionable -> Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        PrimaryAction(rc("موافق", "Approve"), Modifier.fillMaxWidth()) {
+                            decided = true
+                            onAction(AssistantCardAction.ApprovalDecision(card, approve = true))
+                        }
                     }
-                    SecondaryAction(rc("ارفض", "Deny")) {
-                        onAction(AssistantCardAction.ApprovalDecision(card, approve = false))
+                    Box(Modifier.weight(1f)) {
+                        SecondaryAction(rc("ارفض", "Deny"), Modifier.fillMaxWidth()) {
+                            decided = false
+                            onAction(AssistantCardAction.ApprovalDecision(card, approve = false))
+                        }
                     }
                 }
-            } else if (card.status.isNotEmpty()) {
-                Text(
+                card.status.isNotEmpty() -> Text(
                     when (card.status.lowercase()) {
                         "approved", "allow", "allowed", "accepted", "sent", "executed" ->
                             rc("تمت الموافقة.", "Approved.")
@@ -385,8 +412,7 @@ private fun AssistantResultCardView(
                             rc("انتهت مهلة الموافقة.", "This approval expired.")
                         else -> rc("حالة غير معروفة.", "Unknown status.")
                     },
-                    color = W.muted,
-                    fontSize = 13.sp,
+                    color = W.muted, fontSize = 13.sp,
                 )
             }
         }
@@ -725,11 +751,11 @@ private fun ActionRow(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun PrimaryAction(label: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
+private fun PrimaryAction(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
     Box(
-        Modifier
-            .heightIn(min = 40.dp)
+        modifier
+            .heightIn(min = 44.dp)
             .clip(shape)
             .background(NajeAccent.color)
             .clickable(role = Role.Button, onClick = onClick)
@@ -742,11 +768,11 @@ private fun PrimaryAction(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SecondaryAction(label: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
+private fun SecondaryAction(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(12.dp)
     Box(
-        Modifier
-            .heightIn(min = 40.dp)
+        modifier
+            .heightIn(min = 44.dp)
             .clip(shape)
             .background(W.card)
             .border(1.dp, W.line, shape)

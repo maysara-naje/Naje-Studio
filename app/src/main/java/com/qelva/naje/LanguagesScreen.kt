@@ -1,0 +1,114 @@
+package com.qelva.naje
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+
+/** «اللغات» on its own screen; settings shows only the «اللغات ›» entry. */
+@Composable
+fun LanguagesScreen(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val options = listOf(
+        "system" to Loc.pick("لغة النظام", "System default"),
+        "ar" to "العربية",
+        "en" to "English",
+        "fr" to "Français",
+        "es" to "Español",
+        "tr" to "Türkçe",
+        "pt" to "Português",
+        "de" to "Deutsch",
+        "zh" to "简体中文",
+        "ja" to "日本語",
+        "hi" to "हिन्दी",
+    )
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Surface(Modifier.fillMaxSize(), color = W.groupedBg) {
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(Loc.pick("رجوع", "Back"), color = W.ink)
+                    }
+                    Text(
+                        Loc.pick("اللغات", "Languages"),
+                        Modifier.weight(1f),
+                        color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.size(64.dp))
+                }
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp).padding(bottom = 40.dp),
+                ) {
+                    Spacer(Modifier.height(8.dp))
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(W.groupedCard)
+                            .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(22.dp))
+                            .padding(vertical = 4.dp),
+                    ) {
+                        options.forEachIndexed { i, (code, label) ->
+                            if (i > 0) {
+                                Box(
+                                    Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp)
+                                        .background(W.line.copy(alpha = .6f)),
+                                )
+                            }
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                    .clickable { if (code != Lang.pref) L10n.set(ctx, code) }
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    label, Modifier.weight(1f),
+                                    color = W.ink, fontSize = 15.sp,
+                                    fontWeight = if (code == Lang.pref) FontWeight.SemiBold else FontWeight.Normal,
+                                )
+                                if (code == Lang.pref) {
+                                    Icon(
+                                        Icons.Outlined.Check, contentDescription = null,
+                                        tint = NajeAccent.color, modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

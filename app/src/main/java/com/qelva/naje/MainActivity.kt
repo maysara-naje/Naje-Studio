@@ -505,6 +505,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 onSkill = { scope.launch { drawer.close() }; SkillCreator.show() },
                 onQuick = { type -> newChat(type) },
                 onAllChats = { chatsSheet = true; RunsDot.has = false; scope.launch { drawer.close() } },
+                onOpenChat = { id, t -> scope.launch { drawer.close() }; openSaved(id, t) },
                 runs = { BackgroundRuns(preview) { id -> openSaved(id, "agent") } },
                 // «مساعدك» sidebar section: free for every signed-in user (unified Assistant).
                 bots = { BotsSection(preview, onOpen = { if (it.id == "__list__") botOpen = null to "list" else botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
@@ -1253,6 +1254,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     var botUsageOpen by remember { mutableStateOf(false) }
     var usageOpen by remember { mutableStateOf(false) }
     var assistantSettingsOpen by remember { mutableStateOf(false) }
+    var languagesOpen by remember { mutableStateOf(false) }
     var confirmOut by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(W.groupedBg).verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
         if (!focusCredits && !focusStore) {
@@ -1350,19 +1352,12 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         SetCard {
             // «المظهر» once: theme + text size + app lock + data live in the
             // appearance screen reached from its single row below.
-            SetRow(tr(R.string.lang_title), Icons.Outlined.Language, when (Lang.pref) {
+            SetRow(Loc.pick("اللغات", "Languages"), Icons.Outlined.Language, when (Lang.pref) {
                 "ar" -> "العربية"; "en" -> "English"; "fr" -> "Français"; "es" -> "Español"; "tr" -> "Türkçe"
                 "pt" -> "Português"; "de" -> "Deutsch"; "zh" -> "简体中文"; "ja" -> "日本語"; "hi" -> "हिन्दी"
-                else -> Loc.pick("لغة النظام", "System default") + " · " + when (Lang.code) {
-                    "ar" -> "العربية"; "fr" -> "Français"; "es" -> "Español"; "tr" -> "Türkçe"
-                    "pt" -> "Português"; "de" -> "Deutsch"; "zh" -> "简体中文"; "ja" -> "日本語"; "hi" -> "हिन्दी"
-                    else -> "English"
-                }
-            })
-            WSeg(listOf("system" to Loc.pick("لغة النظام", "System default"), "ar" to "العربية", "en" to "English"), Lang.pref, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
-            WSeg(listOf("fr" to "Français", "es" to "Español", "tr" to "Türkçe"), Lang.pref, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
-            WSeg(listOf("pt" to "Português", "de" to "Deutsch", "zh" to "简体中文"), Lang.pref, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
-            WSeg(listOf("ja" to "日本語", "hi" to "हिन्दी"), Lang.pref, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
+                else -> Loc.pick("لغة النظام", "System default")
+            }) { languagesOpen = true }
+            SetDivider()
             AppearanceSettingsRow(theme, setTheme, preview)
             SetDivider()
             AccentColorsRow()
@@ -1414,6 +1409,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     if (botUsageOpen && BotFeatureFlags.billingHubEnabled) BotUsageScreenSheet(preview) { botUsageOpen = false }
     if (usageOpen && UserFlags.metered) UsageHistorySheet(preview) { usageOpen = false }
     if (assistantSettingsOpen) AssistantSettingsFromApp(preview, theme, setTheme, onOut) { assistantSettingsOpen = false }
+    if (languagesOpen) LanguagesScreen { languagesOpen = false }
     if (confirmOut) {
         val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
         AlertDialog({ confirmOut = false },

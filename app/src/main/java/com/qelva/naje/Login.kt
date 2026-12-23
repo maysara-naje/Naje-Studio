@@ -153,15 +153,12 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
                 }
                 Spacer(Modifier.height(12.dp))
                 Enter(if (stillT != null) 5f else t, 1.62f) {
-                    // Email/password sign-in is disabled (NAJE-226): Google is the main path; a small admin entry keeps EmailLogin reachable.
-                    Row(Modifier.fillMaxWidth().height(40.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Outlined.AlternateEmail, null, Modifier.size(14.dp), tint = muted)
-                        Spacer(Modifier.width(6.dp))
-                        Text(Loc.pick("تسجيل الدخول بالبريد معطل حالياً", "Email sign-in is temporarily disabled"), fontSize = 13.sp, color = muted)
-                        Spacer(Modifier.width(10.dp))
-                        Text(Loc.pick("دخول المشرف", "Admin sign-in"), fontSize = 13.sp, color = ink,
-                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(enabled = !busy) { if (guard()) onEmail() }.padding(horizontal = 6.dp, vertical = 2.dp))
-                    }
+                    // Email/password sign-in is open to everyone, same weight as Google.
+                    Surface({ if (!guard()) return@Surface
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress); onEmail() },
+                        Modifier.fillMaxWidth().height(56.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(28.dp),
+                        color = Color.Transparent, border = BorderStroke(1.dp, muted.copy(alpha = .45f))) {
+                        PillRow(false, ink, { Icon(Icons.Outlined.AlternateEmail, null, Modifier.size(18.dp), tint = ink) }, tr(R.string.login_email)) }
                 }
                 Spacer(Modifier.height(16.dp))
                 Enter(if (stillT != null) 5f else t, 1.76f) {

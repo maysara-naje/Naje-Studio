@@ -10,6 +10,7 @@
   <string name="lang_ar">العربية</string>
   <string name="lang_en">English</string>
   <string name="login_google">Continuar con Google</string>
+  <string name="login_email">Iniciar sesión con correo</string>
   <string name="login_terms">Términos</string>
   <string name="login_privacy">Política de privacidad</string>
   <string name="consent_hint">Lee los Términos del servicio y la Política de privacidad para continuar. El botón se desbloquea al final.</string>

@@ -9,6 +9,7 @@
     <string name="lang_ar">العربية</string>
     <string name="lang_en">English</string>
     <string name="login_google">Google ile devam et</string>
+  <string name="login_email">E-posta ile giriş yap</string>
     <string name="login_terms">Şartlar</string>
     <string name="login_privacy">Gizlilik Politikası</string>
     <string name="consent_hint">Devam etmek için Hizmet Şartları ve Gizlilik Politikası\'nı oku. Düğme sonda açılır.</string>

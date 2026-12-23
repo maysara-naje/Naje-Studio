@@ -9,6 +9,7 @@
   <string name="lang_ar">العربية</string>
   <string name="lang_en">English</string>
   <string name="login_google">Google से जारी रखें</string>
+  <string name="login_email">ईमेल से लॉगिन करें</string>
   <string name="login_terms">शर्तें</string>
   <string name="login_privacy">गोपनीयता नीति</string>
   <string name="consent_hint">जारी रखने के लिए सेवा की शर्तें और गोपनीयता नीति पढ़ें। बटन अंत में अनलॉक होता है।</string>

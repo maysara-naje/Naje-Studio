@@ -9,6 +9,7 @@
   <string name="lang_ar">العربية</string>
   <string name="lang_en">English</string>
   <string name="login_google">Mit Google fortfahren</string>
+  <string name="login_email">Mit E-Mail anmelden</string>
   <string name="login_terms">Bedingungen</string>
   <string name="login_privacy">Datenschutzerklärung</string>
   <string name="consent_hint">Lies die Nutzungsbedingungen und Datenschutzerklärung, um fortzufahren. Die Schaltfläche wird am Ende freigeschaltet.</string>

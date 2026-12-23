@@ -9,6 +9,7 @@
   <string name="lang_ar">العربية</string>
   <string name="lang_en">English</string>
   <string name="login_google">使用 Google 继续</string>
+  <string name="login_email">使用邮箱登录</string>
   <string name="login_terms">条款</string>
   <string name="login_privacy">隐私政策</string>
   <string name="consent_hint">阅读服务条款和隐私政策以继续。按钮在末尾解锁。</string>

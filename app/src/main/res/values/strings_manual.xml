@@ -9,6 +9,7 @@
   <string name="lang_ar">العربية</string>
   <string name="lang_en">English</string>
   <string name="login_google">Continue with Google</string>
+  <string name="login_email">Sign in with email</string>
   <string name="login_terms">Terms</string>
   <string name="login_privacy">Privacy Policy</string>
   <string name="consent_hint">Read the Terms of Service and Privacy Policy to continue. The button unlocks at the end.</string>

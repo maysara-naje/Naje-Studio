@@ -1035,7 +1035,7 @@ object Backend {
                         if (ins != null) throw ApiError(ins.message, 402, Insufficient.CODE, retryAfter, ins)
                         if (r.code == 403 && errCode == "email_login_disabled") {
                             runCatching { auth?.signOut() }
-                            throw ApiError(Loc.pick("تسجيل الدخول بالبريد معطل حالياً", "Email sign-in is temporarily disabled."), 403, "email_login_disabled", retryAfter)
+                            throw ApiError(Loc.pick("تعذّر الدخول بالبريد، جرّب كمان مرة", "Email sign-in failed, please try again."), 403, "email_login_disabled", retryAfter)
                         }
                         throw ApiError(errMsg ?: if (r.code == 402) tr(R.string.s_65c0c18e) else if (r.code in listOf(401, 403)) tr(R.string.s_b0f5ce91) else if (r.code == 429) tr(R.string.s_6fe6139f) else tr(R.string.s_a6cc0bd9, r.code), r.code, errCode, retryAfter)
                     }

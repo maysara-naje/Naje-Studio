@@ -99,23 +99,23 @@ class OwnerBrandUiTest {
         }
     }
 
-    @Test fun loginKeepsGoogleSignInAndAdminEntryInDarkPreview() {
+    @Test fun loginKeepsGoogleAndEmailSignInInDarkPreview() {
         rule.setContent { LoginScreen(still = true, previewDark = true) {} }
         rule.onNodeWithText(tr(R.string.login_google)).assertExists()
-        rule.onNodeWithText("Admin sign-in").assertExists()
+        rule.onNodeWithText(tr(R.string.login_email)).assertExists()
     }
 
-    @Test fun loginKeepsGoogleSignInAndAdminEntryInLightPreview() {
+    @Test fun loginKeepsGoogleAndEmailSignInInLightPreview() {
         rule.setContent { LoginScreen(still = true, previewDark = false) {} }
         rule.onNodeWithText(tr(R.string.login_google)).assertExists()
-        rule.onNodeWithText("Admin sign-in").assertExists()
+        rule.onNodeWithText(tr(R.string.login_email)).assertExists()
     }
 
     @Test fun loginKeepsArabicCopyInRtl() {
         L10n.apply(ApplicationProvider.getApplicationContext(), "ar")
         rule.setContent { LoginScreen(still = true, previewDark = true) {} }
         rule.onNodeWithText(tr(R.string.login_google)).assertExists()
-        rule.onNodeWithText("دخول المشرف").assertExists()
+        rule.onNodeWithText("الدخول بالبريد").assertExists()
     }
 
     @Test fun thinkingLogosKeepTransparentCorners() {

@@ -9,6 +9,7 @@
   <string name="lang_ar">العربية</string>
   <string name="lang_en">English</string>
   <string name="login_google">Google で続ける</string>
+  <string name="login_email">メールでログイン</string>
   <string name="login_terms">規約</string>
   <string name="login_privacy">プライバシーポリシー</string>
   <string name="consent_hint">続けるには利用規約とプライバシーポリシーを読んでください。ボタンは最後にロック解除されます。</string>

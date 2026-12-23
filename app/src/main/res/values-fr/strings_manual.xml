@@ -10,6 +10,7 @@
   <string name="lang_ar">العربية</string>
   <string name="lang_en">English</string>
   <string name="login_google">Continuer avec Google</string>
+  <string name="login_email">Se connecter par e-mail</string>
   <string name="login_terms">Conditions</string>
   <string name="login_privacy">Politique de confidentialité</string>
   <string name="consent_hint">Lisez les Conditions d’utilisation et la Politique de confidentialité pour continuer. Le bouton se débloque à la fin.</string>

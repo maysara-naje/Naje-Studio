@@ -63,7 +63,7 @@ enum class BotSkillSource(
     OFFICIAL("official", "رسمية", "Official"),
     USER("user", "مهاراتي", "My skill");
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
 
     companion object {
         fun fromWire(raw: String?, fallback: BotSkillSource = OFFICIAL): BotSkillSource =
@@ -84,7 +84,7 @@ enum class BotSkillCatalogFilter(
     USER("مهاراتي", "My skills"),
     ENABLED("مفعّلة", "Enabled");
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
 
     @Composable
     fun accentColor(): Color = when (this) {
@@ -149,8 +149,8 @@ enum class BotSkillQuarantineStatus(
     val canActivate: Boolean
         get() = this != QUARANTINED && this != REJECTED && this != SECURITY_ISSUE
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
-    fun detail(en: Boolean = !Lang.rtl): String = Loc.pick(detailAr, detailEn, en)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
+    fun detail(en: Boolean = !Lang.rtl): String = Loc.pick(detailAr, detailEn)
 
     @Composable
     fun toneColor(): Color = when (this) {
@@ -321,7 +321,7 @@ data class BotSkillValidationResult(
     val errorsAr: List<String> = emptyList(),
     val errorsEn: List<String> = emptyList(),
 ) {
-    fun errors(en: Boolean = !Lang.rtl): List<String> = Loc.pick(errorsAr, errorsEn, en)
+    fun errors(en: Boolean = !Lang.rtl): List<String> = Loc.pick(errorsAr, errorsEn)
 }
 
 /** Normalizes a skill slug (`name`) matching server `clean()` conventions. */
@@ -727,7 +727,7 @@ fun sampleBotSkillsCatalog(): List<BotCatalogSkill> = listOf(
     BotCatalogSkill(
         id = "official.computer",
         name = "computer",
-        title = "Naje Computer",
+        title = Loc.en("Naje Computer"),
         titleAr = "كمبيوتر ناجي",
         whenText = "عند تشغيل أوامر الطرفية، إدارة الملفات، أو تصفح المواقع على كمبيوتر ناجي.",
         description = Loc.en("Use when running shell commands, managing files, or controlling the browser on Naje Computer."),
@@ -840,7 +840,7 @@ fun BotSkillsEntryBanner(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 16.dp, lift = 4.dp)
+            .assistantGroupCard()
             .clickable(onClick = onOpen)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("bot_skills_entry_banner"),
@@ -848,16 +848,14 @@ fun BotSkillsEntryBanner(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(W.live.copy(alpha = if (IsDark) 0.18f else 0.12f)),
+                .size(26.dp),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Outlined.AutoAwesome,
                 contentDescription = null,
-                tint = W.live,
-                modifier = Modifier.size(18.dp),
+                tint = Ink,
+                modifier = Modifier.size(26.dp),
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -938,7 +936,6 @@ fun BotSkillQuarantineCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(color.copy(alpha = if (IsDark) 0.14f else 0.08f))
-            .border(1.dp, color.copy(alpha = 0.34f), RoundedCornerShape(16.dp))
             .padding(12.dp)
             .testTag("skill_quarantine_card"),
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1028,7 +1025,7 @@ fun BotSkillVersionsCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 16.dp, lift = 4.dp)
+            .assistantGroupCard()
             .padding(14.dp)
             .testTag("skill_versions_card"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1084,7 +1081,7 @@ fun BotSkillVersionsCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .najeGlass(radius = 12.dp, lift = 0.dp, variant = NajeGlassVariant.WELL)
+                        .assistantInset(12.dp)
                         .clickable(enabled = hasSnapshot) {
                             expandedVersion = if (isExpanded) null else ver.version
                         }
@@ -1201,7 +1198,7 @@ fun BotSkillVersionsCard(
     confirmTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { confirmTarget = null },
-            containerColor = W.groupedBg,
+            containerColor = W.canvas,
             title = {
                 Text(
                     text = bs("استرجاع النسخة v${target.version}؟", "Roll back to v${target.version}?"),
@@ -1252,7 +1249,7 @@ fun BotSkillMdPreviewBox(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 14.dp, lift = 0.dp, variant = NajeGlassVariant.WELL)
+            .assistantInset(14.dp)
             .animateContentSize()
             .padding(12.dp)
             .testTag("skill_md_preview_box"),
@@ -1372,7 +1369,7 @@ fun BotSkillsCatalogSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = W.groupedBg,
+        containerColor = AssistantUiBg,
         dragHandle = { NajeGrabber() },
     ) {
         BotSkillsCatalogContent(
@@ -1386,7 +1383,7 @@ fun BotSkillsCatalogSheet(
             busyIds = busyIds,
             onFilterChange = { filter = it },
             onQueryChange = { query = it },
-            onRefresh = { if (preview) Toast.makeText(ctx, bs("المعاينة محلية — التحديث من الخادم بالجلسة الحقيقية.", "Preview is local — server refresh runs in the live session."), Toast.LENGTH_SHORT).show() else loadCatalog() },
+            onRefresh = { loadCatalog() },
             onCreateSkill = {
                 onDismiss()
                 SkillCreator.show(history = history, botId = botId)
@@ -1453,6 +1450,7 @@ fun BotSkillsCatalogSheet(
                 onDismiss()
                 SkillCreator.showSkill(skill.id, history = history, botId = botId)
             },
+            onDismiss = onDismiss,
         )
     }
 
@@ -1502,6 +1500,7 @@ fun BotSkillsCatalogContent(
     onAttachToChat: (BotCatalogSkill) -> Unit,
     onEditUserSkill: (BotCatalogSkill) -> Unit,
     modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null,
 ) {
     val counts = remember(skills) { countBotSkillsByFilter(skills) }
     val filtered = remember(skills, filter, query) { filterBotSkills(skills, filter, query) }
@@ -1511,32 +1510,25 @@ fun BotSkillsCatalogContent(
             .fillMaxWidth()
             .fillMaxHeight(0.92f)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp)
+            .padding(horizontal = 16.dp)
             .padding(bottom = 28.dp)
             .testTag("bot_skills_catalog_content"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // ── Header ──
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+        // ── Header (preview): centred title, floating white circles ──
+        AssistantCenteredHeader(
+            title = bs("كتالوج المهارات", "Skills catalog"),
+            subtitle = bs(
+                "المهارات الرسمية ومهاراتك الخاصة — فعّل ما يناسبك",
+                "Official & personal skills — enable what you need",
+            ),
+            onBack = onDismiss,
+            backDescription = bs("رجوع", "Back"),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = bs("كتالوج المهارات", "Skills catalog"),
-                    color = Ink,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = bs(
-                        "المهارات الرسمية ومهاراتك الخاصة — فعّل ما يناسبك",
-                        "Official & personal skills — enable what you need",
-                    ),
-                    color = W.muted,
-                    fontSize = 12.sp,
-                )
-            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
@@ -1555,8 +1547,12 @@ fun BotSkillsCatalogContent(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-            IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.floatingCircle()) {
-                Icon(Icons.Outlined.Refresh, contentDescription = bs("تحديث", "Refresh"), tint = Ink)
+            AssistantFloatingButton(
+                icon = Icons.Outlined.Refresh,
+                description = bs("تحديث", "Refresh"),
+                onClick = onRefresh,
+                enabled = !loading,
+            )
             }
         }
 
@@ -1568,7 +1564,7 @@ fun BotSkillsCatalogContent(
                 .fillMaxWidth()
                 .testTag("bot_skills_search_input"),
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(999.dp),
             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = W.muted) },
             trailingIcon = if (query.isNotEmpty()) {
                 {
@@ -1584,10 +1580,7 @@ fun BotSkillsCatalogContent(
                     fontSize = 13.sp,
                 )
             },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = W.ink,
-                unfocusedBorderColor = W.line,
-            ),
+            colors = assistantSearchFieldColors(),
         )
 
         // ── Filter pills with live counts ──
@@ -1620,9 +1613,8 @@ fun BotSkillsCatalogContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(W.rose.copy(alpha = if (IsDark) 0.15f else 0.08f))
-                    .border(1.dp, W.rose.copy(alpha = 0.32f), RoundedCornerShape(14.dp))
                     .padding(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
@@ -1646,7 +1638,7 @@ fun BotSkillsCatalogContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .najeGlass(radius = 18.dp, lift = 4.dp)
+                        .assistantGroupCard()
                         .padding(20.dp)
                         .testTag("bot_skills_empty_state"),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1703,7 +1695,7 @@ private fun BotSkillCatalogCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .najeGlass(radius = 18.dp, lift = 6.dp)
+            .assistantGroupCard()
             .clickable(onClick = onClick)
             .padding(14.dp)
             .testTag("bot_skill_card_${skill.id}"),
@@ -1753,11 +1745,7 @@ private fun BotSkillCatalogCard(
                 onCheckedChange = { onToggle(it) },
                 enabled = !busy && canActivate,
                 modifier = Modifier.testTag("bot_skill_toggle_${skill.id}"),
-                colors = SwitchDefaults.colors(
-                    checkedTrackColor = NajeAccent.color,
-                    checkedThumbColor = NajeAccent.onColor,
-                    uncheckedBorderColor = W.line,
-                ),
+                colors = assistantSwitchColors(),
             )
         }
 
@@ -1803,7 +1791,7 @@ private fun BotSkillCatalogCard(
                         fontSize = 10.5.sp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(W.zinc100)
+                            .background(AssistantUiInset)
                             .padding(horizontal = 7.dp, vertical = 3.dp),
                     )
                 }
@@ -1821,7 +1809,7 @@ private fun BotSkillCatalogCard(
                     onClick = onAttach,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                 ) {
-                    Text(bs("استخدام", "Use"), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(bs("استخدام", "Use"), color = W.live, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -1837,7 +1825,7 @@ private fun BotSkillInspectDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = W.groupedBg,
+        containerColor = W.canvas,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
@@ -1901,7 +1889,7 @@ private fun BotSkillInspectDialog(
                 }
                 if (skill.quarantineStatus.canActivate) {
                     TextButton(onClick = onAttach) {
-                        Text(bs("استخدام بالدردشة", "Use in chat"), color = Ink, fontWeight = FontWeight.SemiBold)
+                        Text(bs("استخدام بالدردشة", "Use in chat"), color = W.live, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

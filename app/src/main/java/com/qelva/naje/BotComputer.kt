@@ -104,7 +104,7 @@ enum class BotComputerPowerState(val wire: String) {
         READY -> "Ready"
     }
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr(), labelEn(), en)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr(), labelEn())
 }
 
 private val QUEUED_STATES = setOf(
@@ -211,7 +211,7 @@ data class BotComputerActionResult(
     val messageAr: String,
     val messageEn: String,
 ) {
-    fun message(en: Boolean = !Lang.rtl): String = Loc.pick(messageAr, messageEn, en)
+    fun message(en: Boolean = !Lang.rtl): String = Loc.pick(messageAr, messageEn)
 }
 
 data class BotComputerRepairResult(
@@ -226,7 +226,7 @@ data class BotComputerRepairResult(
     val messageAr: String,
     val messageEn: String,
 ) {
-    fun message(en: Boolean = !Lang.rtl): String = Loc.pick(messageAr, messageEn, en)
+    fun message(en: Boolean = !Lang.rtl): String = Loc.pick(messageAr, messageEn)
 }
 
 data class BotPortPreviewLink(
@@ -797,7 +797,7 @@ fun BotComputerSummaryRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 18.dp, lift = 6.dp)
+            .assistantGroupCard()
             .clickable(onClick = onOpenControls)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -805,11 +805,10 @@ fun BotComputerSummaryRow(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .najeGlass(radius = 12.dp, lift = 0.dp, variant = NajeGlassVariant.WELL),
+                .size(26.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(LuMonitor, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
+            Icon(LuMonitor, contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(
@@ -866,8 +865,7 @@ fun BotComputerControlsSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = W.groupedBg,
-        dragHandle = { NajeGrabber() },
+        containerColor = AssistantUiBg,
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
             BotComputerControlsContent(
@@ -880,6 +878,7 @@ fun BotComputerControlsSheet(
                     if (onOpenPortPreview != null) onOpenPortPreview(link)
                     else localPreview = link
                 },
+                onDismiss = onDismiss,
             )
         }
     }
@@ -897,6 +896,7 @@ fun BotComputerControlsContent(
     preview: Boolean = false,
     onHoldChanged: ((Boolean) -> Unit)? = null,
     onOpenPortPreview: (BotPortPreviewLink) -> Unit,
+    onDismiss: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val en = !Lang.rtl
@@ -985,11 +985,7 @@ fun BotComputerControlsContent(
     val isHeld = status.held == true
 
     fun triggerWake() {
-        if (preview) {
-            comingSoonNotice = "إيقاظ الكمبيوتر متاح بالجلسة الحقيقية، مو بالمعاينة." to "Waking the computer runs in the live session, not preview."
-            return
-        }
-        if (busyAction != null) return
+        if (preview || busyAction != null) return
         clearNotices()
         scope.launch {
             busyAction = "wake"
@@ -1071,11 +1067,7 @@ fun BotComputerControlsContent(
 
     fun triggerRestore(snapshotId: String?) {
         showRestoreDialog = false
-        if (preview) {
-            comingSoonNotice = "استعادة النسخة متاحة بالجلسة الحقيقية، مو بالمعاينة." to "Snapshot restore runs in the live session, not preview."
-            return
-        }
-        if (busyAction != null) return
+        if (preview || busyAction != null) return
         // Defense in depth: never send a blank/"latest" sentinel — the dialog only
         // confirms real listed ids (see canConfirmBotRestore).
         if (snapshotId.isNullOrBlank()) {
@@ -1110,11 +1102,7 @@ fun BotComputerControlsContent(
 
     fun triggerRepair() {
         showRepairDialog = false
-        if (preview) {
-            comingSoonNotice = "إصلاح الكمبيوتر متاح بالجلسة الحقيقية، مو بالمعاينة." to "Computer repair runs in the live session, not preview."
-            return
-        }
-        if (busyAction != null) return
+        if (preview || busyAction != null) return
         clearNotices()
         scope.launch {
             busyAction = "repair"
@@ -1167,25 +1155,14 @@ fun BotComputerControlsContent(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp)
+            .padding(horizontal = 16.dp)
             .padding(bottom = 28.dp)
             .animateContentSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // ── Header with Power State Chip (نايم / عم يصحى / جاهز) ──
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = bc("كمبيوتر ناجي", "Naje Computer"),
-                    color = Ink,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                val subtitle = buildString {
+        // ── Header (preview) with Power State Chip (نايم / عم يصحى / جاهز) ──
+        run {
+            val subtitle = buildString {
                     append(
                         when (status.powerState) {
                             BotComputerPowerState.SLEEPING -> bc("الجهاز نايم لتوفير النقاط", "Machine sleeping to save points")
@@ -1200,17 +1177,25 @@ fun BotComputerControlsContent(
                         append(bc("خمول $mins د", "Idle ${mins}m"))
                     }
                 }
-                Text(subtitle, color = W.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            BotComputerPowerChip(
-                state = status.powerState,
-                queuePosition = status.queueState?.position,
-                onClick = if (status.powerState == BotComputerPowerState.SLEEPING) {
-                    { triggerWake() }
-                } else null,
-            )
-            IconButton(onClick = { refreshAll() }, enabled = !loading && !preview && busyAction == null, modifier = Modifier.floatingCircle()) {
-                Icon(Icons.Outlined.Refresh, contentDescription = bc("تحديث", "Refresh"), tint = Ink)
+            AssistantCenteredHeader(
+                title = bc("كمبيوتر المساعد", "Assistant computer"),
+                subtitle = subtitle,
+                onBack = onDismiss,
+                backDescription = bc("رجوع", "Back"),
+            ) {
+                BotComputerPowerChip(
+                    state = status.powerState,
+                    queuePosition = status.queueState?.position,
+                    onClick = if (status.powerState == BotComputerPowerState.SLEEPING) {
+                        { triggerWake() }
+                    } else null,
+                )
+                AssistantFloatingButton(
+                    icon = Icons.Outlined.Refresh,
+                    description = bc("تحديث", "Refresh"),
+                    onClick = { refreshAll() },
+                    enabled = !loading && !preview && busyAction == null,
+                )
             }
         }
 
@@ -1252,7 +1237,7 @@ fun BotComputerControlsContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .najeGlass(radius = 16.dp, lift = 4.dp)
+                    .assistantGroupCard()
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1288,9 +1273,8 @@ fun BotComputerControlsContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(W.emerald.copy(alpha = if (IsDark) 0.16f else 0.10f))
-                    .border(1.dp, W.emerald.copy(alpha = 0.32f), RoundedCornerShape(14.dp))
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1304,9 +1288,8 @@ fun BotComputerControlsContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(W.emerald.copy(alpha = if (IsDark) 0.16f else 0.10f))
-                    .border(1.dp, W.emerald.copy(alpha = 0.32f), RoundedCornerShape(14.dp))
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -1344,9 +1327,8 @@ fun BotComputerControlsContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(W.rose.copy(alpha = if (IsDark) 0.15f else 0.08f))
-                    .border(1.dp, W.rose.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
                     .padding(12.dp),
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1363,7 +1345,7 @@ fun BotComputerControlsContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .najeGlass(radius = 18.dp, lift = 6.dp)
+                .assistantGroupCard()
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1374,15 +1356,14 @@ fun BotComputerControlsContent(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
-                        .najeGlass(radius = 10.dp, lift = 0.dp, variant = NajeGlassVariant.WELL),
+                        .size(26.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.TouchApp,
                         contentDescription = null,
-                        tint = if (isHeld) W.emerald else Ink,
-                        modifier = Modifier.size(18.dp),
+                        tint = Ink,
+                        modifier = Modifier.size(26.dp),
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
@@ -1421,7 +1402,7 @@ fun BotComputerControlsContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .najeGlass(radius = 18.dp, lift = 6.dp)
+                .assistantGroupCard()
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1449,7 +1430,7 @@ fun BotComputerControlsContent(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .najeGlass(radius = 12.dp, lift = 0.dp, variant = NajeGlassVariant.WELL)
+                                .assistantInset(12.dp)
                                 .clickable(enabled = busyAction == null) {
                                     triggerPortPreview(link.port, link.url.ifBlank { null })
                                 }
@@ -1489,7 +1470,7 @@ fun BotComputerControlsContent(
                     val isThisBusy = busyAction == "preview:$port"
                     Row(
                         modifier = Modifier
-                            .najeGlass(radius = 999.dp, lift = 0.dp, variant = NajeGlassVariant.WELL)
+                            .assistantInset(999.dp)
                             .clickable(enabled = busyAction == null) { triggerPortPreview(port) }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1518,7 +1499,7 @@ fun BotComputerControlsContent(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .najeGlass(radius = 12.dp, lift = 0.dp, variant = NajeGlassVariant.INPUT)
+                        .assistantSearchField()
                         .padding(horizontal = 12.dp, vertical = 9.dp),
                 ) {
                     BasicTextField(
@@ -1553,7 +1534,7 @@ fun BotComputerControlsContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .najeGlass(radius = 18.dp, lift = 6.dp)
+                .assistantGroupCard()
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1681,15 +1662,18 @@ private fun BotComputerActionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = if (destructive) W.rose else Ink
-    val border = W.line.copy(alpha = .6f)
-    val bg = W.zinc100
+    val accent = if (destructive) W.amber700 else Ink
+    val border = if (destructive) W.amber.copy(alpha = 0.35f) else Glass.replyWellEdge
+    val bg = if (destructive) {
+        W.amber.copy(alpha = if (IsDark) 0.14f else 0.08f)
+    } else {
+        Glass.replyWellFill
+    }
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(bg)
-            .border(1.dp, border, RoundedCornerShape(14.dp))
             .clickable(enabled = enabled && !busy, onClick = onClick)
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -1733,7 +1717,7 @@ fun BotRestoreSnapshotDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = W.groupedBg,
+        containerColor = AssistantUiBg,
         icon = { Icon(LuHistory, contentDescription = null, tint = Ink, modifier = Modifier.size(24.dp)) },
         title = {
             Text(
@@ -1820,7 +1804,7 @@ fun BotRepairComputerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = W.groupedBg,
+        containerColor = AssistantUiBg,
         icon = { Icon(LuHammer, contentDescription = null, tint = W.amber700, modifier = Modifier.size(24.dp)) },
         title = {
             Text(
@@ -2056,7 +2040,7 @@ fun BotPortPreviewDialog(
                             Column(
                                 modifier = Modifier
                                     .padding(24.dp)
-                                    .najeGlass(radius = 20.dp, lift = 6.dp)
+                                    .assistantGroupCard()
                                     .padding(20.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -2175,21 +2159,7 @@ fun BotPortPreviewDialog(
                                                     error: WebResourceError?,
                                                 ) {
                                                     if (request?.isForMainFrame == true) {
-                                                        view?.stopLoading()
-                                                        view?.visibility = android.view.View.GONE
                                                         loadError = error?.description?.toString()?.ifBlank { "load_failed" } ?: "load_failed"
-                                                    }
-                                                }
-
-                                                override fun onReceivedHttpError(
-                                                    view: WebView?,
-                                                    request: WebResourceRequest?,
-                                                    errorResponse: WebResourceResponse?,
-                                                ) {
-                                                    if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 400) {
-                                                        view?.stopLoading()
-                                                        view?.visibility = android.view.View.GONE
-                                                        loadError = "load_failed"
                                                     }
                                                 }
 
@@ -2240,7 +2210,7 @@ fun BotPortPreviewDialog(
             if (showExternalOpenConfirm && safeUrl != null) {
                 AlertDialog(
                     onDismissRequest = { showExternalOpenConfirm = false },
-                    containerColor = W.groupedBg,
+                    containerColor = AssistantUiBg,
                     icon = { Icon(Icons.Outlined.OpenInNew, contentDescription = null, tint = W.amber700, modifier = Modifier.size(24.dp)) },
                     title = {
                         Text(

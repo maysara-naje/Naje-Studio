@@ -97,9 +97,9 @@ enum class BotChannelKind(val wire: String) {
     EMAIL("email");
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        TELEGRAM -> Loc.pick("تيليجرام", "Telegram", en)
-        WHATSAPP -> Loc.pick("واتساب للأعمال", "WhatsApp Business", en)
-        EMAIL -> Loc.pick("إيميل المساعد", "Assistant Email", en)
+        TELEGRAM -> Loc.pick("تيليجرام", "Telegram")
+        WHATSAPP -> Loc.pick("واتساب للأعمال", "WhatsApp Business")
+        EMAIL -> Loc.pick("إيميل المساعد", "Assistant Email")
     }
 
     fun icon(): ImageVector = when (this) {
@@ -125,10 +125,10 @@ enum class BotChannelStatus(val wire: String) {
     ERROR("error");
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        CONNECTED -> Loc.pick("متصل وموثّق", "Linked & verified", en)
-        AWAITING_IDENTITY -> Loc.pick("بانتظار كود الهوية", "Needs identity code", en)
-        DISCONNECTED -> Loc.pick("غير مربوط", "Not linked", en)
-        ERROR -> Loc.pick("يحتاج مراجعة", "Needs attention", en)
+        CONNECTED -> Loc.pick("متصل وموثّق", "Linked & verified")
+        AWAITING_IDENTITY -> Loc.pick("بانتظار كود الهوية", "Needs identity code")
+        DISCONNECTED -> Loc.pick("غير مربوط", "Not linked")
+        ERROR -> Loc.pick("يحتاج مراجعة", "Needs attention")
     }
 
     @Composable
@@ -170,7 +170,7 @@ data class BotChannelAccount(
     }
 
     fun errorMessage(en: Boolean = !Lang.rtl): String =
-        sanitizeBotCopy(Loc.pick(errorAr, errorEn, en))
+        sanitizeBotCopy(Loc.pick(errorAr, errorEn))
 }
 
 data class BotIdentityLinkCode(
@@ -431,21 +431,21 @@ enum class BotNotificationCategory(
     DIGEST("digest", "pref_bot_notif_digest", defaultEnabled = true);
 
     fun title(en: Boolean = !Lang.rtl): String = when (this) {
-        APPROVALS -> Loc.pick("الموافقات والإجراءات الحساسة", "Approvals & sensitive actions", en)
-        ROUTINES -> Loc.pick("الروتينات والمحفّزات", "Routines & triggers", en)
-        TASKS -> Loc.pick("المهام والطوابير", "Tasks & queues", en)
-        CHANNELS -> Loc.pick("رسائل القنوات الخارجية", "External channel replies", en)
-        VOICE_MEMOS -> Loc.pick("نتائج المذكرات الصوتية", "Voice memo results", en)
-        DIGEST -> Loc.pick("الملخصات الدورية", "Periodic digests", en)
+        APPROVALS -> Loc.pick("الموافقات والإجراءات الحساسة", "Approvals & sensitive actions")
+        ROUTINES -> Loc.pick("الروتينات والمحفّزات", "Routines & triggers")
+        TASKS -> Loc.pick("المهام والطوابير", "Tasks & queues")
+        CHANNELS -> Loc.pick("رسائل القنوات الخارجية", "External channel replies")
+        VOICE_MEMOS -> Loc.pick("نتائج المذكرات الصوتية", "Voice memo results")
+        DIGEST -> Loc.pick("الملخصات الدورية", "Periodic digests")
     }
 
     fun subtitle(en: Boolean = !Lang.rtl): String = when (this) {
-        APPROVALS -> Loc.pick("الرسائل الطالعة، المسودات، وطلبات «بدي مساعدتك»", "Outgoing messages, drafts, and «help me» requests", en)
-        ROUTINES -> Loc.pick("التشغيلات المجدولة، المراقبات، ومحفّزات Webhook", "Scheduled runs, watches, and webhook triggers", en)
-        TASKS -> Loc.pick("اكتمال المهام، الأخطاء، وتحديثات المساعدين", "Task completions, failures, and subagent updates", en)
-        CHANNELS -> Loc.pick("تنبيهات تيليجرام وإشعارات ربط الهوية", "Telegram alerts and identity link notices", en)
-        VOICE_MEMOS -> Loc.pick("عند انتهاء تفريغ المذكرة الصوتية أو جاهزية الرد", "When a voice memo finishes transcribing or replying", en)
-        DIGEST -> Loc.pick("الملخصات اليومية والأسبوعية بالعربي", "Daily or weekly Arabic summaries", en)
+        APPROVALS -> Loc.pick("الرسائل الطالعة، المسودات، وطلبات «بدي مساعدتك»", "Outgoing messages, drafts, and «help me» requests")
+        ROUTINES -> Loc.pick("التشغيلات المجدولة، المراقبات، ومحفّزات Webhook", "Scheduled runs, watches, and webhook triggers")
+        TASKS -> Loc.pick("اكتمال المهام، الأخطاء، وتحديثات المساعدين", "Task completions, failures, and subagent updates")
+        CHANNELS -> Loc.pick("تنبيهات تيليجرام وإشعارات ربط الهوية", "Telegram alerts and identity link notices")
+        VOICE_MEMOS -> Loc.pick("عند انتهاء تفريغ المذكرة الصوتية أو جاهزية الرد", "When a voice memo finishes transcribing or replying")
+        DIGEST -> Loc.pick("الملخصات اليومية والأسبوعية بالعربي", "Daily or weekly Arabic summaries")
     }
 
     fun icon(): ImageVector = when (this) {
@@ -516,9 +516,9 @@ data class BotQuietHoursConfig(
 
     fun rangeSummary(en: Boolean = !Lang.rtl): String =
         if (!enabled) {
-            Loc.pick("ساعات الهدوء متوقفة", "Quiet hours off", en)
+            Loc.pick("ساعات الهدوء متوقفة", "Quiet hours off")
         } else {
-            Loc.pick("من ${startLabel(false)} إلى ${endLabel(false)}", "${startLabel(true)} – ${endLabel(true)}", en)
+            Loc.pick("من ${startLabel(false)} إلى ${endLabel(false)}", "${startLabel(true)} – ${endLabel(true)}")
         }
 
     companion object {
@@ -1105,9 +1105,9 @@ enum class BotChannelsTab {
     VOICE_MEMO;
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        TELEGRAM -> Loc.pick("تيليجرام", "Telegram", en)
-        NOTIFICATIONS -> Loc.pick("ساعات الهدوء", "Quiet hours", en)
-        VOICE_MEMO -> Loc.pick("مذكرة صوتية", "Voice memo", en)
+        TELEGRAM -> Loc.pick("تيليجرام", "Telegram")
+        NOTIFICATIONS -> Loc.pick("ساعات الهدوء", "Quiet hours")
+        VOICE_MEMO -> Loc.pick("مذكرة صوتية", "Voice memo")
     }
 
     fun icon(): ImageVector = when (this) {
@@ -1131,7 +1131,7 @@ fun BotChannelsEntryBanner(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 16.dp, lift = 6.dp)
+            .assistantGroupCard()
             .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -1143,12 +1143,10 @@ fun BotChannelsEntryBanner(
         ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(W.zinc100),
+                    .size(26.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.Send, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.Send, contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
             }
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1221,7 +1219,7 @@ private fun BotChannelQuickChip(
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(W.zinc100)
+            .background(AssistantUiInset)
             .border(1.dp, W.line, RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 11.dp, vertical = 6.dp),
@@ -1325,38 +1323,31 @@ fun BotChannelsScreenSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = W.groupedBg,
-        dragHandle = { NajeGrabber() },
+        containerColor = AssistantUiBg,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 30.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Sheet header
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = bc("القنوات والصوت والإشعارات", "Channels, voice & notifications"),
-                        color = Ink,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = bc("ربط تيليجرام، ساعات الهدوء، والمذكرات الصوتية", "Telegram linking, quiet hours & voice memos"),
-                        color = W.muted,
-                        fontSize = 12.sp,
-                    )
-                }
-                IconButton(onClick = {
-                    deferredItems = BotNotificationPrefs.listDeferred(ctx)
-                    refreshChannels()
-                }, modifier = Modifier.floatingCircle()) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = bc("تحديث", "Refresh"), tint = Ink)
-                }
+            // Sheet header (preview): centred title, floating white circles.
+            AssistantCenteredHeader(
+                title = bc("القنوات والصوت", "Channels and voice"),
+                subtitle = bc("ربط تيليجرام، ساعات الهدوء، والمذكرات الصوتية", "Telegram linking, quiet hours & voice memos"),
+                onBack = onDismiss,
+                backDescription = bc("رجوع", "Back"),
+            ) {
+                AssistantFloatingButton(
+                    icon = Icons.Outlined.Refresh,
+                    description = bc("تحديث", "Refresh"),
+                    onClick = {
+                        deferredItems = BotNotificationPrefs.listDeferred(ctx)
+                        refreshChannels()
+                    },
+                )
             }
 
             BotChannelsContent(
@@ -1443,10 +1434,7 @@ fun BotChannelsScreenSheet(
                         codeBusy = false
                     }
                 },
-                onCheckIdentityStatus = {
-                    if (preview) telegramStatusBanner = bc("فحص الهوية من الخادم متاح بالجلسة الحقيقية، مو بالمعاينة.", "Server identity check runs in the live session, not preview.")
-                    else refreshChannels()
-                },
+                onCheckIdentityStatus = { refreshChannels() },
                 onDisconnectTelegram = { ch ->
                     if (telegramBusy) return@BotChannelsContent
                     if (preview) {
@@ -1526,8 +1514,8 @@ fun BotChannelsScreenSheet(
                         voiceResult = BotVoiceMemoResult(
                             memoId = "vm_demo_1",
                             status = "completed",
-                            transcript = bc("(معاينة) ذكّرني بكرا الساعة تسعة الصبح أراجع عرض السعر.", "(Preview) Remind me tomorrow at 9 AM to review the quote."),
-                            replyText = bc("(معاينة) هيك بيرد المساعد على مذكرة صوتية — ما انجدول شي فعلياً.", "(Preview) This is how the assistant replies to a voice memo — nothing was actually scheduled."),
+                            transcript = bc("ذكّرني بكرا الساعة تسعة الصبح أراجع عرض السعر.", "Remind me tomorrow at 9 AM to review the quote."),
+                            replyText = bc("تم جدولة تذكير لغداً الساعة 9:00 صباحاً بتوقيتك المحلي.", "Scheduled a reminder for tomorrow at 9:00 AM local time."),
                             durationMs = memo.durationMs,
                         )
                         return@BotChannelsContent
@@ -1606,13 +1594,13 @@ fun BotChannelsContent(
         modifier = modifier.fillMaxWidth().animateContentSize(),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Glass segmented tab bar
+        // Preview segmented tab bar: gray track, white selected pill.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(999.dp))
-                .background(W.zinc100)
-                .padding(4.dp),
+                .clip(RoundedCornerShape(14.dp))
+                .background(AssistantUiInset)
+                .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             BotChannelsTab.entries.forEach { tab ->
@@ -1621,8 +1609,8 @@ fun BotChannelsContent(
                     modifier = Modifier
                         .weight(1f)
                         .height(38.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(if (selected) NajeAccent.color else Color.Transparent)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(if (selected) AssistantUiCard else Color.Transparent)
                         .clickable { onSelectTab(tab) }
                         .testTag("bot_channels_tab_${tab.name.lowercase()}"),
                     horizontalArrangement = Arrangement.Center,
@@ -1631,13 +1619,13 @@ fun BotChannelsContent(
                     Icon(
                         imageVector = tab.icon(),
                         contentDescription = null,
-                        tint = if (selected) NajeAccent.onColor else W.icon,
+                        tint = if (selected) Ink else W.icon,
                         modifier = Modifier.size(15.dp),
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
                         text = tab.label(!Lang.rtl),
-                        color = if (selected) NajeAccent.onColor else W.icon,
+                        color = if (selected) Ink else W.icon,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -1722,9 +1710,8 @@ private fun BotTelegramSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(W.emerald.copy(alpha = if (IsDark) 0.16f else 0.10f))
-                    .border(1.dp, W.emerald.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1738,9 +1725,8 @@ private fun BotTelegramSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(W.rose.copy(alpha = if (IsDark) 0.15f else 0.08f))
-                    .border(1.dp, W.rose.copy(alpha = 0.32f), RoundedCornerShape(14.dp))
                     .padding(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
@@ -1762,7 +1748,7 @@ private fun BotTelegramSection(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .najeGlass(radius = 18.dp, lift = 8.dp)
+                    .assistantGroupCard()
                     .padding(14.dp)
                     .testTag("bot_telegram_status_card"),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1770,12 +1756,10 @@ private fun BotTelegramSection(
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(W.live.copy(alpha = if (IsDark) 0.18f else 0.10f)),
+                            .size(26.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Outlined.Send, contentDescription = null, tint = W.live, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Send, contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -1870,6 +1854,39 @@ private fun BotTelegramSection(
         }
 
         // Other planned channels teaser (truthful "قريباً" status)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .assistantGroupCard()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.Forum, contentDescription = null, tint = W.muted, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = bc("واتساب للأعمال وإيميل المساعد", "WhatsApp Business & Assistant Email"),
+                    color = Ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = bc("قنوات إضافية قريباً ضمن نفس بوابة مساعدك.", "Additional channels coming soon on the same gateway."),
+                    color = W.muted,
+                    fontSize = 11.sp,
+                )
+            }
+            Text(
+                text = bc("قريباً", "Soon"),
+                color = W.muted,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(AssistantUiInset)
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            )
+        }
     }
 
     if (confirmDisconnect && telegram != null) {
@@ -1933,8 +1950,8 @@ fun BotTelegramSecureLinkCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 18.dp, lift = 8.dp)
-            .border(1.dp, W.emerald.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+            .assistantGroupCard()
+            .border(1.dp, W.emerald.copy(alpha = 0.35f), RoundedCornerShape(28.dp))
             .padding(14.dp)
             .testTag("bot_telegram_secure_form"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1942,12 +1959,10 @@ fun BotTelegramSecureLinkCard(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(W.emerald.copy(alpha = if (IsDark) 0.18f else 0.12f)),
+                    .size(26.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.Lock, contentDescription = null, tint = W.emerald, modifier = Modifier.size(17.dp))
+                Icon(Icons.Outlined.Lock, contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
             }
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1973,7 +1988,7 @@ fun BotTelegramSecureLinkCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .najeGlass(radius = 12.dp, lift = 0.dp, variant = NajeGlassVariant.WELL)
+                .assistantInset(12.dp)
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -2018,12 +2033,7 @@ fun BotTelegramSecureLinkCard(
                 }
             },
             modifier = Modifier.fillMaxWidth().testTag("bot_telegram_token_input"),
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                disabledContainerColor = W.groupedCard,
-                focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-            ),
+            shape = RoundedCornerShape(999.dp),
         )
 
         OutlinedTextField(
@@ -2033,12 +2043,7 @@ fun BotTelegramSecureLinkCard(
             placeholder = { Text(bc("مثلاً: مساعد عملي الشخصي", "e.g., My personal assistant"), color = W.muted) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                disabledContainerColor = W.groupedCard,
-                focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-            ),
+            shape = RoundedCornerShape(16.dp),
         )
 
         localError?.let { err ->
@@ -2108,7 +2113,7 @@ fun BotIdentityLinkCodeCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 18.dp, lift = 8.dp)
+            .assistantGroupCard()
             .border(
                 1.dp,
                 when {
@@ -2153,9 +2158,8 @@ fun BotIdentityLinkCodeCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(W.zinc100)
-                .border(1.dp, W.line, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(20.dp))
+                .background(AssistantUiInset)
                 .padding(vertical = 14.dp, horizontal = 12.dp),
             contentAlignment = Alignment.Center,
         ) {
@@ -2260,19 +2264,17 @@ fun BotNotificationSettingsContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .najeGlass(radius = 18.dp, lift = 8.dp)
+                .assistantGroupCard()
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(W.zinc100),
+                        .size(26.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.Bedtime, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.Bedtime, contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
                 }
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -2310,8 +2312,7 @@ fun BotNotificationSettingsContent(
                         onSettingsChanged(settings.copy(quietHours = qh.copy(enabled = enabled)))
                     },
                     modifier = Modifier.testTag("bot_quiet_hours_switch"),
-                    colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color, checkedThumbColor = NajeAccent.onColor,
-                        uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted),
+                    colors = assistantSwitchColors(),
                 )
             }
 
@@ -2436,7 +2437,7 @@ fun BotNotificationSettingsContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .najeGlass(radius = 18.dp, lift = 8.dp)
+                .assistantGroupCard()
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -2463,12 +2464,10 @@ fun BotNotificationSettingsContent(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(W.zinc100),
+                            .size(26.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(cat.icon(), contentDescription = null, tint = Ink, modifier = Modifier.size(17.dp))
+                        Icon(cat.icon(), contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -2493,8 +2492,7 @@ fun BotNotificationSettingsContent(
                     Switch(
                         checked = settings.isCategoryEnabled(cat),
                         onCheckedChange = { onSettingsChanged(settings.withCategory(cat, it)) },
-                        colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color, checkedThumbColor = NajeAccent.onColor,
-                            uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted),
+                        colors = assistantSwitchColors(),
                     )
                 }
             }
@@ -2505,7 +2503,7 @@ fun BotNotificationSettingsContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .najeGlass(radius = 16.dp, lift = 4.dp)
+                    .assistantGroupCard()
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -2528,7 +2526,7 @@ fun BotNotificationSettingsContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(10.dp))
-                            .background(W.zinc100)
+                            .background(AssistantUiInset)
                             .padding(8.dp),
                     ) {
                         Text(item.title, color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2578,9 +2576,8 @@ private fun QuietTimeStepper(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(W.zinc100)
-            .border(1.dp, W.line, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
+            .background(AssistantUiInset)
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -2639,9 +2636,7 @@ private fun BotNotifToggleRow(
             Text(subtitle, color = W.muted, fontSize = 11.sp, lineHeight = 16.sp)
         }
         Spacer(Modifier.width(8.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color, checkedThumbColor = NajeAccent.onColor,
-                uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted),)
+        Switch(checked = checked, onCheckedChange = onCheckedChange, colors = assistantSwitchColors())
     }
 }
 
@@ -2818,7 +2813,7 @@ fun BotVoiceMemoContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .najeGlass(radius = 18.dp, lift = 8.dp)
+                .assistantGroupCard()
                 .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -2846,8 +2841,8 @@ fun BotVoiceMemoContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(W.zinc100)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(AssistantUiInset)
                     .padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2991,9 +2986,8 @@ fun BotVoiceMemoContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(W.rose.copy(alpha = if (IsDark) 0.15f else 0.08f))
-                    .border(1.dp, W.rose.copy(alpha = 0.32f), RoundedCornerShape(14.dp))
                     .padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -3015,8 +3009,8 @@ fun BotVoiceMemoContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .najeGlass(radius = 18.dp, lift = 8.dp)
-                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+                    .assistantGroupCard()
+                    .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(28.dp))
                     .padding(14.dp)
                     .testTag("bot_voice_memo_result_card"),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -3041,7 +3035,7 @@ fun BotVoiceMemoContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .najeGlass(radius = 12.dp, lift = 0.dp, variant = NajeGlassVariant.WELL)
+                            .assistantInset(12.dp)
                             .padding(10.dp),
                     ) {
                         Text(bc("التفريغ الصوتي", "Transcript"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
@@ -3053,7 +3047,7 @@ fun BotVoiceMemoContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(W.emerald.copy(alpha = if (IsDark) 0.14f else 0.08f))
                             .padding(10.dp),
                     ) {

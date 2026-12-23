@@ -55,10 +55,10 @@ enum class BotConnectorStatus(val wire: String) {
 
     /** Badge copy. Arabic labels match the plan wording: متصل / بده ربط / خطأ. */
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        CONNECTED -> Loc.pick("متصل", "Connected", en)
-        NEEDS_AUTH -> Loc.pick("بده ربط", "Needs sign-in", en)
-        ERROR -> Loc.pick("خطأ", "Error", en)
-        COMING_SOON -> Loc.pick("قريباً", "Coming soon", en)
+        CONNECTED -> Loc.pick("متصل", "Connected")
+        NEEDS_AUTH -> Loc.pick("بده ربط", "Needs sign-in")
+        ERROR -> Loc.pick("خطأ", "Error")
+        COMING_SOON -> Loc.pick("قريباً", "Coming soon")
     }
 
     /** Sort weight: problems first so the red badge is never buried. */
@@ -99,15 +99,15 @@ enum class BotToolPolicy(val wire: String) {
     DENY("deny");
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        ALLOW -> Loc.pick("اسمح", "Allow", en)
-        ASK -> Loc.pick("اسألني", "Ask", en)
-        DENY -> Loc.pick("امنع", "Deny", en)
+        ALLOW -> Loc.pick("اسمح", "Allow")
+        ASK -> Loc.pick("اسألني", "Ask")
+        DENY -> Loc.pick("امنع", "Deny")
     }
 
     fun hint(en: Boolean = !Lang.rtl): String = when (this) {
-        ALLOW -> Loc.pick("المساعد بيستخدم الأداة بدون ما يسألك.", "The assistant uses this tool without asking.", en)
-        ASK -> Loc.pick("المساعد بيسألك قبل كل استخدام.", "The assistant asks you before every use.", en)
-        DENY -> Loc.pick("المساعد ما بيقدر يستخدم هالأداة أبداً.", "The assistant can never use this tool.", en)
+        ALLOW -> Loc.pick("المساعد بيستخدم الأداة بدون ما يسألك.", "The assistant uses this tool without asking.")
+        ASK -> Loc.pick("المساعد بيسألك قبل كل استخدام.", "The assistant asks you before every use.")
+        DENY -> Loc.pick("المساعد ما بيقدر يستخدم هالأداة أبداً.", "The assistant can never use this tool.")
     }
 
     companion object {
@@ -135,10 +135,10 @@ data class BotConnectorTool(
     val policy: BotToolPolicy = if (write) BotToolPolicy.ASK else BotToolPolicy.ALLOW,
 ) {
     fun title(en: Boolean = !Lang.rtl): String =
-        sanitizeBotCopy(Loc.pick(titleAr, titleEn, en)).ifBlank { name }
+        sanitizeBotCopy(Loc.pick(titleAr, titleEn)).ifBlank { name }
 
     fun description(en: Boolean = !Lang.rtl): String =
-        sanitizeBotCopy(Loc.pick(descriptionAr, descriptionEn, en))
+        sanitizeBotCopy(Loc.pick(descriptionAr, descriptionEn))
 }
 
 data class BotConnector(
@@ -165,10 +165,10 @@ data class BotConnector(
     val needsAttention: Boolean get() = status == BotConnectorStatus.ERROR
 
     fun displayName(en: Boolean = !Lang.rtl): String =
-        sanitizeBotCopy(Loc.pick(nameAr, nameEn, en)).ifBlank { id }
+        sanitizeBotCopy(Loc.pick(nameAr, nameEn)).ifBlank { id }
 
     fun displayDescription(en: Boolean = !Lang.rtl): String =
-        sanitizeBotCopy(Loc.pick(descriptionAr, descriptionEn, en))
+        sanitizeBotCopy(Loc.pick(descriptionAr, descriptionEn))
 
     fun displayScopes(en: Boolean = !Lang.rtl): List<String> =
         (if (en) scopesEn.ifEmpty { scopesAr } else scopesAr.ifEmpty { scopesEn })
@@ -179,7 +179,7 @@ data class BotConnector(
         val raw = if (en) errorEn?.ifBlank { null } ?: errorAr else errorAr?.ifBlank { null } ?: errorEn
         val clean = sanitizeBotCopy(raw)
         if (clean.isNotBlank()) return clean
-        return Loc.pick("انتهت صلاحية الربط أو صار خطأ. اربط من جديد لتكمّل.", "The connection expired or failed. Reconnect to keep using it.", en)
+        return Loc.pick("انتهت صلاحية الربط أو صار خطأ. اربط من جديد لتكمّل.", "The connection expired or failed. Reconnect to keep using it.")
     }
 }
 
@@ -575,7 +575,7 @@ enum class BotConnectorFilter {
     ALL, CONNECTED, NEEDS_AUTH, ERROR;
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        ALL -> Loc.pick("الكل", "All", en)
+        ALL -> Loc.pick("الكل", "All")
         CONNECTED -> BotConnectorStatus.CONNECTED.label(en)
         NEEDS_AUTH -> BotConnectorStatus.NEEDS_AUTH.label(en)
         ERROR -> BotConnectorStatus.ERROR.label(en)
@@ -707,7 +707,7 @@ fun BotConnectorsEntryBanner(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 16.dp, lift = 4.dp)
+            .assistantGroupCard()
             .clickable(onClick = onOpen)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("bot_connectors_entry_banner"),
@@ -716,12 +716,10 @@ fun BotConnectorsEntryBanner(
         Box {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(W.zinc100),
+                    .size(26.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.Hub, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.Hub, contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
             }
             if (attention > 0) {
                 Box(
@@ -857,12 +855,13 @@ private fun openConnectorUrl(ctx: Context, url: String) {
 @Composable
 fun BotConnectorsScreenSheet(
     preview: Boolean = false,
+    initialFilter: BotConnectorFilter = BotConnectorFilter.ALL,
     onDismiss: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var connectors by remember { mutableStateOf(if (preview) sampleBotConnectors() else emptyList()) }
-    var filter by remember { mutableStateOf(BotConnectorFilter.ALL) }
+    var filter by remember(initialFilter) { mutableStateOf(initialFilter) }
     var query by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(!preview) }
     var comingSoon by remember { mutableStateOf(false) }
@@ -871,7 +870,6 @@ fun BotConnectorsScreenSheet(
     var busyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var notice by remember { mutableStateOf<BotConnectorNotice?>(null) }
     var toolsFor by remember { mutableStateOf<BotConnector?>(null) }
-    var confirmDisconnect by remember { mutableStateOf<BotConnector?>(null) }
 
     fun applyList(list: List<BotConnector>) {
         connectors = list
@@ -899,11 +897,7 @@ fun BotConnectorsScreenSheet(
     }
 
     fun doConnect(c: BotConnector) {
-        if (preview) {
-            notice = BotConnectorNotice("الربط والفصل والفحص متاحة بالجلسة الحقيقية، مو بالمعاينة.", "Connect, disconnect and health checks run in the live session, not preview.", false)
-            return
-        }
-        if (c.id in busyIds) return
+        if (preview || c.id in busyIds) return
         busyIds = busyIds + c.id
         bannerError = null
         scope.launch {
@@ -935,11 +929,7 @@ fun BotConnectorsScreenSheet(
     }
 
     fun doDisconnect(c: BotConnector) {
-        if (preview) {
-            notice = BotConnectorNotice("الربط والفصل والفحص متاحة بالجلسة الحقيقية، مو بالمعاينة.", "Connect, disconnect and health checks run in the live session, not preview.", false)
-            return
-        }
-        if (c.id in busyIds) return
+        if (preview || c.id in busyIds) return
         busyIds = busyIds + c.id
         scope.launch {
             when (val r = BotApi.disconnectConnector(c.id)) {
@@ -955,11 +945,7 @@ fun BotConnectorsScreenSheet(
     }
 
     fun doCheckHealth(c: BotConnector) {
-        if (preview) {
-            notice = BotConnectorNotice("الربط والفصل والفحص متاحة بالجلسة الحقيقية، مو بالمعاينة.", "Connect, disconnect and health checks run in the live session, not preview.", false)
-            return
-        }
-        if (c.id in busyIds) return
+        if (preview || c.id in busyIds) return
         busyIds = busyIds + c.id
         scope.launch {
             when (val r = BotApi.getConnector(c.id)) {
@@ -991,8 +977,7 @@ fun BotConnectorsScreenSheet(
         if (!preview) load(silent = true)
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = W.groupedBg,
-        dragHandle = { NajeGrabber() },) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = AssistantUiBg) {
         BotConnectorsContent(
             connectors = connectors,
             filter = filter,
@@ -1006,28 +991,15 @@ fun BotConnectorsScreenSheet(
             onQueryChange = { query = it },
             onRefresh = { load() },
             onConnect = { doConnect(it) },
-            onDisconnect = { confirmDisconnect = it },
+            onDisconnect = { doDisconnect(it) },
             onOpenTools = { toolsFor = it },
             onCheckHealth = { doCheckHealth(it) },
             notice = notice,
             onDismissNotice = { notice = null },
+            onDismiss = onDismiss,
         )
     }
     toolsFor?.let { c -> BotConnectorToolsSheet(connector = c, onDismiss = { toolsFor = null }) }
-    confirmDisconnect?.let { c ->
-        AlertDialog(
-            onDismissRequest = { confirmDisconnect = null },
-            containerColor = W.groupedBg,
-            title = { Text(bc("فصل الموصّل؟", "Disconnect connector?")) },
-            text = { Text(bc("رح ينفصل «${c.displayName(false)}» وما عاد المساعد يقدر يستخدمه لحد ما تربطه من جديد.", "“${c.displayName(true)}” will disconnect and the assistant can't use it until you reconnect.")) },
-            confirmButton = {
-                TextButton(onClick = { confirmDisconnect = null; doDisconnect(c) }) {
-                    Text(bc("افصل", "Disconnect"), color = W.rose, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = { TextButton(onClick = { confirmDisconnect = null }) { Text(bc("إلغاء", "Cancel"), color = Ink) } },
-        )
-    }
 }
 
 // ── Pure, Compose-testable content ──────────────────────────────────────────
@@ -1052,6 +1024,7 @@ fun BotConnectorsContent(
     onCheckHealth: (BotConnector) -> Unit = {},
     notice: BotConnectorNotice? = null,
     onDismissNotice: () -> Unit = {},
+    onDismiss: (() -> Unit)? = null,
 ) {
     val counts = remember(connectors) { countBotConnectorsByFilter(connectors) }
     val visible = remember(connectors, filter, query) { filterBotConnectors(connectors, filter, query) }
@@ -1060,26 +1033,27 @@ fun BotConnectorsContent(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp)
+            .padding(horizontal = 16.dp)
             .padding(bottom = 28.dp)
             .testTag("bot_connectors_content"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = bc("الموصّلات", "Connectors"), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    text = bc(
-                        "حساباتك كأدوات للمساعد، بموافقتك وبصلاحيات واضحة",
-                        "Your accounts as assistant tools — with your consent and clear permissions",
-                    ),
-                    color = W.muted,
-                    fontSize = 12.sp,
-                )
-            }
-            IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.floatingCircle().testTag("bot_connectors_refresh")) {
-                Icon(Icons.Outlined.Refresh, contentDescription = bc("تحديث", "Refresh"), tint = Ink)
-            }
+        AssistantCenteredHeader(
+            title = bc("الموصّلات", "Connectors"),
+            subtitle = bc(
+                "حساباتك كأدوات للمساعد، بموافقتك وبصلاحيات واضحة",
+                "Your accounts as assistant tools — with your consent and clear permissions",
+            ),
+            onBack = onDismiss,
+            backDescription = bc("رجوع", "Back"),
+        ) {
+            AssistantFloatingButton(
+                icon = Icons.Outlined.Refresh,
+                description = bc("تحديث", "Refresh"),
+                onClick = onRefresh,
+                enabled = !loading,
+                modifier = Modifier.testTag("bot_connectors_refresh"),
+            )
         }
 
         notice?.let { BotConnectorNoticeRow(it, onDismiss = onDismissNotice) }
@@ -1102,11 +1076,7 @@ fun BotConnectorsContent(
                     }
                 },
                 shape = RoundedCornerShape(999.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                    disabledContainerColor = W.groupedCard,
-                    focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                ),
+                colors = assistantSearchFieldColors(),
             )
 
             Row(
@@ -1114,13 +1084,24 @@ fun BotConnectorsContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 BotConnectorFilter.entries.forEach { f ->
-                    BotFilterPill(
-                        label = "${f.label(!Lang.rtl)} (${counts[f] ?: 0})",
-                        selected = filter == f,
-                        accent = W.ink,
-                        onClick = { onFilterChange(f) },
-                        modifier = Modifier.testTag("bot_connector_filter_${f.name.lowercase()}"),
-                    )
+                    val selected = filter == f
+                    val accent = f.accentColor()
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) Color(0xFF2F7CF6) else AssistantUiCard)
+                            .clickable { onFilterChange(f) }
+                            .padding(horizontal = 16.dp, vertical = 9.dp)
+                            .testTag("bot_connector_filter_${f.name.lowercase()}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${f.label(!Lang.rtl)} (${counts[f] ?: 0})",
+                            color = if (selected) Color.White else Ink,
+                            fontSize = 14.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
                 }
             }
         }
@@ -1133,9 +1114,8 @@ fun BotConnectorsContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(W.rose.copy(alpha = if (IsDark) 0.15f else 0.08f))
-                    .border(1.dp, W.rose.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
                     .padding(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
@@ -1155,7 +1135,7 @@ fun BotConnectorsContent(
             )
             !loading && visible.isEmpty() -> {
                 Column(
-                    modifier = Modifier.fillMaxWidth().najeGlass(radius = 18.dp, lift = 6.dp).padding(20.dp),
+                    modifier = Modifier.fillMaxWidth().assistantGroupCard().padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(Icons.Outlined.Hub, contentDescription = null, tint = W.muted, modifier = Modifier.size(28.dp))
@@ -1211,7 +1191,7 @@ data class BotConnectorNotice(
     val messageEn: String,
     val success: Boolean,
 ) {
-    fun message(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(messageAr, messageEn, en))
+    fun message(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(messageAr, messageEn))
 }
 
 @Composable
@@ -1220,9 +1200,8 @@ fun BotConnectorNoticeRow(notice: BotConnectorNotice, onDismiss: () -> Unit, mod
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(tone.copy(alpha = if (IsDark) 0.15f else 0.09f))
-            .border(1.dp, tone.copy(alpha = 0.32f), RoundedCornerShape(14.dp))
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag("bot_connectors_notice"),
         verticalAlignment = Alignment.CenterVertically,
@@ -1246,33 +1225,22 @@ fun BotConnectorNoticeRow(notice: BotConnectorNotice, onDismiss: () -> Unit, mod
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BotConnectorToolsSheet(connector: BotConnector, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = W.groupedBg,
-        dragHandle = { NajeGrabber() },) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = AssistantUiBg) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 28.dp)
                 .testTag("bot_connector_tools_${connector.id}"),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Icon(connector.icon(), contentDescription = null, tint = connector.status.toneColor(), modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = connector.displayName(!Lang.rtl),
-                        color = Ink,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = bc("الأدوات والصلاحيات", "Tools & permissions"),
-                        color = W.muted,
-                        fontSize = 12.sp,
-                    )
-                }
+            AssistantCenteredHeader(
+                title = connector.displayName(!Lang.rtl),
+                subtitle = connector.displayName(!Lang.rtl) + " · " +
+                    bc("الأدوات والصلاحيات", "Tools & permissions"),
+                onBack = onDismiss,
+                backDescription = bc("رجوع", "Back"),
+            ) {
                 BotConnectorStatusBadge(connector.status)
             }
             if (connector.tools.isEmpty()) {
@@ -1282,15 +1250,12 @@ private fun BotConnectorToolsSheet(connector: BotConnector, onDismiss: () -> Uni
                     fontSize = 13.sp,
                 )
             } else {
-              Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(W.groupedCard)
-                    .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(18.dp)),
-              ) {
-                connector.tools.forEachIndexed { index, t ->
+                connector.tools.forEach { t ->
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .assistantGroupCard()
+                            .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1313,11 +1278,7 @@ private fun BotConnectorToolsSheet(connector: BotConnector, onDismiss: () -> Uni
                         }
                         Text(text = t.policy.hint(!Lang.rtl), color = W.muted, fontSize = 11.5.sp)
                     }
-                    if (index < connector.tools.lastIndex) {
-                        Box(Modifier.fillMaxWidth().padding(start = 14.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
-                    }
                 }
-              }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Lock, contentDescription = null, tint = W.muted, modifier = Modifier.size(13.dp))
@@ -1352,9 +1313,9 @@ fun BotConnectorCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 18.dp, lift = 6.dp)
+            .assistantGroupCard()
             .then(
-                if (connector.needsAttention) Modifier.border(1.dp, W.rose500.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                if (connector.needsAttention) Modifier.border(1.dp, W.rose500.copy(alpha = 0.45f), RoundedCornerShape(24.dp))
                 else Modifier,
             )
             .padding(14.dp)
@@ -1364,12 +1325,10 @@ fun BotConnectorCard(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(tone.copy(alpha = if (IsDark) 0.18f else 0.11f)),
+                    .size(26.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(connector.icon(), contentDescription = null, tint = tone, modifier = Modifier.size(18.dp))
+                Icon(connector.icon(), contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
             }
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1408,7 +1367,7 @@ fun BotConnectorCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(W.rose500.copy(alpha = if (IsDark) 0.14f else 0.07f))
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1445,7 +1404,14 @@ internal fun BotConnectorActions(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         when (connector.status) {
-            BotConnectorStatus.COMING_SOON -> Unit // badge only; no dead button
+            BotConnectorStatus.COMING_SOON -> RoutineActionChip(
+                label = BotConnectorStatus.COMING_SOON.label(!Lang.rtl),
+                icon = Icons.Outlined.Schedule,
+                tint = W.muted,
+                enabled = false,
+                modifier = Modifier.weight(1f),
+                onClick = {},
+            )
             BotConnectorStatus.NEEDS_AUTH -> RoutineActionChip(
                 label = if (busy) "…" else bc("ربط", "Connect"),
                 icon = Icons.Outlined.Link,
@@ -1486,12 +1452,10 @@ internal fun BotConnectorActions(
                     onClick = onDisconnect,
                     enabled = !busy,
                     modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(W.rose.copy(alpha = if (IsDark) 0.14f else 0.08f))
+                        .size(40.dp)
                         .testTag("bot_connector_disconnect_${connector.id}"),
                 ) {
-                    Icon(Icons.Outlined.LinkOff, contentDescription = bc("افصل", "Disconnect"), tint = W.rose, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Outlined.LinkOff, contentDescription = bc("افصل", "Disconnect"), tint = W.rose, modifier = Modifier.size(26.dp))
                 }
             }
         }

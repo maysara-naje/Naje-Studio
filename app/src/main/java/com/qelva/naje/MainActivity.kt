@@ -10,6 +10,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import kotlinx.coroutines.tasks.await
 import androidx.compose.foundation.shape.CircleShape
 import android.os.Bundle
@@ -123,7 +124,7 @@ class MainActivity : ComponentActivity() {
         val args = resolveStartArgs(preview, intent.getStringExtra("screen"), intent.getStringExtra("studio"), intent.getStringExtra("draft"),
             if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null, intent.getStringExtra("type"))
         PreviewFlags.admin = preview && intent.getBooleanExtra("admin", false)
-        if (preview) applyPreviewFlags()
+        if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin }
         // Debug-only: render every agent-tool surface with sample data for screenshots.
         if (preview && args.screen == "agent-tools") AgentUiFlags.setAllForPreview()
         takeLink(intent)
@@ -199,7 +200,7 @@ data class StartArgs(val screen: String? = null, val studio: String? = null, val
 fun NajeRoot(preview: Boolean, args: StartArgs) {
     val ctx = LocalContext.current
     // A recreated activity can start before this composition's lifecycle observer exists, so check once here too.
-    remember { Prefs.hydrate(ctx); NajeAccent.load(ctx); AppLock.onForeground(preview) }
+    remember { Prefs.hydrate(ctx); AppLock.onForeground(preview) }
     WorkKeeper.Watch()
     var theme by remember { mutableStateOf(Local.theme(ctx)) }
     val dark = args.dark ?: when (theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
@@ -361,18 +362,12 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         resolveStudio(id)?.let { promoteLiveIfNeeded(); studioChatId = null; studioId = it.id }; OpenStudio.id = null
     } }
     val st = remember(chatKey) { GenSettings() }; var showModels by remember { mutableStateOf(false) }
-    // Drawer navigation must never await the close animation: drawer.close()
-    // suspends until the sheet settles, so awaiting it before changing the
-    // destination left every sidebar tap looking frozen for the whole slide,
-    // then mounted the destination on top of the still-settling drawer.
-    // Change the destination synchronously and close in parallel instead.
-    fun closeDrawer() { scope.launch { drawer.close() } }
-    fun go(t: Tab) { botOpen = null; if (t != Tab.Chat) promoteLiveIfNeeded(); tabName = t.name; studioId = null; studioChatId = null; closeDrawer() }
+    fun go(t: Tab) { botOpen = null; scope.launch { if (drawer.isOpen) drawer.close(); if (t != Tab.Chat) promoteLiveIfNeeded(); tabName = t.name; studioId = null; studioChatId = null } }
     // Studio chats (build / agent / developer / uidesign / source / ...) open inside their own studio shell.
     fun openSaved(id: String, type: String) {
         botOpen = null
         restoredChatId = null
-        if (type == "brand") { BrandOpen.pending = id; resolveStudio("brand")?.let { studioChatId = null; openChatId = null; openChatType = null; liveChatId = null; studioId = it.id }; tabName = Tab.Chat.name; closeDrawer(); return }
+        if (type == "brand") { BrandOpen.pending = id; resolveStudio("brand")?.let { studioChatId = null; openChatId = null; openChatType = null; liveChatId = null; studioId = it.id }; scope.launch { if (drawer.isOpen) drawer.close(); tabName = Tab.Chat.name }; return }
         val mapped = when (type) {
             "najeDeveloper", "dev", "developer", "naje-developer" -> "developer"
             "najeSource", "source" -> "source"
@@ -392,7 +387,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             studioChatId = id
             openChatId = null; openChatType = null; liveChatId = null
             studioId = st.id
-            tabName = Tab.Chat.name; closeDrawer()
+            scope.launch { if (drawer.isOpen) drawer.close(); tabName = Tab.Chat.name }
         } else {
             studioChatId = null
             liveChatId = null
@@ -469,13 +464,9 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     )
     val drawerOpen = drawer.targetValue == DrawerValue.Open
     // G1-049 / G1-071: Keep Android's own drawer sheet design with spring(damping=30, stiffness=300) feel.
-    // Freeze fix: dock stays a State and is read ONLY inside graphicsLayer
-    // lambdas (draw phase). The old `val dock by animateFloatAsState(...)`
-    // read it in AppMain's composition, so every spring frame recomposed the
-    // whole screen — drawer (40 inline history rows, bots, runs), TopBar and
-    // the current destination — for the entire open/close animation.
-    val dock = animateFloatAsState(if (drawerOpen) 1f else 0f, DrawerSheetSpring, label = "dock")
+    val dock by animateFloatAsState(if (drawerOpen) 1f else 0f, DrawerSheetSpring, label = "dock")
     val dockShape = RoundedCornerShape(22.dp)
+    val dockBlur = if (android.os.Build.VERSION.SDK_INT >= 31) remember { android.graphics.RenderEffect.createBlurEffect(14f, 14f, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect() } else null
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = true,
         scrimColor = if (IsDark) androidx.compose.ui.graphics.Color(0xB3000000) else androidx.compose.ui.graphics.Color(0x6609090B),
         drawerContent = {
@@ -485,16 +476,17 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             drawerShape = RoundedCornerShape(26.dp),
             modifier = Modifier
                 .padding(8.dp)
-                .widthIn(max = 320.dp)
+                .widthIn(max = 340.dp)
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .graphicsLayer {
-                    val s = 0.96f + 0.04f * dock.value
+                    val s = 0.96f + 0.04f * dock
                     scaleX = s
                     scaleY = s
                 }
                 .then(
-                    Modifier.clip(RoundedCornerShape(26.dp)).background(W.groupedBg).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(26.dp)),
+                    if (IsDark) Modifier.clip(RoundedCornerShape(26.dp)).background(androidx.compose.ui.graphics.Color.Black).border(1.dp, androidx.compose.ui.graphics.Color(0xFF3A3A3A), RoundedCornerShape(26.dp))
+                    else Modifier.najeGlass(26.dp, 18.dp),
                 ),
         ) {
             NajeDrawer(
@@ -502,26 +494,22 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 open = drawer.targetValue == DrawerValue.Open,
                 tempOn = TempChat.on,
                 scrollBottom = preview && a.screen == "drawer" && a.draft == "bottom",
-                // Every item sets its destination synchronously; closing the
-                // drawer runs in parallel and is never awaited (see go()).
-                onClose = { closeDrawer() },
+                onClose = { scope.launch { drawer.close() } },
                 onStudios = { go(Tab.Studios) },
-                onNotif = { notif = true; closeDrawer() },
+                onNotif = { notif = true; scope.launch { drawer.close() } },
                 onAccount = { go(Tab.Account) },
-                onStore = { OpenStudio.id = "store"; closeDrawer() },
-                onNewSpace = { NewSpace.open = true; closeDrawer() },
+                onStore = { OpenStudio.id = "store"; scope.launch { drawer.close() } },
+                onNewSpace = { NewSpace.open = true; scope.launch { drawer.close() } },
                 onTemp = { newChat(chatType, temp = !TempChat.on) },
-                onStudio = { id -> OpenStudio.id = id; closeDrawer() },
+                onStudio = { id -> OpenStudio.id = id; scope.launch { drawer.close() } },
                 onFiles = { go(Tab.Files) },
-                onSkill = { SkillCreator.show(); closeDrawer() },
+                onSkill = { scope.launch { drawer.close() }; SkillCreator.show() },
                 onQuick = { type -> newChat(type) },
-                onAllChats = { chatsSheet = true; RunsDot.has = false; closeDrawer() },
-                // openSaved closes the drawer itself on every branch.
-                onOpenChat = { id, t -> openSaved(id, t) },
-                runs = { DrawerRunsSlot(preview) { id -> openSaved(id, "agent") } },
+                onAllChats = { chatsSheet = true; RunsDot.has = false; scope.launch { drawer.close() } },
+                runs = { BackgroundRuns(preview) { id -> openSaved(id, "agent") } },
                 // «مساعدك» sidebar section: free for every signed-in user (unified Assistant).
-                bots = { DrawerBotsSlot(preview, onOpen = { if (it.id == "__list__") botOpen = null to "list" else botOpen = it to "chat"; closeDrawer() }, onNew = { botOpen = null to "new"; closeDrawer() }) },
-                history = { DrawerHistorySlot(preview, reload = drawer.isOpen, onDeleted = { delId ->
+                bots = { BotsSection(preview, onOpen = { if (it.id == "__list__") botOpen = null to "list" else botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
+                history = { HistoryScreen(preview, inline = true, reload = drawer.isOpen, onDeleted = { delId ->
                     if (openChatId == delId || liveChatId == delId || studioChatId == delId || CurrentChat.id == delId) {
                         newChat(chatType)
                     }
@@ -529,17 +517,14 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             )
         } }) {
     CompositionLocalProvider(LocalOpenDrawer provides { scope.launch { drawer.open() } }) {
-    // No full-screen RenderEffect blur while the drawer is open: a 14px blur
-    // over the whole destination re-rendered offscreen every frame (light
-    // theme), exactly while the tapped destination was mounting. The scrim
-    // already dims the content; the subtle scale/clip stays as a draw-phase
-    // layer transform (dock read here, not in composition).
-    Column(Modifier.fillMaxSize().then(if (tab != Tab.Chat && studio == null && botOpen == null) Modifier.background(W.groupedBg) else Modifier.najeCanvas()).graphicsLayer {
-        val d = dock.value
-        val s = 1f - 0.03f * d
+    val darkTheme = IsDark
+    Column(Modifier.fillMaxSize().najeCanvas().graphicsLayer {
+        val s = 1f - 0.03f * dock
         scaleX = s; scaleY = s
-        clip = d > 0.04f
+        clip = dock > 0.04f
         shape = dockShape
+        val blur = !darkTheme && drawer.currentValue == DrawerValue.Open && drawer.targetValue == DrawerValue.Open
+        renderEffect = if (blur) dockBlur else null
     }.systemBarsPadding().imePadding()) {
         if (preview) Text(tr(R.string.s_33e4b00f), Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 24.dp, vertical = 6.dp),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
@@ -548,15 +533,16 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         UpdateBanner(preview)
         val chatMode = tab == Tab.Chat && (openChat == null || CHAT_TYPES.any { it.id == openChat!!.second })
         botOpen?.let { (bt, v) -> if (v == "list") { AssistantEntryGate(preview, onOpen = { b2 -> BotListNav.back = false; botOpen = b2 to "chat" }, onNew = { BotListNav.back = false; botOpen = null to "new" }, onFallback = { botOpen = null to "all" }); return@Column }; if (v == "all") { BotsListScreen(preview, onClose = { botOpen = null }, onOpen = { b2 -> BotListNav.back = true; botOpen = b2 to "chat" }, onNew = { BotListNav.back = false; botOpen = null to "new" }); return@Column }; key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat", theme = theme, setTheme = setTheme, onSignOut = { signOut() }) { botOpen = if (BotListNav.back) null to "list" else null } }; return@Column }
-        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, currentType = chatType, onNotif = { notif = true }, onNewChat = { t -> newChat(t) })
+        if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, currentType = chatType, onNotif = { notif = true }, onNewChat = { t -> newChat(t) }, theme = theme, setTheme = setTheme)
         WideLayout.WideColumn(Modifier.weight(1f), enabled = tab == Tab.Chat && studio == null) {
-            // Fade only: the old scale+slide kept BOTH the outgoing and the
-            // incoming heavy screens composed, measured and layer-transformed
-            // for ~320ms while the drawer was also closing. A short crossfade
-            // mounts the destination immediately (navigation is not deferred)
-            // without transform layers on either screen.
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = {
-                fadeIn(tween(160)) togetherWith fadeOut(tween(100))
+                val intoStudio = targetState.second != null && initialState.second == null
+                val outStudio = initialState.second != null && targetState.second == null
+                when {
+                    intoStudio -> (fadeIn(tween(240)) + slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it / 12 }) togetherWith (fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { -it / 18 })
+                    outStudio -> (fadeIn(tween(220)) + slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { -it / 18 }) togetherWith (fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { it / 12 })
+                    else -> (fadeIn(tween(240, 60)) + scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = .985f) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 40 }) togetherWith fadeOut(tween(140))
+                }
             }, label = "nav") { (t, st0, oc) ->
                 when {
                     st0 != null -> CompositionLocalProvider(LocalOpenChat provides { id, ty -> openSaved(id, ty) }) { StudioScreen(st0, preview, studioChatId) { studioId = null; studioChatId = null } }
@@ -574,7 +560,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                         else WebChatScreen(preview, ty, carry, if (preview) webSample(a.screen, ty) else emptyList(), oc?.first, onType = { chatType = it }, onNewChat = { t2, d -> newChat(t2, d) }, openSettingsInitially = preview && a.screen == "chatsettings", st = st, onChatId = { id -> liveChatId = id }, wasRestored = oc?.first != null && oc.first == restoredChatId) }
                     t == Tab.Studios -> StudiosHub { promoteLiveIfNeeded(); studioId = it.id }
                     t == Tab.Files -> GalleryScreen(preview)
-                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings") { signOut() }
+                    else -> AccountScreen(preview, a.screen == "credits", a.screen == "store", theme, setTheme, focusSettings = a.screen == "settings", onNotif = { notif = true }) { signOut() }
                 }
             }
         }
@@ -584,7 +570,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     SkillCreatorHost(preview && a.screen == "skills")
     ChatExportHost(preview)
     FirstRunTips.Host(preview)
-    if (NewSpace.open) NewSpaceSheet(onPick = { id -> NewSpace.open = false; closeDrawer()
+    if (NewSpace.open) NewSpaceSheet(onPick = { id -> NewSpace.open = false; scope.launch { if (drawer.isOpen) drawer.close() }
         if (id == "skills") { SkillCreator.show(); return@NewSpaceSheet }
         if (id in listOf("build", "agent", "developer", "uidesign", "pro")) {
             promoteLiveIfNeeded()
@@ -607,7 +593,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             newChat(chatType)
         }
     }) { chatsSheet = false }
-    LaunchedEffect(tab) { if (preview) { applyPreviewFlags(); if (PreviewFlags.screen == "agent-tools") AgentUiFlags.setAllForPreview() } else { Caps.load(); UserFlags.load(); BotFeatureFlags.refresh(); AgentUiFlags.refresh() } }
+    LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin; if (PreviewFlags.screen == "agent-tools") AgentUiFlags.setAllForPreview() } else { Caps.load(); UserFlags.load(); BotFeatureFlags.refresh(); AgentUiFlags.refresh() } }
     val ctxSpend = LocalContext.current
     LaunchedEffect(Unit) { if (preview) { if (PreviewFlags.screen == "spend-consent") SpendGuard.loaded = true } else SpendGuard.loadServer(ctxSpend) }
     LaunchedEffect(Unit) { if (preview) { Caps.live = a.screen in listOf("live", "live-door", "chat", "msgmenu", "msgcost", "convsheet", "chatreply", "thinking"); LiveCall.open = a.screen == "live" } else Caps.load() }
@@ -635,52 +621,23 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     }
 }
 
-/**
- * Stable drawer slots. AppMain recreates its callback lambdas on every
- * recomposition (tab change, bot open, sheet open…), which used to make
- * HistoryScreen/BotsSection/BackgroundRuns non-skippable: the whole drawer
- * body — up to 40 inline history rows with per-row SharedPreferences reads —
- * recomposed on every navigation frame. These wrappers hand the sections
- * remembered lambdas backed by rememberUpdatedState, so with unchanged
- * preview/reload the sections skip recomposition entirely while their taps
- * still reach the latest AppMain callbacks.
- */
-@Composable private fun DrawerBotsSlot(preview: Boolean, onOpen: (Bot) -> Unit, onNew: () -> Unit) {
-    val openState = rememberUpdatedState(onOpen)
-    val newState = rememberUpdatedState(onNew)
-    BotsSection(
-        preview,
-        onOpen = remember { { b: Bot -> openState.value(b) } },
-        onNew = remember { { newState.value() } },
-    )
-}
+/** Approved settings reference (naje-ui-designs/final-settings.png): light-gray page,
+ *  white grouped cards radius 28, bare 26dp outline icons (no gray tile behind them),
+ *  gray chevron, hairline dividers starting after the icon, small gray section titles. */
+val SetBg @Composable get() = if (IsDark) Color.Black else Color(0xFFF2F2F7)
+val SetCardBg @Composable get() = if (IsDark) Color(0xFF1C1C1E) else Color.White
+val SetChevron @Composable get() = if (IsDark) Color(0xFF636366) else Color(0xFFAEAEB2)
 
-@Composable private fun DrawerRunsSlot(preview: Boolean, onOpen: (String) -> Unit) {
-    val openState = rememberUpdatedState(onOpen)
-    BackgroundRuns(preview, remember { { id: String -> openState.value(id) } })
-}
-
-@Composable private fun DrawerHistorySlot(preview: Boolean, reload: Boolean, onDeleted: (String) -> Unit, open: (String, String) -> Unit) {
-    val deletedState = rememberUpdatedState(onDeleted)
-    val openState = rememberUpdatedState(open)
-    HistoryScreen(
-        preview,
-        inline = true,
-        reload = reload,
-        onDeleted = remember { { id: String -> deletedState.value(id) } },
-        open = remember { { id: String, t: String -> openState.value(id, t) } },
-    )
-}
-
-@Composable fun SetRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, sub: String = "", danger: Boolean = false, onClick: (() -> Unit)? = null) =
-    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick() } else Modifier).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        SetIcon(icon, danger)
-        Spacer(Modifier.width(12.dp))
+@Composable fun SetRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, sub: String = "", value: String = "", danger: Boolean = false, onClick: (() -> Unit)? = null) =
+    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick() } else Modifier).heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(26.dp), tint = if (danger) MaterialTheme.colorScheme.error else Ink)
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, color = if (danger) MaterialTheme.colorScheme.error else Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            if (sub.isNotBlank()) Text(sub, color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(label, color = if (danger) MaterialTheme.colorScheme.error else Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            if (sub.isNotBlank()) Text(sub, color = W.muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
-        if (onClick != null) Icon(if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = W.muted)
+        if (value.isNotBlank()) Text(value, color = W.muted, fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp))
+        if (onClick != null) Icon(if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(20.dp), tint = SetChevron)
     }
 
 @Composable fun DrawerLine(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean = false, onClick: () -> Unit) =
@@ -769,26 +726,21 @@ fun Modifier.ghostIsland(shape: androidx.compose.ui.graphics.Shape, dark: Boolea
         .background(if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
         .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), shape)
 
-/** Owner-approved unified floating button (every interface): small 40dp circle,
- *  light-grey fill (#F4F4F5 light / #2F2F2F dark), no border, no shadow. */
+/** T-116: unified floating circular header button (Assistant «مساعدك» style): 48dp flat circle,
+ *  dark #212121 fill + #3A3A3A border, light #FFFFFF + hairline border. No shadow, glass or gradient. */
 @Composable
 fun Modifier.floatingCircle(): Modifier = this
-    .size(40.dp)
+    .size(48.dp)
     .clip(CircleShape)
-    .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
+    .background(if (IsDark) Color(0xFF212121) else Color.White)
+    .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), CircleShape)
 
-/** Same floating surface as a pill (title pills, compact selectors). */
+/** T-116: flat floating pill for compact selectors in headers (same surfaces as the circles). */
 @Composable
 fun Modifier.floatingPill(shape: androidx.compose.ui.graphics.Shape = CircleShape): Modifier = this
     .clip(shape)
-    .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
-
-/** One light-grey capsule grouping two floating buttons (chat header ⋮+new, drawer footer). */
-@Composable
-fun Modifier.floatingCapsule(): Modifier = this
-    .clip(CircleShape)
-    .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
-    .padding(4.dp)
+    .background(if (IsDark) Color(0xFF212121) else Color.White)
+    .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), shape)
 
 @Composable
 fun StudioHeader(
@@ -814,10 +766,16 @@ fun StudioHeader(
     actionsCapsule: Boolean = false,
 ) {
     val dark = IsDark
-    // Owner rule: floating circular header buttons in every interface —
-    // no header bar, no divider line. `transparent`/`theme` kept for callers.
-    val bg = Color.Transparent
-    val borderCol = Color.Transparent
+    val bg = when {
+        transparent -> Color.Transparent
+        theme == "canvas" -> if (dark) Color.Black else Color.White.copy(alpha = 0.90f)
+        else -> if (dark) Color.Black else Color.White.copy(alpha = 0.90f)
+    }
+    val borderCol = when {
+        transparent -> Color.Transparent
+        theme == "canvas" -> if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7)
+        else -> if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7)
+    }
     val titleCol = if (dark) Color.White else Color(0xFF18181B)
     val subCol = if (dark) Color(0xFFAFAFAF) else Color(0xFF71717A)
     val toggleTint = if (dark) Color.White else Color(0xFF3F3F46)
@@ -827,7 +785,7 @@ fun StudioHeader(
 
     Column(Modifier.fillMaxWidth().background(bg)) {
         Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -839,12 +797,17 @@ fun StudioHeader(
             ) {
                 if (onToggleSidebar != null) {
                     // Ghost header: the toggle is a floating round island (zinc-100 / zinc-900, hairline border, soft shadow).
-                    Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) {
+                    val toggleMod = when {
+                        transparent -> Modifier.floatingCircle()
+                        dark -> Modifier.clip(CircleShape).background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), CircleShape)
+                        else -> Modifier
+                    }
+                    Box(toggleMod, contentAlignment = Alignment.Center) {
                         WIconBtn(
                             icon = if (!Lang.rtl) LuPanelLeft else LuPanelRight,
                             desc = tr(R.string.s_426510a4),
-                            size = 40.dp,
-                            glyph = 20.dp,
+                            size = if (transparent) 48.dp else 36.dp,
+                            glyph = if (transparent) 22.dp else 20.dp,
                             tint = toggleTint,
                             onClick = onToggleSidebar,
                         )
@@ -853,30 +816,41 @@ fun StudioHeader(
                         }
                     }
                 } else if (onBack != null) {
-                    IconButton(onBack, Modifier.floatingCircle()) {
+                    IconButton(onBack, Modifier.size(36.dp).clip(CircleShape)
+                        .background(if (dark) Color(0xFF2F2F2F) else Color.Transparent)
+                        .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color.Transparent, CircleShape)) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, Loc.pick("رجوع", "Back"), Modifier.size(20.dp), tint = toggleTint)
                     }
                 }
 
-                if (icon != null && showTitle && title.isNotBlank()) {
-                    // Floating title pill: line icon + title (+ subtitle), no bar.
+                if (transparent && icon != null && showTitle && title.isNotBlank()) {
+                    // Ghost header studio badge (image / video): one floating pill with icon + title.
                     Row(
-                        Modifier.weight(1f, fill = false).floatingPill().padding(horizontal = 14.dp, vertical = 8.dp),
+                        Modifier.weight(1f, fill = false).height(38.dp).ghostIsland(CircleShape, dark).padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(icon, null, Modifier.size(18.dp), tint = resolvedIconTint)
-                        Column {
-                            Text(title, color = titleCol, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            if (!subtitle.isNullOrBlank()) {
-                                Text(subtitle, color = subCol, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                            }
-                        }
+                        Icon(icon, null, Modifier.size(16.dp), tint = resolvedIconTint)
+                        Text(title, color = titleCol, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
-                } else if (showTitle && title.isNotBlank()) {
-                    // Floating title pill too: every header element is the same
-                    // small grey island, never bare text on a bar.
-                    Column(Modifier.weight(1f, fill = false).floatingPill().padding(horizontal = 14.dp, vertical = 8.dp)) {
+                } else if (transparent && icon != null) {
+                    // Ghost header: no tile without a title.
+                } else if (icon != null) {
+                    val tileShape = RoundedCornerShape(8.dp)
+                    Box(
+                        Modifier
+                            .size(32.dp)
+                            .clip(tileShape)
+                            .background(resolvedIconBg)
+                            .border(1.dp, resolvedIconBorder, tileShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(icon, null, Modifier.size(16.dp), tint = resolvedIconTint)
+                    }
+                }
+
+                if (showTitle && title.isNotBlank() && !(transparent && icon != null)) {
+                    Column(Modifier.weight(1f, fill = false)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 title,
@@ -922,12 +896,12 @@ fun StudioHeader(
             ) {
                 actions?.invoke(this)
                 if (showNotifications && onNotifications != null) {
-                    Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) {
+                    Box(if (dark) Modifier.clip(CircleShape).background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), CircleShape) else Modifier, contentAlignment = Alignment.Center) {
                         WIconBtn(
                             icon = LuBell,
                             desc = Loc.pick("الإشعارات", "Notifications"),
-                            size = 40.dp,
-                            glyph = 19.dp,
+                            size = 36.dp,
+                            glyph = 18.dp,
                             tint = toggleTint,
                             onClick = onNotifications,
                         )
@@ -935,7 +909,89 @@ fun StudioHeader(
                 }
             }
         }
+        if (!transparent) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(borderCol))
+        }
     }
+}
+
+/**
+ * Author's header rule: no title word at all, no header line — a floating card
+ * for the sidebar on one side, and opposite it a floating three-dots card
+ * holding a few real options and the app version name (from BuildConfig).
+ */
+@Composable
+fun FloatingHeader(
+    onMenu: () -> Unit,
+    onNotif: (() -> Unit)?,
+    preview: Boolean,
+    theme: String,
+    setTheme: (String) -> Unit,
+    bg: Color,
+) {
+    var menu by remember { mutableStateOf(false) }
+    var appearance by remember { mutableStateOf(false) }
+    var legalDoc by remember { mutableStateOf<String?>(null) }
+    Box(Modifier.fillMaxWidth().background(bg).height(68.dp).padding(horizontal = 16.dp)) {
+        Box(Modifier.align(Alignment.CenterStart).floatingCircle(), contentAlignment = Alignment.Center) {
+            WIconBtn(
+                icon = if (!Lang.rtl) LuPanelLeft else LuPanelRight,
+                desc = tr(R.string.s_426510a4),
+                size = 48.dp, glyph = 22.dp, tint = Ink, onClick = onMenu,
+            )
+            if (RunsDot.has) Box(Modifier.align(Alignment.TopEnd).padding(top = 5.dp, end = 5.dp).size(7.dp).clip(CircleShape).background(W.live))
+        }
+        Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BgHeaderIcon()
+            Box {
+                Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) {
+                    WIconBtn(
+                        icon = LuEllipsisVertical,
+                        desc = Loc.pick("خيارات", "Options"),
+                        size = 48.dp, glyph = 22.dp, tint = Ink,
+                    ) { menu = true }
+                }
+                DropdownMenu(menu, { menu = false }) {
+                    if (onNotif != null) DropdownMenuItem(
+                        text = { Text(Loc.pick("الإشعارات", "Notifications"), color = Ink) },
+                        leadingIcon = { Icon(Icons.Outlined.Notifications, null, Modifier.size(22.dp), tint = Ink) },
+                        onClick = { menu = false; onNotif() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(Loc.pick("المظهر", "Appearance"), color = Ink) },
+                        leadingIcon = { Icon(Icons.Outlined.Palette, null, Modifier.size(22.dp), tint = Ink) },
+                        onClick = { menu = false; appearance = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tr(R.string.s_c7a00bae), color = Ink) },
+                        leadingIcon = { Icon(Icons.Outlined.Lock, null, Modifier.size(22.dp), tint = Ink) },
+                        onClick = { menu = false; legalDoc = "privacy" },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tr(R.string.s_0abee586), color = Ink) },
+                        leadingIcon = { Icon(Icons.Outlined.Description, null, Modifier.size(22.dp), tint = Ink) },
+                        onClick = { menu = false; legalDoc = "terms" },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(Loc.ar("ناجي ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"), color = W.muted, fontSize = 13.sp) },
+                        onClick = { menu = false },
+                        enabled = false,
+                    )
+                }
+            }
+        }
+    }
+    if (appearance) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = { appearance = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            Surface(Modifier.fillMaxSize(), color = SetBg) {
+                AppearanceScreen(preview, theme, setTheme) { appearance = false }
+            }
+        }
+    }
+    legalDoc?.let { LegalReader(it) { legalDoc = null } }
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -952,34 +1008,18 @@ fun TopBar(
     currentType: String = "text",
     onNotif: (() -> Unit)? = null,
     onNewChat: ((String) -> Unit)? = null,
+    theme: String = "system",
+    setTheme: (String) -> Unit = {},
 ) = Column(Modifier.fillMaxWidth()) {
     var sheet by remember { mutableStateOf(preview && PreviewFlags.screen == "convsheet") }
     if (model == null) {
-        // Non-chat studio / hub tabs: exact StudioHeader chrome (showBalance=false per standing rule)
-        val tabIcon = when (tab) {
-            Tab.Studios -> LuLayoutGrid
-            Tab.Files -> LuFolder
-            Tab.Account -> LuUser
-            else -> LuMessageSquare
-        }
-        val tabSub = when (tab) {
-            Tab.Studios -> Loc.pick("كل استوديوهات التصميم والبناء", "All creative & build studios")
-            Tab.Files -> Loc.pick("ملفاتك وصورك وفيديوهاتك", "Your generated media & files")
-            Tab.Account -> Loc.pick("حسابك وإعداداتك", "Profile, plan & preferences")
-            else -> null
-        }
-        StudioHeader(
-            title = tab.label,
-            subtitle = tabSub,
-            icon = tabIcon,
-            theme = "canvas",
-            transparent = false,
-            showNotifications = onNotif != null,
-            showBalance = false,
-            onToggleSidebar = onMenu,
-            onNotifications = onNotif,
-            runsDot = RunsDot.has,
-            actions = { BgHeaderIcon() },
+        FloatingHeader(
+            onMenu = onMenu,
+            onNotif = onNotif,
+            preview = preview,
+            theme = theme,
+            setTheme = setTheme,
+            bg = if (tab == Tab.Account) SetBg else Color.Transparent,
         )
     } else {
         // Transparent chat top bar (Chat.tsx header + StudioHeader alignment, showBalance=false)
@@ -1014,7 +1054,7 @@ fun TopBar(
                     lineHeight = 16.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
-                    modifier = Modifier.floatingPill().padding(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.ghostIsland(CircleShape, IsDark).padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }) else null,
             actionsCapsule = currentType != "image" && currentType != "video",
@@ -1022,21 +1062,39 @@ fun TopBar(
                 val isImageOrVideo = currentType == "image" || currentType == "video"
                 // The model switcher: opens ModelSheet so the current mode is visible and changeable.
                 // ANDROID-UI-1206 (#11): model/power picker removed from every header; it lives only inside the composer, like the website.
-                // Owner formation: nothing else on this side — temporary only
-                // before the first message, then the ⋮+new capsule. (Running
-                // tasks stay reachable from the drawer / non-chat headers.)
-                // Owner formation: start of chat = temporary-chat button only (left).
-                // After the first message: one light-grey capsule, ⋮ against the wall
-                // (visual left in RTL) with the new-chat button beside it.
-                val webTint = if (IsDark) Color.White else Color(0xFF27272A)
-                if (isImageOrVideo && !inChat) {
-                    if (onTemp != null) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(if (temp) LuX else NajeGhost, Loc.pick(if (temp) "إنهاء وضع الدردشة المؤقتة" else "دردشة مؤقتة", if (temp) "Exit incognito chat" else "Temporary chat"), size = 40.dp, glyph = 20.dp, tint = webTint) { onTemp.invoke() } }
-                } else if (isImageOrVideo) {
-                    if (inChat) {
-                        Row(Modifier.floatingCapsule(), verticalAlignment = Alignment.CenterVertically) {
-                            WIconBtn(LuNewChat, Loc.pick("دردشة جديدة", "New chat"), size = 36.dp, glyph = 20.dp, tint = webTint) { onNewChat?.invoke(currentType) ?: onNew() }
-                            WIconBtn(LuEllipsisVertical, Loc.pick("خيارات المحادثة", "Chat options"), size = 36.dp, glyph = 20.dp, tint = webTint, active = sheet) { sheet = true }
-                        }
+                BgHeaderIcon()
+                if (isImageOrVideo) {
+                    // Image & Video chats: no temp-chat button; show new chat + ⋮ menu instead.
+                    val mediaBtnMod = Modifier.floatingCircle()
+                    val mediaTint = if (IsDark) Color.White else W.zinc700
+                    Box(mediaBtnMod, contentAlignment = Alignment.Center) {
+                        WIconBtn(LuNewChat, Loc.pick("دردشة جديدة", "New chat"), size = 48.dp, glyph = 22.dp, tint = mediaTint) { onNewChat?.invoke(currentType) ?: onNew() }
+                    }
+                    Box(mediaBtnMod, contentAlignment = Alignment.Center) {
+                        WIconBtn(LuEllipsisVertical, Loc.pick("خيارات المحادثة", "Chat options"), size = 48.dp, glyph = 22.dp, tint = mediaTint, active = sheet) { sheet = true }
+                    }
+                    if (sheet) ConversationSheet(
+                        preview = preview,
+                        onNew = onNew,
+                        currentType = currentType,
+                        hasMessages = inChat,
+                        onNewPrimary = { onNewChat?.invoke("text") ?: onNew() },
+                        onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
+                    ) { sheet = false }
+                } else {
+                    // Website Chat.tsx (standard chats): one capsule (p-1, gap-0.5) with
+                    // ghost (no messages, not temp) | X (temp) | new chat (has messages) | ⋮ (always).
+                    // Each button w-8 h-8 rounded-full, icon 18px stroke 1.9, text-zinc-800 / dark zinc-200; ghost 19px.
+                    val webTint = if (IsDark) Color.White else Color(0xFF27272A)
+                    if (temp && onTemp != null) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuX, Loc.pick("إنهاء وضع الدردشة المؤقتة", "Exit incognito chat"), size = 48.dp, glyph = 22.dp, tint = webTint) {
+                        if (inChat) TempLeave.ask(ChatBusy.msgCount) { onTemp.invoke() } else onTemp.invoke()
+                    }
+                    }
+                    if (!temp && onTemp != null && !inChat) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(NajeGhost, Loc.pick("دردشة مؤقتة", "Temporary chat"), size = 48.dp, glyph = 22.dp, tint = webTint) { onTemp.invoke() } }
+                    if (inChat) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuNewChat, Loc.pick("إنشاء دردشة جديدة", "New chat"), size = 48.dp, glyph = 22.dp, tint = webTint) { NewSpace.open = true } }
+                    if (temp) TempOverflowMenu(hasMessages = inChat, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
+                    else {
+                        Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuEllipsisVertical, Loc.pick("المزيد من الخيارات", "More options"), size = 48.dp, glyph = 22.dp, tint = webTint, active = sheet) { sheet = true } }
                         if (sheet) ConversationSheet(
                             preview = preview,
                             onNew = onNew,
@@ -1046,30 +1104,6 @@ fun TopBar(
                             onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
                         ) { sheet = false }
                     }
-                } else if (!inChat && !temp) {
-                    if (onTemp != null) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(NajeGhost, Loc.pick("دردشة مؤقتة", "Temporary chat"), size = 40.dp, glyph = 20.dp, tint = webTint) { onTemp.invoke() } }
-                } else if (!inChat && temp) {
-                    if (onTemp != null) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuX, Loc.pick("إنهاء وضع الدردشة المؤقتة", "Exit incognito chat"), size = 40.dp, glyph = 20.dp, tint = webTint) { onTemp.invoke() } }
-                } else {
-                    Row(Modifier.floatingCapsule(), verticalAlignment = Alignment.CenterVertically) {
-                        if (temp) {
-                            if (onTemp != null) WIconBtn(LuX, Loc.pick("إنهاء وضع الدردشة المؤقتة", "Exit incognito chat"), size = 36.dp, glyph = 20.dp, tint = webTint) {
-                                TempLeave.ask(ChatBusy.msgCount) { onTemp.invoke() }
-                            }
-                            TempOverflowMenu(hasMessages = inChat, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
-                        } else {
-                            WIconBtn(LuNewChat, Loc.pick("إنشاء دردشة جديدة", "New chat"), size = 36.dp, glyph = 20.dp, tint = webTint) { NewSpace.open = true }
-                            WIconBtn(LuEllipsisVertical, Loc.pick("المزيد من الخيارات", "More options"), size = 36.dp, glyph = 20.dp, tint = webTint, active = sheet) { sheet = true }
-                        }
-                    }
-                    if (!temp && sheet) ConversationSheet(
-                        preview = preview,
-                        onNew = onNew,
-                        currentType = currentType,
-                        hasMessages = inChat,
-                        onNewPrimary = { onNewChat?.invoke("text") ?: onNew() },
-                        onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
-                    ) { sheet = false }
                 }
             },
         )
@@ -1100,7 +1134,7 @@ fun EmailLogin(onBack: () -> Unit, onDone: () -> Unit) {
     var busy by remember { mutableStateOf(false) }; val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
         Spacer(Modifier.height(16.dp))
-        IconButton(onBack, Modifier.floatingCircle()) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767), Modifier.size(20.dp), tint = Ink) }
+        IconButton(onBack, Modifier.offset(x = (-12).dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767)) }
         Spacer(Modifier.height(32.dp))
         Text(tr(R.string.s_d760b429), fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Ink)
         Text(if (signup) tr(R.string.s_c26b7ac2) else tr(R.string.s_43c054de), color = Muted, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 6.dp, bottom = 32.dp))
@@ -1174,24 +1208,15 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     }
     // The drawer is composed while closed: reload each time it opens and after every finished delete, not only once at launch.
     LaunchedEffect(refresh, PendingChatDelete.tick, reload) { if (preview || reload == false) return@LaunchedEffect
-        // Local.chats parses the whole on-device chats JSON (full message
-        // bodies) and BrandStore.list reads files: keep both off the main
-        // thread so opening the drawer never blocks a frame on disk/JSON.
-        val (local, fallbackLocal) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val all = Local.chats(ctx)
-            all.filter { it.first.startsWith("android-") && !PendingChatDelete.isHidden(it.first) } to
-                all.filterNot { PendingChatDelete.isHidden(it.first) }
-        }
+        val local = Local.chats(ctx).filter { it.first.startsWith("android-") && !PendingChatDelete.isHidden(it.first) }
         runCatching { Backend.remoteChats() }.onSuccess { r ->
             // Every id access below is null-safe: a single malformed doc must not
             // kill the list, and ids must be unique for the LazyColumn keys.
             val seen = r.mapNotNull { o -> historyDocId(o)?.takeIf { !PendingChatDelete.isHidden(it) }?.let { id -> id to o } }
+            ChatCache.putIndex(ctx, seen.map { it.second })
+            ChatArchive.mirrorRemote(ctx, seen.map { it.second })
             offline = false
-            val cachedTypes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                ChatCache.putIndex(ctx, seen.map { it.second })
-                ChatArchive.mirrorRemote(ctx, seen.map { it.second })
-                ChatCache.index(ctx).associate { it.id to it.type }
-            }
+            val cachedTypes = ChatCache.index(ctx).associate { it.id to it.type }
             val remoteTypes = seen.associate { (id, o) -> id to o.optString("type", "text") }
             types = cachedTypes + remoteTypes
             pinned = seen.filter { it.second.optBoolean("isPinned") }.map { it.first }.toSet()
@@ -1203,13 +1228,11 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                     (e.message?.contains("Unable to resolve", true) == true) || (e.message?.contains("Failed to connect", true) == true) ||
                     (e.message?.contains("timeout", true) == true && e !is ApiError)
                 offline = net
-                list = fallbackLocal
+                list = Local.chats(ctx).filterNot { PendingChatDelete.isHidden(it.first) }
                 android.util.Log.w("NajeHistory", "remoteChats failed net=$net: ${e.javaClass.simpleName} ${e.message}")
             }
         // Owner note: Naje Brand chats (kept on the phone) show in the same history.
-        val brand = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            BrandStore.list(ctx).filterNot { PendingChatDelete.isHidden(it.id) }
-        }
+        val brand = BrandStore.list(ctx).filterNot { PendingChatDelete.isHidden(it.id) }
         if (brand.isNotEmpty()) { types = types + brand.associate { it.id to "brand" }
             list = mergeHistoryRows(list ?: emptyList(), brand.map { Triple(it.id, it.title, it.at) }) }
         }
@@ -1220,11 +1243,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             Text(Loc.pick("لا توجد محادثات مسبقة.", "No previous chats."), Modifier.padding(top = 6.dp), color = androidx.compose.ui.graphics.Color(0xFFA1A1AA), fontSize = 11.sp) }
         else -> Column { if (offline) ErrorRetry(tr(R.string.s_993f22e5), onRetry = { refresh++ })
             var pr by remember { mutableStateOf(false) }; LaunchedEffect(list) { pr = false }
-            // recents() hits SharedPreferences once per row; compute rows only
-            // when the inputs change, not on every recomposition of the drawer.
-            val rows = remember(list, pinned, PendingChatDelete.id, PendingChatDelete.tick) {
-                ChatArchive.recents(ctx, list!!).filterNot { PendingChatDelete.isHidden(it.first) }.distinctBy { it.first }.sortedByDescending { it.first in pinned }
-            }
+            val rows = ChatArchive.recents(ctx, list!!).filterNot { PendingChatDelete.isHidden(it.first) }.distinctBy { it.first }.sortedByDescending { it.first in pinned }
             PendingDeleteLine()
             // inline = inside the drawer's single scroll (no nested lazy list, so the whole sidebar scrolls as one page).
             if (inline) Column { rows.take(40).forEach { (id, t, _) -> key(id) { WChatRow(t, types[id] ?: "text", id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { menu = id to t } } } }
@@ -1250,7 +1269,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         // No forced XXXX-XXXX shaping: longer/prefixed server codes must pass through intact.
         Field(code, { raw -> code = normalizeRedeemCode(raw) }, tr(R.string.s_1f41be38), modifier = Modifier.weight(1f)); Spacer(Modifier.width(10.dp))
-        Button({ busy = true; scope.launch {
+        OutlinedButton({ busy = true; scope.launch {
             msg = if (preview) {
                 gained = 50.0; true to (Loc.pick("تم الاستبدال", "Redeemed"))
             } else runCatching { Backend.redeem(code.trim()) }.fold({
@@ -1262,9 +1281,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 true to (Loc.pick("تم الاستبدال", "Redeemed"))
             }, { false to humanError(it, tr(R.string.s_bdab407c), tr(R.string.s_bdab407c)) })
             busy = false
-        } }, Modifier.heightIn(min = 44.dp), enabled = code.isNotBlank() && !busy, shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(containerColor = NajeAccent.color, contentColor = NajeAccent.onColor)) {
-            if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = NajeAccent.onColor) else Text(tr(R.string.s_42df41a8), fontWeight = FontWeight.SemiBold) }
+        } }, Modifier.height(56.dp), enabled = code.isNotBlank() && !busy, shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_42df41a8)) }
     }
     // DETAILS #303 — drawn check + points rolling up
     msg?.let { (ok, t) ->
@@ -1276,7 +1293,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     }
 }
 
-@Composable fun AccountScreen(preview: Boolean, focusCredits: Boolean, focusStore: Boolean, theme: String, setTheme: (String) -> Unit, focusSettings: Boolean = false, onOut: () -> Unit) {
+@Composable fun AccountScreen(preview: Boolean, focusCredits: Boolean, focusStore: Boolean, theme: String, setTheme: (String) -> Unit, focusSettings: Boolean = false, onNotif: (() -> Unit)? = null, onOut: () -> Unit) {
     val ctx = LocalContext.current
     if (preview && Billing.wallet.value == null) Billing.wallet.value = previewWallet()
     var bal by remember { mutableStateOf<Double?>(if (preview) previewWallet().optDouble("balance", 0.0) else null) }; var err by remember { mutableStateOf(false) }
@@ -1290,20 +1307,8 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         }
     }.onFailure { err = true } }
     LaunchedEffect(Unit) { if (!preview) refreshBal() }
-    // Freeze fix (root cause): ProfileExtras below the fold reads its labels
-    // through WebData.t(), whose first call reads + parses the ~438KB
-    // assets/web/i18n_ar.json. That used to happen synchronously on the main
-    // thread inside the first composition, because the whole screen was one
-    // Column+verticalScroll that composed/measured every section (identity,
-    // balance, usage, spend, redeem, assistant rows, profile, appearance,
-    // feel, about, delete — ~40 rows, 6 switches, 2 text fields, ~35 icon
-    // vectors, first-touch class loading for all of them) in a single frame
-    // while AnimatedContent still held the outgoing chat. Now: (1) sections
-    // are LazyColumn items, so only the visible ones compose/measure on the
-    // first frame; (2) the WebData pack is warmed on IO before the user can
-    // scroll to ProfileExtras, so its first composition is a map lookup.
-    LaunchedEffect(Unit) { if (!preview) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { WebData.preload(ctx) } } }
     var legalDoc by remember { mutableStateOf<String?>(null) }; legalDoc?.let { LegalReader(it) { legalDoc = null } }
+    val sc = rememberScrollState(); if (focusSettings) LaunchedEffect(sc.maxValue) { sc.scrollTo(if (PreviewFlags.sub == "pricing") (sc.maxValue - 1500).coerceAtLeast(0) else if (PreviewFlags.sub.startsWith("spend:")) (sc.maxValue - (PreviewFlags.sub.removePrefix("spend:").toIntOrNull() ?: 0)).coerceAtLeast(0) else sc.maxValue) }
     // Round 2 Settings: web card language (rounded-2xl, zinc-200 hairline, white card), grouped sections with quiet labels.
     var report by remember { mutableStateOf(false) }
     var adminGrant by remember { mutableStateOf(false) }
@@ -1319,189 +1324,165 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     var botPagesOpen by remember { mutableStateOf(false) }
     var botUsageOpen by remember { mutableStateOf(false) }
     var usageOpen by remember { mutableStateOf(false) }
-    var assistantSettingsOpen by remember { mutableStateOf(false) }
-    var languagesOpen by remember { mutableStateOf(false) }
     var confirmOut by remember { mutableStateOf(false) }
-    var identityTick by remember { mutableIntStateOf(0) }
-    var rm by remember { mutableStateOf(Prefs.reduceMotion(ctx)) }
-    var hap by remember { mutableStateOf(Prefs.haptics(ctx)) }
-    val lastPurchase = remember { Prefs.lastPurchase(ctx) }
-    val focusOnly = focusCredits || focusStore
-    val sections = buildList {
-        if (!focusOnly) add("identity")
-        add("balance"); add("plans")
-        // nov30-30a: Settings → الاستخدام only when the server reports meteredBilling=true.
-        if (UserFlags.metered || preview) add("usage")
-        add("spend"); add("redeem")
-        if (UserFlags.admin && !focusOnly) add("admin")
-        // «مساعدك» settings entry rows: hidden unless the server enables at least one NAJE_BOT_* flag.
-        if ((BotFeatureFlags.anyBotFlagEnabled || preview) && !focusOnly) add("assistant")
-        if (!focusOnly) {
-            add("profile"); add("appearance"); add("feel"); add("about")
-            add("version"); add("signout"); add("delete")
-        }
-    }
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    if (focusSettings) LaunchedEffect(Unit) { listState.scrollToItem(sections.lastIndex) }
-    LazyColumn(
-        Modifier.fillMaxSize().background(W.groupedBg),
-        state = listState,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
-    ) {
-        items(sections, key = { it }) { section ->
-            Column(Modifier.fillMaxWidth()) {
-                when (section) {
-                    "identity" -> SettingsIdentity(preview, identityTick)
-                    // No Telegram card here (owner): channels live in assistant settings.
-                    "balance" -> {
-                        SetLabel(tr(R.string.s_3a5dee6a))
-                        SetCard(Modifier.padding(18.dp)) {
-                            Row(verticalAlignment = Alignment.Bottom) {
-                                bal?.let { b ->
-                                    AnimatedPoints(b, androidx.compose.ui.text.TextStyle(fontFamily = Cairo, fontSize = 36.sp, fontWeight = FontWeight.Bold), Ink) { tr(R.string.s_b2b7a3a0, it) }
-                                } ?: Text(if (err) tr(R.string.s_7a60c078) else "…", color = Muted, fontSize = 15.sp) }
-                            Text(tr(R.string.s_fd82889c), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-                            if (lowBal) Text(Loc.pick("نقاطك تحت 10. اشحن وقت ما بدك.", "Under 10 points. Top up when you want."),
-                                color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(top = 10.dp).clip(CircleShape).background(W.zinc100)
-                                    .clickable { PayGate.show = true }.padding(10.dp, 4.dp))
-                            lastPurchase?.let { (_, pts, at) ->
-                                val whenStr = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(at))
-                                Text(Loc.pick("آخر شراء · $pts نقطة · $whenStr", "Last purchase · $pts pts · $whenStr"), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
-                        }
-                    }
-                    "plans" -> { Spacer(Modifier.height(10.dp)); PlansSettingsRow() }
-                    "usage" -> {
-                        SetLabel(Loc.pick("الاستخدام", "Usage"))
-                        SetCard { UsageSettingsSection(preview) { usageOpen = true } }
-                    }
-                    "spend" -> {
-                        SetLabel(Loc.pick("الصرف", "Spending"))
-                        SetCard(Modifier.padding(16.dp)) { SpendSettings(preview) }
-                    }
-                    "redeem" -> {
-                        SetLabel(Loc.pick("كود هدية", "Gift code"))
-                        SetCard(Modifier.padding(16.dp)) { RedeemBox(preview) { balScope.launch { refreshBal() } } }
-                    }
-                    // Admin only (server /api/me/flags; the endpoint re-checks): charge a plan or points to a user by their in-app email.
-                    "admin" -> {
-                        SetLabel(Loc.pick("الإدارة", "Admin"))
-                        SetCard { SetRow(Loc.pick("شحن باقة لمستخدم", "Charge a plan to a user"), Icons.Outlined.CardGiftcard, Loc.pick("بإيميل حسابه بالتطبيق", "By their Naje account email")) { adminGrant = true } }
-                    }
-                    "assistant" -> {
-                        SetLabel(Loc.pick("مساعدك", "Your Assistant"))
-                        SetCard {
-                            SetRow(Loc.pick("إعدادات المساعد", "Assistant settings"), Icons.Outlined.Tune, Loc.pick("قنواته وموصّلاته وخزنته وذاكرته", "Its channels, connectors, vault and memory")) { assistantSettingsOpen = true }
-                            SetDivider()
-                            SetRow(Loc.pick("المهام المباشرة (تجريبي)", "Live tasks (Beta)"), Icons.Outlined.Bolt, Loc.pick("المهام المباشرة وبث الأحداث", "Live tasks and event stream")) { botBetaOpen = true }
-                            if (BotFeatureFlags.memoryEnabled) {
-                                SetDivider()
-                                SetRow(Loc.pick("ذاكرة المساعد", "Assistant memory"), Icons.Outlined.Psychology, Loc.pick("الذاكرة المصنّفة، التعديل، الحذف والتصدير", "Typed memory, edit, delete & export")) { botMemoryOpen = true }
-                            }
-                            if (BotFeatureFlags.tasksScreenEnabled) {
-                                SetDivider()
-                                SetRow(Loc.pick("المهام والطوابير", "Tasks & queues"), Icons.Outlined.PlaylistPlay, Loc.pick("الجارية والمعلقة والفاشلة مع استئناف", "Running, waiting & failed tasks with resume")) { botTasksOpen = true }
-                            }
-                            if (BotFeatureFlags.skillsEnabled) {
-                                SetDivider()
-                                SetRow(Loc.pick("كتالوج المهارات", "Skills catalog"), Icons.Outlined.Extension, Loc.pick("المهارات الرسمية ومهاراتك مع التفعيل والتعطيل", "Official & user skills with enable/disable")) { botSkillsOpen = true }
-                            }
-                            if (BotFeatureFlags.routinesEnabled) {
-                                SetDivider()
-                                SetRow(Loc.pick("الروتينات والمحفّزات", "Routines & triggers"), Icons.Outlined.Schedule, Loc.pick("الجدولة الطبيعية، سجل التشغيلات، الميزانية وWebhook", "Schedules, run history, budgets & webhooks")) { botRoutinesOpen = true }
-                            }
-                            if (BotFeatureFlags.connectorsEnabled) {
-                                SetDivider()
-                                SetRow(Loc.pick("إضافاتك", "Your add-ons"), LuPlug, if (BotConnectorHealth.attentionCount > 0) (Loc.pick("${BotConnectorHealth.attentionCount} بده إعادة ربط", "${BotConnectorHealth.attentionCount} need reconnecting")) else (Loc.pick("حساباتك كأدوات مع صلاحية لكل أداة", "Accounts as tools, per-tool permissions"))) { botConnectorsOpen = true }
-                            }
-                            if (BotFeatureFlags.vaultEnabled) {
-                                SetDivider()
-                                SetRow(Loc.pick("خزنة ناجي", "Naje Vault"), Icons.Outlined.EnhancedEncryption, Loc.pick("تسجيلات الدخول والبطاقات المشفّرة بالبصمة", "Encrypted logins & cards behind biometric lock")) { botVaultOpen = true }
-                            }
-                            if (BotFeatureFlags.approvalsEnabled) {
-                                SetDivider()
-                                SetRow(Loc.pick("الموافقات والمسودات", "Approvals & drafts"), Icons.Outlined.FactCheck, if (BotApprovalBadge.pendingCount > 0) (Loc.pick("${BotApprovalBadge.pendingCount} بانتظار موافقتك", "${BotApprovalBadge.pendingCount} pending review")) else (Loc.pick("موافقة الإجراءات الخارجية وتعديل المسودات", "Approve external actions & edit drafts"))) { botApprovalsOpen = true }
-                            }
-                            if (BotFeatureFlags.channelsHubEnabled) {
-                                SetDivider()
-                                SetRow(Loc.pick("القنوات وساعات الهدوء والصوت", "Channels, quiet hours & voice"), Icons.Outlined.Send, Loc.pick("ربط تيليجرام، فئات الإشعارات، ومذكرة صوتية للمساعد", "Link Telegram, notification categories & voice memo")) { botChannelsOpen = true }
-                            }
-                            if (BotFeatureFlags.pagesHubEnabled) {
-                                SetDivider()
-                                SetRow(Loc.pick("الصفحات والـ Artifacts", "Pages & Artifacts"), Icons.Outlined.AutoStories, Loc.pick("صفحات منظّمة مع مشاركة وإلغاء ومعاينة معزولة", "Interactive pages with share/revoke & sandboxed previews")) { botPagesOpen = true }
-                            }
-                            if (BotFeatureFlags.billingHubEnabled) {
-                                SetDivider()
-                                SetRow(
-                                    Loc.pick("استخدام المساعد والحدود", "Assistant usage & plan limits"),
-                                    Icons.Outlined.Analytics,
-                                    if (BotUsageAlertBadge.softStopped || BotUsageAlertBadge.activeLevel != BotBudgetAlertLevel.OK) {
-                                        BotUsageAlertBadge.activeLevel.label(!Lang.rtl)
-                                    } else Loc.pick("حسب اليوم والمساعد والميزة + تنبيهات الميزانية", "Per day, assistant & feature + budget alerts"),
-                                ) { botUsageOpen = true }
-                            }
-                        }
-                    }
-                    "profile" -> {
-                        SetLabel(tr(R.string.s_e9c893dd))
-                        SetCard(Modifier.padding(16.dp)) { ProfileEdit(preview) { identityTick++ } }
-                        Spacer(Modifier.height(10.dp)); SetCard { ProfileExtras(preview, onOut, showDelete = false) }
-                    }
-                    "appearance" -> {
-                        SetLabel(Loc.pick("الشكل واللغة", "Appearance"))
-                        SetCard {
-                            // «المظهر» once: theme + text size + app lock + data live in the
-                            // appearance screen reached from its single row below.
-                            SetRow(Loc.pick("اللغات", "Languages"), Icons.Outlined.Language, when (Lang.pref) {
-                                "ar" -> "العربية"; "en" -> "English"; "fr" -> "Français"; "es" -> "Español"; "tr" -> "Türkçe"
-                                "pt" -> "Português"; "de" -> "Deutsch"; "zh" -> "简体中文"; "ja" -> "日本語"; "hi" -> "हिन्दी"
-                                else -> Loc.pick("لغة النظام", "System default")
-                            }) { languagesOpen = true }
-                            SetDivider()
-                            AppearanceSettingsRow(theme, setTheme, preview)
-                            SetDivider()
-                            AccentColorsRow()
-                            SetDivider()
-                            FirstRunTipsSettingsRow()
-                        }
-                    }
-                    "feel" -> {
-                        SetLabel(Loc.pick("الإحساس", "Feel"))
-                        SetCard {
-                            SetToggle(Loc.pick("تقليل الحركة", "Reduce motion"), Icons.Outlined.Animation, rm) { rm = it; Prefs.setReduceMotion(ctx, it); Prefs.reduceMotionOn = it }
-                            SetDivider()
-                            SetToggle(Loc.pick("الاهتزاز عند اللمس", "Haptics"), Icons.Outlined.Vibration, hap) { hap = it; Prefs.setHaptics(ctx, it); Prefs.hapticsOn = it }
-                            SystemEntry.AssistantSettingsRow()
-                        }
-                    }
-                    "about" -> {
-                        SetLabel(Loc.pick("عن ناجي", "About Naje"))
-                        SetCard {
-                            SetRow(tr(R.string.s_c7a00bae), Icons.Outlined.Lock) { legalDoc = "privacy" }
-                            SetDivider()
-                            SetRow(tr(R.string.s_0abee586), Icons.Outlined.Description) { legalDoc = "terms" }
-                            SetDivider()
-                            SetRow(Loc.pick("بلّغ عن مشكلة", "Report a problem"), Icons.Outlined.Campaign) { report = true }
-                        }
-                    }
-                    "version" -> Text(Loc.ar("ناجي ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"), Modifier.fillMaxWidth().padding(top = 18.dp).pointerInput(Unit) { detectTapGestures(onLongPress = {
-                        (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Naje", "Naje ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
-                        android.widget.Toast.makeText(ctx, Loc.pick("انتسخ رقم الإصدار", "Version copied"), android.widget.Toast.LENGTH_SHORT).show() }) },
-                        color = W.muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                    "signout" -> {
-                        Spacer(Modifier.height(22.dp)); SetCard {
-                            Row(Modifier.fillMaxWidth().clickable { confirmOut = true }.heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                                Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                                Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
-                    }
-                    // Delete account: once, and the very last thing on the screen.
-                    "delete" -> {
-                        Spacer(Modifier.height(10.dp)); SetCard {
-                            SetRow(tr(R.string.pf_danger), Icons.Outlined.DeleteForever, Loc.pick("تأكيد على خطوتين، وبعدها ما في رجعة", "Two-step confirmation, then it's final"), danger = true) { PrivacyControls.requestDelete() } }
-                    }
+    Column(Modifier.fillMaxSize().background(SetBg).verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
+        if (!focusCredits && !focusStore) {
+            SettingsIdentity(preview, bal, onNotif)
+            Spacer(Modifier.height(16.dp))
+            // D10: Telegram linking lives in Assistant Channels only. This
+            // general entry redirects there; already-linked users keep the
+            // same link flow (nothing is unlinked or hidden from them).
+            if (telegramEntryDecision(TelegramEntrySurface.GENERAL_APP_SETTINGS) ==
+                TelegramEntryDecision.REDIRECT_TO_ASSISTANT_CHANNELS
+            ) {
+                SetCard {
+                    SetRow(
+                        Loc.pick("قنوات المساعد", "Assistant channels"),
+                        Icons.Outlined.Send,
+                        Loc.pick("ربط تيليجرام صار داخل قنوات مساعدك", "Telegram linking moved to your assistant's channels"),
+                    ) { botChannelsOpen = true }
                 }
             }
         }
+        SetLabel(tr(R.string.s_3a5dee6a))
+        SetCard(Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                bal?.let { b ->
+                    AnimatedPoints(b, androidx.compose.ui.text.TextStyle(fontFamily = Cairo, fontSize = 36.sp, fontWeight = FontWeight.Bold), Ink) { tr(R.string.s_b2b7a3a0, it) }
+                } ?: Text(if (err) tr(R.string.s_7a60c078) else "…", color = Muted, fontSize = 15.sp) }
+            Text(tr(R.string.s_fd82889c), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+            if (lowBal) Text(Loc.pick("نقاطك تحت 10. اشحن وقت ما بدك.", "Under 10 points. Top up when you want."),
+                color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp).clip(CircleShape).background(W.zinc100).padding(10.dp, 4.dp))
+            Prefs.lastPurchase(ctx)?.let { (_, pts, at) ->
+                val whenStr = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(at))
+                Text(Loc.pick("آخر شراء · $pts نقطة · $whenStr", "Last purchase · $pts pts · $whenStr"), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+        }
+        Spacer(Modifier.height(10.dp)); PlansSettingsRow()
+        // nov30-30a: Settings → الاستخدام only when the server reports meteredBilling=true.
+        if (UserFlags.metered || preview) {
+            SetLabel(Loc.pick("الاستخدام", "Usage"))
+            SetCard { UsageSettingsSection { usageOpen = true } }
+        }
+        SetLabel(Loc.pick("الصرف", "Spending"))
+        SetCard(Modifier.padding(16.dp)) { SpendSettings(preview) }
+        SetLabel(Loc.pick("كود هدية", "Gift code"))
+        SetCard(Modifier.padding(16.dp)) { RedeemBox(preview) { balScope.launch { refreshBal() } } }
+        // Admin only (server /api/me/flags; the endpoint re-checks): charge a plan or points to a user by their in-app email.
+        if (UserFlags.admin && !focusCredits && !focusStore) {
+            SetLabel(Loc.pick("الإدارة", "Admin"))
+            SetCard { SetRow(Loc.pick("شحن باقة لمستخدم", "Charge a plan to a user"), Icons.Outlined.CardGiftcard, Loc.pick("بإيميل حسابه بالتطبيق", "By their Naje account email")) { adminGrant = true } } }
+        // «مساعدك» settings: memory, skills, routines, connectors, vault, approvals, channels and usage stay reachable here
+        // (they hold user data). Hidden unless the server enables at least one NAJE_BOT_* flag for this user.
+        if ((BotFeatureFlags.anyBotFlagEnabled || preview) && !focusCredits && !focusStore) {
+            SetLabel(Loc.pick("مساعدك", "Your Assistant"))
+            SetCard {
+                SetRow(Loc.pick("المهام المباشرة (تجريبي)", "Live tasks (Beta)"), Icons.Outlined.Bolt, Loc.pick("المهام المباشرة وبث الأحداث", "Live tasks and event stream")) { botBetaOpen = true }
+                if (BotFeatureFlags.memoryEnabled) {
+                    SetDivider()
+                    SetRow(Loc.pick("ذاكرة المساعد", "Assistant memory"), Icons.Outlined.Psychology, Loc.pick("الذاكرة المصنّفة، التعديل، الحذف والتصدير", "Typed memory, edit, delete & export")) { botMemoryOpen = true }
+                }
+                if (BotFeatureFlags.tasksScreenEnabled) {
+                    SetDivider()
+                    SetRow(Loc.pick("المهام والطوابير", "Tasks & queues"), Icons.Outlined.PlaylistPlay, Loc.pick("الجارية والمعلقة والفاشلة مع استئناف", "Running, waiting & failed tasks with resume")) { botTasksOpen = true }
+                }
+                if (BotFeatureFlags.skillsEnabled) {
+                    SetDivider()
+                    SetRow(Loc.pick("كتالوج المهارات", "Skills catalog"), Icons.Outlined.Extension, Loc.pick("المهارات الرسمية ومهاراتك مع التفعيل والتعطيل", "Official & user skills with enable/disable")) { botSkillsOpen = true }
+                }
+                if (BotFeatureFlags.routinesEnabled) {
+                    SetDivider()
+                    SetRow(Loc.pick("الروتينات والمحفّزات", "Routines & triggers"), Icons.Outlined.Schedule, Loc.pick("الجدولة الطبيعية، سجل التشغيلات، الميزانية وWebhook", "Schedules, run history, budgets & webhooks")) { botRoutinesOpen = true }
+                }
+                if (BotFeatureFlags.connectorsEnabled) {
+                    SetDivider()
+                    SetRow(Loc.pick("الموصّلات", "Connectors"), Icons.Outlined.Hub, if (BotConnectorHealth.attentionCount > 0) (Loc.pick("${BotConnectorHealth.attentionCount} بده إعادة ربط", "${BotConnectorHealth.attentionCount} need reconnecting")) else (Loc.pick("حساباتك كأدوات مع صلاحية لكل أداة", "Accounts as tools, per-tool permissions"))) { botConnectorsOpen = true }
+                }
+                if (BotFeatureFlags.vaultEnabled) {
+                    SetDivider()
+                    SetRow(Loc.pick("خزنة ناجي", "Naje Vault"), Icons.Outlined.EnhancedEncryption, Loc.pick("تسجيلات الدخول والبطاقات المشفّرة بالبصمة", "Encrypted logins & cards behind biometric lock")) { botVaultOpen = true }
+                }
+                if (BotFeatureFlags.approvalsEnabled) {
+                    SetDivider()
+                    SetRow(Loc.pick("الموافقات والمسودات", "Approvals & drafts"), Icons.Outlined.FactCheck, if (BotApprovalBadge.pendingCount > 0) (Loc.pick("${BotApprovalBadge.pendingCount} بانتظار موافقتك", "${BotApprovalBadge.pendingCount} pending review")) else (Loc.pick("موافقة الإجراءات الخارجية وتعديل المسودات", "Approve external actions & edit drafts"))) { botApprovalsOpen = true }
+                }
+                if (BotFeatureFlags.channelsHubEnabled) {
+                    SetDivider()
+                    SetRow(Loc.pick("القنوات وساعات الهدوء والصوت", "Channels, quiet hours & voice"), Icons.Outlined.Send, Loc.pick("ربط تيليجرام، فئات الإشعارات، ومذكرة صوتية للمساعد", "Link Telegram, notification categories & voice memo")) { botChannelsOpen = true }
+                }
+                if (BotFeatureFlags.pagesHubEnabled) {
+                    SetDivider()
+                    SetRow(Loc.pick("الصفحات والـ Artifacts", "Pages & Artifacts"), Icons.Outlined.AutoStories, Loc.pick("صفحات منظّمة مع مشاركة وإلغاء ومعاينة معزولة", "Interactive pages with share/revoke & sandboxed previews")) { botPagesOpen = true }
+                }
+                if (BotFeatureFlags.billingHubEnabled) {
+                    SetDivider()
+                    SetRow(
+                        Loc.pick("استخدام المساعد والحدود", "Assistant usage & plan limits"),
+                        Icons.Outlined.Analytics,
+                        if (BotUsageAlertBadge.softStopped || BotUsageAlertBadge.activeLevel != BotBudgetAlertLevel.OK) {
+                            BotUsageAlertBadge.activeLevel.label(!Lang.rtl)
+                        } else Loc.pick("حسب اليوم والمساعد والميزة + تنبيهات الميزانية", "Per day, assistant & feature + budget alerts"),
+                    ) { botUsageOpen = true }
+                }
+            }
+        }
+        if (focusCredits || focusStore) return@Column
+        SetLabel(tr(R.string.s_e9c893dd))
+        SetCard(Modifier.padding(16.dp)) { ProfileEdit(preview) }
+        Spacer(Modifier.height(10.dp)); SetCard { ProfileExtras(preview, onOut, showDelete = false) }
+        SetLabel(Loc.pick("الشكل واللغة", "Appearance"))
+        SetCard {
+            SetRow(tr(R.string.s_98b5984f), Icons.Outlined.DarkMode, value = when (theme) { "dark" -> tr(R.string.s_31546428); "light" -> tr(R.string.s_f9d987e7); else -> tr(R.string.s_f3d8cfb6) })
+            WSeg(listOf("system" to tr(R.string.s_f3d8cfb6), "light" to tr(R.string.s_f9d987e7), "dark" to tr(R.string.s_31546428)), theme, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) { setTheme(it) }
+            SetDivider()
+            SetRow(tr(R.string.lang_title), Icons.Outlined.Language, value = when (Lang.pref) {
+                "ar" -> "العربية"; "en" -> "English"; "fr" -> "Français"; "es" -> "Español"; "tr" -> "Türkçe"
+                "pt" -> "Português"; "de" -> "Deutsch"; "zh" -> "简体中文"; "ja" -> "日本語"; "hi" -> "हिन्दी"
+                else -> Loc.pick("لغة النظام", "System default") + " · " + when (Lang.code) {
+                    "ar" -> "العربية"; "fr" -> "Français"; "es" -> "Español"; "tr" -> "Türkçe"
+                    "pt" -> "Português"; "de" -> "Deutsch"; "zh" -> "简体中文"; "ja" -> "日本語"; "hi" -> "हिन्दी"
+                    else -> "English"
+                }
+            })
+            WSeg(listOf("system" to Loc.pick("لغة النظام", "System default"), "ar" to "العربية", "en" to "English"), Lang.pref, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
+            WSeg(listOf("fr" to "Français", "es" to "Español", "tr" to "Türkçe"), Lang.pref, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
+            WSeg(listOf("pt" to "Português", "de" to "Deutsch", "zh" to "简体中文"), Lang.pref, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
+            WSeg(listOf("ja" to "日本語", "hi" to "हिन्दी"), Lang.pref, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
+            AppearanceSettingsRow(theme, setTheme, preview)
+            SetDivider()
+            FirstRunTipsSettingsRow()
+        }
+        SetLabel(Loc.pick("الإحساس", "Feel"))
+        SetCard {
+            var rm by remember { mutableStateOf(Prefs.reduceMotion(ctx)) }
+            var hap by remember { mutableStateOf(Prefs.haptics(ctx)) }
+            SetToggle(Loc.pick("تقليل الحركة", "Reduce motion"), Icons.Outlined.Animation, rm) { rm = it; Prefs.setReduceMotion(ctx, it); Prefs.reduceMotionOn = it }
+            SetDivider()
+            SetToggle(Loc.pick("الاهتزاز عند اللمس", "Haptics"), Icons.Outlined.Vibration, hap) { hap = it; Prefs.setHaptics(ctx, it); Prefs.hapticsOn = it }
+            if (onNotif != null) {
+                SetDivider()
+                SetRow(Loc.pick("الإشعارات", "Notifications"), Icons.Outlined.Notifications) { onNotif() }
+            }
+            SystemEntry.AssistantSettingsRow()
+        }
+        SetLabel(Loc.pick("عن ناجي", "About Naje"))
+        SetCard {
+            SetRow(tr(R.string.s_c7a00bae), Icons.Outlined.Lock) { legalDoc = "privacy" }
+            SetDivider()
+            SetRow(tr(R.string.s_0abee586), Icons.Outlined.Description) { legalDoc = "terms" }
+            SetDivider()
+            SetRow(Loc.pick("بلّغ عن مشكلة", "Report a problem"), Icons.Outlined.Campaign) { report = true }
+        }
+        Text(Loc.ar("ناجي ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"), Modifier.fillMaxWidth().padding(top = 18.dp).pointerInput(Unit) { detectTapGestures(onLongPress = {
+            (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Naje", "Naje ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
+            android.widget.Toast.makeText(ctx, Loc.pick("انتسخ رقم الإصدار", "Version copied"), android.widget.Toast.LENGTH_SHORT).show() }) },
+            color = W.muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.height(22.dp)); SetCard {
+            Row(Modifier.fillMaxWidth().clickable { confirmOut = true }.heightIn(min = 60.dp).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(24.dp)); Spacer(Modifier.width(10.dp))
+                Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) } }
+        // Delete account: once, and the very last thing on the screen (preview order).
+        Spacer(Modifier.height(12.dp)); SetCard {
+            SetRow(tr(R.string.pf_danger), Icons.Outlined.DeleteForever, danger = true) { PrivacyControls.requestDelete() } }
     }
     if (report) ReportProblemSheet { report = false }
     if (adminGrant && UserFlags.admin) AdminGrantSheet { adminGrant = false }
@@ -1519,8 +1500,6 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     if (botPagesOpen && BotFeatureFlags.pagesHubEnabled) BotPagesLibrarySheet(preview) { botPagesOpen = false }
     if (botUsageOpen && BotFeatureFlags.billingHubEnabled) BotUsageScreenSheet(preview) { botUsageOpen = false }
     if (usageOpen && (UserFlags.metered || preview)) UsageHistorySheet(preview) { usageOpen = false }
-    if (assistantSettingsOpen) AssistantSettingsFromApp(preview, theme, setTheme, onOut) { assistantSettingsOpen = false }
-    if (languagesOpen) LanguagesScreen { languagesOpen = false }
     if (confirmOut) {
         val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
         AlertDialog({ confirmOut = false },
@@ -1531,44 +1510,59 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     }
 }
 
-/** Settings top: avatar initial + name + email (web profile chip, larger). */
-@Composable fun SettingsIdentity(preview: Boolean, refreshTick: Int = 0) {
-    @Suppress("UNUSED_EXPRESSION") refreshTick // re-read displayName after ProfileEdit saves
+/** Settings top card (reference): white radius-28 card, light-blue avatar with a blue
+ *  person glyph, name over the points line, bell + verified check at the end. */
+@Composable fun SettingsIdentity(preview: Boolean, bal: Double? = null, onNotif: (() -> Unit)? = null) {
     val u = Backend.auth?.currentUser
     val name = if (preview) tr(R.string.s_6ff29903) else (u?.displayName?.takeIf { it.isNotBlank() } ?: u?.email?.substringBefore("@") ?: tr(R.string.s_c0f5269a))
     val email = if (preview) "demo@example.com" else (u?.email ?: "")
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clip(CircleShape).background(W.ink), contentAlignment = Alignment.Center) {
-            Text(name.take(1).uppercase(), color = W.inverse, fontSize = 19.sp, fontWeight = FontWeight.Bold) }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(name, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            if (email.isNotBlank()) Text(email, color = W.muted, fontSize = 12.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+    SetCard {
+        Row(Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(52.dp).clip(CircleShape).background(if (IsDark) Color(0xFF1C2B45) else Color(0xFFE1EDFD)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Person, null, Modifier.size(30.dp), tint = Color(0xFF2F7CF6))
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (bal != null) AnimatedPoints(bal, androidx.compose.ui.text.TextStyle(fontSize = 14.sp), W.muted) { tr(R.string.s_b2b7a3a0, it) }
+                else if (email.isNotBlank()) Text(email, color = W.muted, fontSize = 13.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            if (onNotif != null) IconButton(onNotif, Modifier.size(44.dp)) {
+                Icon(Icons.Outlined.Notifications, Loc.pick("الإشعارات", "Notifications"), Modifier.size(26.dp), tint = Ink)
+            }
+            if (preview || u?.isEmailVerified == true) Icon(Icons.Outlined.CheckCircle, null, Modifier.size(24.dp), tint = SetChevron)
+        }
     }
 }
 
-/** web: section eyebrow — 11px bold zinc-500, generous top air. */
-@Composable fun SetLabel(t: String) = Text(t, color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 22.dp, bottom = 8.dp))
-/** web card: rounded-2xl · 1dp zinc-200 border · white (dark: #161616) · shadow-sm. */
+/** Reference section title: small quiet gray, sitting just above its card. */
+@Composable fun SetLabel(t: String) = Text(t, color = W.muted, fontSize = 13.sp, fontWeight = FontWeight.Normal, modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 8.dp))
+/** Reference grouped card: flat white (dark #1C1C1E), radius 28, no border, no shadow. */
 @Composable fun SetCard(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    // Grouped style: white rounded card on the light-grey page (dark: #212121 on black).
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(22.dp)).then(modifier), content = content)
+    val shape = RoundedCornerShape(28.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(SetCardBg).then(modifier), content = content)
 }
-@Composable fun SetDivider() = Box(Modifier.fillMaxWidth().padding(start = 60.dp).height(0.5.dp).background(W.line.copy(alpha = .6f)))
-/** web segmented control: zinc-100 track, ink active pill with on-accent text. */
+/** Hairline starting after the row icon (20 inset + 26 icon + 14 gap), ending at the row inset. */
+@Composable fun SetDivider() = Box(Modifier.fillMaxWidth().padding(start = 60.dp, end = 20.dp).height(1.dp).background(W.line.copy(alpha = .7f)))
+/** Segmented control in the reference language: light-gray track, white active pill. */
 @Composable fun WSeg(opts: List<Pair<String, String>>, sel: String, modifier: Modifier = Modifier, onSel: (String) -> Unit) =
-    Row(modifier.fillMaxWidth().clip(CircleShape).background(W.zinc100).padding(3.dp)) { opts.forEach { (k, l) -> val on = k == sel
-        Box(Modifier.weight(1f).height(34.dp).clip(CircleShape).background(if (on) NajeAccent.color else androidx.compose.ui.graphics.Color.Transparent).clickable { onSel(k) }
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(if (IsDark) W.zinc100 else Color(0xFFE9E9EC)).padding(3.dp)) { opts.forEach { (k, l) -> val on = k == sel
+        Box(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(11.dp)).background(if (on) SetCardBg else androidx.compose.ui.graphics.Color.Transparent).clickable { onSel(k) }
             .semantics { selected = on }, contentAlignment = Alignment.Center) {
-            Text(l, color = if (on) NajeAccent.onColor else W.icon, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } } }
+            Text(l, color = if (on) Ink else W.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } } }
+/** Reference switch: natural size (scaled 0.85, never oversized), green when on. */
+@Composable fun SetSwitch(on: Boolean, set: (Boolean) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
+    Switch(on, set, enabled = enabled, modifier =  modifier.graphicsLayer(scaleX = .85f, scaleY = .85f), colors = SwitchDefaults.colors(
+        checkedTrackColor = Color(0xFF34C759), checkedThumbColor = Color.White, checkedBorderColor = Color.Transparent,
+        uncheckedTrackColor = if (IsDark) Color(0xFF39393D) else Color(0xFFE9E9EA), uncheckedBorderColor = Color.Transparent, uncheckedThumbColor = Color.White))
 @Composable fun SetToggle(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, set: (Boolean) -> Unit) =
-    Row(Modifier.fillMaxWidth().clickable { set(!on) }.heightIn(min = 56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        SetIcon(icon); Spacer(Modifier.width(12.dp))
-        Text(label, Modifier.weight(1f), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-        Switch(on, set, colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color, checkedThumbColor = NajeAccent.onColor, uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted)) }
-/** web icon tile: 32dp rounded-lg zinc-100 square holding an 18dp glyph. */
-@Composable fun SetIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, danger: Boolean = false) =
-    Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(W.zinc100), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(18.dp), tint = if (danger) MaterialTheme.colorScheme.error else Ink) }
+    Row(Modifier.fillMaxWidth().clickable { set(!on) }.heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        SetIcon(icon); Spacer(Modifier.width(14.dp))
+        Text(label, Modifier.weight(1f), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        SetSwitch(on, set) }
+/** Reference row icon: bare black outline glyph, 26dp, nothing behind it. */
+@Composable fun SetIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) =
+    Icon(icon, null, Modifier.size(26.dp), tint = Ink)
 
 @Composable fun PackageCard(p: Pkg) { val ctx = LocalContext.current; var open by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp).animateContentSize()) {
@@ -1593,7 +1587,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         } }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun NotificationsSheet(preview: Boolean, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = W.groupedBg) {
+@Composable fun NotificationsSheet(preview: Boolean, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
     val scope = rememberCoroutineScope()
     // Immutable rows: mutating a JSONObject in place keeps the same reference, so
     // Compose list-equality sees no change and never recomposes on read flips.
@@ -1645,19 +1639,6 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
 }
 
 val LocalOpenChat = staticCompositionLocalOf<(String, String) -> Unit> { { _, _ -> } }
-/** Debug preview only: with no server the settings sections gated on
- *  server flags (metered usage, NAJE_BOT_* assistant surfaces) used to
- *  vanish, so the new settings looked old/incomplete. Preview turns them
- *  on with sample data; production behaviour is untouched. */
-fun applyPreviewFlags() {
-    UserFlags.admin = PreviewFlags.admin
-    UserFlags.motion = PreviewFlags.admin
-    UserFlags.metered = true
-    BotFeatureFlags.enableAllForPreview()
-    Caps.bots = true
-    UsageStore.seedPreview()
-}
-
 object PreviewFlags {
     // DETAILS #285 — screen/sub only stick when BuildConfig.DEBUG; release always null/empty.
     private var _screen: String? = null
@@ -1791,7 +1772,7 @@ object PreviewFlags {
 }
 
 /** web Profile.tsx: updateProfile(displayName) + users/{uid}.displayName */
-@Composable fun ProfileEdit(preview: Boolean, onSaved: () -> Unit = {}) {
+@Composable fun ProfileEdit(preview: Boolean) {
     val u = Backend.auth?.currentUser; val scope = rememberCoroutineScope(); val ctx = LocalContext.current
     var name by remember { mutableStateOf(if (preview) tr(R.string.s_6ff29903) else u?.displayName.orEmpty()) }; var saving by remember { mutableStateOf(false) }
     Text(Loc.pick("الاسم اللي بيظهر", "Display name"), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -1800,11 +1781,9 @@ object PreviewFlags {
         Button({ if (preview || u == null) return@Button; saving = true; scope.launch {
             runCatching { u.updateProfile(com.google.firebase.auth.UserProfileChangeRequest.Builder().setDisplayName(name.trim()).build()).await()
                 Backend.fsPatch("users", u.uid, org.json.JSONObject().put("displayName", name.trim())) }
-                .onSuccess { onSaved(); android.widget.Toast.makeText(ctx, tr(R.string.s_2a8a5b54), android.widget.Toast.LENGTH_SHORT).show() }
+                .onSuccess { android.widget.Toast.makeText(ctx, tr(R.string.s_2a8a5b54), android.widget.Toast.LENGTH_SHORT).show() }
                 .onFailure { android.widget.Toast.makeText(ctx, tr(R.string.s_2d3adfe6, it.message), android.widget.Toast.LENGTH_SHORT).show() }; saving = false } },
-            Modifier.heightIn(min = 44.dp), enabled = name.isNotBlank() && !saving, shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(containerColor = NajeAccent.color, contentColor = NajeAccent.onColor)) {
-            if (saving) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = NajeAccent.onColor) else Text(tr(R.string.s_871a087a), fontWeight = FontWeight.SemiBold) } }
+            Modifier.heightIn(min = 56.dp), enabled = name.isNotBlank() && !saving, shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_871a087a)) } }
 }
 
 /** web email-verification banner: unverified users get a resend action (Firebase sendEmailVerification). */
@@ -1884,7 +1863,7 @@ object PreviewFlags {
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(Loc.pick("تواصل معي", "Contact me back"), Modifier.weight(1f), color = Ink)
-                Switch(contact, { contact = it }, colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color, checkedThumbColor = NajeAccent.onColor, uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted)) }
+                SetSwitch(contact, { contact = it }) }
             Button({ submit() }, Modifier.fillMaxWidth().padding(top = 16.dp).height(48.dp),
                 enabled = body.isNotBlank() && !busy, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Paper)

@@ -62,11 +62,11 @@ enum class BotApprovalStatus(val wire: String) {
     val isActionable: Boolean get() = this == PENDING
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        PENDING -> Loc.pick("بانتظار موافقتك", "Waiting for you", en)
-        APPROVED -> Loc.pick("تمت الموافقة", "Approved", en)
-        DENIED -> Loc.pick("تم الرفض", "Declined", en)
-        EXPIRED -> Loc.pick("انتهت المهلة", "Expired", en)
-        UNKNOWN -> Loc.pick("حالة غير معروفة", "Unknown status", en)
+        PENDING -> Loc.pick("بانتظار موافقتك", "Waiting for you")
+        APPROVED -> Loc.pick("تمت الموافقة", "Approved")
+        DENIED -> Loc.pick("تم الرفض", "Declined")
+        EXPIRED -> Loc.pick("انتهت المهلة", "Expired")
+        UNKNOWN -> Loc.pick("حالة غير معروفة", "Unknown status")
     }
 
     fun toneColor(): Color = when (this) {
@@ -105,9 +105,9 @@ enum class BotApprovalFilter {
     RESOLVED;
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        PENDING -> Loc.pick("بانتظارك", "Pending", en)
-        ALL -> Loc.pick("الكل", "All", en)
-        RESOLVED -> Loc.pick("مكتملة", "Resolved", en)
+        PENDING -> Loc.pick("بانتظارك", "Pending")
+        ALL -> Loc.pick("الكل", "All")
+        RESOLVED -> Loc.pick("مكتملة", "Resolved")
     }
 
     fun matches(req: BotApprovalRequest): Boolean = when (this) {
@@ -124,7 +124,7 @@ data class BotApprovalDetail(
     val value: String,
 ) {
     fun label(en: Boolean = !Lang.rtl): String {
-        val raw = Loc.pick(labelAr, labelEn, en)
+        val raw = Loc.pick(labelAr, labelEn)
         return sanitizeBotCopy(raw).ifBlank { key }
     }
 }
@@ -145,13 +145,13 @@ data class BotMessageDraft(
         get() = channel.lowercase() in setOf("email", "mail", "gmail", "github", "ticket", "issue", "")
 
     fun channelLabel(en: Boolean = !Lang.rtl): String = when (channel.trim().lowercase()) {
-        "email", "mail", "gmail" -> Loc.pick("بريد إلكتروني", "Email", en)
-        "whatsapp", "wa" -> Loc.pick("واتساب", "WhatsApp", en)
-        "telegram", "tg" -> Loc.pick("تيليجرام", "Telegram", en)
+        "email", "mail", "gmail" -> Loc.pick("بريد إلكتروني", "Email")
+        "whatsapp", "wa" -> Loc.pick("واتساب", "WhatsApp")
+        "telegram", "tg" -> Loc.pick("تيليجرام", "Telegram")
         "slack" -> "Slack"
         "github" -> "GitHub"
         "x", "twitter" -> "X"
-        else -> sanitizeBotCopy(channel).ifBlank { Loc.pick("رسالة", "Message", en) }
+        else -> sanitizeBotCopy(channel).ifBlank { Loc.pick("رسالة", "Message") }
     }
 
     fun hasEditsFrom(original: BotMessageDraft): Boolean =
@@ -206,22 +206,22 @@ data class BotApprovalRequest(
     val isDraftApproval: Boolean get() = draft != null
 
     fun summary(en: Boolean = !Lang.rtl): String {
-        val raw = Loc.pick(summaryAr, summaryEn, en)
+        val raw = Loc.pick(summaryAr, summaryEn)
         val clean = sanitizeBotCopy(raw)
         if (clean.isNotBlank()) return clean
         val tool = localizeBotToolName(toolName, en = en)
-        return Loc.pick("مطلوب موافقة: $tool", "Approval needed: $tool", en)
+        return Loc.pick("مطلوب موافقة: $tool", "Approval needed: $tool")
     }
 
     fun reason(en: Boolean = !Lang.rtl): String {
-        val raw = Loc.pick(reasonAr, reasonEn, en)
+        val raw = Loc.pick(reasonAr, reasonEn)
         return sanitizeBotCopy(raw)
     }
 
     fun kindLabel(en: Boolean = !Lang.rtl): String = when (toolKind.trim().lowercase()) {
-        "write" -> Loc.pick("إجراء كتابة", "Write action", en)
-        "external" -> Loc.pick("إجراء خارجي", "External action", en)
-        else -> Loc.pick("إجراء حساس", "Protected action", en)
+        "write" -> Loc.pick("إجراء كتابة", "Write action")
+        "external" -> Loc.pick("إجراء خارجي", "External action")
+        else -> Loc.pick("إجراء حساس", "Protected action")
     }
 }
 
@@ -668,7 +668,7 @@ fun BotApprovalsEntryBanner(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 16.dp, lift = 4.dp)
+            .assistantGroupCard()
             .clickable(onClick = onOpen)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("bot_approvals_entry_banner"),
@@ -677,12 +677,10 @@ fun BotApprovalsEntryBanner(
         Box {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(W.amber.copy(alpha = if (IsDark) 0.18f else 0.12f)),
+                    .size(26.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.FactCheck, contentDescription = null, tint = W.amber, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.FactCheck, contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
             }
             if (pendingCount > 0) {
                 Box(
@@ -756,7 +754,7 @@ fun BotDraftCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 16.dp, lift = 4.dp, variant = NajeGlassVariant.WELL)
+            .assistantInset(16.dp)
             .padding(12.dp)
             .testTag("bot_draft_card_$approvalId"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -815,13 +813,8 @@ fun BotDraftCard(
             modifier = Modifier.fillMaxWidth().testTag("bot_draft_to_$approvalId"),
             enabled = enabled && !busy,
             singleLine = true,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(16.dp),
             label = { Text(ba("إلى (المستلم)", "To")) },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                disabledContainerColor = W.groupedCard,
-                focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-            ),
         )
 
         // Subject (`subject`)
@@ -832,13 +825,8 @@ fun BotDraftCard(
                 modifier = Modifier.fillMaxWidth().testTag("bot_draft_subject_$approvalId"),
                 enabled = enabled && !busy,
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(16.dp),
                 label = { Text(ba("الموضوع", "Subject")) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                    disabledContainerColor = W.groupedCard,
-                    focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                ),
             )
         }
 
@@ -850,13 +838,8 @@ fun BotDraftCard(
             enabled = enabled && !busy,
             minLines = 3,
             maxLines = 8,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(16.dp),
             label = { Text(ba("نص الرسالة", "Body")) },
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                disabledContainerColor = W.groupedCard,
-                focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-            ),
         )
 
         if (!validationError.isNullOrBlank()) {
@@ -926,8 +909,8 @@ fun BotApprovalCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 18.dp, lift = if (highlighted) 10.dp else 6.dp)
-            .border(if (highlighted) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(18.dp))
+            .assistantGroupCard()
+            .border(if (highlighted) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(28.dp))
             .padding(14.dp)
             .testTag("bot_approval_card_${approval.id}"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -936,16 +919,14 @@ fun BotApprovalCard(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(statusTone.copy(alpha = if (IsDark) 0.18f else 0.12f)),
+                    .size(26.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = if (approval.isDraftApproval) Icons.Outlined.MailOutline else Icons.Outlined.VerifiedUser,
                     contentDescription = null,
-                    tint = statusTone,
-                    modifier = Modifier.size(18.dp),
+                    tint = Ink,
+                    modifier = Modifier.size(26.dp),
                 )
             }
             Spacer(Modifier.width(10.dp))
@@ -1006,9 +987,9 @@ fun BotApprovalCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(W.zinc100)
-                    .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (IsDark) Color(0x14FFFFFF) else Color(0x99F4F5F8))
+                    .border(1.dp, Glass.edge, RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp)
                     .testTag("bot_approval_details_${approval.id}"),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1219,35 +1200,29 @@ fun BotApprovalsScreenSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = W.groupedBg,
-        dragHandle = { NajeGrabber() },
+        containerColor = AssistantUiBg,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = ba("الموافقات والمسودات", "Approvals & drafts"),
-                        color = Ink,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = if (fromPush) ba("فُتحت مباشرة من الإشعار لمراجعتك", "Opened directly from notification for your review")
-                        else ba("لا يُرسل المساعد أي إجراء خارجي قبل موافقتك", "The assistant never executes external actions without your approval"),
-                        color = W.muted,
-                        fontSize = 12.sp,
-                    )
-                }
-                IconButton(onClick = { load() }, enabled = !loading && !preview, modifier = Modifier.floatingCircle()) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = ba("تحديث", "Refresh"), tint = Ink)
-                }
+            AssistantCenteredHeader(
+                title = ba("الموافقات والمسودات", "Approvals & drafts"),
+                subtitle = if (fromPush) ba("فُتحت مباشرة من الإشعار لمراجعتك", "Opened directly from notification for your review")
+                else ba("لا يُرسل المساعد أي إجراء خارجي قبل موافقتك", "The assistant never executes external actions without your approval"),
+                onBack = onDismiss,
+                backDescription = ba("رجوع", "Back"),
+            ) {
+                AssistantFloatingButton(
+                    icon = Icons.Outlined.Refresh,
+                    description = ba("تحديث", "Refresh"),
+                    onClick = { load() },
+                    enabled = !loading && !preview,
+                )
             }
 
             BotApprovalsContent(
@@ -1317,9 +1292,8 @@ fun BotApprovalsContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(W.rose.copy(alpha = if (IsDark) 0.15f else 0.08f))
-                    .border(1.dp, W.rose.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
                     .padding(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
@@ -1343,7 +1317,7 @@ fun BotApprovalsContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .najeGlass(radius = 18.dp, lift = 6.dp)
+                        .assistantGroupCard()
                         .padding(20.dp)
                         .testTag("bot_approvals_empty"),
                     horizontalAlignment = Alignment.CenterHorizontally,

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -28,7 +29,6 @@ import androidx.compose.material.icons.outlined.WrapText
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -60,6 +60,7 @@ import androidx.compose.ui.window.DialogProperties
 fun AppearanceSettingsRow(theme: String, setTheme: (String) -> Unit, preview: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
     val pct = AppScale.percent()
+    SetDivider()
     SetRow(
         Loc.pick("المظهر", "Appearance"),
         Icons.Outlined.Palette,
@@ -70,7 +71,7 @@ fun AppearanceSettingsRow(theme: String, setTheme: (String) -> Unit, preview: Bo
             onDismissRequest = { open = false },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
-            Surface(Modifier.fillMaxSize(), color = W.groupedBg) {
+            Surface(Modifier.fillMaxSize(), color = SetBg) {
                 AppearanceScreen(preview, theme, setTheme) { open = false }
             }
         }
@@ -79,17 +80,15 @@ fun AppearanceSettingsRow(theme: String, setTheme: (String) -> Unit, preview: Bo
 
 @Composable
 fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit, onDismiss: () -> Unit) {
-    androidx.compose.runtime.LaunchedEffect(preview) {
-        if (preview) {
-            PreviewFlags.screen = "appearance"
-            PreviewFlags.preview = true
-        }
+    if (preview) {
+        PreviewFlags.screen = "appearance"
+        PreviewFlags.preview = true
     }
     val ctx = LocalContext.current
     Column(
         Modifier
             .fillMaxSize()
-            .background(W.groupedBg)
+            .background(SetBg)
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
@@ -97,23 +96,20 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
             .padding(bottom = 28.dp)
             .testTag("appearance_screen"),
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            IconButton({ onDismiss() }, Modifier.floatingCircle().testTag("appearance_back")) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, Loc.pick("رجوع", "Back"), tint = Ink, modifier = Modifier.size(22.dp))
+        // Header rule: no title word — floating back card one side, reset card opposite.
+        Box(Modifier.fillMaxWidth().height(68.dp)) {
+            Box(Modifier.align(Alignment.CenterStart).floatingCircle(), contentAlignment = Alignment.Center) {
+                IconButton({ onDismiss() }, Modifier.size(48.dp).testTag("appearance_back")) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, Loc.pick("رجوع", "Back"), Modifier.size(22.dp), tint = Ink)
+                }
             }
-            Text(
-                Loc.pick("المظهر", "Appearance"),
-                color = Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 4.dp),
-            )
-            TextButton(
-                { AppScale.reset(ctx, setTheme) },
-                Modifier.heightIn(min = 40.dp).floatingPill().testTag("appearance_reset"),
-            ) {
-                Icon(Icons.Outlined.RestartAlt, null, Modifier.size(18.dp), tint = Ink)
-                Spacer(Modifier.width(4.dp))
-                Text(Loc.pick("إعادة ضبط", "Reset"), color = Ink, fontWeight = FontWeight.SemiBold)
+            Box(Modifier.align(Alignment.CenterEnd).floatingCircle(), contentAlignment = Alignment.Center) {
+                IconButton(
+                    { AppScale.reset(ctx, setTheme) },
+                    Modifier.size(48.dp).testTag("appearance_reset"),
+                ) {
+                    Icon(Icons.Outlined.RestartAlt, Loc.pick("إعادة ضبط", "Reset"), Modifier.size(22.dp), tint = Ink)
+                }
             }
         }
 
@@ -130,10 +126,10 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
         }
 
         SetLabel(Loc.pick("حجم النص", "Text size"))
-        SetCard(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+        SetCard(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.FormatSize, null, Modifier.size(18.dp), tint = Muted)
-                Spacer(Modifier.width(8.dp))
+                Icon(Icons.Outlined.FormatSize, null, Modifier.size(26.dp), tint = Ink)
+                Spacer(Modifier.width(14.dp))
                 Text(Loc.pick("حجم النص", "Text size"), Modifier.weight(1f), color = Ink, fontWeight = FontWeight.Medium)
                 Text("${AppScale.percent()}%", color = Muted, fontSize = 13.sp)
             }
@@ -146,16 +142,18 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
                     valueRange = 0f..(AppScale.STEPS.size - 1).toFloat(),
                     steps = AppScale.STEPS.size - 2,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).padding(horizontal = 8.dp).testTag("text_scale_slider"),
-                    colors = SliderDefaults.colors(thumbColor = NajeAccent.color, activeTrackColor = NajeAccent.color, inactiveTrackColor = W.line),
                 )
                 Text(sample, color = Ink, fontSize = 22.sp)
             }
         }
 
         SetLabel(Loc.pick("معاينة", "Preview"))
-        SetCard(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 160.dp)) {
-            PreviewBubble(user = true, Loc.pick("لخّصلي الاجتماع باختصار", "Summarize the meeting in a few lines."))
-            PreviewBubble(user = false, Loc.pick("الاجتماع غطّى ثلاث نقاط: الميزانية، الموعد، والخطوة الجاية.", "The meeting covered budget, timing, and the next step."))
+        SetCard(Modifier.padding(20.dp).heightIn(min = 160.dp)) {
+            Text(Loc.pick("معاينة", "Preview"), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            PreviewBubble(user = true, "لخّصلي الاجتماع باختصار")
+            PreviewBubble(user = false, "الاجتماع غطّى ثلاث نقاط: الميزانية، الموعد، والخطوة الجاية.")
+            PreviewBubble(user = true, "Summarize the meeting in a few lines.")
+            PreviewBubble(user = false, "The meeting covered budget, timing, and the next step.")
         }
 
         SetLabel(Loc.pick("القراءة", "Reading"))
@@ -170,55 +168,47 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
         }
 
         AppLock.SettingsSection(preview)
-        // Delete-account lives once, at the end of app settings (and in
-        // assistant privacy); not duplicated inside Appearance.
         PrivacyControls.Section(onDeleteAccount = {
             onDismiss()
             PrivacyControls.requestDelete()
-        }, showDelete = false)
+        })
     }
 }
 
 @Composable
 fun AppearanceToggle(label: String, sub: String, icon: ImageVector, on: Boolean, tag: String, enabled: Boolean = true, set: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(enabled = enabled) { set(!on) }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp).testTag(tag),
+        Modifier.fillMaxWidth().clickable(enabled = enabled) { set(!on) }.heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 10.dp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SetIcon(icon)
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f).heightIn(min = 40.dp), verticalArrangement = Arrangement.Center) {
-            Text(label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            if (sub.isNotBlank()) Text(sub, color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+            Text(label, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            if (sub.isNotBlank()) Text(sub, color = W.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
         }
         Spacer(Modifier.width(8.dp))
-        Switch(
-            on, set, enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedTrackColor = NajeAccent.color, checkedThumbColor = NajeAccent.onColor,
-                uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted,
-            ),
-        )
+        SetSwitch(on, set, enabled = enabled)
     }
 }
 
 @Composable
 private fun AppearanceSeg(opts: List<Pair<String, String>>, sel: String, onSel: (String) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(androidx.compose.foundation.shape.CircleShape).background(W.zinc100).padding(3.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(if (IsDark) W.zinc100 else androidx.compose.ui.graphics.Color(0xFFE9E9EC)).padding(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         opts.forEach { (k, l) ->
             val on = k == sel
             Box(
-                Modifier.weight(1f).heightIn(min = 44.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(if (on) NajeAccent.color else androidx.compose.ui.graphics.Color.Transparent)
+                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(11.dp))
+                    .background(if (on) SetCardBg else androidx.compose.ui.graphics.Color.Transparent)
                     .clickable { onSel(k) }
                     .semantics { selected = on }
                     .padding(horizontal = 6.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(l, color = if (on) NajeAccent.onColor else W.icon, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                Text(l, color = if (on) Ink else W.muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             }
         }
     }

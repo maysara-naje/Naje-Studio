@@ -143,17 +143,17 @@ enum class BotVaultItemKind(val wire: String) {
     CONTACT("contact");
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        LOGIN -> Loc.pick("تسجيل دخول", "Login", en)
-        CARD -> Loc.pick("بطاقة دفع", "Card", en)
-        ADDRESS -> Loc.pick("عنوان", "Address", en)
-        CONTACT -> Loc.pick("جهة اتصال", "Contact", en)
+        LOGIN -> Loc.pick("تسجيل دخول", "Login")
+        CARD -> Loc.pick("بطاقة دفع", "Card")
+        ADDRESS -> Loc.pick("عنوان", "Address")
+        CONTACT -> Loc.pick("جهة اتصال", "Contact")
     }
 
     fun pluralLabel(en: Boolean = !Lang.rtl): String = when (this) {
-        LOGIN -> Loc.pick("تسجيلات الدخول", "Logins", en)
-        CARD -> Loc.pick("البطاقات", "Cards", en)
-        ADDRESS -> Loc.pick("العناوين", "Addresses", en)
-        CONTACT -> Loc.pick("جهات الاتصال", "Contacts", en)
+        LOGIN -> Loc.pick("تسجيلات الدخول", "Logins")
+        CARD -> Loc.pick("البطاقات", "Cards")
+        ADDRESS -> Loc.pick("العناوين", "Addresses")
+        CONTACT -> Loc.pick("جهات الاتصال", "Contacts")
     }
 
     fun icon(): ImageVector = when (this) {
@@ -189,7 +189,7 @@ enum class BotVaultFilter(val kind: BotVaultItemKind?) {
     CONTACT(BotVaultItemKind.CONTACT);
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        ALL -> Loc.pick("الكل", "All", en)
+        ALL -> Loc.pick("الكل", "All")
         else -> kind!!.pluralLabel(en)
     }
 
@@ -207,9 +207,9 @@ enum class BotVaultCategory(val kinds: Set<BotVaultItemKind>) {
     PERSONAL_INFO(setOf(BotVaultItemKind.ADDRESS, BotVaultItemKind.CONTACT));
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        LOGINS -> Loc.pick("تسجيلات الدخول", "Logins", en)
-        CARDS -> Loc.pick("البطاقات", "Cards", en)
-        PERSONAL_INFO -> Loc.pick("معلومات شخصية", "Personal info", en)
+        LOGINS -> Loc.pick("تسجيلات الدخول", "Logins")
+        CARDS -> Loc.pick("البطاقات", "Cards")
+        PERSONAL_INFO -> Loc.pick("معلومات شخصية", "Personal info")
     }
 
     fun matches(item: BotVaultItem): Boolean = item.kind in kinds
@@ -258,13 +258,13 @@ data class BotVaultItem(
         val cleanLabel = sanitizeBotCopy(label)
         if (cleanLabel.isNotBlank()) return cleanLabel
         return when (kind) {
-            BotVaultItemKind.LOGIN -> sanitizeBotCopy(site).ifBlank { Loc.pick("تسجيل دخول محفوظ", "Saved login", en) }
+            BotVaultItemKind.LOGIN -> sanitizeBotCopy(site).ifBlank { Loc.pick("تسجيل دخول محفوظ", "Saved login") }
             BotVaultItemKind.CARD -> {
-                val br = sanitizeBotCopy(cardBrand).ifBlank { Loc.pick("بطاقة", "Card", en) }
+                val br = sanitizeBotCopy(cardBrand).ifBlank { Loc.pick("بطاقة", "Card") }
                 if (cardLast4.isNotBlank()) "$br •••• $cardLast4" else br
             }
-            BotVaultItemKind.ADDRESS -> sanitizeBotCopy(city).ifBlank { sanitizeBotCopy(addressLine) }.ifBlank { Loc.pick("عنوان محفوظ", "Saved address", en) }
-            BotVaultItemKind.CONTACT -> sanitizeBotCopy(contactName).ifBlank { Loc.pick("جهة اتصال محفوظة", "Saved contact", en) }
+            BotVaultItemKind.ADDRESS -> sanitizeBotCopy(city).ifBlank { sanitizeBotCopy(addressLine) }.ifBlank { Loc.pick("عنوان محفوظ", "Saved address") }
+            BotVaultItemKind.CONTACT -> sanitizeBotCopy(contactName).ifBlank { Loc.pick("جهة اتصال محفوظة", "Saved contact") }
         }
     }
 
@@ -273,13 +273,13 @@ data class BotVaultItem(
             sanitizeBotCopy(username).takeIf { it.isNotBlank() }?.let { add(it) }
             sanitizeBotCopy(site).takeIf { it.isNotBlank() && it != title(en) }?.let { add(it) }
             if (hasPassword) add("••••••••")
-            if (hasAuthenticatorKey) add(Loc.pick("مفتاح مصادقة", "Authenticator", en))
+            if (hasAuthenticatorKey) add(Loc.pick("مفتاح مصادقة", "Authenticator"))
             websites.firstOrNull { it.isNotBlank() && it != site }?.let { add(it) }
         }.joinToString(" · ")
         BotVaultItemKind.CARD -> buildList {
             if (cardLast4.isNotBlank()) add("•••• $cardLast4")
             if (cardExpMonth.isNotBlank() && cardExpYear.isNotBlank()) add("$cardExpMonth/$cardExpYear")
-            if (tokenRefMasked.isNotBlank()) add(Loc.pick("مرجع مشفّر", "Tokenized", en))
+            if (tokenRefMasked.isNotBlank()) add(Loc.pick("مرجع مشفّر", "Tokenized"))
         }.joinToString(" · ")
         BotVaultItemKind.ADDRESS -> listOf(addressLine, city, country, postalCode)
             .map { sanitizeBotCopy(it) }
@@ -873,7 +873,7 @@ fun BotVaultEntryBanner(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 16.dp, lift = 4.dp)
+            .assistantGroupCard()
             .clickable(onClick = onOpen)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("bot_vault_entry_banner"),
@@ -881,12 +881,10 @@ fun BotVaultEntryBanner(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(W.zinc100),
+                .size(26.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Outlined.EnhancedEncryption, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
+            Icon(Icons.Outlined.EnhancedEncryption, contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -924,7 +922,7 @@ fun BotVaultLockGate(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 20.dp, lift = 8.dp)
+            .assistantGroupCard()
             .padding(horizontal = 20.dp, vertical = 26.dp)
             .testTag("bot_vault_lock_gate"),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1033,7 +1031,19 @@ fun BotVaultScreenSheet(
     var editorError by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf<BotVaultItem?>(null) }
     var busyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var importMsg by remember { mutableStateOf<String?>(null) }
+
+    // Auto-lock the vault if the app moves to the background.
+    DisposableEffect(lifecycleOwner, preview) {
+        if (preview) return@DisposableEffect onDispose {}
+        val obs = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                unlocked = false
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
+
     fun loadVault() {
         if (preview) return
         scope.launch {
@@ -1052,45 +1062,6 @@ fun BotVaultScreenSheet(
             }
             loading = false
         }
-    }
-
-    val importCtx = androidx.compose.ui.platform.LocalContext.current
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val text = runCatching {
-                importCtx.contentResolver.openInputStream(uri)?.bufferedReader()?.readText().orEmpty()
-            }.getOrDefault("")
-            val drafts = parseVaultCsv(text)
-            if (drafts.isEmpty()) {
-                importMsg = bv("ما لقينا تسجيلات دخول بالملف.", "No logins found in that file.")
-                return@launch
-            }
-            var ok = 0
-            for ((index, draft) in drafts.withIndex()) {
-                if (preview) {
-                    // Preview is local-only, but the import must still show up.
-                    items = listOf(draft.toMaskedFallbackItem("vt_preview_import_${System.currentTimeMillis()}_$index")) + items
-                    ok++
-                    continue
-                }
-                if (BotApi.createVaultItem(draft) is BotApiResult.Success) ok++
-            }
-            importMsg = bv("استوردنا $ok من ${drafts.size} تسجيل دخول.", "Imported $ok of ${drafts.size} logins.")
-            if (!preview && ok > 0) loadVault()
-        }
-    }
-
-    // Auto-lock the vault if the app moves to the background.
-    DisposableEffect(lifecycleOwner, preview) {
-        if (preview) return@DisposableEffect onDispose {}
-        val obs = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                unlocked = false
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(obs)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
 
     val authenticate = rememberBotVaultAuthenticator { result ->
@@ -1118,45 +1089,41 @@ fun BotVaultScreenSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = W.groupedBg,
-        dragHandle = { NajeGrabber() },
+        containerColor = AssistantUiBg,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Header
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = bv("خزنة ناجي", "Naje Vault"),
-                        color = Ink,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = bv("حفظ مشفّر · المساعد لا يرى القيم السرية", "Encrypted storage · Assistant never reads raw secrets"),
-                        color = W.muted,
-                        fontSize = 12.sp,
-                    )
-                }
+            // Header (preview): centred title, floating white circles.
+            AssistantCenteredHeader(
+                title = bv("خزنة ناجي", "Naje Vault"),
+                subtitle = bv("حفظ مشفّر · المساعد لا يرى القيم السرية", "Encrypted storage · Assistant never reads raw secrets"),
+                onBack = onDismiss,
+                backDescription = bv("رجوع", "Back"),
+            ) {
                 if (unlocked) {
-                    IconButton(onClick = { editorError = null; editingItem = null; editorOpen = true }, modifier = Modifier.floatingCircle().testTag("bot_vault_add_btn")) {
-                        Icon(Icons.Outlined.Add, contentDescription = bv("إضافة عنصر", "Add item"), tint = Ink)
-                    }
-                    IconButton(onClick = { importLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain")) }, modifier = Modifier.floatingCircle().testTag("bot_vault_import_btn")) {
-                        Icon(Icons.Outlined.UploadFile, contentDescription = bv("استيراد CSV", "Import CSV"), tint = Ink)
-                    }
-                    IconButton(onClick = { loadVault() }, enabled = !loading && !preview, modifier = Modifier.floatingCircle()) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = bv("تحديث", "Refresh"), tint = Ink)
-                    }
-                    IconButton(onClick = { unlocked = false }, modifier = Modifier.floatingCircle()) {
-                        Icon(Icons.Outlined.Lock, contentDescription = bv("قفل الخزنة", "Lock vault"), tint = W.muted)
-                    }
+                    AssistantFloatingButton(
+                        icon = Icons.Outlined.Add,
+                        description = bv("إضافة عنصر", "Add item"),
+                        onClick = { editorError = null; editingItem = null; editorOpen = true },
+                        modifier = Modifier.testTag("bot_vault_add_btn"),
+                    )
+                    AssistantFloatingButton(
+                        icon = Icons.Outlined.Refresh,
+                        description = bv("تحديث", "Refresh"),
+                        onClick = { loadVault() },
+                        enabled = !loading && !preview,
+                    )
+                    AssistantFloatingButton(
+                        icon = Icons.Outlined.Lock,
+                        description = bv("قفل الخزنة", "Lock vault"),
+                        onClick = { unlocked = false },
+                    )
                 }
             }
 
@@ -1172,7 +1139,6 @@ fun BotVaultScreenSheet(
                     },
                 )
             } else {
-                importMsg?.let { Text(it, color = W.muted, fontSize = 12.sp) }
                 BotVaultContent(
                     items = items,
                     filter = filter,
@@ -1334,7 +1300,7 @@ fun BotVaultContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(W.emerald.copy(alpha = if (IsDark) 0.14f else 0.08f))
                 .border(1.dp, W.emerald.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1364,13 +1330,9 @@ fun BotVaultContent(
                 modifier = Modifier.fillMaxWidth().testTag("bot_vault_search"),
                 singleLine = true,
                 shape = RoundedCornerShape(999.dp),
+                colors = assistantSearchFieldColors(),
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = W.muted, modifier = Modifier.size(18.dp)) },
                 placeholder = { Text(bv("ابحث بالموقع أو الاسم…", "Search site or label…"), color = W.muted, fontSize = 13.sp) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                    disabledContainerColor = W.groupedCard,
-                    focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                ),
             )
 
             Row(
@@ -1398,9 +1360,8 @@ fun BotVaultContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(W.rose.copy(alpha = if (IsDark) 0.15f else 0.08f))
-                    .border(1.dp, W.rose.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
                     .padding(12.dp),
                 verticalAlignment = Alignment.Top,
             ) {
@@ -1424,7 +1385,7 @@ fun BotVaultContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .najeGlass(radius = 18.dp, lift = 6.dp)
+                        .assistantGroupCard()
                         .padding(20.dp)
                         .testTag("bot_vault_empty"),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -1455,13 +1416,18 @@ fun BotVaultContent(
                 }
             }
             else -> {
-                filtered.forEach { item ->
-                    BotVaultItemCard(
-                        item = item,
-                        busy = item.id in busyIds,
-                        onDelete = { onDeleteClick(item) },
-                        onClick = { onItemClick(item) },
-                    )
+                // Preview: one grouped white card, hairlines between rows.
+                AssistantGroupCard {
+                    filtered.forEachIndexed { index, item ->
+                        BotVaultItemCard(
+                            item = item,
+                            busy = item.id in busyIds,
+                            onDelete = { onDeleteClick(item) },
+                            onClick = { onItemClick(item) },
+                            grouped = true,
+                        )
+                        if (index != filtered.lastIndex) AssistantHairline()
+                    }
                 }
             }
         }
@@ -1475,34 +1441,32 @@ fun BotVaultItemCard(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
+    grouped: Boolean = false,
 ) {
     val tone = item.kind.toneColor()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 16.dp, lift = 6.dp)
+            .then(if (grouped) Modifier else Modifier.assistantGroupCard())
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = 18.dp, vertical = 14.dp)
             .testTag("bot_vault_item_${item.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(tone.copy(alpha = if (IsDark) 0.18f else 0.11f)),
+                .size(26.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(item.kind.icon(), contentDescription = null, tint = tone, modifier = Modifier.size(18.dp))
+            Icon(item.kind.icon(), contentDescription = null, tint = Ink, modifier = Modifier.size(23.dp))
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = item.title(!Lang.rtl),
                     color = Ink,
-                    fontSize = 14.5.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -1553,11 +1517,10 @@ fun BotVaultItemCard(
 @Composable
 private fun BotVaultDetailRow(label: String, value: String) {
     if (value.isBlank()) return
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    Column {
         Text(label, color = W.muted, fontSize = 11.sp)
         Text(value, color = Ink, fontSize = 14.sp)
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .6f)))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -1569,25 +1532,20 @@ fun BotVaultItemDetailSheet(
     onDelete: () -> Unit,
 ) {
     BotWindowSecureEffect(active = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = W.groupedBg,
-        dragHandle = { NajeGrabber() },) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = AssistantUiBg) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp).padding(bottom = 28.dp)
+                .padding(horizontal = 16.dp).padding(bottom = 28.dp)
                 .testTag("bot_vault_detail_${item.id}"),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(item.title(!Lang.rtl), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Text(
-                BotVaultCategory.of(item.kind).label(!Lang.rtl) + " · " + item.kind.label(!Lang.rtl),
-                color = W.muted,
-                fontSize = 12.sp,
+            AssistantCenteredHeader(
+                title = item.title(!Lang.rtl),
+                subtitle = item.title(!Lang.rtl) + " · " +
+                    BotVaultCategory.of(item.kind).label(!Lang.rtl) + " · " + item.kind.label(!Lang.rtl),
+                onBack = onDismiss,
+                backDescription = bv("رجوع", "Back"),
             )
-            Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(W.groupedCard)
-                    .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(18.dp))
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-            ) {
             when (item.kind) {
                 BotVaultItemKind.LOGIN -> {
                     BotVaultDetailRow(bv("اسم المستخدم", "Username"), item.username)
@@ -1621,7 +1579,6 @@ fun BotVaultItemDetailSheet(
                     BotVaultDetailRow(bv("البريد", "Email"), item.contactEmail)
                     BotVaultDetailRow(bv("الهاتف", "Phone"), item.contactPhone)
                 }
-            }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(
@@ -1688,23 +1645,23 @@ fun BotVaultItemEditorSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = W.groupedBg,
-        dragHandle = { NajeGrabber() },
+        containerColor = AssistantUiBg,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = if (initial != null) bv("تعديل عنصر الخزنة", "Edit vault item")
+            AssistantCenteredHeader(
+                title = if (initial != null) bv("تعديل عنصر الخزنة", "Edit vault item")
                 else bv("إضافة عنصر للخزنة", "Add to Naje Vault"),
-                color = Ink,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
+                subtitle = if (initial != null) bv("تعديل عنصر الخزنة", "Edit vault item")
+                else bv("إضافة عنصر للخزنة", "Add to Naje Vault"),
+                onBack = onDismiss,
+                backDescription = bv("رجوع", "Back"),
             )
 
             Row(
@@ -1726,13 +1683,8 @@ fun BotVaultItemEditorSheet(
                 onValueChange = { label = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(16.dp),
                 label = { Text(bv("الاسم (اختياري)", "Name (optional)")) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                    disabledContainerColor = W.groupedCard,
-                    focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                ),
             )
 
             when (kind) {
@@ -1742,35 +1694,25 @@ fun BotVaultItemEditorSheet(
                         onValueChange = { site = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         label = { Text(bv("الموقع أو النطاق", "Website or domain")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                            disabledContainerColor = W.groupedCard,
-                            focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                        ),
                     )
                     OutlinedTextField(
                         value = username,
                         onValueChange = { username = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         label = { Text(bv("اسم المستخدم أو البريد", "Username or email")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                            disabledContainerColor = W.groupedCard,
-                            focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                        ),
                     )
                     OutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         label = { Text(bv("كلمة المرور (تُشفّر فوراً)", "Password (encrypted immediately)")) },
                         visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
@@ -1782,39 +1724,24 @@ fun BotVaultItemEditorSheet(
                                 )
                             }
                         },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                            disabledContainerColor = W.groupedCard,
-                            focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                        ),
                     )
                     OutlinedTextField(
                         value = authenticatorKey,
                         onValueChange = { authenticatorKey = it },
                         modifier = Modifier.fillMaxWidth().testTag("bot_vault_authenticator_key"),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         label = { Text(bv("مفتاح المصادقة (اختياري)", "Authenticator key (optional)")) },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                            disabledContainerColor = W.groupedCard,
-                            focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                        ),
                     )
                     OutlinedTextField(
                         value = websitesText,
                         onValueChange = { websitesText = it },
                         modifier = Modifier.fillMaxWidth().testTag("bot_vault_websites"),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         label = { Text(bv("المواقع المرتبطة (موقع بكل سطر)", "Website bindings (one per line)")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                            disabledContainerColor = W.groupedCard,
-                            focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                        ),
                     )
                 }
                 BotVaultItemKind.CARD -> {
@@ -1832,13 +1759,8 @@ fun BotVaultItemEditorSheet(
                         onValueChange = { cardBrand = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         label = { Text(bv("نوع البطاقة (Visa / Mastercard)", "Card brand (Visa / Mastercard)")) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                            disabledContainerColor = W.groupedCard,
-                            focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                        ),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedTextField(
@@ -1846,42 +1768,27 @@ fun BotVaultItemEditorSheet(
                             onValueChange = { cardLast4 = it.filter { ch -> ch.isDigit() }.take(4) },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(16.dp),
                             label = { Text(bv("آخر ٤ أرقام", "Last 4")) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                                disabledContainerColor = W.groupedCard,
-                                focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                            ),
                         )
                         OutlinedTextField(
                             value = cardExpMonth,
                             onValueChange = { cardExpMonth = it.filter { ch -> ch.isDigit() }.take(2) },
                             modifier = Modifier.weight(0.7f),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(16.dp),
                             label = { Text(bv("شهر", "MM")) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                                disabledContainerColor = W.groupedCard,
-                                focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                            ),
                         )
                         OutlinedTextField(
                             value = cardExpYear,
                             onValueChange = { cardExpYear = it.filter { ch -> ch.isDigit() }.take(4) },
                             modifier = Modifier.weight(0.8f),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(16.dp),
                             label = { Text(bv("سنة", "YY")) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                                disabledContainerColor = W.groupedCard,
-                                focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                            ),
                         )
                     }
                     OutlinedTextField(
@@ -1889,14 +1796,9 @@ fun BotVaultItemEditorSheet(
                         onValueChange = { tokenRef = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         label = { Text(bv("مرجع البطاقة المشفّر (Token ref)", "Provider token reference")) },
                         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                            disabledContainerColor = W.groupedCard,
-                            focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                        ),
                     )
                 }
                 BotVaultItemKind.ADDRESS -> {
@@ -1905,13 +1807,8 @@ fun BotVaultItemEditorSheet(
                         onValueChange = { addressLine = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         label = { Text(bv("الشارع والمبنى", "Street & building")) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                            disabledContainerColor = W.groupedCard,
-                            focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                        ),
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         OutlinedTextField(
@@ -1919,26 +1816,16 @@ fun BotVaultItemEditorSheet(
                             onValueChange = { city = it },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(16.dp),
                             label = { Text(bv("المدينة", "City")) },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                                disabledContainerColor = W.groupedCard,
-                                focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                            ),
                         )
                         OutlinedTextField(
                             value = country,
                             onValueChange = { country = it },
                             modifier = Modifier.weight(1f),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(16.dp),
                             label = { Text(bv("الدولة", "Country")) },
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                                disabledContainerColor = W.groupedCard,
-                                focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                            ),
                         )
                     }
                     OutlinedTextField(
@@ -1946,13 +1833,8 @@ fun BotVaultItemEditorSheet(
                         onValueChange = { postalCode = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         label = { Text(bv("الرمز البريدي (اختياري)", "Postal code (optional)")) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                            disabledContainerColor = W.groupedCard,
-                            focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                        ),
                     )
                 }
                 BotVaultItemKind.CONTACT -> {
@@ -1961,41 +1843,26 @@ fun BotVaultItemEditorSheet(
                         onValueChange = { contactName = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         label = { Text(bv("الاسم الكامل", "Full name")) },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                            disabledContainerColor = W.groupedCard,
-                            focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                        ),
                     )
                     OutlinedTextField(
                         value = contactEmail,
                         onValueChange = { contactEmail = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         label = { Text(bv("البريد الإلكتروني", "Email")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, autoCorrectEnabled = false),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                            disabledContainerColor = W.groupedCard,
-                            focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                        ),
                     )
                     OutlinedTextField(
                         value = contactPhone,
                         onValueChange = { contactPhone = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(16.dp),
                         label = { Text(bv("رقم الهاتف", "Phone number")) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                            disabledContainerColor = W.groupedCard,
-                            focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                        ),
                     )
                 }
             }
@@ -2066,12 +1933,12 @@ enum class BotSecureFormFieldKind(val wire: String) {
         get() = this == OTP || this == PIN
 
     fun defaultLabel(en: Boolean = !Lang.rtl): String = when (this) {
-        PASSWORD -> Loc.pick("كلمة المرور", "Password", en)
-        OTP -> Loc.pick("رمز التحقق (OTP)", "One-time code (OTP)", en)
-        PIN -> Loc.pick("الرمز السري", "PIN code", en)
-        SECRET -> Loc.pick("قيمة سرّية", "Secret value", en)
-        EMAIL -> Loc.pick("البريد الإلكتروني", "Email", en)
-        TEXT -> Loc.pick("القيمة", "Value", en)
+        PASSWORD -> Loc.pick("كلمة المرور", "Password")
+        OTP -> Loc.pick("رمز التحقق (OTP)", "One-time code (OTP)")
+        PIN -> Loc.pick("الرمز السري", "PIN code")
+        SECRET -> Loc.pick("قيمة سرّية", "Secret value")
+        EMAIL -> Loc.pick("البريد الإلكتروني", "Email")
+        TEXT -> Loc.pick("القيمة", "Value")
     }
 
     companion object {
@@ -2097,12 +1964,12 @@ data class BotSecureFormField(
     val maxLength: Int = 128,
 ) {
     fun label(en: Boolean = !Lang.rtl): String {
-        val raw = Loc.pick(labelAr, labelEn, en)
+        val raw = Loc.pick(labelAr, labelEn)
         return sanitizeBotCopy(raw).ifBlank { kind.defaultLabel(en) }
     }
 
     fun placeholder(en: Boolean = !Lang.rtl): String {
-        val raw = Loc.pick(placeholderAr, placeholderEn, en)
+        val raw = Loc.pick(placeholderAr, placeholderEn)
         return sanitizeBotCopy(raw)
     }
 }
@@ -2121,12 +1988,12 @@ data class BotSecureFormRequest(
     val expiresAt: Long = 0L,
 ) {
     fun title(en: Boolean = !Lang.rtl): String {
-        val raw = Loc.pick(titleAr, titleEn, en)
-        return sanitizeBotCopy(raw).ifBlank { Loc.pick("مطلوب إدخال بيانات آمنة", "Secure input required", en) }
+        val raw = Loc.pick(titleAr, titleEn)
+        return sanitizeBotCopy(raw).ifBlank { Loc.pick("مطلوب إدخال بيانات آمنة", "Secure input required") }
     }
 
     fun reason(en: Boolean = !Lang.rtl): String {
-        val raw = Loc.pick(reasonAr, reasonEn, en)
+        val raw = Loc.pick(reasonAr, reasonEn)
         return sanitizeBotCopy(raw)
     }
 }
@@ -2314,8 +2181,8 @@ fun BotSecureFormCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 18.dp, lift = 8.dp)
-            .border(1.dp, W.emerald.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+            .assistantGroupCard()
+            .border(1.dp, W.emerald.copy(alpha = 0.35f), RoundedCornerShape(28.dp))
             .padding(14.dp)
             .testTag("bot_secure_form_card_${request.formId}"),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -2324,12 +2191,10 @@ fun BotSecureFormCard(
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(W.emerald.copy(alpha = if (IsDark) 0.18f else 0.12f)),
+                    .size(26.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.Lock, contentDescription = null, tint = W.emerald, modifier = Modifier.size(17.dp))
+                Icon(Icons.Outlined.Lock, contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
             }
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -2435,11 +2300,6 @@ fun BotSecureFormCard(
                         }
                     }
                 } else null,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                    disabledContainerColor = W.groupedCard,
-                    focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                ),
             )
         }
 
@@ -2487,7 +2347,7 @@ fun BotSecureFormCard(
                 },
                 enabled = !busy,
                 modifier = Modifier.weight(0.9f).height(44.dp).testTag("bot_secure_form_cancel_btn"),
-                shape = RoundedCornerShape(999.dp),
+                shape = RoundedCornerShape(12.dp),
             ) {
                 Text(bv("إلغاء", "Cancel"), color = Ink, fontWeight = FontWeight.SemiBold)
             }
@@ -2539,7 +2399,7 @@ fun BotSecureFormCard(
                 },
                 enabled = !busy,
                 modifier = Modifier.weight(1.3f).height(44.dp).testTag("bot_secure_form_submit_btn"),
-                shape = RoundedCornerShape(999.dp),
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
             ) {
                 if (busy) {
@@ -2565,14 +2425,13 @@ fun BotSecureFormSheet(
     BotWindowSecureEffect(active = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = W.groupedBg,
-        dragHandle = { NajeGrabber() },
+        containerColor = AssistantUiBg,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 28.dp),
         ) {
             BotSecureFormCard(
@@ -2586,54 +2445,4 @@ fun BotSecureFormSheet(
             )
         }
     }
-}
-
-/**
- * Parse a password-manager CSV export (name/title, url/website, username,
- * password columns, any order) into login drafts. Rows without a password
- * or without name+username are skipped; nothing is invented.
- */
-internal fun parseVaultCsv(text: String): List<BotVaultItemDraft> {
-    val rows = text.lines().filter { it.isNotBlank() }.map { splitCsvLine(it) }
-    if (rows.size < 2) return emptyList()
-    val header = rows.first().map { it.trim().lowercase(java.util.Locale.ROOT) }
-    fun col(vararg names: String) = header.indexOfFirst { it in names }
-    val nameI = col("name", "title", "label")
-    val urlI = col("url", "website", "site", "web site", "login_uri")
-    val userI = col("username", "user", "login", "email", "login_username")
-    val passI = col("password", "pass", "login_password")
-    if (passI < 0 || (nameI < 0 && userI < 0)) return emptyList()
-    return rows.drop(1).mapNotNull { r ->
-        fun v(i: Int) = if (i in r.indices) r[i].trim() else ""
-        val password = v(passI)
-        val label = v(nameI).ifBlank { v(urlI) }
-        if (password.isEmpty() || (label.isBlank() && v(userI).isBlank())) null
-        else BotVaultItemDraft(
-            kind = BotVaultItemKind.LOGIN,
-            label = label,
-            site = v(urlI),
-            username = v(userI),
-            password = password,
-            websites = listOf(v(urlI)).filter { it.isNotBlank() },
-        )
-    }
-}
-
-private fun splitCsvLine(line: String): List<String> {
-    val out = mutableListOf<String>()
-    val cur = StringBuilder()
-    var quoted = false
-    var i = 0
-    while (i < line.length) {
-        val c = line[i]
-        when {
-            quoted && c == '"' && i + 1 < line.length && line[i + 1] == '"' -> { cur.append('"'); i++ }
-            c == '"' -> quoted = !quoted
-            c == ',' && !quoted -> { out += cur.toString(); cur.clear() }
-            else -> cur.append(c)
-        }
-        i++
-    }
-    out += cur.toString()
-    return out
 }

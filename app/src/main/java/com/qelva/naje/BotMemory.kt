@@ -94,8 +94,8 @@ enum class BotMemoryType(
         descEn = Loc.en("General facts & context"),
     );
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
-    fun desc(en: Boolean = !Lang.rtl): String = Loc.pick(descAr, descEn, en)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
+    fun desc(en: Boolean = !Lang.rtl): String = Loc.pick(descAr, descEn)
 
     fun icon(): ImageVector = when (this) {
         PROFILE -> Icons.Outlined.Person
@@ -134,13 +134,13 @@ data class BotMemoryItem(
     val scopeProjectId: String? = null,
 ) {
     fun localizedSource(en: Boolean = !Lang.rtl): String = when (source.trim().lowercase()) {
-        "manual", "user" -> Loc.pick("أضفتها بنفسك", "Added by you", en)
-        "extracted", "suggestion", "auto" -> Loc.pick("من محادثة", "From conversation", en)
-        "conversation", "chat" -> Loc.pick("محادثة", "Chat", en)
-        "brand_dna", "brand" -> Loc.pick("هوية العلامة", "Brand DNA", en)
-        "agent_memory", "lesson", "lessons" -> Loc.pick("دروس سابقة", "Agent lessons", en)
-        "bot", "memory_save", "save_memory" -> Loc.pick("حفظها مساعدك", "Saved by Assistant", en)
-        else -> sanitizeBotCopy(source).ifBlank { Loc.pick("الذاكرة", "Memory", en) }
+        "manual", "user" -> Loc.pick("أضفتها بنفسك", "Added by you")
+        "extracted", "suggestion", "auto" -> Loc.pick("من محادثة", "From conversation")
+        "conversation", "chat" -> Loc.pick("محادثة", "Chat")
+        "brand_dna", "brand" -> Loc.pick("هوية العلامة", "Brand DNA")
+        "agent_memory", "lesson", "lessons" -> Loc.pick("دروس سابقة", "Agent lessons")
+        "bot", "memory_save", "save_memory" -> Loc.pick("حفظها مساعدك", "Saved by Assistant")
+        else -> sanitizeBotCopy(source).ifBlank { Loc.pick("الذاكرة", "Memory") }
     }
 
     fun toExportJson(): JSONObject = JSONObject().apply {
@@ -406,7 +406,7 @@ internal fun shareOrCopyMemoryExport(
 
 private fun formatMemoryTimestamp(tsMs: Long, en: Boolean): String {
     if (tsMs <= 0L) return ""
-    val pattern = Loc.pick("d MMM yyyy", "MMM d, yyyy", en)
+    val pattern = Loc.pick("d MMM yyyy", "MMM d, yyyy")
     val locale = Lang.locale
     return runCatching { SimpleDateFormat(pattern, locale).format(Date(tsMs)) }.getOrDefault("")
 }
@@ -458,23 +458,21 @@ fun BotMemoryEntryBanner(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 16.dp, lift = 6.dp)
+            .assistantGroupCard()
             .clickable(onClick = onOpen)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(W.zinc100),
+                .size(26.dp),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Outlined.Psychology,
                 contentDescription = null,
-                tint = Ink,
-                modifier = Modifier.size(20.dp),
+                tint = Color(0xFF0EA5E9),
+                modifier = Modifier.size(26.dp),
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -598,8 +596,7 @@ fun BotMemoryScreenSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = W.groupedBg,
-        dragHandle = { NajeGrabber() },
+        containerColor = AssistantUiBg,
     ) {
         BotMemoryScreenContent(
             items = items,
@@ -614,13 +611,14 @@ fun BotMemoryScreenSheet(
             exporting = exporting,
             onSelectType = { selectedType = it },
             onSearchChange = { searchQuery = it },
-            onRefresh = { if (preview) statusNotice = bm("المعاينة محلية — التحديث من الخادم بالجلسة الحقيقية.", "Preview is local — server refresh runs in the live session.") else reload() },
+            onRefresh = { reload() },
             onAddClick = { editorError = null; addingNew = true },
             onEditClick = { item -> editorError = null; editingItem = item },
             onDeleteClick = { item -> deletingItem = item },
             onExportShare = { handleExport(copyOnly = false) },
             onExportCopy = { handleExport(copyOnly = true) },
             onDismissNotice = { statusNotice = null },
+            onDismiss = onDismiss,
         )
     }
 
@@ -811,6 +809,7 @@ fun BotMemoryScreenContent(
     onExportCopy: () -> Unit,
     onDismissNotice: () -> Unit,
     modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null,
 ) {
     val en = !Lang.rtl
     val counts = remember(items) { countBotMemoriesByType(items) }
@@ -822,43 +821,37 @@ fun BotMemoryScreenContent(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp)
+            .padding(horizontal = 16.dp)
             .padding(bottom = 28.dp)
             .testTag("bot_memory_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // ── Header ──
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+        // ── Header (preview): centred title, floating white circles ──
+        AssistantCenteredHeader(
+            title = bm("شو بتعرف عني", "What you know about me"),
+            subtitle = bm("كل ما يحفظه مساعدك عنك — عدّل أو احذف أو صدّر في أي وقت.", "Everything Assistant remembers — edit, delete, or export anytime."),
+            onBack = onDismiss,
+            backDescription = bm("رجوع", "Back"),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = bm("شو بتعرف عني", "What you know about me"),
-                    color = Ink,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = bm("كل ما يحفظه مساعدك عنك — عدّل أو احذف أو صدّر في أي وقت.", "Everything Assistant remembers — edit, delete, or export anytime."),
-                    color = W.muted,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                )
-            }
-            IconButton(onClick = onAddClick, modifier = Modifier.floatingCircle().testTag("bot_memory_add_btn")) {
-                Icon(Icons.Outlined.AddCircleOutline, contentDescription = bm("إضافة", "Add"), tint = Ink)
-            }
-            IconButton(
+            AssistantFloatingButton(
+                icon = Icons.Outlined.Add,
+                description = bm("إضافة", "Add"),
+                onClick = onAddClick,
+                modifier = Modifier.testTag("bot_memory_add_btn"),
+            )
+            AssistantFloatingButton(
+                icon = Icons.Outlined.FileDownload,
+                description = bm("تصدير JSON", "Export JSON"),
                 onClick = onExportShare,
                 enabled = !exporting && !comingSoon,
-                modifier = Modifier.floatingCircle().testTag("bot_memory_export_btn"),
-            ) {
-                Icon(Icons.Outlined.FileDownload, contentDescription = bm("تصدير JSON", "Export JSON"), tint = Ink)
-            }
-            IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.floatingCircle()) {
-                Icon(Icons.Outlined.Refresh, contentDescription = bm("تحديث", "Refresh"), tint = Ink)
-            }
+                modifier = Modifier.testTag("bot_memory_export_btn"),
+            )
+            AssistantFloatingButton(
+                icon = Icons.Outlined.Refresh,
+                description = bm("تحديث", "Refresh"),
+                onClick = onRefresh,
+                enabled = !loading,
+            )
         }
 
         // ── Type filter chips (All / Profile / Behavior / Workstream / World) ──
@@ -894,7 +887,7 @@ fun BotMemoryScreenContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .najeGlass(radius = 14.dp, lift = 0.dp, variant = NajeGlassVariant.INPUT)
+                    .assistantSearchField()
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -936,7 +929,7 @@ fun BotMemoryScreenContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(W.emerald.copy(alpha = if (IsDark) 0.16f else 0.10f))
                     .border(1.dp, W.emerald.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
                     .clickable(onClick = onDismissNotice)
@@ -968,7 +961,7 @@ fun BotMemoryScreenContent(
                     else bm("لا توجد نتائج مطابقة للفلتر", "No memories match this filter"),
                     body = selectedType?.desc(en)
                         ?: bm("أضف أول معلومة أو وافق على اقتراحات الحفظ بعد المحادثات.", "Add your first note or accept suggestions after conversations."),
-                    modifier = Modifier.fillMaxWidth().najeGlass(radius = 18.dp, lift = 6.dp).padding(20.dp),
+                    modifier = Modifier.fillMaxWidth().assistantGroupCard().padding(20.dp),
                 )
             }
             else -> {
@@ -985,7 +978,7 @@ fun BotMemoryScreenContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .najeGlass(radius = 14.dp, lift = 0.dp, variant = NajeGlassVariant.WELL)
+                        .assistantInset(14.dp)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1027,7 +1020,7 @@ private fun BotMemoryItemCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .najeGlass(radius = 16.dp, lift = 6.dp)
+            .assistantGroupCard()
             .animateContentSize()
             .padding(14.dp)
             .testTag("bot_memory_item_${item.id}"),
@@ -1057,7 +1050,7 @@ private fun BotMemoryItemCard(
                     fontSize = 10.5.sp,
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
-                        .background(W.zinc100)
+                        .background(AssistantUiInset)
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
@@ -1168,7 +1161,7 @@ private fun BotMemoryEditorDialog(
                         .testTag("bot_memory_editor_input"),
                     minLines = 2,
                     maxLines = 5,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(16.dp),
                     placeholder = {
                         Text(
                             text = selectedType.desc(en),
@@ -1176,11 +1169,6 @@ private fun BotMemoryEditorDialog(
                             fontSize = 13.sp,
                         )
                     },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
-                        disabledContainerColor = W.groupedCard,
-                        focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
-                    ),
                 )
                 if (liveSecret.blocked) {
                     BotInlineErrorBanner(error = liveSecret.toArabicError())
@@ -1220,19 +1208,16 @@ internal fun BotFilterPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // One approved pill style everywhere: accent fill when selected,
-    // white grouped card + hairline otherwise (no per-category rainbow).
-    val bg = if (selected) NajeAccent.color else W.groupedCard
-    val fg = if (selected) NajeAccent.onColor else W.muted
-    val borderColor = if (selected) NajeAccent.color else W.line.copy(alpha = .6f)
+    // Preview chips: selected = accent pill, unselected = white card pill.
+    val bg = if (selected) Color(0xFF2F7CF6) else AssistantUiCard
+    val fg = if (selected) Color.White else W.ink
 
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
             .background(bg)
-            .border(1.dp, borderColor, RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 11.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) {
@@ -1242,8 +1227,8 @@ internal fun BotFilterPill(
         Text(
             text = label,
             color = fg,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            fontSize = 14.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
         )
     }
@@ -1257,9 +1242,8 @@ internal fun BotInlineErrorBanner(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(W.rose.copy(alpha = if (IsDark) 0.15f else 0.08f))
-            .border(1.dp, W.rose.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
             .padding(12.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -1380,7 +1364,7 @@ fun BotMemorySuggestionBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 18.dp, lift = 8.dp)
+            .assistantGroupCard()
             .animateContentSize()
             .padding(14.dp)
             .testTag("bot_memory_suggestion_bar"),
@@ -1453,7 +1437,7 @@ fun BotMemorySuggestionBar(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .najeGlass(radius = 14.dp, lift = 0.dp, variant = NajeGlassVariant.WELL)
+                    .assistantInset(14.dp)
                     .padding(11.dp)
                     .testTag("bot_memory_suggestion_${sug.id}"),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1491,7 +1475,7 @@ fun BotMemorySuggestionBar(
                         modifier = Modifier
                             .weight(1f)
                             .height(34.dp)
-                            .clip(RoundedCornerShape(999.dp))
+                            .clip(RoundedCornerShape(10.dp))
                             .background(W.ink)
                             .clickable(enabled = !saving) { onAccept(sug) }
                             .padding(horizontal = 10.dp)
@@ -1512,9 +1496,9 @@ fun BotMemorySuggestionBar(
                         modifier = Modifier
                             .weight(1f)
                             .height(34.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(W.zinc100)
-                            .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(999.dp))
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(AssistantUiInset)
+                            .border(1.dp, W.line, RoundedCornerShape(10.dp))
                             .clickable(enabled = !saving) { onReject(sug) }
                             .padding(horizontal = 10.dp)
                             .testTag("bot_memory_suggestion_reject_${sug.id}"),
@@ -1639,10 +1623,10 @@ enum class BotTodoStatus(val wire: String) {
     CANCELLED("cancelled");
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        PENDING -> Loc.pick("معلّقة", "Pending", en)
-        IN_PROGRESS -> Loc.pick("قيد التنفيذ", "In progress", en)
-        COMPLETED -> Loc.pick("مكتملة", "Completed", en)
-        CANCELLED -> Loc.pick("ملغاة", "Cancelled", en)
+        PENDING -> Loc.pick("معلّقة", "Pending")
+        IN_PROGRESS -> Loc.pick("قيد التنفيذ", "In progress")
+        COMPLETED -> Loc.pick("مكتملة", "Completed")
+        CANCELLED -> Loc.pick("ملغاة", "Cancelled")
     }
 
     companion object {
@@ -1776,7 +1760,7 @@ fun BotTodosPanel(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 18.dp, lift = 6.dp)
+            .assistantGroupCard()
             .animateContentSize()
             .padding(14.dp)
             .testTag("bot_todos_panel"),
@@ -1827,7 +1811,7 @@ fun BotTodosPanel(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .background(W.zinc100)
+                    .background(AssistantUiInset)
                     .padding(horizontal = 9.dp, vertical = 3.dp),
             )
             if (collapsible) {
@@ -1880,7 +1864,7 @@ private fun BotTodoRow(
             .fillMaxWidth()
             .then(
                 if (isCurrent) Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(W.live.copy(alpha = if (IsDark) 0.14f else 0.08f))
                     .border(1.dp, W.live.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp)
@@ -1935,7 +1919,7 @@ enum class BotTaskFilter(
     WAITING("waiting", "بانتظار موافقة", "Waiting"),
     FAILED("failed", "فاشلة", "Failed");
 
-    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn, en)
+    fun label(en: Boolean = !Lang.rtl): String = Loc.pick(labelAr, labelEn)
 
     @Composable
     fun accentColor(): Color = when (this) {
@@ -2091,7 +2075,7 @@ fun BotTasksEntryBanner(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .najeGlass(radius = 16.dp, lift = 6.dp)
+            .assistantGroupCard()
             .clickable(onClick = onOpen)
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("bot_tasks_entry_banner"),
@@ -2099,12 +2083,10 @@ fun BotTasksEntryBanner(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(W.zinc100),
+                .size(26.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Outlined.PlaylistPlay, contentDescription = null, tint = Ink, modifier = Modifier.size(20.dp))
+            Icon(Icons.Outlined.PlaylistPlay, contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
         }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -2242,8 +2224,7 @@ fun BotTasksScreenSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = W.groupedBg,
-        dragHandle = { NajeGrabber() },
+        containerColor = AssistantUiBg,
     ) {
         BotTasksScreenContent(
             tasks = tasksById.values.toList(),
@@ -2260,7 +2241,8 @@ fun BotTasksScreenSheet(
                 selectedFilter = next
                 if (!preview && !comingSoon) loadFirstPage(next)
             },
-            onRefresh = { if (preview) statusNotice = bm("المعاينة محلية — التحديث من الخادم بالجلسة الحقيقية.", "Preview is local — server refresh runs in the live session.") else loadFirstPage(selectedFilter) },
+            onRefresh = { loadFirstPage(selectedFilter) },
+            onDismiss = onDismiss,
             onLoadMore = { loadNextPage() },
             onDismissNotice = { statusNotice = null },
             onCancel = { task ->
@@ -2352,6 +2334,7 @@ fun BotTasksScreenContent(
     onCancel: (BotUnifiedTask) -> Unit,
     onResume: (BotUnifiedTask) -> Unit,
     modifier: Modifier = Modifier,
+    onDismiss: (() -> Unit)? = null,
 ) {
     val en = !Lang.rtl
     val counts = remember(tasks) { countBotTasksByFilter(tasks) }
@@ -2361,32 +2344,24 @@ fun BotTasksScreenContent(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp)
+            .padding(horizontal = 16.dp)
             .padding(bottom = 28.dp)
             .testTag("bot_tasks_screen"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // ── Header ──
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+        // ── Header (preview) ──
+        AssistantCenteredHeader(
+            title = bm("المهام والطوابير", "Tasks & Queues"),
+            subtitle = bm("تابع المهام الجارية والمعلقة واستأنف الفاشلة من نفس النقطة.", "Monitor running & waiting tasks and resume failed ones."),
+            onBack = onDismiss,
+            backDescription = bm("رجوع", "Back"),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = bm("المهام والطوابير", "Tasks & Queues"),
-                    color = Ink,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = bm("تابع المهام الجارية والمعلقة واستأنف الفاشلة من نفس النقطة.", "Monitor running & waiting tasks and resume failed ones."),
-                    color = W.muted,
-                    fontSize = 12.sp,
-                )
-            }
-            IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.floatingCircle()) {
-                Icon(Icons.Outlined.Refresh, contentDescription = bm("تحديث", "Refresh"), tint = Ink)
-            }
+            AssistantFloatingButton(
+                icon = Icons.Outlined.Refresh,
+                description = bm("تحديث", "Refresh"),
+                onClick = onRefresh,
+                enabled = !loading,
+            )
         }
 
         // ── Filter bar: All / Running / Waiting / Failed ──
@@ -2418,7 +2393,7 @@ fun BotTasksScreenContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(W.emerald.copy(alpha = if (IsDark) 0.16f else 0.10f))
                     .border(1.dp, W.emerald.copy(alpha = 0.30f), RoundedCornerShape(12.dp))
                     .clickable(onClick = onDismissNotice)
@@ -2456,7 +2431,7 @@ fun BotTasksScreenContent(
                     icon = Icons.Outlined.TaskAlt,
                     title = emptyTitle,
                     body = emptyDesc,
-                    modifier = Modifier.fillMaxWidth().najeGlass(radius = 18.dp, lift = 6.dp).padding(20.dp),
+                    modifier = Modifier.fillMaxWidth().assistantGroupCard().padding(20.dp),
                 )
             }
             else -> {

@@ -1947,6 +1947,7 @@ private object I18N_EN_FROM_AR_C2 {
         "▲ توفير 96%" to "▲ 96% savings",
         "▲ قياسي" to "▲ Record",
         "✓ تخطيط الصفحات" to "✓ Planning the pages",
+        "كمبيوتر ناجي" to "Naje Computer",
     )
 }
 
@@ -3072,6 +3073,7 @@ private object I18N_AR_FROM_EN_C1 {
         "www.saraahoney.sa" to "www.saraahoney.sa",
         "yak-wool weaver · East / Southeast Asia — Himalayan (Tibetan-inspired older woman)" to "نسّاجة صوف ياك · شرق / جنوب شرق آسيا — هيمالايية (امرأة أكبر سنًا مستوحاة من أصل تبتي)",
         "«\${field.label(true)}» is required." to "«\${field.label(true)}» مطلوب.",
+        "Naje Computer" to "كمبيوتر ناجي",
     )
 }
 

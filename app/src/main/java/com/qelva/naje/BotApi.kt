@@ -404,6 +404,24 @@ object BotFeatureFlags {
 
     fun isEnabled(key: String): Boolean = flags[key] == true
 
+    /**
+     * Debug preview only (no server, no account): turn every NAJE_BOT_* surface
+     * on so the full assistant settings render with sample data instead of
+     * vanishing behind empty server flags. Never called in production paths;
+     * [refresh] still fails closed for real accounts.
+     */
+    fun enableAllForPreview() {
+        flags = listOf(
+            "NAJE_BOT_COMPUTER_USE", "NAJE_BOT_COMPUTER_CONTROLS", "NAJE_BOT_SUBAGENTS",
+            "NAJE_BOT_MEMORY", "NAJE_BOT_TODOS", "NAJE_BOT_TASKS", "NAJE_BOT_SKILLS",
+            "NAJE_BOT_ROUTINES", "NAJE_BOT_CONNECTORS", "NAJE_BOT_VAULT",
+            "NAJE_BOT_APPROVALS", "NAJE_BOT_CHANNELS", "NAJE_BOT_NOTIFICATIONS",
+            "NAJE_BOT_VOICE_MEMOS", "NAJE_BOT_PAGES", "NAJE_BOT_ARTIFACTS",
+            "NAJE_BOT_USAGE", "NAJE_BOT_PLANS", "NAJE_BOT_QUOTA_QUEUE",
+        ).associateWith { true }
+        loaded = true
+    }
+
     fun clear() {
         flags = emptyMap()
         loaded = false

@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -57,18 +58,22 @@ fun LanguagesScreen(onDismiss: () -> Unit) {
         Surface(Modifier.fillMaxSize(), color = W.groupedBg) {
             Column(Modifier.fillMaxSize()) {
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
                 ) {
-                    TextButton(onClick = onDismiss) {
-                        Text(Loc.pick("رجوع", "Back"), color = W.ink)
+                    androidx.compose.material3.IconButton(onClick = onDismiss, modifier = Modifier.floatingCircle()) {
+                        Icon(
+                            Icons.AutoMirrored.Outlined.ArrowBack,
+                            Loc.pick("رجوع", "Back"), tint = W.ink, modifier = Modifier.size(22.dp),
+                        )
                     }
                     Text(
                         Loc.pick("اللغات", "Languages"),
                         Modifier.weight(1f),
                         color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
                     )
-                    Spacer(Modifier.size(64.dp))
+                    Spacer(Modifier.size(48.dp))
                 }
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState())

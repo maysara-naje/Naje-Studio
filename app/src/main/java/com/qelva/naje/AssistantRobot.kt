@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -476,6 +477,7 @@ internal fun robotAssetResponse(context: Context, request: WebResourceRequest?):
 private class AssistantRobotBridge(
     private val onTap: (String) -> Unit,
     private val onError: () -> Unit,
+    private val onReady: () -> Unit = {},
     private val onFlightVisible: (Boolean) -> Unit = {},
     private val onPose: (Float, Float, Float, Boolean) -> Unit = { _, _, _, _ -> },
 ) {
@@ -488,7 +490,8 @@ private class AssistantRobotBridge(
 
     @JavascriptInterface
     fun onReady(kind: String) {
-        // "model" | "procedural" — informational; both render the robot.
+        // "model" | "procedural" — both render the robot; hide the static mark.
+        main.post { onReady() }
     }
 
     @JavascriptInterface
@@ -527,10 +530,36 @@ private fun robotWebViewClient(
     context: Context,
     onGone: () -> Unit,
 ): WebViewClient = object : WebViewClient() {
+    private var gone = false
+
     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
 
     override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse =
         robotAssetResponse(context, request)
+
+    // A failed main frame must never paint the browser's own error page
+    // («صفحة الويب غير متاحة» / ERR_HTTP_RESPONSE_CODE_FAILURE) over the
+    // chat: hide the WebView immediately and hand over to the clean
+    // static fallback. Subresource misses do not kill the robot.
+    private fun fail(view: WebView?) {
+        if (gone) return
+        gone = true
+        view?.stopLoading()
+        view?.visibility = android.view.View.GONE
+        onGone()
+    }
+
+    override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) {
+        if (request?.isForMainFrame == true) fail(view)
+    }
+
+    override fun onReceivedHttpError(
+        view: WebView?,
+        request: WebResourceRequest?,
+        errorResponse: WebResourceResponse?,
+    ) {
+        if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 400) fail(view)
+    }
 
     override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
         (view.parent as? android.view.ViewGroup)?.removeView(view)
@@ -691,6 +720,7 @@ fun AssistantRobot(
     var lastActive by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var webFailed by remember { mutableStateOf(false) }
+    var webReady by remember { mutableStateOf(false) }
     var localReactSeq by remember { mutableIntStateOf(0) }
     var localReact by remember { mutableStateOf(RobotTapReaction.FLEE) }
     var localBurst by remember { mutableIntStateOf(0) }
@@ -767,22 +797,32 @@ fun AssistantRobot(
             },
     ) {
         if (inspection || threeJs == null || sceneJs == null || webFailed) {
-            BotMark(
-                fallbackKind,
-                fallbackColor,
-                clampedSize,
-                state = when {
-                    working -> "working"
-                    typing -> "thinking"
-                    else -> "idle"
-                },
-                spec = fallbackSpec,
+            // Static NAJE mark only. BotMark renders AssistantRobot again,
+            // so falling back to it recursed: every failure spawned a fresh
+            // WebView that could paint its error page over the chat.
+            androidx.compose.foundation.Image(
+                painter = androidx.compose.ui.res.painterResource(
+                    if (IsDark) R.drawable.naje_n_white else R.drawable.naje_n_black,
+                ),
+                contentDescription = description,
+                modifier = Modifier.size(clampedSize),
             )
         } else {
             var webView by remember { mutableStateOf<WebView?>(null) }
             var lastPayload by remember { mutableStateOf<String?>(null) }
             val initialPayload = remember { payload }
             BindRobotLifecycle(webView)
+            // Static NAJE mark behind the transparent WebView until the 3D
+            // scene reports ready — never a blank slot while it loads.
+            if (!webReady) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(
+                        if (IsDark) R.drawable.naje_n_white else R.drawable.naje_n_black,
+                    ),
+                    contentDescription = description,
+                    modifier = Modifier.size(clampedSize),
+                )
+            }
 
             AndroidView(
                 factory = { ctx ->
@@ -793,6 +833,7 @@ fun AssistantRobot(
                             AssistantRobotBridge(
                                 onTap = { kind -> handleTap(kind) },
                                 onError = { webFailed = true },
+                                onReady = { webReady = true },
                             ),
                             "NajeRobotBridge",
                         )

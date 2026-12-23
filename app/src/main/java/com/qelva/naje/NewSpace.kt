@@ -82,7 +82,7 @@ private fun L(ar: String, en: String) = Loc.pick(ar, en)
 data class SectionTab(val id: String, val icon: ImageVector, val label: String)
 
 @Composable fun SectionHeader(tabs: List<SectionTab>, cur: String, onTab: (String) -> Unit, lead: @Composable RowScope.() -> Unit, trail: @Composable RowScope.() -> Unit) {
-    Box(Modifier.fillMaxWidth().height(56.dp).background(if (IsDark) Color.Black else W.canvas.copy(alpha = .86f))) {
+    Box(Modifier.fillMaxWidth().height(56.dp)) {
         Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) { lead(); Spacer(Modifier.weight(1f)); trail() }
         SegmentedTabs(tabs, cur, onTab, Modifier.align(Alignment.Center))
     }
@@ -228,15 +228,15 @@ val BUILD_TABS get() = listOf(SectionTab("code", Icons.Outlined.Code, L("الك�
                 Icon(LuPanelRight, null, Modifier.size(22.dp), tint = W.ink) }
             Row(Modifier.weight(1f).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 if (!title.isNullOrBlank()) {
-                    if (NajeAgentAvatars.of(section) != null) {
-                        NajeAgentMark(section, 26.dp)
-                    } else {
-                        Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(W.zinc100), contentAlignment = Alignment.Center) {
-                            Icon(icon, null, Modifier.size(14.dp), tint = W.ink) }
+                    Row(
+                        Modifier.floatingPill().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(icon, null, Modifier.size(16.dp), tint = W.ink)
+                        Text(title, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 120.dp))
                     }
-                    Spacer(Modifier.width(6.dp))
-                    Text(title, color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 120.dp))
                 }
             }
             BgHeaderIcon(Modifier.padding(end = 6.dp), section = section)

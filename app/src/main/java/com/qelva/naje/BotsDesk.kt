@@ -76,7 +76,6 @@ internal fun BotThinkSheet(task: BotTask, onClose: () -> Unit) {
                     b("شو عم يعمل هلأ", "What it is doing"),
                     color = W.muted,
                     fontSize = 11.sp,
-                    letterSpacing = 1.76.sp,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
@@ -191,7 +190,6 @@ internal fun NewChannelScreen(
                 text = b("المساعدين في القناة", "Assistants in the channel"),
                 color = W.muted,
                 fontSize = 11.sp,
-                letterSpacing = 1.54.sp,
                 modifier = Modifier.padding(top = 28.dp, bottom = 8.dp),
             )
             HorizontalDivider(thickness = 1.dp, color = W.line)
@@ -620,7 +618,6 @@ internal fun BotDeskRouter(
                 text = title,
                 color = W.muted,
                 fontSize = 11.sp,
-                letterSpacing = 1.76.sp,
                 modifier = Modifier.weight(1f),
             )
             IconButton(onOpenNav) { Icon(LuLayoutGrid, b("الأقسام", "Sections"), tint = W.muted, modifier = Modifier.size(18.dp)) }
@@ -1040,7 +1037,7 @@ private fun SkillsDeskPanel(
 
     Column(Modifier.fillMaxWidth()) {
         // Skills section
-        Text(b("المهارات", "Skills"), color = W.muted, fontSize = 11.sp, letterSpacing = 1.76.sp)
+        Text(b("المهارات", "Skills"), color = W.muted, fontSize = 11.sp)
         BotField(b("الاسم", "Name"), sName, { sName = it }, placeholder = b("اسم المهارة", "Skill name"))
         BotField(b("التعليمات", "Instructions"), sInst, { sInst = it }, placeholder = b("شو بتعمل المهارة", "What the skill does"), area = true)
         Spacer(Modifier.height(10.dp))
@@ -1100,7 +1097,7 @@ private fun SkillsDeskPanel(
 
         // Naje registry skills
         Spacer(Modifier.height(28.dp))
-        Text(b("مهارات ناجي", "Naje skills"), color = W.muted, fontSize = 11.sp, letterSpacing = 1.76.sp)
+        Text(b("مهارات ناجي", "Naje skills"), color = W.muted, fontSize = 11.sp)
         Spacer(Modifier.height(8.dp))
         HorizontalDivider(thickness = 1.dp, color = W.line)
         if (registry.isEmpty()) {
@@ -1125,13 +1122,13 @@ private fun SkillsDeskPanel(
 
         // Routines section
         Spacer(Modifier.height(28.dp))
-        Text(b("الروتين", "Routines"), color = W.muted, fontSize = 11.sp, letterSpacing = 1.76.sp)
+        Text(b("الروتين", "Routines"), color = W.muted, fontSize = 11.sp)
         BotField(b("الاسم", "Name"), rName, { rName = it }, placeholder = b("اسم الروتين", "Routine name"))
         BotField(b("الهدف", "Goal"), rGoal, { rGoal = it }, placeholder = b("شو المطلوب منه يعمل", "What it should do"))
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
-                Text(b("التكرار", "Every"), color = W.muted, fontSize = 11.sp, letterSpacing = 1.54.sp)
+                Text(b("التكرار", "Every"), color = W.muted, fontSize = 11.sp)
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf("hour" to b("كل ساعة", "Every hour"), "day" to b("كل يوم", "Every day")).forEach { (id, lbl) ->
@@ -1148,7 +1145,7 @@ private fun SkillsDeskPanel(
                 }
             }
             Column(Modifier.width(90.dp)) {
-                Text(b("الساعة", "Hour"), color = W.muted, fontSize = 11.sp, letterSpacing = 1.54.sp)
+                Text(b("الساعة", "Hour"), color = W.muted, fontSize = 11.sp)
                 BotUnderlineInput(rHour, { rHour = it.filter { ch -> ch.isDigit() }.take(2) }, placeholder = "08", fontSize = 14.sp)
             }
         }

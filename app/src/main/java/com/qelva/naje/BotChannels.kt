@@ -1325,7 +1325,7 @@ fun BotChannelsScreenSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
     ) {
         Column(
             modifier = Modifier
@@ -1353,7 +1353,7 @@ fun BotChannelsScreenSheet(
                 IconButton(onClick = {
                     deferredItems = BotNotificationPrefs.listDeferred(ctx)
                     refreshChannels()
-                }) {
+                }, modifier = Modifier.floatingCircle()) {
                     Icon(Icons.Outlined.Refresh, contentDescription = bc("تحديث", "Refresh"), tint = Ink)
                 }
             }

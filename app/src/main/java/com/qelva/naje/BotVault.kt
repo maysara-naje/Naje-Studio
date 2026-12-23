@@ -1113,7 +1113,7 @@ fun BotVaultScreenSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
     ) {
         Column(
             modifier = Modifier
@@ -1139,16 +1139,16 @@ fun BotVaultScreenSheet(
                     )
                 }
                 if (unlocked) {
-                    IconButton(onClick = { editorError = null; editingItem = null; editorOpen = true }, modifier = Modifier.testTag("bot_vault_add_btn")) {
+                    IconButton(onClick = { editorError = null; editingItem = null; editorOpen = true }, modifier = Modifier.floatingCircle().testTag("bot_vault_add_btn")) {
                         Icon(Icons.Outlined.Add, contentDescription = bv("إضافة عنصر", "Add item"), tint = Ink)
                     }
-                    IconButton(onClick = { importLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain")) }, modifier = Modifier.testTag("bot_vault_import_btn")) {
+                    IconButton(onClick = { importLauncher.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain")) }, modifier = Modifier.floatingCircle().testTag("bot_vault_import_btn")) {
                         Icon(Icons.Outlined.UploadFile, contentDescription = bv("استيراد CSV", "Import CSV"), tint = Ink)
                     }
-                    IconButton(onClick = { loadVault() }, enabled = !loading && !preview) {
+                    IconButton(onClick = { loadVault() }, enabled = !loading && !preview, modifier = Modifier.floatingCircle()) {
                         Icon(Icons.Outlined.Refresh, contentDescription = bv("تحديث", "Refresh"), tint = Ink)
                     }
-                    IconButton(onClick = { unlocked = false }) {
+                    IconButton(onClick = { unlocked = false }, modifier = Modifier.floatingCircle()) {
                         Icon(Icons.Outlined.Lock, contentDescription = bv("قفل الخزنة", "Lock vault"), tint = W.muted)
                     }
                 }
@@ -1557,7 +1557,7 @@ fun BotVaultItemDetailSheet(
     onDelete: () -> Unit,
 ) {
     BotWindowSecureEffect(active = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Bar) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = W.groupedBg) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = 18.dp).padding(bottom = 28.dp)
@@ -1669,7 +1669,7 @@ fun BotVaultItemEditorSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
     ) {
         Column(
             modifier = Modifier
@@ -2450,7 +2450,7 @@ fun BotSecureFormSheet(
     BotWindowSecureEffect(active = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
     ) {
         Column(
             modifier = Modifier

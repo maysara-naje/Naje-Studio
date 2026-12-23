@@ -41,11 +41,11 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
     var del by remember { mutableIntStateOf(0) }
     PrivacyControls.bindDelete { del = 1 }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).animateContentSize()) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).animateContentSize()) {
         Text(p(ctx, "credentialsHint"), color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
         msg?.let { (t, ok) -> Text(t, color = if (ok) Ink else MaterialTheme.colorScheme.error, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(vertical = 6.dp).clickable { msg = null }) }
         Row2(Icons.Outlined.Password, if (hasPassword) tr(R.string.pf_change_password) else p(ctx, "linkPasswordShort"), if (hasPassword) p(ctx, "passwordUpdateHint") else p(ctx, "passwordLinkHint")) { form = if (form == "password") "" else "password"; msg = null }
-        if (form == "password") Column(Modifier.padding(start = 38.dp, bottom = 8.dp)) {
+        if (form == "password") Column(Modifier.padding(start = 44.dp, bottom = 8.dp)) {
             if (hasPassword) Field(cur, { cur = it }, tr(R.string.pf_current_password), secret = true)
             Field(n1, { n1 = it }, tr(R.string.pf_new_password), secret = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
             Field(n2, { n2 = it }, tr(R.string.pf_confirm_password), secret = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
@@ -62,7 +62,7 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
         Row2(Icons.Outlined.Toll, tr(R.string.pr_title), tr(R.string.pr_sub)) { form = if (form == "pricing") "" else "pricing"; msg = null }
         if (form == "pricing") PricingTable(preview)
         Row2(Icons.Outlined.AlternateEmail, p(ctx, "accountEmail"), p(ctx, "currentEmail") + " " + (if (preview) "you@example.com" else user?.email ?: "—")) { form = if (form == "email") "" else "email"; msg = null }
-        if (form == "email") Column(Modifier.padding(start = 38.dp, bottom = 8.dp)) {
+        if (form == "email") Column(Modifier.padding(start = 44.dp, bottom = 8.dp)) {
             Field(mail, { mail = it }, tr(R.string.pf_new_email), kb = KeyboardType.Email)
             if (hasPassword) Field(cur, { cur = it }, p(ctx, "currentPasswordConfirm"), secret = true, modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
             Text(p(ctx, "emailVerifyNote"), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
@@ -87,9 +87,10 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
             Triple("pref_notify_offers", Loc.pick("عروض", "Offers"), Icons.Outlined.LocalOffer),
             Triple("pref_email_digest", tr(R.string.pf_digest), Icons.Outlined.MarkEmailUnread),
             Triple("pref_auto_backup", tr(R.string.pf_backup), Icons.Outlined.CloudSync)).forEach { (k, l, ic) -> var on by remember { mutableStateOf(prefs.getBoolean(k, k != "pref_email_digest")) }
-            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(ic, null, tint = Muted, modifier = Modifier.size(22.dp)); Text(l, color = Ink, modifier = Modifier.padding(start = 16.dp).weight(1f))
-                Switch(on, { on = it; prefs.edit().putBoolean(k, it).apply(); if (k == "pref_notify_realtime") msg = p(ctx, if (it) "pushOn" else "pushOff") to true }) } }
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                SetIcon(ic); Text(l, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 12.dp).weight(1f))
+                Switch(on, { on = it; prefs.edit().putBoolean(k, it).apply(); if (k == "pref_notify_realtime") msg = p(ctx, if (it) "pushOn" else "pushOff") to true },
+                    colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color, checkedThumbColor = NajeAccent.onColor, uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted)) } }
 
         NajeDivider(Modifier.padding(vertical = 10.dp))
         Row2(Icons.Outlined.Download, tr(R.string.pf_export), tr(R.string.pf_export_sub)) { if (busy || preview) return@Row2; busy = true
@@ -122,12 +123,13 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
 }
 
 @Composable private fun Row2(icon: androidx.compose.ui.graphics.vector.ImageVector, a: String, b: String, danger: Boolean = false, go: () -> Unit) =
-    Row(Modifier.fillMaxWidth().pressScale(.99f).clickable { go() }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = if (danger) MaterialTheme.colorScheme.error else Muted, modifier = Modifier.size(22.dp))
-        Column(Modifier.padding(start = 16.dp)) { Text(a, color = if (danger) MaterialTheme.colorScheme.error else Ink, fontWeight = FontWeight.SemiBold); if (b.isNotBlank()) Text(b, color = Muted, fontSize = 12.sp, maxLines = 2) } }
+    Row(Modifier.fillMaxWidth().pressScale(.99f).clickable { go() }.heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        SetIcon(icon)
+        Column(Modifier.padding(start = 12.dp).weight(1f)) { Text(a, color = if (danger) MaterialTheme.colorScheme.error else Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium); if (b.isNotBlank()) Text(b, color = Muted, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 2) }
+        Icon(if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = Muted) }
 
 @Composable private fun Btn(l: String, busy: Boolean, go: () -> Unit) = Button(go, Modifier.fillMaxWidth().padding(top = 10.dp).height(48.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(24.dp),
-    colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) { if (busy) NajeThinking(20.dp) else Text(l, fontWeight = FontWeight.Bold) }
+    colors = ButtonDefaults.buttonColors(NajeAccent.color, NajeAccent.onColor)) { if (busy) NajeThinking(20.dp) else Text(l, fontWeight = FontWeight.Bold) }
 
 /** Web handleExportData: { exportedAt, user, chats, messages } as JSON, shared. */
 private suspend fun exportAll(ctx: Context) {
@@ -149,7 +151,7 @@ private suspend fun exportAll(ctx: Context) {
     val rows = listOf(R.string.pr_img_lite to n("image", "liteBase"), R.string.pr_img to n("image", "base"), R.string.pr_img_pro to n("image", "proBase"),
         R.string.pr_video to n("video", "perSecond"), R.string.pr_deck to n("document", "pptx_bracket1_cost"), R.string.pr_word to n("document", "word_bracket1_cost"),
         R.string.pr_a4 to n("document", "a4PerPage"), R.string.pr_ui to n("ui", "perGeneration"), R.string.pr_voice to n("voice", "costPerClip"))
-    Column(Modifier.padding(start = 38.dp, bottom = 8.dp)) {
+    Column(Modifier.padding(start = 44.dp, bottom = 8.dp)) {
         when { err -> Text(tr(R.string.pr_err), color = Muted, fontSize = 13.sp); cfg == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
             else -> rows.filter { it.second != null }.forEach { (l, v) -> Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
                 Text(tr(l), Modifier.weight(1f), color = Ink, fontSize = 14.sp); Text(tr(R.string.pr_pts, v!!), color = Muted, fontSize = 14.sp) } } } }

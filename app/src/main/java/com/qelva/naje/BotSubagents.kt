@@ -1741,7 +1741,7 @@ fun BotSubagentTranscriptSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
         dragHandle = { NajeGrabber() },
     ) {
         Column(

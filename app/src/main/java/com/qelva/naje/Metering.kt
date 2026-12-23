@@ -175,7 +175,32 @@ object UsageStore {
     private var stale = true
     fun markStale() { stale = true }
 
+    /** Debug preview only: sample totals so the coloured usage breakdown
+     *  renders without a server. Production summaries still come from
+     *  /v1/usage only; this is never called on a real account path. */
+    fun seedPreview() {
+        if (summary != null) return
+        summary = UsageSummary(
+            period = "month", percentUsed = 82,
+            resetsAt = System.currentTimeMillis() + 12L * 86400000,
+            creditsBalance = 50.0, balance = 137.5, planPoints = 500.0,
+            today = 24.0, week = 138.0, month = 412.0,
+            byFeature = listOf(
+                FeatureUse("video", "فيديو", 95.0, 9),
+                FeatureUse("build", "بيلد", 84.0, 14),
+                FeatureUse("image", "صور", 68.0, 31),
+                FeatureUse("bot_assistant", "مساعدك", 57.0, 22),
+                FeatureUse("chat", "دردشة", 42.0, 58),
+                FeatureUse("brand", "الهوية", 36.0, 6),
+                FeatureUse("voice", "صوت", 18.0, 11),
+                FeatureUse("other_studios", "أخرى", 12.0, 4),
+            ),
+        )
+        stale = false
+    }
+
     suspend fun loadIfStale(force: Boolean = false) {
+        if (PreviewFlags.preview) { seedPreview(); return }
         if (!UserFlags.metered) return
         val now = System.currentTimeMillis()
         if (!force && !stale && now - loadedAt < 60_000) return

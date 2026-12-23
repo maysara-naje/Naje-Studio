@@ -2097,7 +2097,7 @@ fun BotUsageScreenSheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
             BotUsageScreenContent(
@@ -2205,11 +2205,11 @@ fun BotUsageScreenContent(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = { loadUsage(range) }, enabled = !loading && !preview && reportOverride == null) {
+            IconButton(onClick = { loadUsage(range) }, enabled = !loading && !preview && reportOverride == null, modifier = Modifier.floatingCircle()) {
                 Icon(Icons.Outlined.Refresh, contentDescription = bu("تحديث", "Refresh"), tint = Ink)
             }
             if (onClose != null) {
-                IconButton(onClick = onClose) {
+                IconButton(onClick = onClose, modifier = Modifier.floatingCircle()) {
                     Icon(Icons.Outlined.Close, contentDescription = bu("إغلاق", "Close"), tint = Ink)
                 }
             }

@@ -978,7 +978,7 @@ fun BotConnectorsScreenSheet(
         if (!preview) load(silent = true)
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Bar) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = W.groupedBg) {
         BotConnectorsContent(
             connectors = connectors,
             filter = filter,
@@ -1049,7 +1049,7 @@ fun BotConnectorsContent(
                     fontSize = 12.sp,
                 )
             }
-            IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.testTag("bot_connectors_refresh")) {
+            IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.floatingCircle().testTag("bot_connectors_refresh")) {
                 Icon(Icons.Outlined.Refresh, contentDescription = bc("تحديث", "Refresh"), tint = Ink)
             }
         }
@@ -1225,7 +1225,7 @@ fun BotConnectorNoticeRow(notice: BotConnectorNotice, onDismiss: () -> Unit, mod
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BotConnectorToolsSheet(connector: BotConnector, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Bar) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = W.groupedBg) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()

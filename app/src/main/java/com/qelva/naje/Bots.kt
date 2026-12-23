@@ -13,6 +13,7 @@ import android.provider.OpenableColumns
 import android.util.Base64
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -977,7 +978,6 @@ internal fun BotsSidebarContent(
             text = b("مساعدك", "Your Assistant"),
             color = W.muted,
             fontSize = 11.sp,
-            letterSpacing = 1.54.sp,
             modifier = Modifier.weight(1f),
         )
         // One personal assistant only: creation is offered only until the
@@ -1080,7 +1080,6 @@ internal fun BotsSidebarContent(
             text = b("القنوات", "CHANNELS"),
             color = W.muted,
             fontSize = 11.sp,
-            letterSpacing = 1.54.sp,
             modifier = Modifier.weight(1f),
         )
         Text(
@@ -2600,34 +2599,9 @@ private fun BotTaskTurn(
             }
         }
 
-        // Bot reply row (NO in-thread pulsing N / thinking badge row per OWNER RULE — header BotMark shows live work)
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            AgentThinkingIcon(
-                section = "bot",
-                running = task.status == "running",
-                thought = task.steps.joinToString("\n") { stepTitle(it) }.ifBlank { WorkLive.log },
-                stepLabels = task.steps.map { stepTitle(it) },
-                onOpenCustomSteps = onOpenSteps,
-                customAvatar = {
-                    BotMark(
-                        kind = bot.avatar,
-                        color = bot.color,
-                        size = 28.dp,
-                        state = when (task.status) {
-                            "running" -> "thinking"
-                            "failed" -> "error"
-                            else -> "idle"
-                        },
-                        spec = bot.avatarSpec,
-                    )
-                },
-                modifier = Modifier.padding(top = 2.dp),
-            )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Assistant reply: grey card only — no assistant picture beside each
+        // reply. The 3D figure lives in the header with the name badge.
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (task.steps.isNotEmpty()) {
                     Row(
                         Modifier.clickable(onClick = onOpenSteps),
@@ -2668,7 +2642,7 @@ private fun BotTaskTurn(
                 if (body.isNotBlank()) {
                     Column(
                         Modifier
-                            .widthIn(max = 336.dp)
+                            .fillMaxWidth()
                             .clip(BlackBubbleShape)
                             .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
                             .combinedClickable(
@@ -2812,36 +2786,40 @@ private fun BotTaskTurn(
                     }
                 }
 
-                // Inline permission prompt (mt-2 border-s border-ink ps-3)
+                // Inline permission prompt: one clean grouped card, pill actions.
                 if (task.status == "needs_permission" && task.permission != null) {
-                    Row(Modifier.fillMaxWidth().padding(top = 6.dp).height(IntrinsicSize.Min)) {
-                        Box(Modifier.width(1.5.dp).fillMaxHeight().background(W.ink))
-                        Column(Modifier.padding(start = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(spokenAsk(task.permission.intent), color = W.ink, fontSize = 14.sp, lineHeight = 20.sp)
-                            if (task.permission.site.isNotBlank()) {
-                                Text(task.permission.site, color = W.muted, fontSize = 12.sp)
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Text(
-                                    b("اسمح", "Allow"),
-                                    color = W.ink,
-                                    fontSize = 13.sp,
-                                    textDecoration = TextDecoration.Underline,
-                                    modifier = Modifier.clickable { onDecide("allow") },
-                                )
-                                Text(
-                                    b("ارفض", "Deny"),
-                                    color = W.muted,
-                                    fontSize = 13.sp,
-                                    modifier = Modifier.clickable { onDecide("deny") },
-                                )
-                                Text(
-                                    b("دائماً", "Always"),
-                                    color = W.muted,
-                                    fontSize = 13.sp,
-                                    modifier = Modifier.clickable { onDecide("always") },
-                                )
-                            }
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 6.dp)
+                            .clip(RoundedCornerShape(22.dp)).background(W.groupedCard)
+                            .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(22.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(spokenAsk(task.permission.intent), color = W.ink, fontSize = 14.sp, lineHeight = 20.sp)
+                        if (task.permission.site.isNotBlank()) {
+                            Text(task.permission.site, color = W.muted, fontSize = 12.sp)
+                        }
+                        Row(
+                            Modifier.padding(top = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Button(
+                                onClick = { onDecide("allow") },
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(NajeAccent.color, NajeAccent.onColor),
+                            ) { Text(b("اسمح", "Allow"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                            OutlinedButton(
+                                onClick = { onDecide("deny") },
+                                shape = CircleShape,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, W.line),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = W.ink),
+                            ) { Text(b("ارفض", "Deny"), fontSize = 13.sp) }
+                            OutlinedButton(
+                                onClick = { onDecide("always") },
+                                shape = CircleShape,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, W.line),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = W.ink),
+                            ) { Text(b("دائماً", "Always"), fontSize = 13.sp) }
                         }
                     }
                 }
@@ -2849,7 +2827,6 @@ private fun BotTaskTurn(
                 if (task.status == "failed" && task.note.isBlank() && task.summary.isBlank()) {
                     Text(b("وقفت الرسالة.", "The reply stopped."), color = W.rose, fontSize = 14.sp)
                 }
-            }
         }
     }
 }
@@ -2947,7 +2924,6 @@ internal fun BotTaskThinkSheet(task: BotTask, onClose: () -> Unit) {
                         text = b("شو عم يعمل هلأ", "What it is doing"),
                         color = W.muted,
                         fontSize = 11.sp,
-                        letterSpacing = 1.76.sp,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
@@ -3164,17 +3140,19 @@ internal fun BotProfile(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(if (isNew) W.groupedBg else W.canvas)) {
+    Column(Modifier.fillMaxSize().background(W.groupedBg)) {
         // Header matching NajeBot.tsx Profile header
         Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
+            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            IconButton(onBack) {
+            IconButton(onBack, Modifier.floatingCircle()) {
                 Icon(
                     Icons.AutoMirrored.Outlined.ArrowBack,
                     Loc.pick("رجوع", "Back"),
                     tint = W.ink,
+                    modifier = Modifier.size(22.dp),
                 )
             }
             if (isNew) {
@@ -3196,11 +3174,11 @@ internal fun BotProfile(
             }
             Text(
                 text = if (busy) "…" else if (isNew) b("إنشاء", "Create") else b("حفظ", "Save"),
-                color = if (isNew) W.inverse else if (busy || name.isBlank()) W.muted.copy(alpha = 0.4f) else W.ink,
+                color = if (busy || name.isBlank()) W.muted.copy(alpha = 0.4f) else NajeAccent.onColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier
-                    .then(if (isNew) Modifier.clip(RoundedCornerShape(20.dp)).background(if (busy || name.isBlank()) W.muted.copy(alpha = 0.4f) else W.ink) else Modifier)
+                    .clip(CircleShape).background(if (busy || name.isBlank()) W.zinc100 else NajeAccent.color)
                     .clickable(enabled = !busy && name.isNotBlank(), onClick = ::save)
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             )
@@ -3244,10 +3222,10 @@ internal fun BotProfile(
                         listOf(AssistantBody.WHITE to Icons.Outlined.LightMode, AssistantBody.BLACK to Icons.Outlined.DarkMode).forEach { (body, icon) ->
                             val on = variant.body == body
                             Box(
-                                Modifier.size(36.dp).clip(CircleShape).background(if (on) W.ink else Color.Transparent)
+                                Modifier.size(36.dp).clip(CircleShape).background(if (on) NajeAccent.color else Color.Transparent)
                                     .clickable { variant = AssistantVariant(body, variant.accent); color = variant.toBotColorHex() },
                                 contentAlignment = Alignment.Center,
-                            ) { Icon(icon, null, Modifier.size(17.dp), tint = if (on) W.inverse else W.muted) }
+                            ) { Icon(icon, null, Modifier.size(17.dp), tint = if (on) NajeAccent.onColor else W.muted) }
                         }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -3298,13 +3276,13 @@ internal fun BotProfile(
             Text(
                 text = b("الشخصية", "Personality"),
                 color = W.muted,
-                fontSize = 11.sp,
-                letterSpacing = 1.76.sp,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 28.dp, bottom = 10.dp),
             )
             HorizontalDivider(thickness = 1.dp, color = W.line)
             Spacer(Modifier.height(14.dp))
-            Box(Modifier.fillMaxWidth().then(if (isNew) Modifier.clip(RoundedCornerShape(18.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(18.dp)).padding(14.dp) else Modifier)) {
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(22.dp)).padding(14.dp)) {
                 NajeAvatarStudio(spec, ::applySpec)
             }
             // D3: 20 robot colour variants (10 accents x white/black body),
@@ -3312,8 +3290,8 @@ internal fun BotProfile(
             Text(
                 text = b("لون المساعد", "Assistant colour"),
                 color = W.muted,
-                fontSize = 11.sp,
-                letterSpacing = 1.76.sp,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 28.dp, bottom = 10.dp),
             )
             HorizontalDivider(thickness = 1.dp, color = W.line)
@@ -3330,7 +3308,7 @@ internal fun BotProfile(
                 Text(variant.title, color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
             Spacer(Modifier.height(14.dp))
-            Box(Modifier.fillMaxWidth().then(if (isNew) Modifier.clip(RoundedCornerShape(18.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(18.dp)).padding(14.dp) else Modifier)) {
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(22.dp)).padding(14.dp)) {
                 AssistantVariantPicker(
                     selected = variant,
                     onSelect = { picked ->
@@ -3344,7 +3322,6 @@ internal fun BotProfile(
                     text = b("أو ابدأ من قالب جاهز", "Or start from a ready-made template"),
                     color = W.muted,
                     fontSize = 11.sp,
-                    letterSpacing = 1.76.sp,
                     modifier = Modifier.padding(top = 28.dp, bottom = 10.dp),
                 )
             }
@@ -3483,7 +3460,6 @@ internal fun BotProfile(
                             text = b("الروتينات", "Routines"),
                             color = W.muted,
                             fontSize = 11.sp,
-                            letterSpacing = 1.76.sp,
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
                         HorizontalDivider(thickness = 1.dp, color = W.line)
@@ -3672,7 +3648,6 @@ internal fun BotField(
             text = label,
             color = W.muted,
             fontSize = 11.sp,
-            letterSpacing = 1.54.sp,
             modifier = Modifier.padding(bottom = 4.dp),
         )
         if (pill) {
@@ -3843,7 +3818,6 @@ private fun BotFilesTab(
                         text = ext,
                         color = W.muted,
                         fontSize = 11.sp,
-                        letterSpacing = 0.6.sp,
                     )
                     Text(
                         text = b("نسخ", "Copy"),
@@ -4005,6 +3979,7 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
     var lastTapY by remember { mutableIntStateOf(500) }
     var boxSize by remember { mutableStateOf(IntSize.Zero) }
     var webEpoch by remember { mutableIntStateOf(0) }
+    var webError by remember { mutableStateOf(false) }
     val liveSession = remember(bot.id) { BotLiveSessionRef() }
     val liveLifecycle = LocalLifecycleOwner.current.lifecycle
 
@@ -4179,7 +4154,32 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                     Image(it.asImageBitmap(), null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
                 }
             }
-            vncUrl?.let { u ->
+            if (webError && vncUrl != null) {
+                Column(
+                    Modifier.padding(24.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF212121))
+                        .border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(22.dp)).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(Icons.Outlined.CloudOff, null, tint = Color.White, modifier = Modifier.size(28.dp))
+                    Text(
+                        b("تعذّر الاتصال بكمبيوتر البوت.", "Couldn't connect to the bot's computer."),
+                        color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    Text(
+                        b("لا يوجد اتصال بالإنترنت.", "No internet connection."),
+                        color = Color(0xFFA1A1AA), fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Button(
+                        onClick = { webError = false; webEpoch += 1 },
+                        modifier = Modifier.padding(top = 16.dp),
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(NajeAccent.color, NajeAccent.onColor),
+                    ) { Text(b("إعادة المحاولة", "Retry"), fontWeight = FontWeight.SemiBold) }
+                }
+            }
+            vncUrl?.takeIf { !webError }?.let { u ->
                 key(u, webEpoch) {
                     AndroidView(
                         factory = { c ->
@@ -4205,6 +4205,22 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                                     }
                                     override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                                         return !isAllowedNovncNav(r.url.toString())
+                                    }
+                                    // Never let the browser error page paint over the
+                                    // live screen: hide the WebView, show our own card.
+                                    override fun onReceivedError(v: WebView?, r: WebResourceRequest?, e: WebResourceError?) {
+                                        if (r?.isForMainFrame == true) {
+                                            v?.stopLoading()
+                                            v?.visibility = android.view.View.GONE
+                                            webError = true
+                                        }
+                                    }
+                                    override fun onReceivedHttpError(v: WebView?, r: WebResourceRequest?, resp: WebResourceResponse?) {
+                                        if (r?.isForMainFrame == true && (resp?.statusCode ?: 0) >= 400) {
+                                            v?.stopLoading()
+                                            v?.visibility = android.view.View.GONE
+                                            webError = true
+                                        }
                                     }
                                     override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
                                         if (web === view) web = null

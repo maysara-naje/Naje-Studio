@@ -215,7 +215,7 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
     }
 
     val dir = Lang.layoutDirection
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Tile, dragHandle = { NajeGrabber() }) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = W.groupedBg, dragHandle = { NajeGrabber() }) {
         CompositionLocalProvider(LocalLayoutDirection provides dir) {
             Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -275,8 +275,8 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
 
 /** Compact Settings card: the three point totals plus the entry into the full history sheet. */
 @Composable
-fun UsageSettingsSection(onOpen: () -> Unit) {
-    LaunchedEffect(Unit) { UsageStore.loadIfStale() }
+fun UsageSettingsSection(preview: Boolean = false, onOpen: () -> Unit) {
+    LaunchedEffect(preview) { if (preview) UsageStore.seedPreview() else UsageStore.loadIfStale() }
     UsageTotals(UsageStore.summary)
     UsageBreakdown(UsageStore.summary)
     SetDivider()
@@ -303,7 +303,7 @@ private fun UsageTotals(summary: UsageSummary?) {
 @Composable
 private fun UsageTotalCell(label: String, points: Double?, usd: Double?, modifier: Modifier = Modifier) {
     Column(
-        modifier.clip(RoundedCornerShape(14.dp)).background(if (IsDark) W.zinc100 else W.zinc50).padding(horizontal = 12.dp, vertical = 10.dp),
+        modifier.clip(RoundedCornerShape(16.dp)).background(W.zinc100).padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Text(label, color = W.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         Text(

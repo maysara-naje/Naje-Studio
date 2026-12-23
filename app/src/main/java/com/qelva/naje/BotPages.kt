@@ -1702,7 +1702,7 @@ fun BotPageViewerContent(
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onClose, modifier = Modifier.testTag("bot_page_close")) {
+            IconButton(onClick = onClose, modifier = Modifier.floatingCircle().testTag("bot_page_close")) {
                 Icon(Icons.Outlined.Close, contentDescription = bp("إغلاق", "Close"), tint = Ink)
             }
             Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
@@ -1724,7 +1724,7 @@ fun BotPageViewerContent(
                     Text(text = meta, color = W.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            IconButton(onClick = onRefresh, enabled = !loading) {
+            IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.floatingCircle()) {
                 Icon(Icons.Outlined.Refresh, contentDescription = bp("تحديث", "Refresh"), tint = Ink)
             }
         }
@@ -2400,7 +2400,7 @@ fun BotArtifactViewerDialog(
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = onDismiss, modifier = Modifier.testTag("bot_artifact_close")) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.floatingCircle().testTag("bot_artifact_close")) {
                         Icon(Icons.Outlined.Close, contentDescription = bp("إغلاق", "Close"), tint = Ink)
                     }
                     Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
@@ -2733,7 +2733,21 @@ fun BotSandboxedArtifactWebView(
                                     error: WebResourceError?,
                                 ) {
                                     if (request?.isForMainFrame == true) {
+                                        view?.stopLoading()
+                                        view?.visibility = android.view.View.GONE
                                         loadError = error?.description?.toString()?.ifBlank { "sandbox_load_failed" } ?: "sandbox_load_failed"
+                                    }
+                                }
+
+                                override fun onReceivedHttpError(
+                                    view: WebView?,
+                                    request: WebResourceRequest?,
+                                    errorResponse: WebResourceResponse?,
+                                ) {
+                                    if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 400) {
+                                        view?.stopLoading()
+                                        view?.visibility = android.view.View.GONE
+                                        loadError = "sandbox_load_failed"
                                     }
                                 }
 
@@ -3068,7 +3082,7 @@ fun BotPagesLibrarySheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
     ) {
         BotPagesLibraryContent(
             activeTab = activeTab,
@@ -3131,7 +3145,7 @@ fun BotPagesLibraryContent(
                     fontSize = 12.sp,
                 )
             }
-            IconButton(onClick = onRefresh, enabled = !loading) {
+            IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.floatingCircle()) {
                 Icon(Icons.Outlined.Refresh, contentDescription = bp("تحديث", "Refresh"), tint = Ink)
             }
         }

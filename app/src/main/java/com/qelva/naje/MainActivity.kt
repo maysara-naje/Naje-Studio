@@ -124,7 +124,7 @@ class MainActivity : ComponentActivity() {
         val args = resolveStartArgs(preview, intent.getStringExtra("screen"), intent.getStringExtra("studio"), intent.getStringExtra("draft"),
             if (intent.hasExtra("dark")) intent.getBooleanExtra("dark", false) else null, intent.getStringExtra("type"))
         PreviewFlags.admin = preview && intent.getBooleanExtra("admin", false)
-        if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin }
+        if (preview) applyPreviewFlags()
         // Debug-only: render every agent-tool surface with sample data for screenshots.
         if (preview && args.screen == "agent-tools") AgentUiFlags.setAllForPreview()
         takeLink(intent)
@@ -518,7 +518,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         } }) {
     CompositionLocalProvider(LocalOpenDrawer provides { scope.launch { drawer.open() } }) {
     val darkTheme = IsDark
-    Column(Modifier.fillMaxSize().najeCanvas().graphicsLayer {
+    Column(Modifier.fillMaxSize().then(if (tab != Tab.Chat && studio == null && botOpen == null) Modifier.background(W.groupedBg) else Modifier.najeCanvas()).graphicsLayer {
         val s = 1f - 0.03f * dock
         scaleX = s; scaleY = s
         clip = dock > 0.04f
@@ -593,7 +593,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             newChat(chatType)
         }
     }) { chatsSheet = false }
-    LaunchedEffect(tab) { if (preview) { UserFlags.admin = PreviewFlags.admin; UserFlags.motion = PreviewFlags.admin; if (PreviewFlags.screen == "agent-tools") AgentUiFlags.setAllForPreview() } else { Caps.load(); UserFlags.load(); BotFeatureFlags.refresh(); AgentUiFlags.refresh() } }
+    LaunchedEffect(tab) { if (preview) { applyPreviewFlags(); if (PreviewFlags.screen == "agent-tools") AgentUiFlags.setAllForPreview() } else { Caps.load(); UserFlags.load(); BotFeatureFlags.refresh(); AgentUiFlags.refresh() } }
     val ctxSpend = LocalContext.current
     LaunchedEffect(Unit) { if (preview) { if (PreviewFlags.screen == "spend-consent") SpendGuard.loaded = true } else SpendGuard.loadServer(ctxSpend) }
     LaunchedEffect(Unit) { if (preview) { Caps.live = a.screen in listOf("live", "live-door", "chat", "msgmenu", "msgcost", "convsheet", "chatreply", "thinking"); LiveCall.open = a.screen == "live" } else Caps.load() }
@@ -758,16 +758,10 @@ fun StudioHeader(
     actionsCapsule: Boolean = false,
 ) {
     val dark = IsDark
-    val bg = when {
-        transparent -> Color.Transparent
-        theme == "canvas" -> if (dark) Color.Black else Color.White.copy(alpha = 0.90f)
-        else -> if (dark) Color.Black else Color.White.copy(alpha = 0.90f)
-    }
-    val borderCol = when {
-        transparent -> Color.Transparent
-        theme == "canvas" -> if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7)
-        else -> if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7)
-    }
+    // Owner rule: floating circular header buttons in every interface —
+    // no header bar, no divider line. `transparent`/`theme` kept for callers.
+    val bg = Color.Transparent
+    val borderCol = Color.Transparent
     val titleCol = if (dark) Color.White else Color(0xFF18181B)
     val subCol = if (dark) Color(0xFFAFAFAF) else Color(0xFF71717A)
     val toggleTint = if (dark) Color.White else Color(0xFF3F3F46)
@@ -777,7 +771,7 @@ fun StudioHeader(
 
     Column(Modifier.fillMaxWidth().background(bg)) {
         Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp),
+            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -789,17 +783,12 @@ fun StudioHeader(
             ) {
                 if (onToggleSidebar != null) {
                     // Ghost header: the toggle is a floating round island (zinc-100 / zinc-900, hairline border, soft shadow).
-                    val toggleMod = when {
-                        transparent -> Modifier.floatingCircle()
-                        dark -> Modifier.clip(CircleShape).background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), CircleShape)
-                        else -> Modifier
-                    }
-                    Box(toggleMod, contentAlignment = Alignment.Center) {
+                    Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) {
                         WIconBtn(
                             icon = if (!Lang.rtl) LuPanelLeft else LuPanelRight,
                             desc = tr(R.string.s_426510a4),
-                            size = if (transparent) 48.dp else 36.dp,
-                            glyph = if (transparent) 22.dp else 20.dp,
+                            size = 48.dp,
+                            glyph = 22.dp,
                             tint = toggleTint,
                             onClick = onToggleSidebar,
                         )
@@ -808,40 +797,27 @@ fun StudioHeader(
                         }
                     }
                 } else if (onBack != null) {
-                    IconButton(onBack, Modifier.size(36.dp).clip(CircleShape)
-                        .background(if (dark) Color(0xFF2F2F2F) else Color.Transparent)
-                        .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color.Transparent, CircleShape)) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, Loc.pick("رجوع", "Back"), Modifier.size(20.dp), tint = toggleTint)
+                    IconButton(onBack, Modifier.floatingCircle()) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, Loc.pick("رجوع", "Back"), Modifier.size(22.dp), tint = toggleTint)
                     }
                 }
 
-                if (transparent && icon != null && showTitle && title.isNotBlank()) {
-                    // Ghost header studio badge (image / video): one floating pill with icon + title.
+                if (icon != null && showTitle && title.isNotBlank()) {
+                    // Floating title pill: line icon + title (+ subtitle), no bar.
                     Row(
-                        Modifier.weight(1f, fill = false).height(38.dp).ghostIsland(CircleShape, dark).padding(horizontal = 10.dp),
+                        Modifier.weight(1f, fill = false).floatingPill().padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(icon, null, Modifier.size(16.dp), tint = resolvedIconTint)
-                        Text(title, color = titleCol, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        Icon(icon, null, Modifier.size(18.dp), tint = resolvedIconTint)
+                        Column {
+                            Text(title, color = titleCol, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            if (!subtitle.isNullOrBlank()) {
+                                Text(subtitle, color = subCol, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            }
+                        }
                     }
-                } else if (transparent && icon != null) {
-                    // Ghost header: no tile without a title.
-                } else if (icon != null) {
-                    val tileShape = RoundedCornerShape(8.dp)
-                    Box(
-                        Modifier
-                            .size(32.dp)
-                            .clip(tileShape)
-                            .background(resolvedIconBg)
-                            .border(1.dp, resolvedIconBorder, tileShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(icon, null, Modifier.size(16.dp), tint = resolvedIconTint)
-                    }
-                }
-
-                if (showTitle && title.isNotBlank() && !(transparent && icon != null)) {
+                } else if (showTitle && title.isNotBlank()) {
                     Column(Modifier.weight(1f, fill = false)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
@@ -888,21 +864,18 @@ fun StudioHeader(
             ) {
                 actions?.invoke(this)
                 if (showNotifications && onNotifications != null) {
-                    Box(if (dark) Modifier.clip(CircleShape).background(Color(0xFF2F2F2F)).border(1.dp, Color(0xFF3A3A3A), CircleShape) else Modifier, contentAlignment = Alignment.Center) {
+                    Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) {
                         WIconBtn(
                             icon = LuBell,
                             desc = Loc.pick("الإشعارات", "Notifications"),
-                            size = 36.dp,
-                            glyph = 18.dp,
+                            size = 48.dp,
+                            glyph = 20.dp,
                             tint = toggleTint,
                             onClick = onNotifications,
                         )
                     }
                 }
             }
-        }
-        if (!transparent) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(borderCol))
         }
     }
 }
@@ -1276,9 +1249,9 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         }
         Spacer(Modifier.height(10.dp)); PlansSettingsRow()
         // nov30-30a: Settings → الاستخدام only when the server reports meteredBilling=true.
-        if (UserFlags.metered) {
+        if (UserFlags.metered || preview) {
             SetLabel(Loc.pick("الاستخدام", "Usage"))
-            SetCard { UsageSettingsSection { usageOpen = true } }
+            SetCard { UsageSettingsSection(preview) { usageOpen = true } }
         }
         SetLabel(Loc.pick("الصرف", "Spending"))
         SetCard(Modifier.padding(16.dp)) { SpendSettings(preview) }
@@ -1290,12 +1263,12 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             SetCard { SetRow(Loc.pick("شحن باقة لمستخدم", "Charge a plan to a user"), Icons.Outlined.CardGiftcard, Loc.pick("بإيميل حسابه بالتطبيق", "By their Naje account email")) { adminGrant = true } } }
         // «مساعدك» settings: memory, skills, routines, connectors, vault, approvals, channels and usage stay reachable here
         // (they hold user data). Hidden unless the server enables at least one NAJE_BOT_* flag for this user.
-        if (BotFeatureFlags.anyBotFlagEnabled && !focusCredits && !focusStore) {
+        if ((BotFeatureFlags.anyBotFlagEnabled || preview) && !focusCredits && !focusStore) {
             SetLabel(Loc.pick("مساعدك", "Your Assistant"))
             SetCard {
-                SetRow(Loc.pick("إعدادات المساعد", "Assistant settings"), Icons.Outlined.AutoAwesome, Loc.pick("قنواته وموصّلاته وخزنته وذاكرته", "Its channels, connectors, vault and memory")) { assistantSettingsOpen = true }
+                SetRow(Loc.pick("إعدادات المساعد", "Assistant settings"), Icons.Outlined.Tune, Loc.pick("قنواته وموصّلاته وخزنته وذاكرته", "Its channels, connectors, vault and memory")) { assistantSettingsOpen = true }
                 SetDivider()
-                SetRow(Loc.pick("المهام المباشرة (تجريبي)", "Live tasks (Beta)"), Icons.Outlined.AutoAwesome, Loc.pick("المهام المباشرة وبث الأحداث", "Live tasks and event stream")) { botBetaOpen = true }
+                SetRow(Loc.pick("المهام المباشرة (تجريبي)", "Live tasks (Beta)"), Icons.Outlined.Bolt, Loc.pick("المهام المباشرة وبث الأحداث", "Live tasks and event stream")) { botBetaOpen = true }
                 if (BotFeatureFlags.memoryEnabled) {
                     SetDivider()
                     SetRow(Loc.pick("ذاكرة المساعد", "Assistant memory"), Icons.Outlined.Psychology, Loc.pick("الذاكرة المصنّفة، التعديل، الحذف والتصدير", "Typed memory, edit, delete & export")) { botMemoryOpen = true }
@@ -1306,7 +1279,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 }
                 if (BotFeatureFlags.skillsEnabled) {
                     SetDivider()
-                    SetRow(Loc.pick("كتالوج المهارات", "Skills catalog"), Icons.Outlined.AutoAwesome, Loc.pick("المهارات الرسمية ومهاراتك مع التفعيل والتعطيل", "Official & user skills with enable/disable")) { botSkillsOpen = true }
+                    SetRow(Loc.pick("كتالوج المهارات", "Skills catalog"), Icons.Outlined.Extension, Loc.pick("المهارات الرسمية ومهاراتك مع التفعيل والتعطيل", "Official & user skills with enable/disable")) { botSkillsOpen = true }
                 }
                 if (BotFeatureFlags.routinesEnabled) {
                     SetDivider()
@@ -1407,7 +1380,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     if (botChannelsOpen) AssistantChannelsDestination(preview, bot = null) { botChannelsOpen = false }
     if (botPagesOpen && BotFeatureFlags.pagesHubEnabled) BotPagesLibrarySheet(preview) { botPagesOpen = false }
     if (botUsageOpen && BotFeatureFlags.billingHubEnabled) BotUsageScreenSheet(preview) { botUsageOpen = false }
-    if (usageOpen && UserFlags.metered) UsageHistorySheet(preview) { usageOpen = false }
+    if (usageOpen && (UserFlags.metered || preview)) UsageHistorySheet(preview) { usageOpen = false }
     if (assistantSettingsOpen) AssistantSettingsFromApp(preview, theme, setTheme, onOut) { assistantSettingsOpen = false }
     if (languagesOpen) LanguagesScreen { languagesOpen = false }
     if (confirmOut) {
@@ -1445,8 +1418,8 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
 @Composable fun SetDivider() = Box(Modifier.fillMaxWidth().padding(start = 60.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
 /** web segmented control: zinc-100 track, ink active pill with on-accent text. */
 @Composable fun WSeg(opts: List<Pair<String, String>>, sel: String, modifier: Modifier = Modifier, onSel: (String) -> Unit) =
-    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(W.zinc100).padding(3.dp)) { opts.forEach { (k, l) -> val on = k == sel
-        Box(Modifier.weight(1f).height(34.dp).clip(RoundedCornerShape(9.dp)).background(if (on) NajeAccent.color else androidx.compose.ui.graphics.Color.Transparent).clickable { onSel(k) }
+    Row(modifier.fillMaxWidth().clip(CircleShape).background(W.zinc100).padding(3.dp)) { opts.forEach { (k, l) -> val on = k == sel
+        Box(Modifier.weight(1f).height(34.dp).clip(CircleShape).background(if (on) NajeAccent.color else androidx.compose.ui.graphics.Color.Transparent).clickable { onSel(k) }
             .semantics { selected = on }, contentAlignment = Alignment.Center) {
             Text(l, color = if (on) NajeAccent.onColor else W.icon, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } } }
 @Composable fun SetToggle(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, set: (Boolean) -> Unit) =
@@ -1481,7 +1454,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         } }
 
 @OptIn(ExperimentalMaterial3Api::class)
-@Composable fun NotificationsSheet(preview: Boolean, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = Bar) {
+@Composable fun NotificationsSheet(preview: Boolean, dismiss: () -> Unit) = ModalBottomSheet(dismiss, containerColor = W.groupedBg) {
     val scope = rememberCoroutineScope()
     // Immutable rows: mutating a JSONObject in place keeps the same reference, so
     // Compose list-equality sees no change and never recomposes on read flips.
@@ -1533,6 +1506,19 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
 }
 
 val LocalOpenChat = staticCompositionLocalOf<(String, String) -> Unit> { { _, _ -> } }
+/** Debug preview only: with no server the settings sections gated on
+ *  server flags (metered usage, NAJE_BOT_* assistant surfaces) used to
+ *  vanish, so the new settings looked old/incomplete. Preview turns them
+ *  on with sample data; production behaviour is untouched. */
+fun applyPreviewFlags() {
+    UserFlags.admin = PreviewFlags.admin
+    UserFlags.motion = PreviewFlags.admin
+    UserFlags.metered = true
+    BotFeatureFlags.enableAllForPreview()
+    Caps.bots = true
+    UsageStore.seedPreview()
+}
+
 object PreviewFlags {
     // DETAILS #285 — screen/sub only stick when BuildConfig.DEBUG; release always null/empty.
     private var _screen: String? = null
@@ -1757,7 +1743,7 @@ object PreviewFlags {
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(Loc.pick("تواصل معي", "Contact me back"), Modifier.weight(1f), color = Ink)
-                Switch(contact, { contact = it }, colors = SwitchDefaults.colors(checkedTrackColor = Ink, checkedThumbColor = Paper)) }
+                Switch(contact, { contact = it }, colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color, checkedThumbColor = NajeAccent.onColor, uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted)) }
             Button({ submit() }, Modifier.fillMaxWidth().padding(top = 16.dp).height(48.dp),
                 enabled = body.isNotBlank() && !busy, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) {
                 if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Paper)

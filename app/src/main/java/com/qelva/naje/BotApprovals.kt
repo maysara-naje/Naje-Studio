@@ -1204,7 +1204,7 @@ fun BotApprovalsScreenSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
     ) {
         Column(
             modifier = Modifier
@@ -1229,7 +1229,7 @@ fun BotApprovalsScreenSheet(
                         fontSize = 12.sp,
                     )
                 }
-                IconButton(onClick = { load() }, enabled = !loading && !preview) {
+                IconButton(onClick = { load() }, enabled = !loading && !preview, modifier = Modifier.floatingCircle()) {
                     Icon(Icons.Outlined.Refresh, contentDescription = ba("تحديث", "Refresh"), tint = Ink)
                 }
             }

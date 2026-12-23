@@ -657,7 +657,7 @@ fun BotBetaSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
     ) {
         Column(
             modifier = Modifier

@@ -438,7 +438,7 @@ fun BgTasks.eyes(id: String? = null): String {
         val logText = thought.ifBlank { WorkLive.log }
         ModalBottomSheet(
             onDismissRequest = { showThinking = false },
-            containerColor = W.canvas,
+            containerColor = W.groupedBg,
             dragHandle = { BottomSheetDefaults.DragHandle(color = W.zinc300) },
         ) {
             Column(
@@ -486,7 +486,7 @@ fun BgTasks.eyes(id: String? = null): String {
         val bgLines = BgTasks.items.firstOrNull { it.section == section }?.lines.orEmpty()
         ModalBottomSheet(
             onDismissRequest = { showSteps = false },
-            containerColor = W.canvas,
+            containerColor = W.groupedBg,
             dragHandle = { BottomSheetDefaults.DragHandle(color = W.zinc300) },
         ) {
             Column(
@@ -560,7 +560,7 @@ fun BgTasks.eyes(id: String? = null): String {
 @Composable fun BgTaskSheet(onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     var botTasksOpen by remember { mutableStateOf(false) }
-    ModalBottomSheet(onClose, containerColor = W.canvas, dragHandle = { BottomSheetDefaults.DragHandle(color = W.zinc300) }) {
+    ModalBottomSheet(onClose, containerColor = W.groupedBg, dragHandle = { BottomSheetDefaults.DragHandle(color = W.zinc300) }) {
         LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (BotFeatureFlags.tasksScreenEnabled) {
                 item(key = "_bot_tasks_entry") {

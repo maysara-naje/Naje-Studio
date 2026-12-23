@@ -598,7 +598,7 @@ fun BotMemoryScreenSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
     ) {
         BotMemoryScreenContent(
             items = items,
@@ -845,7 +845,7 @@ fun BotMemoryScreenContent(
                     lineHeight = 17.sp,
                 )
             }
-            IconButton(onClick = onAddClick, modifier = Modifier.testTag("bot_memory_add_btn")) {
+            IconButton(onClick = onAddClick, modifier = Modifier.floatingCircle().testTag("bot_memory_add_btn")) {
                 Icon(Icons.Outlined.AddCircleOutline, contentDescription = bm("إضافة", "Add"), tint = Ink)
             }
             IconButton(
@@ -855,7 +855,7 @@ fun BotMemoryScreenContent(
             ) {
                 Icon(Icons.Outlined.FileDownload, contentDescription = bm("تصدير JSON", "Export JSON"), tint = Ink)
             }
-            IconButton(onClick = onRefresh, enabled = !loading) {
+            IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.floatingCircle()) {
                 Icon(Icons.Outlined.Refresh, contentDescription = bm("تحديث", "Refresh"), tint = Ink)
             }
         }
@@ -2237,7 +2237,7 @@ fun BotTasksScreenSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
     ) {
         BotTasksScreenContent(
             tasks = tasksById.values.toList(),
@@ -2378,7 +2378,7 @@ fun BotTasksScreenContent(
                     fontSize = 12.sp,
                 )
             }
-            IconButton(onClick = onRefresh, enabled = !loading) {
+            IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.floatingCircle()) {
                 Icon(Icons.Outlined.Refresh, contentDescription = bm("تحديث", "Refresh"), tint = Ink)
             }
         }

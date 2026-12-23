@@ -2166,7 +2166,21 @@ fun BotPortPreviewDialog(
                                                     error: WebResourceError?,
                                                 ) {
                                                     if (request?.isForMainFrame == true) {
+                                                        view?.stopLoading()
+                                                        view?.visibility = android.view.View.GONE
                                                         loadError = error?.description?.toString()?.ifBlank { "load_failed" } ?: "load_failed"
+                                                    }
+                                                }
+
+                                                override fun onReceivedHttpError(
+                                                    view: WebView?,
+                                                    request: WebResourceRequest?,
+                                                    errorResponse: WebResourceResponse?,
+                                                ) {
+                                                    if (request?.isForMainFrame == true && (errorResponse?.statusCode ?: 0) >= 400) {
+                                                        view?.stopLoading()
+                                                        view?.visibility = android.view.View.GONE
+                                                        loadError = "load_failed"
                                                     }
                                                 }
 

@@ -229,122 +229,21 @@ fun Modifier.najeGlass(
     solid: Boolean = false,
     variant: NajeGlassVariant = NajeGlassVariant.BASE,
 ): Modifier = composed {
-    val shape = RoundedCornerShape(radius)
+    // Approved grouped style everywhere (settings, assistant sheets, cards):
+    // flat white grouped card on the light-grey page, hairline border, no
+    // frost/gloss/shadow remnants of the old glass system.
     val dark = IsDark
-
-    if (dark) {
-        val fill = when (variant) {
-            NajeGlassVariant.BASE, NajeGlassVariant.BAR, NajeGlassVariant.WELL, NajeGlassVariant.NOTIFICATIONS_PANEL -> Color(0xFF212121)
-            else -> Color(0xFF2F2F2F)
-        }
-        clip(shape).background(fill).border(1.dp, Color(0xFF3A3A3A), shape)
-    } else when (variant) {
-        NajeGlassVariant.BASE -> {
-            // Hardware blur lives on the drawer (API 31+). Below that, a denser sheet reads as glass instead of a washed card.
-            val frosted = android.os.Build.VERSION.SDK_INT >= 31
-            val targetFill = when {
-                solid -> if (dark) Color(0xFF13151C) else Color.White
-                else -> Glass.fill
-            }
-            val fill by animateColorAsState(targetFill, tween(200), label = "najeGlassFill")
-            val edge by animateColorAsState(Glass.edge, tween(200), label = "najeGlassEdge")
-            val topGloss = Glass.insetHighlight
-            val fallback = if (dark)
-                SolidColor(Color(0xFF2F2F2F))
-            else
-                Brush.verticalGradient(listOf(Color(0xF0FFFFFF), Color(0xE6F4F5F8)))
-
-            val sheet = shadow(
-                elevation = lift,
-                shape = shape,
-                clip = false,
-                ambientColor = if (dark) Color(0x66000000) else Color(0x080F172A),
-                spotColor = if (dark) Color(0x9E000000) else Color(0x140F172A),
-            ).clip(shape).then(
-                when {
-                    solid -> Modifier.background(fill)
-                    frosted -> Modifier.background(fill)
-                    else -> Modifier.background(fallback)
-                },
-            ).insetTopHighlight(topGloss)
-
-            sheet.border(1.dp, edge, shape)
-        }
-
-        NajeGlassVariant.BAR -> {
-            val targetFill = if (solid) (if (dark) Color(0xFF13151C) else Color(0xFFF4F5F8)) else Glass.replyBarFill
-            val fill by animateColorAsState(targetFill, tween(200), label = "najeGlassBarFill")
-            val edge by animateColorAsState(Glass.replyBarEdge, tween(200), label = "najeGlassBarEdge")
-            clip(shape)
-                .background(fill)
-                .insetTopHighlight(Glass.replySubInset)
-                .border(1.dp, edge, shape)
-        }
-
-        NajeGlassVariant.WELL -> {
-            val targetFill = if (solid) (if (dark) Color(0xFF16181F) else Color(0xFFF4F5F8)) else Glass.replyWellFill
-            val fill by animateColorAsState(targetFill, tween(200), label = "najeGlassWellFill")
-            val edge by animateColorAsState(Glass.replyWellEdge, tween(200), label = "najeGlassWellEdge")
-            clip(shape)
-                .background(fill)
-                .insetTopHighlight(Glass.replySubInset)
-                .border(1.dp, edge, shape)
-        }
-
-        NajeGlassVariant.INPUT -> {
-            val targetFill = if (solid) (if (dark) Color(0xFF0C0D12) else Color.White) else Glass.replyInputFill
-            val fill by animateColorAsState(targetFill, tween(200), label = "najeGlassInputFill")
-            val edge by animateColorAsState(Glass.replyInputEdge, tween(200), label = "najeGlassInputEdge")
-            clip(shape)
-                .background(fill)
-                .insetTopHighlight(Glass.replySubInset)
-                .border(1.dp, edge, shape)
-        }
-
-        NajeGlassVariant.STATS_CARD -> {
-            // Exact `.purple-glass-card` (index.css lines 196–205):
-            // bg var(--naje-card), 1.5px border var(--naje-line), dark shadow 0 12px 32px -8px rgba(0,0,0,0.45)
-            val fill by animateColorAsState(Glass.statsCardFill, tween(200), label = "statsCardFill")
-            val edge by animateColorAsState(Glass.statsCardEdge, tween(200), label = "statsCardEdge")
-            val base = if (dark) {
-                shadow(
-                    elevation = 12.dp,
-                    shape = shape,
-                    clip = false,
-                    ambientColor = Color(0x3D000000),
-                    spotColor = Glass.statsCardDarkShadow,
-                )
-            } else {
-                Modifier
-            }
-            base.clip(shape).background(fill).border(1.5.dp, edge, shape)
-        }
-
-        NajeGlassVariant.STATS -> {
-            // Exact `.purple-glass-stats` (index.css lines 207–215):
-            // bg var(--naje-card), 1.5px border var(--naje-line)
-            val fill by animateColorAsState(Glass.statsCardFill, tween(200), label = "statsFill")
-            val edge by animateColorAsState(Glass.statsCardEdge, tween(200), label = "statsEdge")
-            clip(shape).background(fill).border(1.5.dp, edge, shape)
-        }
-
-        NajeGlassVariant.NOTIFICATIONS_PANEL -> {
-            // Exact `.naje-notifications-panel` (index.css lines 230–252):
-            // light: #ffffff, 1.5px #e4e4e7, shadow 0 20px 40px -12px rgba(0,0,0,0.12)
-            // dark:  #18181b, 1.5px #27272a, shadow 0 20px 40px -5px rgba(0,0,0,0.5)
-            val fill by animateColorAsState(Glass.notificationsPanelFill, tween(200), label = "notifPanelFill")
-            val edge by animateColorAsState(Glass.notificationsPanelBorder, tween(200), label = "notifPanelEdge")
-            val shadowSpot = Glass.notificationsPanelShadow
-            val shadowAmbient = if (dark) Color(0x4D000000) else Color(0x12000000)
-            shadow(
-                elevation = 20.dp,
-                shape = shape,
-                clip = false,
-                ambientColor = shadowAmbient,
-                spotColor = shadowSpot,
-            ).clip(shape).background(fill).border(1.5.dp, edge, shape)
-        }
+    val r = when (variant) {
+        NajeGlassVariant.BASE, NajeGlassVariant.STATS_CARD, NajeGlassVariant.NOTIFICATIONS_PANEL ->
+            if (radius < 18.dp) 18.dp else radius
+        else -> radius
     }
+    val shape = RoundedCornerShape(r)
+    val fill = when (variant) {
+        NajeGlassVariant.WELL, NajeGlassVariant.INPUT -> if (dark) Color(0xFF2F2F2F) else W.zinc100
+        else -> W.groupedCard
+    }
+    clip(shape).background(fill).border(1.dp, W.line.copy(alpha = .6f), shape)
 }
 
 /**
@@ -360,14 +259,7 @@ fun Modifier.najeGlassCard(radius: Dp = 16.dp, solid: Boolean = false): Modifier
         label = "glassCardFill",
     )
     val edge by animateColorAsState(Glass.cardEdge, tween(200), label = "glassCardEdge")
-    val card = if (dark) Modifier else shadow(
-        elevation = if (dark) 6.dp else 3.dp,
-        shape = shape,
-        clip = false,
-        ambientColor = if (dark) Color(0x59000000) else Color(0x0A000000),
-        spotColor = if (dark) Color(0x59000000) else Color(0x0F000000),
-    )
-    card.clip(shape).background(fill).border(1.dp, edge, shape)
+    clip(shape).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), shape)
 }
 
 /**
@@ -383,14 +275,7 @@ fun Modifier.najeGlassCardLg(radius: Dp = 24.dp, solid: Boolean = false): Modifi
         label = "glassCardLgFill",
     )
     val edge by animateColorAsState(Glass.cardLgEdge, tween(200), label = "glassCardLgEdge")
-    val card = if (dark) Modifier else shadow(
-        elevation = if (dark) 8.dp else 4.dp,
-        shape = shape,
-        clip = false,
-        ambientColor = if (dark) Color(0x66000000) else Color(0x0A0F172A),
-        spotColor = if (dark) Color(0x80000000) else Color(0x140F172A),
-    )
-    card.clip(shape).background(fill).then(if (dark) Modifier else Modifier.insetTopHighlight(Glass.insetHighlight)).border(1.dp, edge, shape)
+    clip(shape).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), shape)
 }
 
 /**

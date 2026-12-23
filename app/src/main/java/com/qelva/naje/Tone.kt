@@ -333,6 +333,81 @@ val LocalCursorAccent = staticCompositionLocalOf<Color?> { null }
 ) = androidx.compose.material3.OutlinedTextField(value, onValueChange, modifier, enabled, readOnly, textStyle, label, placeholder, leadingIcon, trailingIcon, prefix, suffix,
     supportingText, isError, visualTransformation, keyboardOptions, keyboardActions, singleLine, maxLines, minLines, interactionSource ?: remember { MutableInteractionSource() }, shape, colors)
 
+/**
+ * Approved button system, applied centrally: every button is a pill.
+ * Primary buttons use the chosen accent colour (a caller asking for the old
+ * black/ink primary gets the accent instead); deliberate colours (danger,
+ * success, quiet zinc) are kept. Flat: no elevation shadow.
+ */
+@Composable
+private fun najePrimaryColors(colors: androidx.compose.material3.ButtonColors?): androidx.compose.material3.ButtonColors {
+    val accent = androidx.compose.material3.ButtonDefaults.buttonColors(
+        containerColor = NajeAccent.color, contentColor = NajeAccent.onColor,
+        disabledContainerColor = W.zinc100, disabledContentColor = W.muted,
+    )
+    if (colors == null) return accent
+    val c = colors.containerColor
+    val oldPrimary = c == W.ink || c == Color.Black || c == Color(0xFF09090B) || c == Color(0xFF18181B) ||
+        (IsDark && (c == Color.White || c == Color(0xFFFAFAFA)))
+    return if (oldPrimary) accent else colors
+}
+
+@Composable
+fun Button(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = androidx.compose.foundation.shape.CircleShape,
+    colors: androidx.compose.material3.ButtonColors? = null,
+    elevation: androidx.compose.material3.ButtonElevation? = null,
+    border: androidx.compose.foundation.BorderStroke? = null,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.material3.ButtonDefaults.ContentPadding,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) = androidx.compose.material3.Button(
+    onClick, modifier, enabled, androidx.compose.foundation.shape.CircleShape,
+    najePrimaryColors(colors), null, border, contentPadding,
+    interactionSource ?: remember { MutableInteractionSource() }, content,
+)
+
+@Composable
+fun OutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = androidx.compose.foundation.shape.CircleShape,
+    colors: androidx.compose.material3.ButtonColors? = null,
+    elevation: androidx.compose.material3.ButtonElevation? = null,
+    border: androidx.compose.foundation.BorderStroke? = null,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.material3.ButtonDefaults.ContentPadding,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) = androidx.compose.material3.OutlinedButton(
+    onClick, modifier, enabled, androidx.compose.foundation.shape.CircleShape,
+    colors ?: androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = W.ink),
+    null, border ?: androidx.compose.foundation.BorderStroke(1.dp, W.line),
+    contentPadding, interactionSource ?: remember { MutableInteractionSource() }, content,
+)
+
+@Composable
+fun TextButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = androidx.compose.foundation.shape.CircleShape,
+    colors: androidx.compose.material3.ButtonColors? = null,
+    elevation: androidx.compose.material3.ButtonElevation? = null,
+    border: androidx.compose.foundation.BorderStroke? = null,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.material3.ButtonDefaults.TextButtonContentPadding,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+) = androidx.compose.material3.TextButton(
+    onClick, modifier, enabled, androidx.compose.foundation.shape.CircleShape,
+    colors ?: androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = W.ink),
+    null, border, contentPadding,
+    interactionSource ?: remember { MutableInteractionSource() }, content,
+)
+
 /** Segmented controls: a filled track with the chosen segment as a raised tile; no outlines. */
 @Composable fun najeSegColors() = androidx.compose.material3.SegmentedButtonDefaults.colors(
     activeContainerColor = Tile, activeContentColor = Ink, activeBorderColor = Ink.copy(alpha = .55f),

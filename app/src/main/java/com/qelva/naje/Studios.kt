@@ -67,7 +67,7 @@ val STUDIOS get() = listOf(
         listOf(tr(R.string.s_483e21a3), tr(R.string.s_d558a91a)), group = tr(R.string.s_5c7d4545)),
     Studio("learn", Loc.pick("تعلّم مع ناجي", "Learn with NAJE"), "/naje-learn",
         Loc.pick("دفاتر مصادر، أسئلة باقتباسات، واختبارات.", "Source notebooks, cited answers, quizzes."),
-        Icons.Outlined.MenuBook, "learn", emptyList(), Loc.pick("اسأل دفترك…", "Ask your notebook…"),
+        Icons.Outlined.School, "learn", emptyList(), Loc.pick("اسأل دفترك…", "Ask your notebook…"),
         starters = listOf(Loc.pick("لخّص مصادري", "Summarise my sources"), Loc.pick("اعمل بطاقات حفظ", "Make flashcards"), Loc.pick("اختبرني", "Quiz me")),
         group = tr(R.string.s_a4cfb40b)),
     Studio("cv", tr(R.string.s_2553d21d), "/naje-cv", tr(R.string.s_2866c84a), Icons.Outlined.Badge, "chat",
@@ -87,7 +87,7 @@ val STUDIOS get() = listOf(
         listOf(tr(R.string.s_02a21ca6), tr(R.string.s_19b8ea4c), tr(R.string.s_86c74bcc), tr(R.string.s_f07110a0), tr(R.string.s_4ad3326b), tr(R.string.s_2e495f2e), tr(R.string.s_08ae33b7)), tr(R.string.s_0db45cbe), formats = listOf(tr(R.string.s_7ccd1bec) to "16:9", tr(R.string.s_4d91be93) to "9:16", tr(R.string.s_c1504c34) to "1:1", tr(R.string.s_dcc98494) to "9:16", tr(R.string.s_544a389b) to "9:16", tr(R.string.s_b44aa3e3) to "16:9", tr(R.string.s_73277db2) to "16:9"), genMode = { when (it) { tr(R.string.s_02a21ca6) -> "logo"; tr(R.string.s_86c74bcc) -> "brand_kit"; else -> "identity" } }, group = tr(R.string.s_b603d13f)),
     Studio("brand", Loc.pick("ناجي براند", "Naje Brand"), "/naje-brand",
         Loc.pick("شعارات وإعلانات وهويات بعين مصمم محترف، ومراجعة قبل التسليم.", "Logos, ads and identities with a pro designer's eye, reviewed before delivery."),
-        Icons.Outlined.AutoAwesome, "brand", listOf(Loc.pick("شعار", "Logo"), Loc.pick("إعلان", "Ad"), Loc.pick("هوية كاملة", "Full identity")),
+        Icons.Outlined.Diamond, "brand", listOf(Loc.pick("شعار", "Logo"), Loc.pick("إعلان", "Ad"), Loc.pick("هوية كاملة", "Full identity")),
         Loc.pick("اكتب عشان أصمم", "Write so I can design"), group = tr(R.string.s_b603d13f)),
     Studio("ad", Loc.pick("ناجي إعلان", "Naje Ad"), "/naje-ad", tr(R.string.s_e76e6470), Icons.Outlined.Movie, "gen",
         listOf(tr(R.string.s_f58f599d), tr(R.string.s_c8deabf2)), tr(R.string.s_26ae169c), formats = listOf("10", "20", "30", "40").map { durLabel(it) to it }, genMode = { "video_ad" }, group = tr(R.string.s_b603d13f)),
@@ -108,41 +108,49 @@ fun StudiosHub(open: (Studio) -> Unit) {
     val all = STUDIOS.filter { it.id != "ident" || UserFlags.motion }
     // Cached local catalogue always available; quiet offline line when the network is gone (#172).
     val online = rememberNetworkOnline()
-    Column(Modifier.fillMaxSize()) {
+    // Approved grouped style: light-grey page, white grouped cards, one
+    // consistent line icon per studio, hairline dividers, chevron end.
+    // No ambiguous "+N" points badge, no uneven black agent marks.
+    Column(Modifier.fillMaxSize().background(W.groupedBg)) {
     if (!online) Text(Loc.pick("بدون نت · الاستوديوهات المحفوظة", "Offline · showing saved studios"),
-        Modifier.fillMaxWidth().background(Field).padding(horizontal = 16.dp, vertical = 8.dp), color = Muted, fontSize = 12.sp)
+        Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp), color = Muted, fontSize = 12.sp)
     LazyColumn(state = listState, contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp), modifier = Modifier.weight(1f)) {
     recentId?.let { rid -> all.firstOrNull { it.id == rid } }?.let { recent ->
-        item(key = "recent_h") { Text(Loc.pick("استخدمته مؤخراً", "Recently used"), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = .3.sp, modifier = Modifier.padding(start = 8.dp, top = 12.dp, bottom = 8.dp)) }
+        item(key = "recent_h") { SetLabel(Loc.pick("استخدمته مؤخراً", "Recently used")) }
         item(key = "recent_r") {
-            Row(Modifier.fillMaxWidth().tile(18.dp).clickable { Prefs.setRecentStudio(ctx, recent.id); open(recent) }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(recent.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                    Text(recent.desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 1)
+            SetCard {
+                Row(Modifier.fillMaxWidth().clickable { Prefs.setRecentStudio(ctx, recent.id); open(recent) }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SetIcon(recent.icon)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(recent.name, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text(recent.desc, color = Muted, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 1)
+                    }
+                    Icon(if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = W.muted)
                 }
             }
         }
     }
     all.groupBy { it.group }.forEach { (g, list) ->
-        item(key = "g_$g") { Text(g, color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, letterSpacing = .3.sp, modifier = Modifier.padding(start = 8.dp, top = 22.dp, bottom = 8.dp)) }
-        item(key = "c_$g") { AppearIn(g) { Column(Modifier.fillMaxWidth().tile(18.dp)) {
+        item(key = "g_$g") { SetLabel(g) }
+        item(key = "c_$g") { AppearIn(g) { SetCard {
             list.forEachIndexed { i, s ->
-                if (i > 0) NajeDivider(startInset = 16.dp)
-                val pts = when (s.id) { "ad" -> Loc.pick("١٢+", "12+"); "brand" -> Loc.pick("٥+", "5+"); "build", "agent", "developer", "learn" -> Loc.pick("٢+", "2+"); "creative", "pro" -> Loc.pick("٣+", "3+"); else -> Loc.pick("١+", "1+") }
+                if (i > 0) SetDivider()
                 Row(Modifier.fillMaxWidth().combinedClickable(
                     onClick = { Prefs.setRecentStudio(ctx, s.id); open(s) },
                     onLongClick = {
                         Prefs.addDrawerStudio(ctx, s.id); Haptic.confirm(view)
                         android.widget.Toast.makeText(ctx, Loc.pick("انضاف للدرج", "Added to drawer"), android.widget.Toast.LENGTH_SHORT).show()
                     }
-                ).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (NajeAgentAvatars.of(s.id) != null) { NajeAgentMark(s.id, 32.dp); Spacer(Modifier.width(12.dp)) }
+                ).heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SetIcon(s.icon)
+                    Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(s.name, color = Ink, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                        Text(s.desc, color = Muted, fontSize = 13.sp, lineHeight = 18.sp, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
+                        Text(s.name, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text(s.desc, color = Muted, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 2, modifier = Modifier.padding(top = 2.dp))
                     }
                     if (UserTier.known && studioLocked(s.id)) Icon(Icons.Outlined.Lock, null, Modifier.padding(start = 10.dp).size(16.dp), tint = Muted)
-                    else Text(pts, Modifier.padding(start = 12.dp), color = Muted, fontSize = 12.sp)
+                    else Icon(if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = W.muted)
                 } } } } }
     }
     }
@@ -282,8 +290,8 @@ fun studioSample(s: Studio): List<Msg> = when (s.id) {
                 SectionTab("gallery", Icons.Outlined.PhotoLibrary, Loc.pick("المعرض", "Gallery")),
             ), tab, onTab, tabW = 44.dp)
         }
-        Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(15.dp), tint = W.ink) }
+        Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) {
+            Icon(icon, null, Modifier.size(20.dp), tint = W.ink) }
         // Owner request: no studio/chat name in the header (icon only).
     }
 }

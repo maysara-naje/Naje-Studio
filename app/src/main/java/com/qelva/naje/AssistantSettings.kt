@@ -20,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
@@ -395,9 +397,9 @@ private fun SettingsSectionLabel(text: String) {
     Text(
         text = text,
         color = W.muted,
-        fontSize = 11.sp,
-        letterSpacing = 1.76.sp,
-        modifier = Modifier.padding(top = 22.dp, bottom = 8.dp, start = 6.dp),
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 22.dp, bottom = 8.dp, start = 6.dp, end = 6.dp),
     )
 }
 
@@ -413,16 +415,17 @@ private fun SettingsRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 2.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .padding(bottom = 8.dp)
+            .clip(RoundedCornerShape(22.dp))
             .background(W.groupedCard)
+            .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(22.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = W.icon, modifier = Modifier.size(20.dp))
+        SetIcon(icon)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, color = titleColor ?: W.ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -431,7 +434,10 @@ private fun SettingsRow(
             }
         }
         if (onClick != null) {
-            Text(Loc.pick("‹", "›"), color = W.muted, fontSize = 18.sp)
+            Icon(
+                if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft,
+                contentDescription = null, tint = W.muted, modifier = Modifier.size(18.dp),
+            )
         }
     }
 }
@@ -446,7 +452,7 @@ private fun SettingsToggleRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp).clip(RoundedCornerShape(20.dp)).background(W.groupedCard).heightIn(min = 58.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(22.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(22.dp)).heightIn(min = 58.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -459,8 +465,8 @@ private fun SettingsToggleRow(
             enabled = enabled,
             modifier = Modifier.testTag(tag),
             colors = SwitchDefaults.colors(
-                checkedTrackColor = W.ink,
-                checkedThumbColor = W.inverse,
+                checkedTrackColor = NajeAccent.color,
+                checkedThumbColor = NajeAccent.onColor,
                 uncheckedTrackColor = W.zinc100,
                 uncheckedBorderColor = W.line,
                 uncheckedThumbColor = W.muted,
@@ -481,17 +487,15 @@ private fun SettingsSegmented(
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Text(label, color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(W.elevated)
-                .border(1.dp, W.line, RoundedCornerShape(12.dp)).padding(3.dp),
+            modifier = Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.CircleShape).background(W.zinc100).padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             options.forEach { (key, text) ->
                 val on = key == selected
                 Box(
                     modifier = Modifier.weight(1f).heightIn(min = 42.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(if (on) W.zinc100 else Color.Transparent)
-                        .border(1.dp, if (on) AssistantSettingsGold else Color.Transparent, RoundedCornerShape(9.dp))
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(if (on) NajeAccent.color else Color.Transparent)
                         .clickable(enabled = enabled) { onSelect(key) }
                         .semantics { this.selected = on }
                         .padding(horizontal = 6.dp, vertical = 8.dp),
@@ -499,7 +503,7 @@ private fun SettingsSegmented(
                 ) {
                     Text(
                         text,
-                        color = if (!enabled) W.muted else if (on) W.ink else W.icon,
+                        color = if (!enabled) W.muted else if (on) NajeAccent.onColor else W.icon,
                         fontSize = 13.sp,
                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                         textAlign = TextAlign.Center,
@@ -793,11 +797,12 @@ fun AssistantSettingsScreen(
 
     Column(Modifier.fillMaxSize().background(W.groupedBg).testTag("assistant_settings_screen")) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, a("رجوع", "Back"), tint = W.ink)
+            IconButton(onClick = onBack, modifier = Modifier.floatingCircle()) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, a("رجوع", "Back"), tint = W.ink, modifier = Modifier.size(22.dp))
             }
             Text(
                 a("إعدادات المساعد", "Assistant settings"),

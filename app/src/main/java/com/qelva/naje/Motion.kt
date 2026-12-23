@@ -148,7 +148,7 @@ internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.
     val v by animateFloatAsState(value.toFloat(), if (still) snap() else tween(900, easing = FastOutSlowInEasing), label = "pts")
     val txt = if (value % 1.0 == 0.0) v.roundToInt().toString() else String.format(java.util.Locale.US, "%.1f", v)
     val labeled = suffix(txt).replace(" ", "\u202F").replace("\u00A0", "\u202F")
-    Text(labeled, style = style, color = color)
+    Text(labeled, style = style, color = color, maxLines = 1, softWrap = false)
 }
 
 /** Short calligraphic underline: the login ink stroke in miniature. */

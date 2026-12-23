@@ -1240,7 +1240,7 @@ fun BotRoutinesScreenSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
     ) {
         BotRoutinesContent(
             preview = preview,
@@ -1396,7 +1396,7 @@ fun BotRoutinesScreenSheet(
     deleteConfirmTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteConfirmTarget = null },
-            containerColor = Bar,
+            containerColor = W.groupedBg,
             title = {
                 Text(
                     text = br("حذف الروتين؟", "Delete routine?"),
@@ -1983,7 +1983,7 @@ fun BotRoutineEditorSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
     ) {
         Column(
             modifier = Modifier
@@ -2574,7 +2574,7 @@ fun BotRoutineRunsSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
     ) {
         BotRoutineRunsContent(
             routine = routine,
@@ -2635,7 +2635,7 @@ fun BotRoutineRunsContent(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = onRefresh, enabled = !loading) {
+            IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.floatingCircle()) {
                 Icon(Icons.Outlined.Refresh, contentDescription = br("تحديث", "Refresh"), tint = Ink)
             }
         }

@@ -51,10 +51,9 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
         Billing.hapticView = view
         onDispose { window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); if (Billing.hapticView === view) Billing.hapticView = null }
     }
-    val scrim = if (IsDark) Color.Black else Color(0xFFE8E8ED)
-    Surface(Modifier.fillMaxSize(), color = scrim) { Column(Modifier.fillMaxSize().systemBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, l("رجوع", "Back"), tint = W.ink) }
+    Surface(Modifier.fillMaxSize(), color = W.groupedBg) { Column(Modifier.fillMaxSize().systemBarsPadding()) {
+        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            IconButton(onBack, Modifier.floatingCircle()) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, l("رجوع", "Back"), tint = W.ink, modifier = Modifier.size(22.dp)) }
             Text(l("الباقات والرصيد", "Plans & balance"), color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         }
         PlansContent(focusPlan)
@@ -105,13 +104,12 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
     val track = if (IsDark) Color(0xFF212121) else Color.White
     val line = if (IsDark) Color(0xFF3A3A3A) else Color(0x1409090B)
     Row(Modifier.fillMaxWidth().padding(top = 4.dp)
-        .then(if (IsDark) Modifier else Modifier.shadow(4.dp, RoundedCornerShape(16.dp), ambientColor = Color.Black.copy(0.04f), spotColor = Color.Black.copy(0.04f)))
-        .clip(RoundedCornerShape(16.dp)).background(track).border(1.dp, line, RoundedCornerShape(16.dp)).padding(3.dp),
+        .clip(CircleShape).background(W.zinc100).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         items.forEach { (id, label) ->
             val on = tab == id
-            Box(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(13.dp)).background(if (on) W.ink else Color.Transparent).clickable { onPick(id) }, contentAlignment = Alignment.Center) {
-                Text(label, color = if (on) W.inverse else W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+            Box(Modifier.weight(1f).height(36.dp).clip(CircleShape).background(if (on) NajeAccent.color else Color.Transparent).clickable { onPick(id) }, contentAlignment = Alignment.Center) {
+                Text(label, color = if (on) NajeAccent.onColor else W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
         }
     }
 }
@@ -149,7 +147,7 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
     val price = Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usdFallback}"
     val cta = Modifier.fillMaxWidth().padding(top = 14.dp).height(46.dp)
     val ctaShape = RoundedCornerShape(14.dp)
-    Column(Modifier.fillMaxWidth().planGlass(sh, featured).then(if (highlight) Modifier.border(2.dp, W.ink, sh) else Modifier).padding(horizontal = 20.dp, vertical = 18.dp)) {
+    Column(Modifier.fillMaxWidth().planGlass(sh, featured).then(if (highlight) Modifier.border(2.dp, NajeAccent.color, RoundedCornerShape(22.dp)) else Modifier).padding(horizontal = 20.dp, vertical = 18.dp)) {
         if (highlight) Text(l("هذه الباقة تفتح الميزة المقفلة", "This plan unlocks the feature"), color = W.ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(8.dp)).background((if (IsDark) Color.White else Color.Black).copy(alpha = .07f)).padding(horizontal = 10.dp, vertical = 4.dp))
         p.badge?.let { Text(it, color = W.ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
@@ -187,19 +185,9 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
 }
 
 @Composable private fun Modifier.planGlass(sh: RoundedCornerShape, featured: Boolean = false): Modifier {
-    val dark = IsDark
-    val card = if (dark) Color(0xFF2F2F2F) else Color.White
-    val edge = when {
-        dark -> Color(0xFF3A3A3A)
-        featured -> Color(0x2E09090B)
-        else -> Color(0x0F09090B)
-    }
-    if (dark) return this.clip(sh).background(card).border(1.dp, edge, sh)
-    val sheen = Brush.linearGradient(listOf(Color.White.copy(if (dark) 0.06f else 0.22f), Color.Transparent), start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, 90f))
-    val lift = if (featured) 8.dp else 5.dp
-    val shade = Color.Black.copy(if (dark) 0.32f else 0.045f)
-    return this.shadow(lift, sh, ambientColor = shade, spotColor = shade)
-        .clip(sh).background(card).background(sheen).border(1.dp, edge, sh)
+    // Approved grouped card: flat white, hairline border, no shadow/sheen wash.
+    val shape = RoundedCornerShape(22.dp)
+    return this.clip(shape).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), shape)
 }
 
 @Composable private fun TopUpGrid(blocked: Boolean) {
@@ -392,7 +380,7 @@ fun activeSubName(): String? { val s = Billing.wallet.value?.optJSONArray("subsc
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun PlanProductSheet(p: PlanProduct, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = if (IsDark) Color(0xFF212121) else Color.White) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = W.groupedBg) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp).testTag("plan_product_sheet")) {
             Text(p.name.t, color = W.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(p.line.t, color = W.muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp))

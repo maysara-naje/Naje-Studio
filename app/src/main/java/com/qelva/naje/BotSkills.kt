@@ -1201,7 +1201,7 @@ fun BotSkillVersionsCard(
     confirmTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { confirmTarget = null },
-            containerColor = W.canvas,
+            containerColor = W.groupedBg,
             title = {
                 Text(
                     text = bs("استرجاع النسخة v${target.version}؟", "Roll back to v${target.version}?"),
@@ -1372,7 +1372,7 @@ fun BotSkillsCatalogSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = Bar,
+        containerColor = W.groupedBg,
         dragHandle = { NajeGrabber() },
     ) {
         BotSkillsCatalogContent(
@@ -1555,7 +1555,7 @@ fun BotSkillsCatalogContent(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-            IconButton(onClick = onRefresh, enabled = !loading) {
+            IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.floatingCircle()) {
                 Icon(Icons.Outlined.Refresh, contentDescription = bs("تحديث", "Refresh"), tint = Ink)
             }
         }
@@ -1837,7 +1837,7 @@ private fun BotSkillInspectDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = W.canvas,
+        containerColor = W.groupedBg,
         title = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(

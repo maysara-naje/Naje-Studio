@@ -59,7 +59,6 @@ import androidx.compose.ui.window.DialogProperties
 fun AppearanceSettingsRow(theme: String, setTheme: (String) -> Unit, preview: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
     val pct = AppScale.percent()
-    SetDivider()
     SetRow(
         Loc.pick("المظهر", "Appearance"),
         Icons.Outlined.Palette,
@@ -70,7 +69,7 @@ fun AppearanceSettingsRow(theme: String, setTheme: (String) -> Unit, preview: Bo
             onDismissRequest = { open = false },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
-            Surface(Modifier.fillMaxSize(), color = Paper) {
+            Surface(Modifier.fillMaxSize(), color = W.groupedBg) {
                 AppearanceScreen(preview, theme, setTheme) { open = false }
             }
         }
@@ -87,7 +86,7 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
     Column(
         Modifier
             .fillMaxSize()
-            .najeCanvas()
+            .background(W.groupedBg)
             .statusBarsPadding()
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
@@ -95,9 +94,9 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
             .padding(bottom = 28.dp)
             .testTag("appearance_screen"),
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton({ onDismiss() }, Modifier.size(48.dp).testTag("appearance_back")) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, Loc.pick("رجوع", "Back"), tint = Ink)
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            IconButton({ onDismiss() }, Modifier.floatingCircle().testTag("appearance_back")) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, Loc.pick("رجوع", "Back"), tint = Ink, modifier = Modifier.size(22.dp))
             }
             Text(
                 Loc.pick("المظهر", "Appearance"),
@@ -195,7 +194,7 @@ fun AppearanceToggle(label: String, sub: String, icon: ImageVector, on: Boolean,
         Switch(
             on, set,
             colors = SwitchDefaults.colors(
-                checkedTrackColor = W.ink, checkedThumbColor = W.inverse,
+                checkedTrackColor = NajeAccent.color, checkedThumbColor = NajeAccent.onColor,
                 uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted,
             ),
         )
@@ -205,20 +204,20 @@ fun AppearanceToggle(label: String, sub: String, icon: ImageVector, on: Boolean,
 @Composable
 private fun AppearanceSeg(opts: List<Pair<String, String>>, sel: String, onSel: (String) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(W.zinc100).padding(3.dp),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(androidx.compose.foundation.shape.CircleShape).background(W.zinc100).padding(3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         opts.forEach { (k, l) ->
             val on = k == sel
             Box(
-                Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(9.dp))
-                    .background(if (on) W.ink else androidx.compose.ui.graphics.Color.Transparent)
+                Modifier.weight(1f).heightIn(min = 44.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(if (on) NajeAccent.color else androidx.compose.ui.graphics.Color.Transparent)
                     .clickable { onSel(k) }
                     .semantics { selected = on }
                     .padding(horizontal = 6.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(l, color = if (on) W.inverse else W.icon, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                Text(l, color = if (on) NajeAccent.onColor else W.icon, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             }
         }
     }

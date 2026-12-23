@@ -1939,14 +1939,16 @@ fun CreativeAiProChat(
                     }
                 }
 
-                // Floating Transparent Bottom Dock (Owner Standing Rule: transparent area around composer)
+                // Transparent bottom dock (owner rule: transparent area around composer).
+                // No imePadding/navigationBarsPadding here: the root already applies
+                // systemBarsPadding + imePadding (adjustResize), so the whole interface —
+                // thread and dock together — is pushed up by the keyboard. Adding them
+                // again double-counted the keyboard and floated the box above it.
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .background(Color.Transparent)
-                        .imePadding()
-                        .navigationBarsPadding()
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {

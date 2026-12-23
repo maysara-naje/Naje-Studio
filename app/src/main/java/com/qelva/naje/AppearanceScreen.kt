@@ -79,9 +79,11 @@ fun AppearanceSettingsRow(theme: String, setTheme: (String) -> Unit, preview: Bo
 
 @Composable
 fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit, onDismiss: () -> Unit) {
-    if (preview) {
-        PreviewFlags.screen = "appearance"
-        PreviewFlags.preview = true
+    androidx.compose.runtime.LaunchedEffect(preview) {
+        if (preview) {
+            PreviewFlags.screen = "appearance"
+            PreviewFlags.preview = true
+        }
     }
     val ctx = LocalContext.current
     Column(
@@ -152,10 +154,8 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
 
         SetLabel(Loc.pick("معاينة", "Preview"))
         SetCard(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 160.dp)) {
-            PreviewBubble(user = true, "لخّصلي الاجتماع باختصار")
-            PreviewBubble(user = false, "الاجتماع غطّى ثلاث نقاط: الميزانية، الموعد، والخطوة الجاية.")
-            PreviewBubble(user = true, "Summarize the meeting in a few lines.")
-            PreviewBubble(user = false, "The meeting covered budget, timing, and the next step.")
+            PreviewBubble(user = true, Loc.pick("لخّصلي الاجتماع باختصار", "Summarize the meeting in a few lines."))
+            PreviewBubble(user = false, Loc.pick("الاجتماع غطّى ثلاث نقاط: الميزانية، الموعد، والخطوة الجاية.", "The meeting covered budget, timing, and the next step."))
         }
 
         SetLabel(Loc.pick("القراءة", "Reading"))

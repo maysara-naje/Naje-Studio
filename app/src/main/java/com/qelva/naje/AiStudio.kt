@@ -282,7 +282,7 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> Loc.pick("صباح الخ
 
 /** web TextChatPanel welcome: time-aware greeting (shown once per session on the empty state) + rotating subline (4200ms) + starter chips. */
 @OptIn(ExperimentalLayoutApi::class)
-@Composable fun AiWelcome(modifier: Modifier, name: String, pick: (String) -> Unit, sendNow: (String) -> Unit = pick, typing: Boolean = false, telegramCard: (@Composable () -> Unit)? = null) {
+@Composable fun AiWelcome(modifier: Modifier, name: String, pick: (String) -> Unit, sendNow: (String) -> Unit = pick, typing: Boolean = false) {
     val still = androidx.compose.ui.platform.LocalInspectionMode.current || PreviewFlags.screen != null
     // Owner 12/07 (website replica): greeting «طاب يومك، name» + rotating subline like TextChatPanel.
     // Issue #12 still holds: nothing swaps while typing (greeting never flips; rotation pauses while typing).
@@ -347,7 +347,6 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> Loc.pick("صباح الخ
                     (fadeOut(tween(300, easing = MotionEaseOut)) + slideOutVertically(tween(300, easing = MotionEaseOut)) { -subDyPx })
             }, label = "phrase") { i ->
                 Text(phrases[i % phrases.size], color = Tw.muted, fontSize = if (isWide) 14.sp else 12.sp, lineHeight = if (isWide) 20.sp else 16.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp, textAlign = TextAlign.Center) } }
-        telegramCard?.invoke()
         Spacer(Modifier.height(if (isWide) 24.dp else 12.dp))
         if (isWide) {
             FlowRow(Modifier.fillMaxWidth().widthIn(max = 576.dp).padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(10.dp)) {

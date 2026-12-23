@@ -132,13 +132,30 @@ class CreativeEmbed(val form: CreativeFormState, val busy: Boolean, val onGenera
 
 /** Web data bundled verbatim from naje-qv (tools/export_web_data.ts → assets/web). */
 object WebData {
-    private val cache = HashMap<String, JSONObject>()
+    // Concurrent: preload() fills these from Dispatchers.IO while t() may be
+    // read on the main thread; the old plain HashMap + unsynchronized lazy
+    // i18n load also did the whole asset read + JSON parse (i18n_ar.json is
+    // ~438KB) synchronously on whichever thread called first — in practice
+    // the main thread during Settings' first composition (ProfileExtras),
+    // which froze the settings button. Callers that know a screen is coming
+    // (AccountScreen) now preload() off-main; t() stays a cheap lookup.
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, JSONObject>()
     fun load(ctx: Context, name: String): JSONObject = cache.getOrPut(name) { runCatching { JSONObject(ctx.assets.open("web/$name.json").bufferedReader().readText()) }.getOrDefault(JSONObject()) }
-    private var i18n: JSONObject? = null; private var i18nLang = ""
+    @Volatile private var i18n: JSONObject? = null; @Volatile private var i18nLang = ""
+    private fun ensureI18n(ctx: Context) {
+        val lg = if (Lang.code == "ar") "ar" else "en"
+        if (i18n != null && i18nLang == lg) return
+        synchronized(this) {
+            if (i18n == null || i18nLang != lg) {
+                i18n = runCatching { JSONObject(ctx.assets.open("web/i18n_$lg.json").bufferedReader().readText()) }.getOrNull(); i18nLang = lg
+            }
+        }
+    }
+    /** Warm the i18n pack (asset IO + parse). Call from a background dispatcher only. */
+    fun preload(ctx: Context) = ensureI18n(ctx)
     /** Web i18n key lookup (flattened ar/en packs from the site). */
     fun t(ctx: Context, key: String, fallback: String = key): String {
-        val lg = if (Lang.code == "ar") "ar" else "en"
-        if (i18n == null || i18nLang != lg) { i18n = runCatching { JSONObject(ctx.assets.open("web/i18n_$lg.json").bufferedReader().readText()) }.getOrNull(); i18nLang = lg }
+        ensureI18n(ctx)
         val hit = i18n?.optString(key)?.takeIf { it.isNotBlank() } ?: return fallback
         return if (Lang.code == "ar" || Lang.code == "en") hit else Loc.en(hit)
     }

@@ -141,7 +141,8 @@ object UsageHistoryApi {
             append("/v1/usage/history?limit=").append(limit.coerceIn(1, 100))
             if (before != null && before > 0) append("&before=").append(before)
         }
-        return UsageHistoryParse.parse(Backend.get(path))
+        val body = Backend.get(path)
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { UsageHistoryParse.parse(body) }
     }
 }
 
@@ -283,7 +284,7 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
                                 if (moreError) item(key = "more-error") {
                                     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(Loc.pick("ما قدرنا نحمّل الباقي.", "Couldn't load the rest."), color = W.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                        TextButton({ scope.launch { loadMore() } }, Modifier.heightIn(min = 40.dp)) {
+                                        TextButton({ scope.launch { loadMore() } }, Modifier.heightIn(min = 40.dp).floatingPill().padding(horizontal = 6.dp)) {
                                             Text(Loc.pick("إعادة المحاولة", "Retry"), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                         }
                                     }
@@ -328,14 +329,16 @@ private fun UsageTotals(summary: UsageSummary?) {
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        UsageTotalCell(Loc.pick("اليوم", "Today"), summary?.today, summary?.todayUsd, Modifier.weight(1f))
-        UsageTotalCell(Loc.pick("الأسبوع", "Week"), summary?.week, summary?.weekUsd, Modifier.weight(1f))
-        UsageTotalCell(Loc.pick("الشهر", "Month"), summary?.month, summary?.monthUsd, Modifier.weight(1f))
+        val month = summary?.month ?: 0.0
+        fun share(v: Double?) = if (month > 0 && v != null) (v / month).toFloat().coerceIn(0f, 1f) else 0f
+        UsageTotalCell(Loc.pick("اليوم", "Today"), summary?.today, summary?.todayUsd, share(summary?.today), UsageCategory.CHAT.color, Modifier.weight(1f))
+        UsageTotalCell(Loc.pick("الأسبوع", "Week"), summary?.week, summary?.weekUsd, share(summary?.week), UsageCategory.ASSISTANT.color, Modifier.weight(1f))
+        UsageTotalCell(Loc.pick("الشهر", "Month"), summary?.month, summary?.monthUsd, share(summary?.month), UsageCategory.VIDEO.color, Modifier.weight(1f))
     }
 }
 
 @Composable
-private fun UsageTotalCell(label: String, points: Double?, usd: Double?, modifier: Modifier = Modifier) {
+private fun UsageTotalCell(label: String, points: Double?, usd: Double?, share: Float, barColor: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
     Column(
         modifier.clip(RoundedCornerShape(16.dp)).background(W.zinc100).padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
@@ -354,6 +357,11 @@ private fun UsageTotalCell(label: String, points: Double?, usd: Double?, modifie
             fontSize = 10.sp,
             maxLines = 1,
         )
+        // Share-of-month bar, coloured like the breakdown categories.
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(W.line.copy(alpha = .5f))) {
+            if (share > 0f) Box(Modifier.fillMaxWidth(share).fillMaxHeight().clip(CircleShape).background(barColor))
+        }
     }
 }
 

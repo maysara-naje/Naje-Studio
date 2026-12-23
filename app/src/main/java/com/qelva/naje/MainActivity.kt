@@ -10,7 +10,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.asComposeRenderEffect
 import kotlinx.coroutines.tasks.await
 import androidx.compose.foundation.shape.CircleShape
 import android.os.Bundle
@@ -362,12 +361,18 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         resolveStudio(id)?.let { promoteLiveIfNeeded(); studioChatId = null; studioId = it.id }; OpenStudio.id = null
     } }
     val st = remember(chatKey) { GenSettings() }; var showModels by remember { mutableStateOf(false) }
-    fun go(t: Tab) { botOpen = null; scope.launch { if (drawer.isOpen) drawer.close(); if (t != Tab.Chat) promoteLiveIfNeeded(); tabName = t.name; studioId = null; studioChatId = null } }
+    // Drawer navigation must never await the close animation: drawer.close()
+    // suspends until the sheet settles, so awaiting it before changing the
+    // destination left every sidebar tap looking frozen for the whole slide,
+    // then mounted the destination on top of the still-settling drawer.
+    // Change the destination synchronously and close in parallel instead.
+    fun closeDrawer() { scope.launch { drawer.close() } }
+    fun go(t: Tab) { botOpen = null; if (t != Tab.Chat) promoteLiveIfNeeded(); tabName = t.name; studioId = null; studioChatId = null; closeDrawer() }
     // Studio chats (build / agent / developer / uidesign / source / ...) open inside their own studio shell.
     fun openSaved(id: String, type: String) {
         botOpen = null
         restoredChatId = null
-        if (type == "brand") { BrandOpen.pending = id; resolveStudio("brand")?.let { studioChatId = null; openChatId = null; openChatType = null; liveChatId = null; studioId = it.id }; scope.launch { if (drawer.isOpen) drawer.close(); tabName = Tab.Chat.name }; return }
+        if (type == "brand") { BrandOpen.pending = id; resolveStudio("brand")?.let { studioChatId = null; openChatId = null; openChatType = null; liveChatId = null; studioId = it.id }; tabName = Tab.Chat.name; closeDrawer(); return }
         val mapped = when (type) {
             "najeDeveloper", "dev", "developer", "naje-developer" -> "developer"
             "najeSource", "source" -> "source"
@@ -387,7 +392,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             studioChatId = id
             openChatId = null; openChatType = null; liveChatId = null
             studioId = st.id
-            scope.launch { if (drawer.isOpen) drawer.close(); tabName = Tab.Chat.name }
+            tabName = Tab.Chat.name; closeDrawer()
         } else {
             studioChatId = null
             liveChatId = null
@@ -464,9 +469,13 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     )
     val drawerOpen = drawer.targetValue == DrawerValue.Open
     // G1-049 / G1-071: Keep Android's own drawer sheet design with spring(damping=30, stiffness=300) feel.
-    val dock by animateFloatAsState(if (drawerOpen) 1f else 0f, DrawerSheetSpring, label = "dock")
+    // Freeze fix: dock stays a State and is read ONLY inside graphicsLayer
+    // lambdas (draw phase). The old `val dock by animateFloatAsState(...)`
+    // read it in AppMain's composition, so every spring frame recomposed the
+    // whole screen — drawer (40 inline history rows, bots, runs), TopBar and
+    // the current destination — for the entire open/close animation.
+    val dock = animateFloatAsState(if (drawerOpen) 1f else 0f, DrawerSheetSpring, label = "dock")
     val dockShape = RoundedCornerShape(22.dp)
-    val dockBlur = if (android.os.Build.VERSION.SDK_INT >= 31) remember { android.graphics.RenderEffect.createBlurEffect(14f, 14f, android.graphics.Shader.TileMode.CLAMP).asComposeRenderEffect() } else null
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = true,
         scrimColor = if (IsDark) androidx.compose.ui.graphics.Color(0xB3000000) else androidx.compose.ui.graphics.Color(0x6609090B),
         drawerContent = {
@@ -480,7 +489,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 .fillMaxWidth()
                 .fillMaxHeight()
                 .graphicsLayer {
-                    val s = 0.96f + 0.04f * dock
+                    val s = 0.96f + 0.04f * dock.value
                     scaleX = s
                     scaleY = s
                 }
@@ -493,23 +502,26 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
                 open = drawer.targetValue == DrawerValue.Open,
                 tempOn = TempChat.on,
                 scrollBottom = preview && a.screen == "drawer" && a.draft == "bottom",
-                onClose = { scope.launch { drawer.close() } },
+                // Every item sets its destination synchronously; closing the
+                // drawer runs in parallel and is never awaited (see go()).
+                onClose = { closeDrawer() },
                 onStudios = { go(Tab.Studios) },
-                onNotif = { notif = true; scope.launch { drawer.close() } },
+                onNotif = { notif = true; closeDrawer() },
                 onAccount = { go(Tab.Account) },
-                onStore = { OpenStudio.id = "store"; scope.launch { drawer.close() } },
-                onNewSpace = { NewSpace.open = true; scope.launch { drawer.close() } },
+                onStore = { OpenStudio.id = "store"; closeDrawer() },
+                onNewSpace = { NewSpace.open = true; closeDrawer() },
                 onTemp = { newChat(chatType, temp = !TempChat.on) },
-                onStudio = { id -> OpenStudio.id = id; scope.launch { drawer.close() } },
+                onStudio = { id -> OpenStudio.id = id; closeDrawer() },
                 onFiles = { go(Tab.Files) },
-                onSkill = { scope.launch { drawer.close() }; SkillCreator.show() },
+                onSkill = { SkillCreator.show(); closeDrawer() },
                 onQuick = { type -> newChat(type) },
-                onAllChats = { chatsSheet = true; RunsDot.has = false; scope.launch { drawer.close() } },
-                onOpenChat = { id, t -> scope.launch { drawer.close() }; openSaved(id, t) },
-                runs = { BackgroundRuns(preview) { id -> openSaved(id, "agent") } },
+                onAllChats = { chatsSheet = true; RunsDot.has = false; closeDrawer() },
+                // openSaved closes the drawer itself on every branch.
+                onOpenChat = { id, t -> openSaved(id, t) },
+                runs = { DrawerRunsSlot(preview) { id -> openSaved(id, "agent") } },
                 // «مساعدك» sidebar section: free for every signed-in user (unified Assistant).
-                bots = { BotsSection(preview, onOpen = { if (it.id == "__list__") botOpen = null to "list" else botOpen = it to "chat"; scope.launch { drawer.close() } }, onNew = { botOpen = null to "new"; scope.launch { drawer.close() } }) },
-                history = { HistoryScreen(preview, inline = true, reload = drawer.isOpen, onDeleted = { delId ->
+                bots = { DrawerBotsSlot(preview, onOpen = { if (it.id == "__list__") botOpen = null to "list" else botOpen = it to "chat"; closeDrawer() }, onNew = { botOpen = null to "new"; closeDrawer() }) },
+                history = { DrawerHistorySlot(preview, reload = drawer.isOpen, onDeleted = { delId ->
                     if (openChatId == delId || liveChatId == delId || studioChatId == delId || CurrentChat.id == delId) {
                         newChat(chatType)
                     }
@@ -517,14 +529,17 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
             )
         } }) {
     CompositionLocalProvider(LocalOpenDrawer provides { scope.launch { drawer.open() } }) {
-    val darkTheme = IsDark
+    // No full-screen RenderEffect blur while the drawer is open: a 14px blur
+    // over the whole destination re-rendered offscreen every frame (light
+    // theme), exactly while the tapped destination was mounting. The scrim
+    // already dims the content; the subtle scale/clip stays as a draw-phase
+    // layer transform (dock read here, not in composition).
     Column(Modifier.fillMaxSize().then(if (tab != Tab.Chat && studio == null && botOpen == null) Modifier.background(W.groupedBg) else Modifier.najeCanvas()).graphicsLayer {
-        val s = 1f - 0.03f * dock
+        val d = dock.value
+        val s = 1f - 0.03f * d
         scaleX = s; scaleY = s
-        clip = dock > 0.04f
+        clip = d > 0.04f
         shape = dockShape
-        val blur = !darkTheme && drawer.currentValue == DrawerValue.Open && drawer.targetValue == DrawerValue.Open
-        renderEffect = if (blur) dockBlur else null
     }.systemBarsPadding().imePadding()) {
         if (preview) Text(tr(R.string.s_33e4b00f), Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 24.dp, vertical = 6.dp),
             fontSize = 12.sp, color = MaterialTheme.colorScheme.onSecondaryContainer)
@@ -535,14 +550,13 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
         botOpen?.let { (bt, v) -> if (v == "list") { AssistantEntryGate(preview, onOpen = { b2 -> BotListNav.back = false; botOpen = b2 to "chat" }, onNew = { BotListNav.back = false; botOpen = null to "new" }, onFallback = { botOpen = null to "all" }); return@Column }; if (v == "all") { BotsListScreen(preview, onClose = { botOpen = null }, onOpen = { b2 -> BotListNav.back = true; botOpen = b2 to "chat" }, onNew = { BotListNav.back = false; botOpen = null to "new" }); return@Column }; key(bt?.id, v) { BotScreen(preview, bt, if (v.startsWith("live")) "live" else if (v == "profile" || v == "computer") "profile" else "chat", theme = theme, setTheme = setTheme, onSignOut = { signOut() }) { botOpen = if (BotListNav.back) null to "list" else null } }; return@Column }
         if (studio == null) TopBar(tab, if (chatMode) st.modelLabel(chatType) else null, onMenu = { scope.launch { drawer.open() } }, onModel = { showModels = true }, onNew = { newChat() }, temp = TempChat.on, onTemp = { newChat(chatType, temp = !TempChat.on) }, preview = preview, currentType = chatType, onNotif = { notif = true }, onNewChat = { t -> newChat(t) })
         WideLayout.WideColumn(Modifier.weight(1f), enabled = tab == Tab.Chat && studio == null) {
+            // Fade only: the old scale+slide kept BOTH the outgoing and the
+            // incoming heavy screens composed, measured and layer-transformed
+            // for ~320ms while the drawer was also closing. A short crossfade
+            // mounts the destination immediately (navigation is not deferred)
+            // without transform layers on either screen.
             AnimatedContent(Triple(tab, studio, openChat), transitionSpec = {
-                val intoStudio = targetState.second != null && initialState.second == null
-                val outStudio = initialState.second != null && targetState.second == null
-                when {
-                    intoStudio -> (fadeIn(tween(240)) + slideInHorizontally(tween(320, easing = FastOutSlowInEasing)) { it / 12 }) togetherWith (fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { -it / 18 })
-                    outStudio -> (fadeIn(tween(220)) + slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { -it / 18 }) togetherWith (fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { it / 12 })
-                    else -> (fadeIn(tween(240, 60)) + scaleIn(tween(320, easing = FastOutSlowInEasing), initialScale = .985f) + slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it / 40 }) togetherWith fadeOut(tween(140))
-                }
+                fadeIn(tween(160)) togetherWith fadeOut(tween(100))
             }, label = "nav") { (t, st0, oc) ->
                 when {
                     st0 != null -> CompositionLocalProvider(LocalOpenChat provides { id, ty -> openSaved(id, ty) }) { StudioScreen(st0, preview, studioChatId) { studioId = null; studioChatId = null } }
@@ -570,7 +584,7 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     SkillCreatorHost(preview && a.screen == "skills")
     ChatExportHost(preview)
     FirstRunTips.Host(preview)
-    if (NewSpace.open) NewSpaceSheet(onPick = { id -> NewSpace.open = false; scope.launch { if (drawer.isOpen) drawer.close() }
+    if (NewSpace.open) NewSpaceSheet(onPick = { id -> NewSpace.open = false; closeDrawer()
         if (id == "skills") { SkillCreator.show(); return@NewSpaceSheet }
         if (id in listOf("build", "agent", "developer", "uidesign", "pro")) {
             promoteLiveIfNeeded()
@@ -621,12 +635,49 @@ fun App(preview: Boolean, a: StartArgs, theme: String, setTheme: (String) -> Uni
     }
 }
 
-@Composable fun SetRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, sub: String = "", onClick: (() -> Unit)? = null) =
+/**
+ * Stable drawer slots. AppMain recreates its callback lambdas on every
+ * recomposition (tab change, bot open, sheet open…), which used to make
+ * HistoryScreen/BotsSection/BackgroundRuns non-skippable: the whole drawer
+ * body — up to 40 inline history rows with per-row SharedPreferences reads —
+ * recomposed on every navigation frame. These wrappers hand the sections
+ * remembered lambdas backed by rememberUpdatedState, so with unchanged
+ * preview/reload the sections skip recomposition entirely while their taps
+ * still reach the latest AppMain callbacks.
+ */
+@Composable private fun DrawerBotsSlot(preview: Boolean, onOpen: (Bot) -> Unit, onNew: () -> Unit) {
+    val openState = rememberUpdatedState(onOpen)
+    val newState = rememberUpdatedState(onNew)
+    BotsSection(
+        preview,
+        onOpen = remember { { b: Bot -> openState.value(b) } },
+        onNew = remember { { newState.value() } },
+    )
+}
+
+@Composable private fun DrawerRunsSlot(preview: Boolean, onOpen: (String) -> Unit) {
+    val openState = rememberUpdatedState(onOpen)
+    BackgroundRuns(preview, remember { { id: String -> openState.value(id) } })
+}
+
+@Composable private fun DrawerHistorySlot(preview: Boolean, reload: Boolean, onDeleted: (String) -> Unit, open: (String, String) -> Unit) {
+    val deletedState = rememberUpdatedState(onDeleted)
+    val openState = rememberUpdatedState(open)
+    HistoryScreen(
+        preview,
+        inline = true,
+        reload = reload,
+        onDeleted = remember { { id: String -> deletedState.value(id) } },
+        open = remember { { id: String, t: String -> openState.value(id, t) } },
+    )
+}
+
+@Composable fun SetRow(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, sub: String = "", danger: Boolean = false, onClick: (() -> Unit)? = null) =
     Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable { onClick() } else Modifier).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        SetIcon(icon)
+        SetIcon(icon, danger)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(label, color = if (danger) MaterialTheme.colorScheme.error else Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             if (sub.isNotBlank()) Text(sub, color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
         }
         if (onClick != null) Icon(if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp), tint = W.muted)
@@ -1123,15 +1174,24 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     }
     // The drawer is composed while closed: reload each time it opens and after every finished delete, not only once at launch.
     LaunchedEffect(refresh, PendingChatDelete.tick, reload) { if (preview || reload == false) return@LaunchedEffect
-        val local = Local.chats(ctx).filter { it.first.startsWith("android-") && !PendingChatDelete.isHidden(it.first) }
+        // Local.chats parses the whole on-device chats JSON (full message
+        // bodies) and BrandStore.list reads files: keep both off the main
+        // thread so opening the drawer never blocks a frame on disk/JSON.
+        val (local, fallbackLocal) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val all = Local.chats(ctx)
+            all.filter { it.first.startsWith("android-") && !PendingChatDelete.isHidden(it.first) } to
+                all.filterNot { PendingChatDelete.isHidden(it.first) }
+        }
         runCatching { Backend.remoteChats() }.onSuccess { r ->
             // Every id access below is null-safe: a single malformed doc must not
             // kill the list, and ids must be unique for the LazyColumn keys.
             val seen = r.mapNotNull { o -> historyDocId(o)?.takeIf { !PendingChatDelete.isHidden(it) }?.let { id -> id to o } }
-            ChatCache.putIndex(ctx, seen.map { it.second })
-            ChatArchive.mirrorRemote(ctx, seen.map { it.second })
             offline = false
-            val cachedTypes = ChatCache.index(ctx).associate { it.id to it.type }
+            val cachedTypes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                ChatCache.putIndex(ctx, seen.map { it.second })
+                ChatArchive.mirrorRemote(ctx, seen.map { it.second })
+                ChatCache.index(ctx).associate { it.id to it.type }
+            }
             val remoteTypes = seen.associate { (id, o) -> id to o.optString("type", "text") }
             types = cachedTypes + remoteTypes
             pinned = seen.filter { it.second.optBoolean("isPinned") }.map { it.first }.toSet()
@@ -1143,11 +1203,13 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                     (e.message?.contains("Unable to resolve", true) == true) || (e.message?.contains("Failed to connect", true) == true) ||
                     (e.message?.contains("timeout", true) == true && e !is ApiError)
                 offline = net
-                list = Local.chats(ctx).filterNot { PendingChatDelete.isHidden(it.first) }
+                list = fallbackLocal
                 android.util.Log.w("NajeHistory", "remoteChats failed net=$net: ${e.javaClass.simpleName} ${e.message}")
             }
         // Owner note: Naje Brand chats (kept on the phone) show in the same history.
-        val brand = BrandStore.list(ctx).filterNot { PendingChatDelete.isHidden(it.id) }
+        val brand = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            BrandStore.list(ctx).filterNot { PendingChatDelete.isHidden(it.id) }
+        }
         if (brand.isNotEmpty()) { types = types + brand.associate { it.id to "brand" }
             list = mergeHistoryRows(list ?: emptyList(), brand.map { Triple(it.id, it.title, it.at) }) }
         }
@@ -1158,7 +1220,11 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             Text(Loc.pick("لا توجد محادثات مسبقة.", "No previous chats."), Modifier.padding(top = 6.dp), color = androidx.compose.ui.graphics.Color(0xFFA1A1AA), fontSize = 11.sp) }
         else -> Column { if (offline) ErrorRetry(tr(R.string.s_993f22e5), onRetry = { refresh++ })
             var pr by remember { mutableStateOf(false) }; LaunchedEffect(list) { pr = false }
-            val rows = ChatArchive.recents(ctx, list!!).filterNot { PendingChatDelete.isHidden(it.first) }.distinctBy { it.first }.sortedByDescending { it.first in pinned }
+            // recents() hits SharedPreferences once per row; compute rows only
+            // when the inputs change, not on every recomposition of the drawer.
+            val rows = remember(list, pinned, PendingChatDelete.id, PendingChatDelete.tick) {
+                ChatArchive.recents(ctx, list!!).filterNot { PendingChatDelete.isHidden(it.first) }.distinctBy { it.first }.sortedByDescending { it.first in pinned }
+            }
             PendingDeleteLine()
             // inline = inside the drawer's single scroll (no nested lazy list, so the whole sidebar scrolls as one page).
             if (inline) Column { rows.take(40).forEach { (id, t, _) -> key(id) { WChatRow(t, types[id] ?: "text", id in pinned, { if (!preview) open(id, types[id] ?: "text") }) { menu = id to t } } } }
@@ -1184,7 +1250,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         // No forced XXXX-XXXX shaping: longer/prefixed server codes must pass through intact.
         Field(code, { raw -> code = normalizeRedeemCode(raw) }, tr(R.string.s_1f41be38), modifier = Modifier.weight(1f)); Spacer(Modifier.width(10.dp))
-        OutlinedButton({ busy = true; scope.launch {
+        Button({ busy = true; scope.launch {
             msg = if (preview) {
                 gained = 50.0; true to (Loc.pick("تم الاستبدال", "Redeemed"))
             } else runCatching { Backend.redeem(code.trim()) }.fold({
@@ -1196,7 +1262,9 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 true to (Loc.pick("تم الاستبدال", "Redeemed"))
             }, { false to humanError(it, tr(R.string.s_bdab407c), tr(R.string.s_bdab407c)) })
             busy = false
-        } }, Modifier.height(56.dp), enabled = code.isNotBlank() && !busy, shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_42df41a8)) }
+        } }, Modifier.heightIn(min = 44.dp), enabled = code.isNotBlank() && !busy, shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(containerColor = NajeAccent.color, contentColor = NajeAccent.onColor)) {
+            if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = NajeAccent.onColor) else Text(tr(R.string.s_42df41a8), fontWeight = FontWeight.SemiBold) }
     }
     // DETAILS #303 — drawn check + points rolling up
     msg?.let { (ok, t) ->
@@ -1222,8 +1290,20 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         }
     }.onFailure { err = true } }
     LaunchedEffect(Unit) { if (!preview) refreshBal() }
+    // Freeze fix (root cause): ProfileExtras below the fold reads its labels
+    // through WebData.t(), whose first call reads + parses the ~438KB
+    // assets/web/i18n_ar.json. That used to happen synchronously on the main
+    // thread inside the first composition, because the whole screen was one
+    // Column+verticalScroll that composed/measured every section (identity,
+    // balance, usage, spend, redeem, assistant rows, profile, appearance,
+    // feel, about, delete — ~40 rows, 6 switches, 2 text fields, ~35 icon
+    // vectors, first-touch class loading for all of them) in a single frame
+    // while AnimatedContent still held the outgoing chat. Now: (1) sections
+    // are LazyColumn items, so only the visible ones compose/measure on the
+    // first frame; (2) the WebData pack is warmed on IO before the user can
+    // scroll to ProfileExtras, so its first composition is a map lookup.
+    LaunchedEffect(Unit) { if (!preview) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { WebData.preload(ctx) } } }
     var legalDoc by remember { mutableStateOf<String?>(null) }; legalDoc?.let { LegalReader(it) { legalDoc = null } }
-    val sc = rememberScrollState(); if (focusSettings) LaunchedEffect(sc.maxValue) { sc.scrollTo(if (PreviewFlags.sub == "pricing") (sc.maxValue - 1500).coerceAtLeast(0) else if (PreviewFlags.sub.startsWith("spend:")) (sc.maxValue - (PreviewFlags.sub.removePrefix("spend:").toIntOrNull() ?: 0)).coerceAtLeast(0) else sc.maxValue) }
     // Round 2 Settings: web card language (rounded-2xl, zinc-200 hairline, white card), grouped sections with quiet labels.
     var report by remember { mutableStateOf(false) }
     var adminGrant by remember { mutableStateOf(false) }
@@ -1242,141 +1322,186 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     var assistantSettingsOpen by remember { mutableStateOf(false) }
     var languagesOpen by remember { mutableStateOf(false) }
     var confirmOut by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(W.groupedBg).verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
-        if (!focusCredits && !focusStore) {
-            SettingsIdentity(preview)
-            // No Telegram card here (owner): channels live in assistant settings.
-        }
-        SetLabel(tr(R.string.s_3a5dee6a))
-        SetCard(Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                bal?.let { b ->
-                    AnimatedPoints(b, androidx.compose.ui.text.TextStyle(fontFamily = Cairo, fontSize = 36.sp, fontWeight = FontWeight.Bold), Ink) { tr(R.string.s_b2b7a3a0, it) }
-                } ?: Text(if (err) tr(R.string.s_7a60c078) else "…", color = Muted, fontSize = 15.sp) }
-            Text(tr(R.string.s_fd82889c), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-            if (lowBal) Text(Loc.pick("نقاطك تحت 10. اشحن وقت ما بدك.", "Under 10 points. Top up when you want."),
-                color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp).clip(CircleShape).background(W.zinc100).padding(10.dp, 4.dp))
-            Prefs.lastPurchase(ctx)?.let { (_, pts, at) ->
-                val whenStr = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(at))
-                Text(Loc.pick("آخر شراء · $pts نقطة · $whenStr", "Last purchase · $pts pts · $whenStr"), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
-        }
-        Spacer(Modifier.height(10.dp)); PlansSettingsRow()
+    var identityTick by remember { mutableIntStateOf(0) }
+    var rm by remember { mutableStateOf(Prefs.reduceMotion(ctx)) }
+    var hap by remember { mutableStateOf(Prefs.haptics(ctx)) }
+    val lastPurchase = remember { Prefs.lastPurchase(ctx) }
+    val focusOnly = focusCredits || focusStore
+    val sections = buildList {
+        if (!focusOnly) add("identity")
+        add("balance"); add("plans")
         // nov30-30a: Settings → الاستخدام only when the server reports meteredBilling=true.
-        if (UserFlags.metered || preview) {
-            SetLabel(Loc.pick("الاستخدام", "Usage"))
-            SetCard { UsageSettingsSection(preview) { usageOpen = true } }
+        if (UserFlags.metered || preview) add("usage")
+        add("spend"); add("redeem")
+        if (UserFlags.admin && !focusOnly) add("admin")
+        // «مساعدك» settings entry rows: hidden unless the server enables at least one NAJE_BOT_* flag.
+        if ((BotFeatureFlags.anyBotFlagEnabled || preview) && !focusOnly) add("assistant")
+        if (!focusOnly) {
+            add("profile"); add("appearance"); add("feel"); add("about")
+            add("version"); add("signout"); add("delete")
         }
-        SetLabel(Loc.pick("الصرف", "Spending"))
-        SetCard(Modifier.padding(16.dp)) { SpendSettings(preview) }
-        SetLabel(Loc.pick("كود هدية", "Gift code"))
-        SetCard(Modifier.padding(16.dp)) { RedeemBox(preview) { balScope.launch { refreshBal() } } }
-        // Admin only (server /api/me/flags; the endpoint re-checks): charge a plan or points to a user by their in-app email.
-        if (UserFlags.admin && !focusCredits && !focusStore) {
-            SetLabel(Loc.pick("الإدارة", "Admin"))
-            SetCard { SetRow(Loc.pick("شحن باقة لمستخدم", "Charge a plan to a user"), Icons.Outlined.CardGiftcard, Loc.pick("بإيميل حسابه بالتطبيق", "By their Naje account email")) { adminGrant = true } } }
-        // «مساعدك» settings: memory, skills, routines, connectors, vault, approvals, channels and usage stay reachable here
-        // (they hold user data). Hidden unless the server enables at least one NAJE_BOT_* flag for this user.
-        if ((BotFeatureFlags.anyBotFlagEnabled || preview) && !focusCredits && !focusStore) {
-            SetLabel(Loc.pick("مساعدك", "Your Assistant"))
-            SetCard {
-                SetRow(Loc.pick("إعدادات المساعد", "Assistant settings"), Icons.Outlined.Tune, Loc.pick("قنواته وموصّلاته وخزنته وذاكرته", "Its channels, connectors, vault and memory")) { assistantSettingsOpen = true }
-                SetDivider()
-                SetRow(Loc.pick("المهام المباشرة (تجريبي)", "Live tasks (Beta)"), Icons.Outlined.Bolt, Loc.pick("المهام المباشرة وبث الأحداث", "Live tasks and event stream")) { botBetaOpen = true }
-                if (BotFeatureFlags.memoryEnabled) {
-                    SetDivider()
-                    SetRow(Loc.pick("ذاكرة المساعد", "Assistant memory"), Icons.Outlined.Psychology, Loc.pick("الذاكرة المصنّفة، التعديل، الحذف والتصدير", "Typed memory, edit, delete & export")) { botMemoryOpen = true }
-                }
-                if (BotFeatureFlags.tasksScreenEnabled) {
-                    SetDivider()
-                    SetRow(Loc.pick("المهام والطوابير", "Tasks & queues"), Icons.Outlined.PlaylistPlay, Loc.pick("الجارية والمعلقة والفاشلة مع استئناف", "Running, waiting & failed tasks with resume")) { botTasksOpen = true }
-                }
-                if (BotFeatureFlags.skillsEnabled) {
-                    SetDivider()
-                    SetRow(Loc.pick("كتالوج المهارات", "Skills catalog"), Icons.Outlined.Extension, Loc.pick("المهارات الرسمية ومهاراتك مع التفعيل والتعطيل", "Official & user skills with enable/disable")) { botSkillsOpen = true }
-                }
-                if (BotFeatureFlags.routinesEnabled) {
-                    SetDivider()
-                    SetRow(Loc.pick("الروتينات والمحفّزات", "Routines & triggers"), Icons.Outlined.Schedule, Loc.pick("الجدولة الطبيعية، سجل التشغيلات، الميزانية وWebhook", "Schedules, run history, budgets & webhooks")) { botRoutinesOpen = true }
-                }
-                if (BotFeatureFlags.connectorsEnabled) {
-                    SetDivider()
-                    SetRow(Loc.pick("إضافاتك", "Your add-ons"), LuPlug, if (BotConnectorHealth.attentionCount > 0) (Loc.pick("${BotConnectorHealth.attentionCount} بده إعادة ربط", "${BotConnectorHealth.attentionCount} need reconnecting")) else (Loc.pick("حساباتك كأدوات مع صلاحية لكل أداة", "Accounts as tools, per-tool permissions"))) { botConnectorsOpen = true }
-                }
-                if (BotFeatureFlags.vaultEnabled) {
-                    SetDivider()
-                    SetRow(Loc.pick("خزنة ناجي", "Naje Vault"), Icons.Outlined.EnhancedEncryption, Loc.pick("تسجيلات الدخول والبطاقات المشفّرة بالبصمة", "Encrypted logins & cards behind biometric lock")) { botVaultOpen = true }
-                }
-                if (BotFeatureFlags.approvalsEnabled) {
-                    SetDivider()
-                    SetRow(Loc.pick("الموافقات والمسودات", "Approvals & drafts"), Icons.Outlined.FactCheck, if (BotApprovalBadge.pendingCount > 0) (Loc.pick("${BotApprovalBadge.pendingCount} بانتظار موافقتك", "${BotApprovalBadge.pendingCount} pending review")) else (Loc.pick("موافقة الإجراءات الخارجية وتعديل المسودات", "Approve external actions & edit drafts"))) { botApprovalsOpen = true }
-                }
-                if (BotFeatureFlags.channelsHubEnabled) {
-                    SetDivider()
-                    SetRow(Loc.pick("القنوات وساعات الهدوء والصوت", "Channels, quiet hours & voice"), Icons.Outlined.Send, Loc.pick("ربط تيليجرام، فئات الإشعارات، ومذكرة صوتية للمساعد", "Link Telegram, notification categories & voice memo")) { botChannelsOpen = true }
-                }
-                if (BotFeatureFlags.pagesHubEnabled) {
-                    SetDivider()
-                    SetRow(Loc.pick("الصفحات والـ Artifacts", "Pages & Artifacts"), Icons.Outlined.AutoStories, Loc.pick("صفحات منظّمة مع مشاركة وإلغاء ومعاينة معزولة", "Interactive pages with share/revoke & sandboxed previews")) { botPagesOpen = true }
-                }
-                if (BotFeatureFlags.billingHubEnabled) {
-                    SetDivider()
-                    SetRow(
-                        Loc.pick("استخدام المساعد والحدود", "Assistant usage & plan limits"),
-                        Icons.Outlined.Analytics,
-                        if (BotUsageAlertBadge.softStopped || BotUsageAlertBadge.activeLevel != BotBudgetAlertLevel.OK) {
-                            BotUsageAlertBadge.activeLevel.label(!Lang.rtl)
-                        } else Loc.pick("حسب اليوم والمساعد والميزة + تنبيهات الميزانية", "Per day, assistant & feature + budget alerts"),
-                    ) { botUsageOpen = true }
+    }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    if (focusSettings) LaunchedEffect(Unit) { listState.scrollToItem(sections.lastIndex) }
+    LazyColumn(
+        Modifier.fillMaxSize().background(W.groupedBg),
+        state = listState,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, bottom = 28.dp),
+    ) {
+        items(sections, key = { it }) { section ->
+            Column(Modifier.fillMaxWidth()) {
+                when (section) {
+                    "identity" -> SettingsIdentity(preview, identityTick)
+                    // No Telegram card here (owner): channels live in assistant settings.
+                    "balance" -> {
+                        SetLabel(tr(R.string.s_3a5dee6a))
+                        SetCard(Modifier.padding(18.dp)) {
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                bal?.let { b ->
+                                    AnimatedPoints(b, androidx.compose.ui.text.TextStyle(fontFamily = Cairo, fontSize = 36.sp, fontWeight = FontWeight.Bold), Ink) { tr(R.string.s_b2b7a3a0, it) }
+                                } ?: Text(if (err) tr(R.string.s_7a60c078) else "…", color = Muted, fontSize = 15.sp) }
+                            Text(tr(R.string.s_fd82889c), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                            if (lowBal) Text(Loc.pick("نقاطك تحت 10. اشحن وقت ما بدك.", "Under 10 points. Top up when you want."),
+                                color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(top = 10.dp).clip(CircleShape).background(W.zinc100)
+                                    .clickable { PayGate.show = true }.padding(10.dp, 4.dp))
+                            lastPurchase?.let { (_, pts, at) ->
+                                val whenStr = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(at))
+                                Text(Loc.pick("آخر شراء · $pts نقطة · $whenStr", "Last purchase · $pts pts · $whenStr"), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
+                        }
+                    }
+                    "plans" -> { Spacer(Modifier.height(10.dp)); PlansSettingsRow() }
+                    "usage" -> {
+                        SetLabel(Loc.pick("الاستخدام", "Usage"))
+                        SetCard { UsageSettingsSection(preview) { usageOpen = true } }
+                    }
+                    "spend" -> {
+                        SetLabel(Loc.pick("الصرف", "Spending"))
+                        SetCard(Modifier.padding(16.dp)) { SpendSettings(preview) }
+                    }
+                    "redeem" -> {
+                        SetLabel(Loc.pick("كود هدية", "Gift code"))
+                        SetCard(Modifier.padding(16.dp)) { RedeemBox(preview) { balScope.launch { refreshBal() } } }
+                    }
+                    // Admin only (server /api/me/flags; the endpoint re-checks): charge a plan or points to a user by their in-app email.
+                    "admin" -> {
+                        SetLabel(Loc.pick("الإدارة", "Admin"))
+                        SetCard { SetRow(Loc.pick("شحن باقة لمستخدم", "Charge a plan to a user"), Icons.Outlined.CardGiftcard, Loc.pick("بإيميل حسابه بالتطبيق", "By their Naje account email")) { adminGrant = true } }
+                    }
+                    "assistant" -> {
+                        SetLabel(Loc.pick("مساعدك", "Your Assistant"))
+                        SetCard {
+                            SetRow(Loc.pick("إعدادات المساعد", "Assistant settings"), Icons.Outlined.Tune, Loc.pick("قنواته وموصّلاته وخزنته وذاكرته", "Its channels, connectors, vault and memory")) { assistantSettingsOpen = true }
+                            SetDivider()
+                            SetRow(Loc.pick("المهام المباشرة (تجريبي)", "Live tasks (Beta)"), Icons.Outlined.Bolt, Loc.pick("المهام المباشرة وبث الأحداث", "Live tasks and event stream")) { botBetaOpen = true }
+                            if (BotFeatureFlags.memoryEnabled) {
+                                SetDivider()
+                                SetRow(Loc.pick("ذاكرة المساعد", "Assistant memory"), Icons.Outlined.Psychology, Loc.pick("الذاكرة المصنّفة، التعديل، الحذف والتصدير", "Typed memory, edit, delete & export")) { botMemoryOpen = true }
+                            }
+                            if (BotFeatureFlags.tasksScreenEnabled) {
+                                SetDivider()
+                                SetRow(Loc.pick("المهام والطوابير", "Tasks & queues"), Icons.Outlined.PlaylistPlay, Loc.pick("الجارية والمعلقة والفاشلة مع استئناف", "Running, waiting & failed tasks with resume")) { botTasksOpen = true }
+                            }
+                            if (BotFeatureFlags.skillsEnabled) {
+                                SetDivider()
+                                SetRow(Loc.pick("كتالوج المهارات", "Skills catalog"), Icons.Outlined.Extension, Loc.pick("المهارات الرسمية ومهاراتك مع التفعيل والتعطيل", "Official & user skills with enable/disable")) { botSkillsOpen = true }
+                            }
+                            if (BotFeatureFlags.routinesEnabled) {
+                                SetDivider()
+                                SetRow(Loc.pick("الروتينات والمحفّزات", "Routines & triggers"), Icons.Outlined.Schedule, Loc.pick("الجدولة الطبيعية، سجل التشغيلات، الميزانية وWebhook", "Schedules, run history, budgets & webhooks")) { botRoutinesOpen = true }
+                            }
+                            if (BotFeatureFlags.connectorsEnabled) {
+                                SetDivider()
+                                SetRow(Loc.pick("إضافاتك", "Your add-ons"), LuPlug, if (BotConnectorHealth.attentionCount > 0) (Loc.pick("${BotConnectorHealth.attentionCount} بده إعادة ربط", "${BotConnectorHealth.attentionCount} need reconnecting")) else (Loc.pick("حساباتك كأدوات مع صلاحية لكل أداة", "Accounts as tools, per-tool permissions"))) { botConnectorsOpen = true }
+                            }
+                            if (BotFeatureFlags.vaultEnabled) {
+                                SetDivider()
+                                SetRow(Loc.pick("خزنة ناجي", "Naje Vault"), Icons.Outlined.EnhancedEncryption, Loc.pick("تسجيلات الدخول والبطاقات المشفّرة بالبصمة", "Encrypted logins & cards behind biometric lock")) { botVaultOpen = true }
+                            }
+                            if (BotFeatureFlags.approvalsEnabled) {
+                                SetDivider()
+                                SetRow(Loc.pick("الموافقات والمسودات", "Approvals & drafts"), Icons.Outlined.FactCheck, if (BotApprovalBadge.pendingCount > 0) (Loc.pick("${BotApprovalBadge.pendingCount} بانتظار موافقتك", "${BotApprovalBadge.pendingCount} pending review")) else (Loc.pick("موافقة الإجراءات الخارجية وتعديل المسودات", "Approve external actions & edit drafts"))) { botApprovalsOpen = true }
+                            }
+                            if (BotFeatureFlags.channelsHubEnabled) {
+                                SetDivider()
+                                SetRow(Loc.pick("القنوات وساعات الهدوء والصوت", "Channels, quiet hours & voice"), Icons.Outlined.Send, Loc.pick("ربط تيليجرام، فئات الإشعارات، ومذكرة صوتية للمساعد", "Link Telegram, notification categories & voice memo")) { botChannelsOpen = true }
+                            }
+                            if (BotFeatureFlags.pagesHubEnabled) {
+                                SetDivider()
+                                SetRow(Loc.pick("الصفحات والـ Artifacts", "Pages & Artifacts"), Icons.Outlined.AutoStories, Loc.pick("صفحات منظّمة مع مشاركة وإلغاء ومعاينة معزولة", "Interactive pages with share/revoke & sandboxed previews")) { botPagesOpen = true }
+                            }
+                            if (BotFeatureFlags.billingHubEnabled) {
+                                SetDivider()
+                                SetRow(
+                                    Loc.pick("استخدام المساعد والحدود", "Assistant usage & plan limits"),
+                                    Icons.Outlined.Analytics,
+                                    if (BotUsageAlertBadge.softStopped || BotUsageAlertBadge.activeLevel != BotBudgetAlertLevel.OK) {
+                                        BotUsageAlertBadge.activeLevel.label(!Lang.rtl)
+                                    } else Loc.pick("حسب اليوم والمساعد والميزة + تنبيهات الميزانية", "Per day, assistant & feature + budget alerts"),
+                                ) { botUsageOpen = true }
+                            }
+                        }
+                    }
+                    "profile" -> {
+                        SetLabel(tr(R.string.s_e9c893dd))
+                        SetCard(Modifier.padding(16.dp)) { ProfileEdit(preview) { identityTick++ } }
+                        Spacer(Modifier.height(10.dp)); SetCard { ProfileExtras(preview, onOut, showDelete = false) }
+                    }
+                    "appearance" -> {
+                        SetLabel(Loc.pick("الشكل واللغة", "Appearance"))
+                        SetCard {
+                            // «المظهر» once: theme + text size + app lock + data live in the
+                            // appearance screen reached from its single row below.
+                            SetRow(Loc.pick("اللغات", "Languages"), Icons.Outlined.Language, when (Lang.pref) {
+                                "ar" -> "العربية"; "en" -> "English"; "fr" -> "Français"; "es" -> "Español"; "tr" -> "Türkçe"
+                                "pt" -> "Português"; "de" -> "Deutsch"; "zh" -> "简体中文"; "ja" -> "日本語"; "hi" -> "हिन्दी"
+                                else -> Loc.pick("لغة النظام", "System default")
+                            }) { languagesOpen = true }
+                            SetDivider()
+                            AppearanceSettingsRow(theme, setTheme, preview)
+                            SetDivider()
+                            AccentColorsRow()
+                            SetDivider()
+                            FirstRunTipsSettingsRow()
+                        }
+                    }
+                    "feel" -> {
+                        SetLabel(Loc.pick("الإحساس", "Feel"))
+                        SetCard {
+                            SetToggle(Loc.pick("تقليل الحركة", "Reduce motion"), Icons.Outlined.Animation, rm) { rm = it; Prefs.setReduceMotion(ctx, it); Prefs.reduceMotionOn = it }
+                            SetDivider()
+                            SetToggle(Loc.pick("الاهتزاز عند اللمس", "Haptics"), Icons.Outlined.Vibration, hap) { hap = it; Prefs.setHaptics(ctx, it); Prefs.hapticsOn = it }
+                            SystemEntry.AssistantSettingsRow()
+                        }
+                    }
+                    "about" -> {
+                        SetLabel(Loc.pick("عن ناجي", "About Naje"))
+                        SetCard {
+                            SetRow(tr(R.string.s_c7a00bae), Icons.Outlined.Lock) { legalDoc = "privacy" }
+                            SetDivider()
+                            SetRow(tr(R.string.s_0abee586), Icons.Outlined.Description) { legalDoc = "terms" }
+                            SetDivider()
+                            SetRow(Loc.pick("بلّغ عن مشكلة", "Report a problem"), Icons.Outlined.Campaign) { report = true }
+                        }
+                    }
+                    "version" -> Text(Loc.ar("ناجي ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"), Modifier.fillMaxWidth().padding(top = 18.dp).pointerInput(Unit) { detectTapGestures(onLongPress = {
+                        (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Naje", "Naje ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
+                        android.widget.Toast.makeText(ctx, Loc.pick("انتسخ رقم الإصدار", "Version copied"), android.widget.Toast.LENGTH_SHORT).show() }) },
+                        color = W.muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    "signout" -> {
+                        Spacer(Modifier.height(22.dp)); SetCard {
+                            Row(Modifier.fillMaxWidth().clickable { confirmOut = true }.heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                                Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
+                                Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
+                    }
+                    // Delete account: once, and the very last thing on the screen.
+                    "delete" -> {
+                        Spacer(Modifier.height(10.dp)); SetCard {
+                            SetRow(tr(R.string.pf_danger), Icons.Outlined.DeleteForever, Loc.pick("تأكيد على خطوتين، وبعدها ما في رجعة", "Two-step confirmation, then it's final"), danger = true) { PrivacyControls.requestDelete() } }
+                    }
                 }
             }
         }
-        if (focusCredits || focusStore) return@Column
-        SetLabel(tr(R.string.s_e9c893dd))
-        SetCard(Modifier.padding(16.dp)) { ProfileEdit(preview) }
-        Spacer(Modifier.height(10.dp)); SetCard { ProfileExtras(preview, onOut, showDelete = false) }
-        SetLabel(Loc.pick("الشكل واللغة", "Appearance"))
-        SetCard {
-            // «المظهر» once: theme + text size + app lock + data live in the
-            // appearance screen reached from its single row below.
-            SetRow(Loc.pick("اللغات", "Languages"), Icons.Outlined.Language, when (Lang.pref) {
-                "ar" -> "العربية"; "en" -> "English"; "fr" -> "Français"; "es" -> "Español"; "tr" -> "Türkçe"
-                "pt" -> "Português"; "de" -> "Deutsch"; "zh" -> "简体中文"; "ja" -> "日本語"; "hi" -> "हिन्दी"
-                else -> Loc.pick("لغة النظام", "System default")
-            }) { languagesOpen = true }
-            SetDivider()
-            AppearanceSettingsRow(theme, setTheme, preview)
-            SetDivider()
-            AccentColorsRow()
-            SetDivider()
-            FirstRunTipsSettingsRow()
-        }
-        SetLabel(Loc.pick("الإحساس", "Feel"))
-        SetCard {
-            var rm by remember { mutableStateOf(Prefs.reduceMotion(ctx)) }
-            var hap by remember { mutableStateOf(Prefs.haptics(ctx)) }
-            SetToggle(Loc.pick("تقليل الحركة", "Reduce motion"), Icons.Outlined.Animation, rm) { rm = it; Prefs.setReduceMotion(ctx, it); Prefs.reduceMotionOn = it }
-            SetDivider()
-            SetToggle(Loc.pick("الاهتزاز عند اللمس", "Haptics"), Icons.Outlined.Vibration, hap) { hap = it; Prefs.setHaptics(ctx, it); Prefs.hapticsOn = it }
-            SystemEntry.AssistantSettingsRow()
-        }
-        SetLabel(Loc.pick("عن ناجي", "About Naje"))
-        SetCard {
-            SetRow(tr(R.string.s_c7a00bae), Icons.Outlined.Lock) { legalDoc = "privacy" }
-            SetDivider()
-            SetRow(tr(R.string.s_0abee586), Icons.Outlined.Description) { legalDoc = "terms" }
-            SetDivider()
-            SetRow(Loc.pick("بلّغ عن مشكلة", "Report a problem"), Icons.Outlined.Campaign) { report = true }
-        }
-        Spacer(Modifier.height(22.dp)); SetCard {
-            Row(Modifier.fillMaxWidth().clickable { confirmOut = true }.heightIn(min = 52.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(8.dp))
-                Text(tr(R.string.s_5c4e4796), color = MaterialTheme.colorScheme.error, fontSize = 15.sp, fontWeight = FontWeight.SemiBold) } }
-        Spacer(Modifier.height(10.dp)); SetCard {
-            SetRow(tr(R.string.pf_danger), Icons.Outlined.DeleteForever, Loc.pick("نفس التأكيد على خطوتين", "The same two-step confirmation")) { PrivacyControls.requestDelete() } }
-        Text(Loc.ar("ناجي ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"), Modifier.fillMaxWidth().padding(top = 14.dp).pointerInput(Unit) { detectTapGestures(onLongPress = {
-            (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Naje", "Naje ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
-            android.widget.Toast.makeText(ctx, Loc.pick("انتسخ رقم الإصدار", "Version copied"), android.widget.Toast.LENGTH_SHORT).show() }) },
-            color = W.muted, fontSize = 11.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
     if (report) ReportProblemSheet { report = false }
     if (adminGrant && UserFlags.admin) AdminGrantSheet { adminGrant = false }
@@ -1407,7 +1532,8 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
 }
 
 /** Settings top: avatar initial + name + email (web profile chip, larger). */
-@Composable fun SettingsIdentity(preview: Boolean) {
+@Composable fun SettingsIdentity(preview: Boolean, refreshTick: Int = 0) {
+    @Suppress("UNUSED_EXPRESSION") refreshTick // re-read displayName after ProfileEdit saves
     val u = Backend.auth?.currentUser
     val name = if (preview) tr(R.string.s_6ff29903) else (u?.displayName?.takeIf { it.isNotBlank() } ?: u?.email?.substringBefore("@") ?: tr(R.string.s_c0f5269a))
     val email = if (preview) "demo@example.com" else (u?.email ?: "")
@@ -1428,7 +1554,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     // Grouped style: white rounded card on the light-grey page (dark: #212121 on black).
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(22.dp)).then(modifier), content = content)
 }
-@Composable fun SetDivider() = Box(Modifier.fillMaxWidth().padding(start = 60.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
+@Composable fun SetDivider() = Box(Modifier.fillMaxWidth().padding(start = 60.dp).height(0.5.dp).background(W.line.copy(alpha = .6f)))
 /** web segmented control: zinc-100 track, ink active pill with on-accent text. */
 @Composable fun WSeg(opts: List<Pair<String, String>>, sel: String, modifier: Modifier = Modifier, onSel: (String) -> Unit) =
     Row(modifier.fillMaxWidth().clip(CircleShape).background(W.zinc100).padding(3.dp)) { opts.forEach { (k, l) -> val on = k == sel
@@ -1441,8 +1567,8 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         Text(label, Modifier.weight(1f), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         Switch(on, set, colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color, checkedThumbColor = NajeAccent.onColor, uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted)) }
 /** web icon tile: 32dp rounded-lg zinc-100 square holding an 18dp glyph. */
-@Composable fun SetIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) =
-    Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(W.zinc100), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(18.dp), tint = Ink) }
+@Composable fun SetIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, danger: Boolean = false) =
+    Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(W.zinc100), contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(18.dp), tint = if (danger) MaterialTheme.colorScheme.error else Ink) }
 
 @Composable fun PackageCard(p: Pkg) { val ctx = LocalContext.current; var open by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().clickable { open = !open }.padding(horizontal = 16.dp, vertical = 14.dp).animateContentSize()) {
@@ -1665,7 +1791,7 @@ object PreviewFlags {
 }
 
 /** web Profile.tsx: updateProfile(displayName) + users/{uid}.displayName */
-@Composable fun ProfileEdit(preview: Boolean) {
+@Composable fun ProfileEdit(preview: Boolean, onSaved: () -> Unit = {}) {
     val u = Backend.auth?.currentUser; val scope = rememberCoroutineScope(); val ctx = LocalContext.current
     var name by remember { mutableStateOf(if (preview) tr(R.string.s_6ff29903) else u?.displayName.orEmpty()) }; var saving by remember { mutableStateOf(false) }
     Text(Loc.pick("الاسم اللي بيظهر", "Display name"), color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -1674,9 +1800,11 @@ object PreviewFlags {
         Button({ if (preview || u == null) return@Button; saving = true; scope.launch {
             runCatching { u.updateProfile(com.google.firebase.auth.UserProfileChangeRequest.Builder().setDisplayName(name.trim()).build()).await()
                 Backend.fsPatch("users", u.uid, org.json.JSONObject().put("displayName", name.trim())) }
-                .onSuccess { android.widget.Toast.makeText(ctx, tr(R.string.s_2a8a5b54), android.widget.Toast.LENGTH_SHORT).show() }
+                .onSuccess { onSaved(); android.widget.Toast.makeText(ctx, tr(R.string.s_2a8a5b54), android.widget.Toast.LENGTH_SHORT).show() }
                 .onFailure { android.widget.Toast.makeText(ctx, tr(R.string.s_2d3adfe6, it.message), android.widget.Toast.LENGTH_SHORT).show() }; saving = false } },
-            Modifier.heightIn(min = 56.dp), enabled = name.isNotBlank() && !saving, shape = RoundedCornerShape(12.dp)) { Text(tr(R.string.s_871a087a)) } }
+            Modifier.heightIn(min = 44.dp), enabled = name.isNotBlank() && !saving, shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(containerColor = NajeAccent.color, contentColor = NajeAccent.onColor)) {
+            if (saving) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = NajeAccent.onColor) else Text(tr(R.string.s_871a087a), fontWeight = FontWeight.SemiBold) } }
 }
 
 /** web email-verification banner: unverified users get a resend action (Firebase sendEmailVerification). */

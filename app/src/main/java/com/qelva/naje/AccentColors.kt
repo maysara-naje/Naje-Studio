@@ -43,19 +43,19 @@ import androidx.compose.ui.unit.sp
  * [NajeAccent.color] / [NajeAccent.onColor]; every colour keeps contrast on the
  * black theme (dark text on the light accents).
  */
-data class AccentOption(val id: String, val color: Color, val darkText: Boolean = false)
+data class AccentOption(val id: String, val color: Color, val darkText: Boolean = false, val nameAr: String = id, val nameEn: String = id)
 
 val ACCENT_OPTIONS: List<AccentOption> = listOf(
-    AccentOption("ink", Color(0xFF18181B)),
-    AccentOption("blue", Color(0xFF2563EB)),
-    AccentOption("sky", Color(0xFF0EA5E9)),
-    AccentOption("teal", Color(0xFF0D9488)),
-    AccentOption("green", Color(0xFF16A34A)),
-    AccentOption("gold", Color(0xFFF5C518), darkText = true),
-    AccentOption("orange", Color(0xFFEA580C)),
-    AccentOption("rose", Color(0xFFE11D48)),
-    AccentOption("violet", Color(0xFF7C3AED)),
-    AccentOption("brown", Color(0xFF92400E)),
+    AccentOption("ink", Color(0xFF18181B), nameAr = "حبري", nameEn = "Ink"),
+    AccentOption("blue", Color(0xFF2563EB), nameAr = "أزرق", nameEn = "Blue"),
+    AccentOption("sky", Color(0xFF0EA5E9), nameAr = "سماوي", nameEn = "Sky"),
+    AccentOption("teal", Color(0xFF0D9488), nameAr = "فيروزي", nameEn = "Teal"),
+    AccentOption("green", Color(0xFF16A34A), nameAr = "أخضر", nameEn = "Green"),
+    AccentOption("gold", Color(0xFFF5C518), darkText = true, nameAr = "ذهبي", nameEn = "Gold"),
+    AccentOption("orange", Color(0xFFEA580C), nameAr = "برتقالي", nameEn = "Orange"),
+    AccentOption("rose", Color(0xFFE11D48), nameAr = "وردي", nameEn = "Rose"),
+    AccentOption("violet", Color(0xFF7C3AED), nameAr = "بنفسجي", nameEn = "Violet"),
+    AccentOption("brown", Color(0xFF92400E), nameAr = "بني", nameEn = "Brown"),
 )
 
 object NajeAccent {
@@ -119,14 +119,14 @@ fun AccentColorsRow() {
             ACCENT_OPTIONS.forEach { opt ->
                 val selected = NajeAccent.option.id == opt.id
                 Box(
-                    Modifier.size(30.dp).clip(CircleShape)
+                    Modifier.size(32.dp).clip(CircleShape)
                         .background(if (opt.id == "ink") W.ink else opt.color)
                         .then(
                             if (selected) Modifier.border(2.dp, W.muted, CircleShape)
                             else Modifier,
                         )
                         .clickable { NajeAccent.select(ctx, opt) }
-                        .semantics { role = Role.RadioButton; this.selected = selected; contentDescription = opt.id },
+                        .semantics { role = Role.RadioButton; this.selected = selected; contentDescription = Loc.pick(opt.nameAr, opt.nameEn) },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (selected) {

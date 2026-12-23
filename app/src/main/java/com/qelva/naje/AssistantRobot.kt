@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
@@ -712,7 +713,9 @@ fun AssistantRobot(
     val context = LocalContext.current
     val inspection = LocalInspectionMode.current
     val reduced = reducedMotion() || animatorDurationScale(context) == 0f
-    val clampedSize = size.coerceIn(44.dp, 56.dp)
+    // Dock/header callers pass 44-56dp; the creation screen's big logo is a
+    // solo preview and may go large (the scene camera frames any square).
+    val clampedSize = size.coerceIn(44.dp, 240.dp)
     val description = Loc.pick("روبوت مساعدك", "My assistant robot")
     val stage = LocalAssistantRobotStage.current
     val role = if (stage != null) RobotSceneRole.DOCK else RobotSceneRole.SOLO
@@ -795,6 +798,7 @@ fun AssistantRobot(
                     true
                 }
             },
+        contentAlignment = Alignment.Center,
     ) {
         if (inspection || threeJs == null || sceneJs == null || webFailed) {
             // Static NAJE mark only. BotMark renders AssistantRobot again,

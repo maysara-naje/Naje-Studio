@@ -119,11 +119,19 @@ fun BotsListScreen(preview: Boolean, onClose: () -> Unit, onOpen: (Bot) -> Unit,
 
 /** Drawer entry: the single «مساعدك» button (replaces every former bot item). */
 @Composable
-fun BotsDrawerButton(onClick: () -> Unit) = SystemFontTheme {
+fun BotsDrawerButton(bot: Bot? = null, onClick: () -> Unit) = SystemFontTheme {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        BotMark(0, "#111111", 34.dp)
+        // Real 3D robot in the assistant's chosen colour; before creation
+        // the default variant stands in and the label stays «مساعدك».
+        AssistantRobot(
+            variant = AssistantVariant.resolve(bot?.variant, bot?.color, IsDark),
+            size = 40.dp,
+            fallbackKind = bot?.avatar ?: 0,
+            fallbackColor = bot?.color ?: "#111111",
+            fallbackSpec = bot?.avatarSpec ?: "",
+        )
         Spacer(Modifier.width(12.dp))
-        Text(Loc.pick("مساعدك", "Your Assistant"), color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(bot?.name?.takeIf { it.isNotBlank() } ?: Loc.pick("مساعدك", "Your Assistant"), color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Icon(if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft, null, tint = W.muted, modifier = Modifier.size(18.dp))
     }
 }

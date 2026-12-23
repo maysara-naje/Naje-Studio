@@ -78,7 +78,7 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
                     .onFailure { e -> val m = e.message.orEmpty(); msg = when { "already" in m -> p(ctx, "emailInUse"); "recent" in m -> p(ctx, "reloginEmail"); "credential" in m || "password" in m -> p(ctx, "wrongCurrentPassword"); else -> p(ctx, "emailChangeError") } to false }
                     busy = false } } }
 
-        NajeDivider(Modifier.padding(vertical = 10.dp))
+        SetDivider()
         Row2(Icons.Outlined.Psychology, Loc.pick("ذاكرة المحادثات", "Chat memory"), Loc.pick("شو بيتذكّر ناجي بين المحادثات. نفس قائمة الموقع.", "What Naje keeps across chats. Same list as the website."), open = form == "memory") { form = if (form == "memory") "" else "memory"; msg = null }
         if (form == "memory") Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { ChatMemoryPanel() }
         listOf(
@@ -94,7 +94,7 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
                 Switch(on, toggle,
                     colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color, checkedThumbColor = NajeAccent.onColor, uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted)) } }
 
-        NajeDivider(Modifier.padding(vertical = 10.dp))
+        SetDivider()
         Row2(Icons.Outlined.Download, tr(R.string.pf_export), tr(R.string.pf_export_sub)) { if (busy) return@Row2; if (preview) { msg = p(ctx, "exportFail") to false; return@Row2 }; busy = true
             scope.launch { runCatching { exportAll(ctx) }.onSuccess { msg = p(ctx, "exportOk") to true }.onFailure { msg = p(ctx, "exportFail") to false }; busy = false } }
         if (showDelete) { SetDivider(); Row2(Icons.Outlined.DeleteForever, tr(R.string.pf_danger), p(ctx, "deleteModalRest"), danger = true) { del = 1 } }
@@ -130,7 +130,7 @@ private fun p(ctx: Context, k: String) = WebData.t(ctx, "shell.profile.$k")
         Column(Modifier.padding(start = 12.dp).weight(1f)) { Text(a, color = if (danger) MaterialTheme.colorScheme.error else Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium); if (b.isNotBlank()) Text(b, color = Muted, fontSize = 12.sp, lineHeight = 18.sp, maxLines = 2) }
         Icon(when (open) { true -> Icons.Outlined.ExpandLess; false -> Icons.Outlined.ExpandMore; null -> if (!Lang.rtl) Icons.Outlined.ChevronRight else Icons.Outlined.ChevronLeft }, null, Modifier.size(18.dp), tint = Muted) }
 
-@Composable private fun Btn(l: String, busy: Boolean, go: () -> Unit) = Button(go, Modifier.fillMaxWidth().padding(top = 10.dp).height(48.dp).pressScale(), enabled = !busy, shape = RoundedCornerShape(24.dp),
+@Composable private fun Btn(l: String, busy: Boolean, go: () -> Unit) = Button(go, Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 44.dp).pressScale(), enabled = !busy, shape = androidx.compose.foundation.shape.CircleShape,
     colors = ButtonDefaults.buttonColors(NajeAccent.color, NajeAccent.onColor)) { if (busy) NajeThinking(20.dp) else Text(l, fontWeight = FontWeight.Bold) }
 
 /** Web handleExportData: { exportedAt, user, chats, messages } as JSON, shared. */

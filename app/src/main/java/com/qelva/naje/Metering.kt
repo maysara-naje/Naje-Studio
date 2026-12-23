@@ -206,9 +206,13 @@ object UsageStore {
 
     suspend fun load(): UsageSummary {
         if (Billing.wallet.value == null) Billing.refreshWallet()
-        val usage = runCatching { JSONObject(Backend.get("/v1/usage?days=30")) }.getOrNull()
-        val sum = runCatching { JSONObject(Backend.get("/v1/usage/summary")) }.getOrNull()
-        return fromJson(usage, sum, Billing.wallet.value)
+        // Parse + fold on IO: loadIfStale is called from Settings' LaunchedEffect
+        // (main dispatcher), and the 30-day payload must not parse there.
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val usage = runCatching { JSONObject(Backend.get("/v1/usage?days=30")) }.getOrNull()
+            val sum = runCatching { JSONObject(Backend.get("/v1/usage/summary")) }.getOrNull()
+            fromJson(usage, sum, Billing.wallet.value)
+        }
     }
 
     fun fromJson(usage: JSONObject?, sum: JSONObject?, wallet: JSONObject?): UsageSummary {

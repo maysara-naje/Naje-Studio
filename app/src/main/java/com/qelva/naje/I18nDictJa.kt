@@ -6,6 +6,9 @@ package com.qelva.naje
 
 private object I18N_JA_FROM_EN_C0 {
     val map: Map<String, String> = mapOf(
+        "Summarize the meeting in a few lines." to "会議を数行で要約して。",
+        "The meeting covered budget, timing, and the next step." to "会議では予算、スケジュール、次のステップを扱いました。",
+        "Two-step confirmation, then it's final" to "2段階の確認で確定します",
         "(Preview) Remind me tomorrow at 9 AM to review the quote." to "（プレビュー）明日午前9時に見積もりを確認するようリマインドして。",
         "(Preview) This is how the assistant replies to a voice memo — nothing was actually scheduled." to "（プレビュー）アシスタントはボイスメモにこう返信します。実際には何も予約されていません。",
         "Computer repair runs in the live session, not preview." to "コンピューターの修復はプレビューではなくライブセッションで実行されます。",
@@ -2200,6 +2203,7 @@ private object I18N_JA_FROM_EN_C2 {
         "How it appears in search results" to "検索結果での表示方法",
         "How it looks when the link is shared" to "リンク共有時の見え方",
         "How should Naje work?" to "Naje はどのように働くべきですか？",
+        "How this assistant's logo looks everywhere" to "このアシスタントのロゴがあらゆるところでどう見えるか",
         "How to Apply & Deadline" to "応募方法＆締切",
         "Human voiceover" to "人間のナレーション",
         "I agree to the " to "同意します： ",

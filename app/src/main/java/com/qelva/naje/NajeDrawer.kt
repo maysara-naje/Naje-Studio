@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.CompositionLocalProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Sidebar (owner layout): «Naje AI Studios» header with search (chats +
@@ -68,6 +70,13 @@ fun NajeDrawer(
     val ctx = LocalContext.current
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
+    // ModalNavigationDrawer composes its content even while closed, so the
+    // heavy sections (history rows, bots snapshot, background-runs polling)
+    // used to mount at startup and recompose with the main screen forever.
+    // Mount them on first open only, then keep them mounted so later opens
+    // are instant and nothing reloads per animation frame.
+    var everOpen by remember { mutableStateOf(open) }
+    LaunchedEffect(open) { if (open) everOpen = true }
     Column(Modifier.fillMaxHeight().navigationBarsPadding()) {
         // Header: search left, title, notifications right (physical sides).
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -168,14 +177,16 @@ fun NajeDrawer(
                     Box(Modifier.fillMaxWidth().padding(start = 42.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
                     Compact(LuWandSparkles, Loc.pick("صانع المهارات", "Skill creator")) { onSkill() }
                 }
-                bots()
-                runs()
+                if (everOpen) {
+                    bots()
+                    runs()
+                }
                 Spacer(Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(Loc.pick("الدردشات الأخيرة", "Recent chats"), Modifier.weight(1f).padding(horizontal = 4.dp), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Text(Loc.pick("عرض الكل", "All"), Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onAllChats).padding(horizontal = 8.dp, vertical = 4.dp), color = W.ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 }
-                history()
+                if (everOpen) history()
                 Spacer(Modifier.height(12.dp))
             }
         }
@@ -186,10 +197,9 @@ fun NajeDrawer(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(Modifier.floatingCapsule(), verticalAlignment = Alignment.CenterVertically) {
-                    DrawerCapsuleBtn(LuSettings, Loc.pick("الإعدادات", "Settings")) { onAccount() }
-                    DrawerCapsuleBtn(LuNewChat, Loc.pick("محادثة جديدة", "New chat")) { onNewSpace() }
-                }
+                DrawerCapsuleBtn(LuNewChat, Loc.pick("محادثة جديدة", "New chat")) { onNewSpace() }
+                Spacer(Modifier.weight(1f))
+                DrawerCapsuleBtn(LuSettings, Loc.pick("الإعدادات", "Settings")) { onAccount() }
             }
         }
     }
@@ -205,7 +215,7 @@ private fun DrawerCircleBtn(icon: ImageVector, desc: String, onClick: () -> Unit
 @Composable
 private fun DrawerCapsuleBtn(icon: ImageVector, desc: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClick),
+        Modifier.size(44.dp).clip(CircleShape).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, desc, Modifier.size(19.dp), tint = W.ink)
@@ -222,15 +232,24 @@ private fun DrawerSearchResults(
     onStudios: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val chats = remember(query, preview) {
-        if (preview) emptyList()
-        else {
-            val cached = ChatCache.index(ctx).map { Triple(it.id, it.title, it.type) }
-            val local = Local.chats(ctx).map { Triple(it.first, it.second, "text") }
-            (cached + local).distinctBy { it.first }
-                .filter { it.second.contains(query, ignoreCase = true) }
-                .take(20)
+    // Local.chats parses the whole on-device chats JSON; doing that in
+    // composition froze the drawer on every search keystroke. Load on IO,
+    // cancelling the previous query's load automatically.
+    var chats by remember(query, preview) { mutableStateOf<List<Triple<String, String, String>>>(emptyList()) }
+    var chatsLoaded by remember(query, preview) { mutableStateOf(preview) }
+    LaunchedEffect(query, preview) {
+        if (preview) {
+            chats = emptyList()
+        } else {
+            chats = withContext(Dispatchers.IO) {
+                val cached = ChatCache.index(ctx).map { Triple(it.id, it.title, it.type) }
+                val local = Local.chats(ctx).map { Triple(it.first, it.second, "text") }
+                (cached + local).distinctBy { it.first }
+                    .filter { it.second.contains(query, ignoreCase = true) }
+                    .take(20)
+            }
         }
+        chatsLoaded = true
     }
     val settings = listOf(
         Loc.pick("الإعدادات", "Settings"),
@@ -244,7 +263,7 @@ private fun DrawerSearchResults(
     ).filter { it.contains(query, ignoreCase = true) }
     val studiosHit = Loc.pick("الاستوديوهات", "Studios").contains(query, ignoreCase = true)
     Spacer(Modifier.height(8.dp))
-    if (chats.isEmpty() && settings.isEmpty() && !studiosHit) {
+    if (chatsLoaded && chats.isEmpty() && settings.isEmpty() && !studiosHit) {
         Text(
             Loc.pick("ما في نتائج مطابقة.", "No matching results."),
             color = W.muted, fontSize = 13.sp,

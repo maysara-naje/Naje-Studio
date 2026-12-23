@@ -11,7 +11,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -141,7 +140,6 @@ private object AssistantComposerColors {
     val fill @Composable get() = if (IsDark) Color(0xFF212121) else Color.White
     val button @Composable get() = if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF2F2F2)
     val popover @Composable get() = if (IsDark) Color(0xFF2A2A2A) else Color.White
-    val border @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color.Transparent
     val solid @Composable get() = NajeAccent.color
     val onSolid @Composable get() = NajeAccent.onColor
     val glyph @Composable get() = if (IsDark) Color.White else Color(0xFF111111)
@@ -209,27 +207,27 @@ internal fun AssistantComposer(
     val radius by animateDpAsState(28.dp, tween(220), label = "composerRadius")
     val dark = IsDark
     val boxShape = RoundedCornerShape(radius)
-    val borderColor = AssistantComposerColors.border
 
     val density = LocalDensity.current
     val fieldScroll = rememberScrollState()
 
+    // Transparent surround: nothing paints around the pill. No border in either mode —
+    // the dark 1dp edge and the old heavy light shadow (12dp at 8%/12% alpha, cut
+    // straight where the dock padding ended) read as a rectangle around the box.
+    // Only a soft diffuse shadow distinguishes the box itself.
     Box(modifier.fillMaxWidth().testTag(AssistantComposerTags.ROOT)) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .then(
-                    if (dark) Modifier else Modifier.shadow(
-                        elevation = 12.dp,
-                        shape = boxShape,
-                        clip = false,
-                        ambientColor = Color(0x14000000),
-                        spotColor = Color(0x1F000000),
-                    ),
+                .shadow(
+                    elevation = 12.dp,
+                    shape = boxShape,
+                    clip = false,
+                    ambientColor = if (dark) Color(0x2E000000) else Color(0x0A000000),
+                    spotColor = if (dark) Color(0x40000000) else Color(0x14000000),
                 )
                 .clip(boxShape)
-                .background(AssistantComposerColors.fill)
-                .then(if (dark) Modifier.border(1.dp, borderColor, boxShape) else Modifier),
+                .background(AssistantComposerColors.fill),
         ) {
             if (hasAttachments) {
                 Spacer(Modifier.height(6.dp))
@@ -467,18 +465,15 @@ internal fun AssistantAttachPopover(onPick: (AssistantAttachOption) -> Unit) {
     Column(
         Modifier
             .width(188.dp)
-            .then(
-                if (dark) Modifier else Modifier.shadow(
-                    elevation = 14.dp,
-                    shape = shape,
-                    clip = false,
-                    ambientColor = Color(0x14000000),
-                    spotColor = Color(0x24000000),
-                ),
+            .shadow(
+                elevation = 12.dp,
+                shape = shape,
+                clip = false,
+                ambientColor = if (dark) Color(0x2E000000) else Color(0x0A000000),
+                spotColor = if (dark) Color(0x40000000) else Color(0x14000000),
             )
             .clip(shape)
             .background(AssistantComposerColors.popover)
-            .then(if (dark) Modifier.border(1.dp, Color(0xFF3A3A3A), shape) else Modifier)
             .padding(vertical = 10.dp)
             .testTag(AssistantComposerTags.POPOVER),
     ) {

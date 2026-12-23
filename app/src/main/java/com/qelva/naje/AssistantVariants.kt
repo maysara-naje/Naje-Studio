@@ -6,8 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,9 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 /*
@@ -196,82 +193,95 @@ internal fun accentMatchPercent(hex: String?, accent: AssistantAccent): Int {
 }
 
 /**
- * Flat variant picker: two labelled groups (white body, black body), each a
- * wrapping row of swatches. A swatch is the body disc with an accent ring and
- * centre dot, so both halves of the variant read at a glance in either theme.
- * Selected = W.card fill + W.ink border (the W theme has no gold token; gold
- * is an accent choice here, not a selection colour). No gradients/glass/shadow.
+ * Reference creation card: one white rounded card holding a row of the ten
+ * accent colour circles and, under it, the white/black 3D robots side by
+ * side in the chosen accent. Picking a circle keeps the body; picking a
+ * robot keeps the accent — together they cover all 20 variants, and the
+ * selected robot is framed in its accent colour. Only two mini robots are
+ * live 3D scenes (plus the big preview), never twenty WebViews.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AssistantVariantPicker(
     selected: AssistantVariant,
     onSelect: (AssistantVariant) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier) {
-        AssistantBody.values().forEach { body ->
-            Text(
-                text = Loc.pick("جسم ${body.ar}", "${body.en} body"),
-                color = W.muted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ASSISTANT_ACCENTS.forEach { accent ->
-                    val variant = AssistantVariant(body, accent)
-                    val on = variant.id == selected.id
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (on) W.card else W.elevated)
-                            .border(if (on) 1.5.dp else 1.dp, if (on) W.ink else W.line, RoundedCornerShape(12.dp))
-                            .clickable(role = Role.RadioButton) { onSelect(variant) }
+    val accentColor = assistantVariantColor(selected.accent.hex)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(W.groupedCard)
+            .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(24.dp))
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+    ) {
+        // Row of the ten accent circles.
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            ASSISTANT_ACCENTS.forEach { accent ->
+                val on = accent.id == selected.accent.id
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .border(2.dp, if (on) W.ink else Color.Transparent, CircleShape)
+                            .clickable(role = Role.RadioButton) {
+                                onSelect(AssistantVariant(selected.body, accent))
+                            }
                             .semantics {
                                 this.selected = on
-                                contentDescription = variant.title
+                                contentDescription = accent.title
                             }
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                            .padding(3.dp),
                     ) {
                         Box(
                             Modifier
-                                .size(34.dp)
+                                .fillMaxSize()
                                 .clip(CircleShape)
-                                .background(assistantVariantColor(body.hex))
-                                .border(2.dp, assistantVariantColor(accent.hex), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                Modifier
-                                    .size(12.dp)
-                                    .clip(CircleShape)
-                                    .background(assistantVariantColor(accent.hex)),
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = accent.title,
-                            color = if (on) W.ink else W.muted,
-                            fontSize = 11.sp,
-                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1,
+                                .background(assistantVariantColor(accent.hex))
+                                .border(1.dp, W.line.copy(alpha = .5f), CircleShape),
                         )
                     }
                 }
             }
-            Spacer(Modifier.height(14.dp))
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = Loc.pick("المختار: ${selected.titleAr}", "Selected: ${selected.titleEn}"),
-                color = W.muted,
-                fontSize = 12.sp,
-            )
+        Spacer(Modifier.height(16.dp))
+        // White / black 3D robots side by side, in the chosen accent.
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AssistantBody.values().forEach { body ->
+                val variant = AssistantVariant(body, selected.accent)
+                val on = body == selected.body
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (on) accentColor.copy(alpha = .12f) else W.groupedBg)
+                        .border(
+                            if (on) 2.dp else 1.dp,
+                            if (on) accentColor else W.line.copy(alpha = .6f),
+                            RoundedCornerShape(18.dp),
+                        )
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AssistantRobot(variant = variant, size = 72.dp)
+                    // The robot's WebView would swallow the tap; this overlay
+                    // is what actually selects the body.
+                    Box(
+                        Modifier
+                            .matchParentSize()
+                            .clickable(role = Role.RadioButton) { onSelect(variant) }
+                            .semantics {
+                                this.selected = on
+                                contentDescription = variant.title
+                            },
+                    )
+                }
+            }
         }
     }
 }

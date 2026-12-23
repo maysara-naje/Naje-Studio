@@ -1,8 +1,15 @@
 package com.qelva.naje
 
 import android.content.Context
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.json.JSONObject
 
@@ -29,11 +36,18 @@ object SpendGuard {
 }
 
 @Composable fun SpendSettings(preview: Boolean) {
-    Text(
-        Loc.pick("ناجي بيحسب التكلفة الفعلية حسب الاستخدام الفعلي، وما بيسألك قبل كل مهمة. إذا رصيدك ما كفى بيحكيلك بالدردشة.", "Naje charges the real usage cost and doesn't ask before every task. If your balance runs short it tells you in the chat."),
-        color = Muted,
-        fontSize = 13.sp,
-        lineHeight = 19.sp
-    )
+    // Informational by design: metering is server-side (see SpendGuard), so
+    // there is no client toggle to offer here — a switch would change nothing.
+    Row {
+        SetIcon(Icons.Outlined.AccountBalanceWallet)
+        Spacer(Modifier.width(12.dp))
+        Text(
+            Loc.pick("ناجي بيحسب التكلفة الفعلية حسب الاستخدام الفعلي، وما بيسألك قبل كل مهمة. إذا رصيدك ما كفى بيحكيلك بالدردشة.", "Naje charges the real usage cost and doesn't ask before every task. If your balance runs short it tells you in the chat."),
+            color = Muted,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            modifier = Modifier.weight(1f),
+        )
+    }
 }
 

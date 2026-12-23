@@ -56,6 +56,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -83,6 +85,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -278,66 +281,6 @@ data class BotComputerInfo(
     val terminal: String = "",
     val held: Boolean = false,
     val content: String = "",
-)
-
-internal data class BotPreset(
-    val nameAr: String,
-    val nameEn: String,
-    val roleAr: String,
-    val roleEn: String,
-    val instructionsAr: String,
-    val instructionsEn: String,
-)
-
-internal val BOT_PRESETS = listOf(
-    BotPreset(
-        "باحث", "Researcher",
-        "بلاقي المصادر وبقارن بينها.", "Finds and compares sources.",
-        "اجمع المصادر وقارن بينها. لا تنشر النتيجة قبل ما أراجعها.",
-        "Gather sources and compare them. Do not publish until I review.",
-    ),
-    BotPreset(
-        "كاتب", "Writer",
-        "بكتب المسودات بلغة المستخدم.", "Drafts in the user’s language.",
-        "اكتب المسودة بلغة المستخدم. لا ترسلها قبل الموافقة.",
-        "Draft in the user’s language. Do not send it before approval.",
-    ),
-    BotPreset(
-        "مشغّل", "Operator",
-        "بستخدم الكمبيوتر المشترك والمتصفح والملفات.", "Uses the shared computer, browser, and files.",
-        "اشتغل على الكمبيوتر المشترك والمتصفح والملفات. لا تدفع ولا تحذف إلا بعد الموافقة.",
-        "Use the shared computer, browser, and files. Do not pay or delete until I approve.",
-    ),
-    BotPreset(
-        "منسّق", "Coordinator",
-        "بسلّم الشغل لبوتات تانية.", "Hands work to other bots.",
-        "وزّع الشغل على البوتات التانية ولا تنفّذه بنفسك.",
-        "Hand the work to other bots instead of doing it yourself.",
-    ),
-    BotPreset(
-        "مبيعات", "Sales",
-        "بجهّز المتابعة وما برسلها.", "Prepares follow-ups and does not send them.",
-        "اكتب رسالة المتابعة واتركها مسودة. لا تبعت إيميل ولا رسالة قبل موافقتي.",
-        "Write the follow-up and leave it as a draft. Do not send mail or a message before I approve.",
-    ),
-    BotPreset(
-        "توظيف", "Hiring",
-        "بلخّص السير وبقارن المرشحين.", "Summarizes résumés and compares candidates.",
-        "لخّص السيرة وقارن المرشحين على ورقة. لا تراسل حدا.",
-        "Summarize the résumé and compare candidates on a page. Do not contact anyone.",
-    ),
-    BotPreset(
-        "مصروف", "Expenses",
-        "بجمع الفواتير وبفرزها.", "Collects invoices and sorts them.",
-        "اجمع المبالغ والتواريخ. لا تدفع شي.",
-        "Collect amounts and dates. Do not pay anything.",
-    ),
-    BotPreset(
-        "رئيس الطاقم", "Chief of staff",
-        "برتب يومك وبسلّم الشغل.", "Orders the day and hands work off.",
-        "رتّب اللي بستناني، وسلّم التنفيذ للبوت المناسب. لا تنشر ولا تدفع.",
-        "Order what is waiting, and hand the work to the right bot. Do not publish or pay.",
-    ),
 )
 
 // ── JSON parsers ─────────────────────────────────────────────────────────────
@@ -950,7 +893,7 @@ fun BotsSection(preview: Boolean, onOpen: (Bot) -> Unit, onNew: () -> Unit) = Sy
         onOpen(bots.firstOrNull() ?: Bot("__nav__", "", 0, "#111111", ""))
     }
 
-    BotsDrawerButton { BotListNav.back = false; onOpen(Bot("__list__", "", 0, "#111111", "")) }
+    BotsDrawerButton(bot = bots.takeIf { it.isNotEmpty() }?.let { pickAssistant(it) }) { BotListNav.back = false; onOpen(Bot("__list__", "", 0, "#111111", "")) }
 }
 
 @Composable
@@ -2320,7 +2263,6 @@ private fun BotChat(
                     .align(Alignment.BottomCenter)
                     .asDock(dock)
                     .background(Color.Transparent)
-                    .imePadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 toast?.let {
@@ -2983,6 +2925,137 @@ internal fun BotTaskThinkSheet(task: BotTask, onClose: () -> Unit) {
 
 // ── G10-007 / G10-009 / G10-010 / G10-011 / G10-013: BotProfile ─────────────
 
+/**
+ * «مساعد جديد» creation screen (reference layout): back arrow at the start,
+ * centred title, «إنشاء» pill at the end; the real 3D robot (GLB
+ * musaidak-robot, 20 variants = white/black body x ten accents) large in the
+ * middle; a white name pill; one white rounded card with the ten accent
+ * circles and the white/black 3D robots side by side (selected framed in its
+ * accent); a small caption under the card; then empty space. Every pick
+ * re-renders the big robot immediately and is what «إنشاء» saves
+ * (variant id + accent hex, via BotProfile.save).
+ */
+@Composable
+private fun NewAssistantScreen(
+    name: String,
+    onNameChange: (String) -> Unit,
+    variant: AssistantVariant,
+    onVariantChange: (AssistantVariant) -> Unit,
+    busy: Boolean,
+    err: String?,
+    onBack: () -> Unit,
+    onCreate: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().background(W.groupedBg)) {
+        // Header: back (start/right in Arabic) · title centred · create pill (end/left).
+        Box(
+            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp),
+        ) {
+            IconButton(onBack, Modifier.align(Alignment.CenterStart).floatingCircle()) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.ArrowBack,
+                    Loc.pick("رجوع", "Back"),
+                    tint = W.ink,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Text(
+                text = b("مساعد جديد", "New assistant"),
+                color = W.ink,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.Center),
+            )
+            Text(
+                text = if (busy) "…" else b("إنشاء", "Create"),
+                color = NajeAccent.onColor,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .clip(CircleShape)
+                    .background(NajeAccent.color)
+                    .clickable(enabled = !busy, onClick = onCreate)
+                    .padding(horizontal = 18.dp, vertical = 9.dp),
+            )
+        }
+
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.height(16.dp))
+            // Big logo: the real 3D robot in the chosen variant.
+            AssistantRobot(
+                variant = variant,
+                size = 184.dp,
+                fallbackColor = variant.accent.hex,
+            )
+            Spacer(Modifier.height(20.dp))
+            // Name: white pill, placeholder «اسم المساعد», centred.
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(W.groupedCard)
+                    .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(28.dp))
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (name.isEmpty()) {
+                    Text(
+                        text = b("اسم المساعد", "Assistant name"),
+                        color = W.muted,
+                        fontSize = 16.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                BasicTextField(
+                    value = name,
+                    onValueChange = onNameChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = W.ink,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                        fontFamily = FontFamily.Default,
+                    ),
+                    cursorBrush = SolidColor(W.ink),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { onCreate() }),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            // White rounded card: ten accent circles + white/black 3D robots.
+            AssistantVariantPicker(selected = variant, onSelect = onVariantChange)
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = b(
+                    "كيف يبدو شعار هذا المساعد في كل مكان",
+                    "How this assistant's logo looks everywhere",
+                ),
+                color = W.muted,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+            )
+            err?.let {
+                Text(
+                    it,
+                    color = W.rose,
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            }
+        }
+        // Large empty space under the card (reference layout).
+        Spacer(Modifier.weight(1f))
+    }
+}
+
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BotProfile(
@@ -2998,24 +3071,21 @@ internal fun BotProfile(
     val scope = rememberCoroutineScope()
 
     var name by remember(start.id) { mutableStateOf(start.name) }
-    var title by remember(start.id) { mutableStateOf(start.title) }
+    val title = start.title
     var role by remember(start.id) { mutableStateOf(start.role) }
     var instructions by remember(start.id) { mutableStateOf(start.instructions) }
-    var av by remember(start.id) { mutableIntStateOf(start.avatar) }
-    var color by remember(start.id) { mutableStateOf(start.color.ifBlank { "#111111" }) }
-    var spec by remember(start.id) {
-        mutableStateOf(NajeAvatarSpec.parse(start.avatarSpec) ?: NajeAvatarSpec.fromLegacy(start.avatar, start.color))
-    }
-    fun applySpec(s: NajeAvatarSpec) {
-        spec = s
-        av = s.shape - 1
-        color = najeAvatarColor(s.color).hex(false)
+    val av = start.avatar
+    val spec = remember(start.id) {
+        NajeAvatarSpec.parse(start.avatarSpec) ?: NajeAvatarSpec.fromLegacy(start.avatar, start.color)
     }
     // D3: robot colour variant; picking one also writes its accent hex into
     // `color`, so the saved bot is correct even before backend variant sync.
     val profileDark = IsDark
     var variant by remember(start.id) {
         mutableStateOf(AssistantVariant.resolve(start.variant, start.color, profileDark))
+    }
+    var color by remember(start.id) {
+        mutableStateOf(if (isNew) variant.toBotColorHex() else start.color.ifBlank { variant.toBotColorHex() })
     }
 
     var tab by remember { mutableStateOf(if (preview && PreviewFlags.sub == "computer") "computer" else "info") }
@@ -3140,6 +3210,23 @@ internal fun BotProfile(
         }
     }
 
+    if (isNew) {
+        NewAssistantScreen(
+            name = name,
+            onNameChange = { name = capAssistantNameInput(it) },
+            variant = variant,
+            onVariantChange = { picked ->
+                variant = picked
+                color = picked.toBotColorHex()
+            },
+            busy = busy,
+            err = err,
+            onBack = onBack,
+            onCreate = ::save,
+        )
+        return
+    }
+
     Column(Modifier.fillMaxSize().background(W.groupedBg)) {
         // Header matching NajeBot.tsx Profile header
         Row(
@@ -3155,25 +3242,15 @@ internal fun BotProfile(
                     modifier = Modifier.size(22.dp),
                 )
             }
-            if (isNew) {
-                Text(
-                    text = b("مساعد جديد", "New assistant"),
-                    color = W.ink,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
             Spacer(Modifier.weight(1f))
-            if (!isNew) {
-                Text(
-                    text = b("نسخة", "Duplicate"),
-                    color = W.muted,
-                    fontSize = 13.sp,
-                    modifier = Modifier.floatingPill().clickable(enabled = !busy, onClick = ::duplicate).padding(horizontal = 14.dp, vertical = 8.dp),
-                )
-            }
             Text(
-                text = if (busy) "…" else if (isNew) b("إنشاء", "Create") else b("حفظ", "Save"),
+                text = b("نسخة", "Duplicate"),
+                color = W.muted,
+                fontSize = 13.sp,
+                modifier = Modifier.floatingPill().clickable(enabled = !busy, onClick = ::duplicate).padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+            Text(
+                text = if (busy) "…" else b("حفظ", "Save"),
                 color = if (busy || name.isBlank()) W.muted.copy(alpha = 0.4f) else NajeAccent.onColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -3192,168 +3269,21 @@ internal fun BotProfile(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 48.dp),
         ) {
-            if (isNew) {
-                Column(
-                    Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier.size(148.dp)
-                            .clip(CircleShape)
-                            .background(W.groupedCard)
-                            .border(1.dp, W.line.copy(alpha = .6f), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        AssistantRobot(
-                            variant = variant,
-                            size = 96.dp,
-                            fallbackKind = av,
-                            fallbackColor = color,
-                            fallbackSpec = spec.code,
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    // Moon/sun: real white/black body themes of the robot variant.
-                    Row(
-                        Modifier.clip(RoundedCornerShape(20.dp)).background(W.groupedCard)
-                            .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(20.dp)).padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        listOf(AssistantBody.WHITE to Icons.Outlined.LightMode, AssistantBody.BLACK to Icons.Outlined.DarkMode).forEach { (body, icon) ->
-                            val on = variant.body == body
-                            Box(
-                                Modifier.size(36.dp).clip(CircleShape).background(if (on) NajeAccent.color else Color.Transparent)
-                                    .clickable { variant = AssistantVariant(body, variant.accent); color = variant.toBotColorHex() },
-                                contentAlignment = Alignment.Center,
-                            ) { Icon(icon, null, Modifier.size(17.dp), tint = if (on) NajeAccent.onColor else W.muted) }
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = name.ifBlank { b("مساعدك الجديد", "Your new assistant") },
-                        color = W.ink,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = variant.title,
-                        color = W.muted,
-                        fontSize = 12.sp,
-                    )
-                }
-            }
-
-            // Name & Title fields (underline style matching Field component)
             BotField(
-                label = if (isNew) b("اسم المساعد", "Assistant name") else b("الاسم", "Name"),
+                label = b("الاسم", "Name"),
                 value = name,
                 onValueChange = { name = capAssistantNameInput(it) },
                 placeholder = b("يزن", "Yazan"),
-                pill = isNew,
             )
-            if (isNew) {
-                Text(
-                    text = b(
-                        "هيك رح يناديك مساعدك وينادى فيه. تقدر تغيّر الاسم والألوان بأي وقت من إعدادات المساعد.",
-                        "This is the name your assistant will go by. You can change the name and colours anytime in assistant settings.",
-                    ),
-                    color = W.muted,
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-            BotField(
-                label = b("العنوان (اختياري)", "Title (optional)"),
-                value = title,
-                onValueChange = { title = it.take(60) },
-                placeholder = b("البحث، التسويق، الإدارة", "Research, marketing, ops"),
-            )
-
-            // Personality / Avatar & Color picker
-            Text(
-                text = b("الشخصية", "Personality"),
-                color = W.muted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 28.dp, bottom = 10.dp),
-            )
-            HorizontalDivider(thickness = 1.dp, color = W.line)
-            Spacer(Modifier.height(14.dp))
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(22.dp)).padding(14.dp)) {
-                NajeAvatarStudio(spec, ::applySpec)
-            }
-            // D3: 20 robot colour variants (10 accents x white/black body),
-            // previewed live on the robot; saved as variant id + accent hex.
-            Text(
-                text = b("لون المساعد", "Assistant colour"),
-                color = W.muted,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(top = 28.dp, bottom = 10.dp),
-            )
-            HorizontalDivider(thickness = 1.dp, color = W.line)
-            Spacer(Modifier.height(14.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                AssistantRobot(
-                    variant = variant,
-                    size = 56.dp,
-                    fallbackKind = av,
-                    fallbackColor = color,
-                    fallbackSpec = spec.code,
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(variant.title, color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            }
-            Spacer(Modifier.height(14.dp))
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(22.dp)).padding(14.dp)) {
-                AssistantVariantPicker(
-                    selected = variant,
-                    onSelect = { picked ->
-                        variant = picked
-                        color = picked.toBotColorHex()
-                    },
-                )
-            }
-            if (isNew) {
-                Text(
-                    text = b("أو ابدأ من قالب جاهز", "Or start from a ready-made template"),
-                    color = W.muted,
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(top = 28.dp, bottom = 10.dp),
-                )
-            }
-            // G10-007: 8 Preset cards for new bot
-            if (isNew) {
-                HorizontalDivider(thickness = 1.dp, color = W.line)
-                BOT_PRESETS.forEach { preset ->
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                name = b(preset.nameAr, preset.nameEn)
-                                role = b(preset.roleAr, preset.roleEn)
-                                instructions = b(preset.instructionsAr, preset.instructionsEn)
-                            }
-                            .padding(vertical = 12.dp),
-                    ) {
-                        Text(b(preset.nameAr, preset.nameEn), color = W.ink, fontSize = 15.sp)
-                        Text(b(preset.roleAr, preset.roleEn), color = W.muted, fontSize = 12.sp)
-                    }
-                    HorizontalDivider(thickness = 1.dp, color = W.line)
-                }
-            }
-
-            Text(
-                text = b("إرجاع الافتراضي", "Reset"),
-                color = W.muted,
-                fontSize = 12.sp,
-                textDecoration = TextDecoration.Underline,
-                modifier = Modifier
-                    .padding(top = 14.dp)
-                    .clickable { applySpec(NajeAvatarSpec.DEFAULT) },
+            Spacer(Modifier.height(20.dp))
+            // Same card as creation: ten accent circles + white/black 3D
+            // robots; saved as variant id + accent hex.
+            AssistantVariantPicker(
+                selected = variant,
+                onSelect = { picked ->
+                    variant = picked
+                    color = picked.toBotColorHex()
+                },
             )
 
             // G10-009: 5 underline tabs — ONLY shown for existing bots (!isNew)
@@ -3443,7 +3373,7 @@ internal fun BotProfile(
                     }
 
                     // G10-010: Guardrails / Instructions field with exact Levantine placeholder
-                    if (isNew || showRules) {
+                    if (showRules) {
                         BotField(
                             label = b("حدود الشغل", "Guardrails"),
                             value = instructions,

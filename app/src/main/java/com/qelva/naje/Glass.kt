@@ -7,23 +7,17 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -99,92 +93,58 @@ object Glass {
 fun Modifier.najeCanvas(): Modifier = composed { background(Glass.canvas) }
 
 /**
- * Screen color behind a composer dock when the page paints a solid color
- * (for example [W.canvas]). Null means the dock sits on [Glass.canvas] and must
- * sample that gradient at its own position so the strip is not a second white.
+ * Legacy: the composer surround is fully transparent now ([najeComposerSurround]),
+ * so nothing paints behind a dock from this value. Kept only so existing providers compile.
  */
 val LocalNajeScreenBg = staticCompositionLocalOf<Color?> { null }
 
 /**
- * Composer / prompt box: fully opaque fill, light attached shadow, no translucent ring or glow.
- * Shadow uses the same corner radius with clip=false, then the fill is clipped to that shape.
- * Light fill is #F9F9F9. Dark fill is flat #2F2F2F.
+ * Composer / prompt box in every chat: opaque fill (messages never show through the box
+ * itself), NO border in either mode and no darker focus edge — the 1dp border around the
+ * grey/dark fill is what read as a hard rectangle slab around the composer. The box is
+ * distinguished only by a soft, diffuse, integrated shadow (large blur, low alpha, same
+ * corner radius, clip=false so it fades into the transparent surround instead of ending
+ * in a straight cut); focus deepens that shadow slightly instead of drawing a ring.
+ * Light fill #F4F4F7, dark fill flat #2F2F2F.
  */
 fun Modifier.najeComposerBox(radius: Dp = 24.dp, focused: Boolean = false): Modifier = composed {
-    // Web TextChatPanel.tsx composer card: bg-[#f4f4f7] dark:bg-[#131620], border-zinc-200/90 dark:border-zinc-800/90
-    // (focus-within: zinc-400 / zinc-600), shadow 0 4px 20px -2px rgba(0,0,0,.08) + 0 1px 3px rgba(0,0,0,.04)
-    // (dark 0 4px 24px rgba(0,0,0,.45) + 0 1px 4px rgba(0,0,0,.3)).
     val dark = IsDark
     val shape = RoundedCornerShape(radius)
     val fill = if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F7)
-    val border = when {
-        focused && dark -> Color(0xFF3A3A3A)
-        focused -> Color(0xFFD4D4D8)
-        dark -> Color(0xFF3A3A3A)
-        else -> Color(0xE6E4E4E7)
-    }
-    // Integrated soft shadow only: the old 10dp elevation + darker focused border
-    // rendered as a hard black rectangle around the box on device.
     shadow(
-        elevation = if (dark) 0.dp else 6.dp,
+        elevation = 12.dp,
         shape = shape,
         clip = false,
-        ambientColor = if (dark) Color.Transparent else Color(0x08000000),
-        spotColor = if (dark) Color.Transparent else Color(0x0F000000),
+        ambientColor = if (dark) Color(0x2E000000) else Color(0x0A000000),
+        spotColor = when {
+            dark && focused -> Color(0x59000000)
+            dark -> Color(0x40000000)
+            focused -> Color(0x1A000000)
+            else -> Color(0x14000000)
+        },
     )
         .clip(shape)
         .background(fill)
-        .border(1.dp, border, shape)
 }
 
 /**
- * Opaque paint for the padding around a composer. Equals [LocalNajeScreenBg] when the
- * screen sets one, otherwise an opaque slice of [Glass.canvas] aligned to the root.
- * Never a different white, and never transparent over scrolling messages.
+ * The area around a composer is fully transparent — no white/black/grey strip, ever.
+ * Messages scroll behind it; only the box itself ([najeComposerBox]) is opaque and
+ * carries the soft shadow. Kept as a named no-op so every chat dock states the rule
+ * at its call site and no opaque surround paint can creep back in.
  */
-fun Modifier.najeComposerSurround(): Modifier = composed {
-    // ANDROID-UI-1206 (#11): the area around the composer is fully transparent (no grey strip); the box carries its own shadow.
-    val solid: Color? = null
-    if (true) {
-        this
-    } else if (solid != null) {
-        background(solid)
-    } else {
-        val dark = IsDark
-        var top by remember { mutableFloatStateOf(Float.NaN) }
-        var rootH by remember { mutableFloatStateOf(0f) }
-        onGloballyPositioned { coords ->
-            top = coords.positionInRoot().y
-            rootH = coords.findRootCoordinates().size.height.toFloat()
-        }.drawBehind {
-            val h = if (rootH > 1f) rootH else size.height
-            val y = if (top.isNaN()) (h - size.height).coerceAtLeast(0f) else top
-            val brush = if (dark) {
-                SolidColor(Color.Black)
-            } else {
-                Brush.verticalGradient(
-                    0f to Color.White,
-                    0.36f to Color(0xFFF8F8FA),
-                    1f to Color(0xFFF4F4F7),
-                    startY = -y,
-                    endY = h - y,
-                )
-            }
-            drawRect(brush)
-        }
-    }
-}
+fun Modifier.najeComposerSurround(): Modifier = this
 
 /**
- * Kept for existing call sites. The box is the opaque [najeComposerBox]; focus no longer
- * draws a translucent ring.
+ * Kept for existing call sites. The box is the opaque [najeComposerBox]; focus only
+ * deepens the soft shadow — [accentBorder] is ignored, no ring is ever drawn.
  */
 @Suppress("UNUSED_PARAMETER")
 fun Modifier.najeComposerGlass(
     radius: Dp = 24.dp,
     focused: Boolean = false,
     accentBorder: Color? = null,
-): Modifier = najeComposerBox(radius)
+): Modifier = najeComposerBox(radius, focused)
 
 /**
  * Empty-state / suggestion card in the middle of each chat:

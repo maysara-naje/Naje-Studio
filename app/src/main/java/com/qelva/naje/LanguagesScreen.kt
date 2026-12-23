@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -56,7 +58,7 @@ fun LanguagesScreen(onDismiss: () -> Unit) {
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Surface(Modifier.fillMaxSize(), color = W.groupedBg) {
-            Column(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -84,7 +86,7 @@ fun LanguagesScreen(onDismiss: () -> Unit) {
                         options.forEachIndexed { i, (code, label) ->
                             if (i > 0) {
                                 Box(
-                                    Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp)
+                                    Modifier.fillMaxWidth().padding(start = 16.dp).height(0.5.dp)
                                         .background(W.line.copy(alpha = .6f)),
                                 )
                             }

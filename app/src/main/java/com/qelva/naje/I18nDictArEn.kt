@@ -6,6 +6,8 @@ package com.qelva.naje
 
 private object I18N_EN_FROM_AR_C0 {
     val map: Map<String, String> = mapOf(
+        "حبري" to "Ink",
+        "بني" to "Brown",
         "\n\n[رابط مرجعي للتصميم]: \$url" to "\n\n[Design reference link]: \$url",
         "\n• (+\$rest أسئلة أخرى غلطت فيها)" to "\n• (+\$rest more questions I got wrong)",
         "\n• س\${m.number}: \${m.question}\n  إجابتي: \${m.yours}\n  الصحيحة: \${m.correct}" to "\n• Q\${m.number}: \${m.question}\n  My answer: \${m.yours}\n  Correct: \${m.correct}",

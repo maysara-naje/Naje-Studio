@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteSweep
-import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,7 +20,9 @@ import java.util.Locale
 
 /**
  * Data controls for the appearance screen.
- * Naje memory is a local preference: BotApi has memory items, not an on/off setting, so nothing is sent.
+ * No memory on/off row: [memoryOn] is only a stored preference — the chat send
+ * path never reads it (skipMemory is set for temporary chats only), so a
+ * switch here would change nothing. The pref API stays for that wiring.
  * Cache clear removes Coil's cache and `cacheDir/shared` and reports the freed size. Failures stay quiet.
  */
 object PrivacyControls {
@@ -85,14 +86,6 @@ object PrivacyControls {
         var freed by androidx.compose.runtime.remember { mutableStateOf<String?>(null) }
         SetLabel(Loc.pick("البيانات", "Data"))
         SetCard {
-            AppearanceToggle(
-                Loc.pick("ذاكرة ناجي", "Naje memory"),
-                Loc.pick("يتذكر ناجي التفاصيل بين المحادثات على هذا الجهاز", "Remember details across chats on this device"),
-                Icons.Outlined.Psychology,
-                memoryOn,
-                "naje_memory_toggle",
-            ) { setMemory(ctx, it) }
-            SetDivider()
             SetRow(
                 Loc.pick("مسح الكاش المحلي", "Clear local cache"),
                 Icons.Outlined.DeleteSweep,

@@ -1145,10 +1145,10 @@ fun BotChannelsEntryBanner(
                 modifier = Modifier
                     .size(36.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(W.live.copy(alpha = if (IsDark) 0.18f else 0.10f)),
+                    .background(W.zinc100),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(Icons.Outlined.Send, contentDescription = null, tint = W.live, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.Send, contentDescription = null, tint = Ink, modifier = Modifier.size(18.dp))
             }
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1326,6 +1326,7 @@ fun BotChannelsScreenSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = W.groupedBg,
+        dragHandle = { NajeGrabber() },
     ) {
         Column(
             modifier = Modifier
@@ -1442,7 +1443,10 @@ fun BotChannelsScreenSheet(
                         codeBusy = false
                     }
                 },
-                onCheckIdentityStatus = { refreshChannels() },
+                onCheckIdentityStatus = {
+                    if (preview) telegramStatusBanner = bc("فحص الهوية من الخادم متاح بالجلسة الحقيقية، مو بالمعاينة.", "Server identity check runs in the live session, not preview.")
+                    else refreshChannels()
+                },
                 onDisconnectTelegram = { ch ->
                     if (telegramBusy) return@BotChannelsContent
                     if (preview) {
@@ -1522,8 +1526,8 @@ fun BotChannelsScreenSheet(
                         voiceResult = BotVoiceMemoResult(
                             memoId = "vm_demo_1",
                             status = "completed",
-                            transcript = bc("ذكّرني بكرا الساعة تسعة الصبح أراجع عرض السعر.", "Remind me tomorrow at 9 AM to review the quote."),
-                            replyText = bc("تم جدولة تذكير لغداً الساعة 9:00 صباحاً بتوقيتك المحلي.", "Scheduled a reminder for tomorrow at 9:00 AM local time."),
+                            transcript = bc("(معاينة) ذكّرني بكرا الساعة تسعة الصبح أراجع عرض السعر.", "(Preview) Remind me tomorrow at 9 AM to review the quote."),
+                            replyText = bc("(معاينة) هيك بيرد المساعد على مذكرة صوتية — ما انجدول شي فعلياً.", "(Preview) This is how the assistant replies to a voice memo — nothing was actually scheduled."),
                             durationMs = memo.durationMs,
                         )
                         return@BotChannelsContent
@@ -1606,7 +1610,7 @@ fun BotChannelsContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(999.dp))
                 .background(W.zinc100)
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1617,8 +1621,8 @@ fun BotChannelsContent(
                     modifier = Modifier
                         .weight(1f)
                         .height(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) W.ink else Color.Transparent)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (selected) NajeAccent.color else Color.Transparent)
                         .clickable { onSelectTab(tab) }
                         .testTag("bot_channels_tab_${tab.name.lowercase()}"),
                     horizontalArrangement = Arrangement.Center,
@@ -1627,13 +1631,13 @@ fun BotChannelsContent(
                     Icon(
                         imageVector = tab.icon(),
                         contentDescription = null,
-                        tint = if (selected) W.inverse else W.icon,
+                        tint = if (selected) NajeAccent.onColor else W.icon,
                         modifier = Modifier.size(15.dp),
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
                         text = tab.label(!Lang.rtl),
-                        color = if (selected) W.inverse else W.icon,
+                        color = if (selected) NajeAccent.onColor else W.icon,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -1813,7 +1817,7 @@ private fun BotTelegramSection(
                         onClick = onGenerateLinkCode,
                         enabled = !codeBusy,
                         modifier = Modifier.weight(1f).height(42.dp).testTag("bot_telegram_generate_code_btn"),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(999.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
                     ) {
                         if (codeBusy) {
@@ -1835,7 +1839,7 @@ private fun BotTelegramSection(
                     OutlinedButton(
                         onClick = { onToggleForm(!showForm) },
                         modifier = Modifier.height(42.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(999.dp),
                     ) {
                         Text(bc("تحديث التوكن", "Update token"), color = Ink, fontSize = 12.sp)
                     }
@@ -1866,39 +1870,6 @@ private fun BotTelegramSection(
         }
 
         // Other planned channels teaser (truthful "قريباً" status)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .najeGlass(radius = 14.dp, lift = 4.dp)
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Outlined.Forum, contentDescription = null, tint = W.muted, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = bc("واتساب للأعمال وإيميل المساعد", "WhatsApp Business & Assistant Email"),
-                    color = Ink,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = bc("قنوات إضافية قريباً ضمن نفس بوابة مساعدك.", "Additional channels coming soon on the same gateway."),
-                    color = W.muted,
-                    fontSize = 11.sp,
-                )
-            }
-            Text(
-                text = bc("قريباً", "Soon"),
-                color = W.muted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(W.zinc100)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            )
-        }
     }
 
     if (confirmDisconnect && telegram != null) {
@@ -2048,6 +2019,11 @@ fun BotTelegramSecureLinkCard(
             },
             modifier = Modifier.fillMaxWidth().testTag("bot_telegram_token_input"),
             shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
+                disabledContainerColor = W.groupedCard,
+                focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
+            ),
         )
 
         OutlinedTextField(
@@ -2058,6 +2034,11 @@ fun BotTelegramSecureLinkCard(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
+                disabledContainerColor = W.groupedCard,
+                focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
+            ),
         )
 
         localError?.let { err ->
@@ -2078,7 +2059,7 @@ fun BotTelegramSecureLinkCard(
             },
             enabled = !busy && token.isNotBlank(),
             modifier = Modifier.fillMaxWidth().height(46.dp).testTag("bot_telegram_connect_btn"),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(999.dp),
             colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
         ) {
             if (busy) {
@@ -2231,7 +2212,7 @@ fun BotIdentityLinkCodeCard(
                 },
                 enabled = !expired,
                 modifier = Modifier.weight(1f).height(42.dp).testTag("bot_identity_copy_btn"),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(999.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
             ) {
                 Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -2242,7 +2223,7 @@ fun BotIdentityLinkCodeCard(
                 onClick = if (expired) onRegenerate else onCheckStatus,
                 enabled = !busy,
                 modifier = Modifier.weight(1f).height(42.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(999.dp),
             ) {
                 Text(
                     text = if (expired) bc("كود جديد", "New code") else bc("تحقق من الربط", "Check status"),
@@ -2329,6 +2310,8 @@ fun BotNotificationSettingsContent(
                         onSettingsChanged(settings.copy(quietHours = qh.copy(enabled = enabled)))
                     },
                     modifier = Modifier.testTag("bot_quiet_hours_switch"),
+                    colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color, checkedThumbColor = NajeAccent.onColor,
+                        uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted),
                 )
             }
 
@@ -2510,6 +2493,8 @@ fun BotNotificationSettingsContent(
                     Switch(
                         checked = settings.isCategoryEnabled(cat),
                         onCheckedChange = { onSettingsChanged(settings.withCategory(cat, it)) },
+                        colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color, checkedThumbColor = NajeAccent.onColor,
+                            uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted),
                     )
                 }
             }
@@ -2569,7 +2554,7 @@ fun BotNotificationSettingsContent(
             onClick = onSaveAndSync,
             enabled = !syncBusy,
             modifier = Modifier.fillMaxWidth().height(46.dp).testTag("bot_notif_save_btn"),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(999.dp),
             colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
         ) {
             if (syncBusy) {
@@ -2654,7 +2639,9 @@ private fun BotNotifToggleRow(
             Text(subtitle, color = W.muted, fontSize = 11.sp, lineHeight = 16.sp)
         }
         Spacer(Modifier.width(8.dp))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color, checkedThumbColor = NajeAccent.onColor,
+                uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted),)
     }
 }
 
@@ -2946,7 +2933,7 @@ fun BotVoiceMemoContent(
                         onClick = { toggleLocalPreview(memo.file) },
                         enabled = !uploading && !isRecording,
                         modifier = Modifier.height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(999.dp),
                     ) {
                         Icon(
                             imageVector = if (playingLocal) Icons.Outlined.Stop else Icons.Outlined.PlayArrow,
@@ -2981,7 +2968,7 @@ fun BotVoiceMemoContent(
                         },
                         enabled = !uploading && !isRecording,
                         modifier = Modifier.weight(1f).height(44.dp).testTag("bot_voice_memo_upload_btn"),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(999.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
                     ) {
                         if (uploading) {
@@ -3078,7 +3065,7 @@ fun BotVoiceMemoContent(
                 if (res.replyAudioUrl.isNotBlank()) {
                     OutlinedButton(
                         onClick = { toggleReplyAudio(res.replyAudioUrl) },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(999.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Icon(

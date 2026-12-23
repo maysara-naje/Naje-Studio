@@ -817,6 +817,11 @@ fun BotDraftCard(
             singleLine = true,
             shape = RoundedCornerShape(12.dp),
             label = { Text(ba("إلى (المستلم)", "To")) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
+                disabledContainerColor = W.groupedCard,
+                focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
+            ),
         )
 
         // Subject (`subject`)
@@ -829,6 +834,11 @@ fun BotDraftCard(
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 label = { Text(ba("الموضوع", "Subject")) },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
+                    disabledContainerColor = W.groupedCard,
+                    focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
+                ),
             )
         }
 
@@ -842,6 +852,11 @@ fun BotDraftCard(
             maxLines = 8,
             shape = RoundedCornerShape(12.dp),
             label = { Text(ba("نص الرسالة", "Body")) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
+                disabledContainerColor = W.groupedCard,
+                focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
+            ),
         )
 
         if (!validationError.isNullOrBlank()) {
@@ -854,7 +869,7 @@ fun BotDraftCard(
                     onClick = onDeny,
                     enabled = !busy,
                     modifier = Modifier.weight(0.9f).height(44.dp).testTag("bot_approval_deny_$approvalId"),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(999.dp),
                 ) {
                     Text(ba("لا", "No"), color = W.rose, fontWeight = FontWeight.Bold)
                 }
@@ -869,7 +884,7 @@ fun BotDraftCard(
                     },
                     enabled = !busy,
                     modifier = Modifier.weight(1.3f).height(44.dp).testTag("bot_approval_approve_$approvalId"),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
                 ) {
                     if (busy) {
@@ -992,8 +1007,8 @@ fun BotApprovalCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (IsDark) Color(0x14FFFFFF) else Color(0x99F4F5F8))
-                    .border(1.dp, Glass.edge, RoundedCornerShape(12.dp))
+                    .background(W.zinc100)
+                    .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(12.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp)
                     .testTag("bot_approval_details_${approval.id}"),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1060,7 +1075,7 @@ fun BotApprovalCard(
                     onClick = onDeny,
                     enabled = !busy,
                     modifier = Modifier.weight(1f).height(44.dp).testTag("bot_approval_deny_${approval.id}"),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(999.dp),
                 ) {
                     Icon(Icons.Outlined.Close, contentDescription = null, tint = W.rose, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -1070,7 +1085,7 @@ fun BotApprovalCard(
                     onClick = { onApprove(null) },
                     enabled = !busy,
                     modifier = Modifier.weight(1.2f).height(44.dp).testTag("bot_approval_approve_${approval.id}"),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
                 ) {
                     if (busy) {
@@ -1205,6 +1220,7 @@ fun BotApprovalsScreenSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = W.groupedBg,
+        dragHandle = { NajeGrabber() },
     ) {
         Column(
             modifier = Modifier

@@ -6,6 +6,21 @@ package com.qelva.naje
 
 private object I18N_TR_FROM_EN_C0 {
     val map: Map<String, String> = mapOf(
+        "(Preview) Remind me tomorrow at 9 AM to review the quote." to "(Önizleme) Yarın saat 9'da teklifi incelemeyi hatırlat.",
+        "(Preview) This is how the assistant replies to a voice memo — nothing was actually scheduled." to "(Önizleme) Asistan sesli nota böyle yanıt verir — aslında hiçbir şey planlanmadı.",
+        "Computer repair runs in the live session, not preview." to "Bilgisayar onarımı önizlemede değil, canlı oturumda çalışır.",
+        "Connect, disconnect and health checks run in the live session, not preview." to "Bağlanma, bağlantıyı kesme ve sağlık kontrolleri önizlemede değil, canlı oturumda çalışır.",
+        "Couldn't load proactive message settings." to "Proaktif mesaj ayarları yüklenemedi.",
+        "Couldn't load the rest." to "Kalanı yüklenemedi.",
+        "Disconnect connector?" to "Bağlayıcının bağlantısı kesilsin mi?",
+        "Preview is local — server refresh runs in the live session." to "Önizleme yereldir — sunucu yenilemesi canlı oturumda çalışır.",
+        "Server identity check runs in the live session, not preview." to "Sunucu kimlik kontrolü önizlemede değil, canlı oturumda çalışır.",
+        "Set a screen lock in device settings first" to "Önce cihaz ayarlarında ekran kilidi belirleyin",
+        "Snapshot restore runs in the live session, not preview." to "Anlık görüntü geri yükleme önizlemede değil, canlı oturumda çalışır.",
+        "Time" to "Saat",
+        "Upgrade to this plan" to "Bu plana yükselt",
+        "Waking the computer runs in the live session, not preview." to "Bilgisayarı uyandırma önizlemede değil, canlı oturumda çalışır.",
+        "“\${c.displayName(true)}” will disconnect and the assistant can't use it until you reconnect." to "“\${c.displayName(true)}” bağlantısı kesilecek ve yeniden bağlanana kadar asistan onu kullanamayacak.",
         "\n\nRequested revisions to update design:\n" to "\n\nTasarımı güncellemek için istenen revizyonlar:\n",
         "\n\n[REDESIGN - DEEP BRAINSTORM]: Please strictly maintain the user's original concept, core requests, and selected options with absolute precision and dedication. Re-architect and redesign this with spectacular new colors, ground-breaking creative concepts, and a completely refreshed, highly refined visual layout detailed down to every single pixel, while keeping the original brand identity, function, name, and elements fully intact." to "\n\n[YENİDEN TASARIM - DERİN BEYİN FIRTINASI]: Lütfen kullanıcının orijinal konseptini, temel isteklerini ve seçili seçeneklerini mutlak hassasiyet ve özveriyle kesinlikle koru. Orijinal marka kimliğini, işlevi, adı ve öğeleri tamamen sağlam tutarken bunu muhteşem yeni renkler, çığır açan yaratıcı konseptler ve her piksele kadar ayrıntılı, tamamen yenilenmiş, son derece rafine bir görsel düzenle yeniden tasarla.",
         "\n\n[…content truncated to save tokens…]" to "\n\n[…içerik, belirteç tasarrufu için kısaltıldı…]",

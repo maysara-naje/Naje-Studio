@@ -1241,6 +1241,7 @@ fun BotRoutinesScreenSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = W.groupedBg,
+        dragHandle = { NajeGrabber() },
     ) {
         BotRoutinesContent(
             preview = preview,
@@ -1541,13 +1542,13 @@ fun BotRoutinesContent(
             IconButton(
                 onClick = onRefresh,
                 enabled = !loading,
-                modifier = Modifier.testTag("bot_routines_refresh"),
+                modifier = Modifier.floatingCircle().testTag("bot_routines_refresh"),
             ) {
                 Icon(Icons.Outlined.Refresh, contentDescription = br("تحديث", "Refresh"), tint = Ink)
             }
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(999.dp))
                     .background(W.ink)
                     .clickable(onClick = onCreateClick)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -1592,6 +1593,11 @@ fun BotRoutinesContent(
                     }
                 },
                 shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
+                    disabledContainerColor = W.groupedCard,
+                    focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
+                ),
             )
 
             Row(
@@ -1602,17 +1608,13 @@ fun BotRoutinesContent(
             ) {
                 BotRoutineFilter.entries.forEach { f ->
                     val selected = filter == f
-                    val accent = f.accentColor()
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                if (selected) accent.copy(alpha = if (IsDark) 0.22f else 0.12f)
-                                else W.zinc100,
-                            )
+                            .background(if (selected) NajeAccent.color else W.groupedCard)
                             .border(
                                 1.dp,
-                                if (selected) accent.copy(alpha = 0.45f) else W.line,
+                                if (selected) NajeAccent.color else W.line.copy(alpha = .6f),
                                 RoundedCornerShape(999.dp),
                             )
                             .clickable { onFilterChange(f) }
@@ -1622,7 +1624,7 @@ fun BotRoutinesContent(
                     ) {
                         Text(
                             text = "${f.label(!Lang.rtl)} (${counts[f] ?: 0})",
-                            color = if (selected) accent else Ink,
+                            color = if (selected) NajeAccent.onColor else Ink,
                             fontSize = 12.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         )
@@ -1692,7 +1694,7 @@ fun BotRoutinesContent(
                         Spacer(Modifier.height(12.dp))
                         Button(
                             onClick = onCreateClick,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = RoundedCornerShape(999.dp),
                         ) {
                             Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -1932,22 +1934,24 @@ internal fun RoutineActionChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // One approved action style: small floating pill, hairline, linear icon.
+    val danger = tint == W.rose || tint == W.rose500
     Row(
         modifier = modifier
             .height(36.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(tint.copy(alpha = if (IsDark) 0.16f else 0.09f))
-            .border(1.dp, tint.copy(alpha = 0.28f), RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (enabled) W.zinc100 else Color.Transparent)
+            .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(999.dp))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
+        Icon(icon, contentDescription = null, tint = if (enabled) tint else W.muted, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(5.dp))
         Text(
             text = label,
-            color = tint,
+            color = if (!enabled) W.muted else if (danger) W.rose else Ink,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -1984,6 +1988,7 @@ fun BotRoutineEditorSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = W.groupedBg,
+        dragHandle = { NajeGrabber() },
     ) {
         Column(
             modifier = Modifier
@@ -2011,6 +2016,11 @@ fun BotRoutineEditorSheet(
                 label = { Text(br("اسم الروتين", "Routine name")) },
                 placeholder = { Text(br("مثلاً: ملخص الصباح اليومي", "e.g. Morning daily digest")) },
                 shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
+                    disabledContainerColor = W.groupedCard,
+                    focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
+                ),
             )
 
             OutlinedTextField(
@@ -2031,6 +2041,11 @@ fun BotRoutineEditorSheet(
                     )
                 },
                 shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
+                    disabledContainerColor = W.groupedCard,
+                    focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
+                ),
             )
 
             // ── Trigger Type Selector ──
@@ -2048,22 +2063,21 @@ fun BotRoutineEditorSheet(
             ) {
                 BotRoutineTriggerType.entries.forEach { t ->
                     val selected = triggerType == t
-                    val accent = t.accentColor()
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (selected) accent.copy(alpha = if (IsDark) 0.22f else 0.12f) else W.zinc100)
-                            .border(1.dp, if (selected) accent.copy(alpha = 0.45f) else W.line, RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (selected) NajeAccent.color else W.groupedCard)
+                            .border(1.dp, if (selected) NajeAccent.color else W.line.copy(alpha = .6f), RoundedCornerShape(999.dp))
                             .clickable { triggerType = t }
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                             .testTag("bot_routine_trigger_${t.wire}"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(t.icon(), contentDescription = null, tint = if (selected) accent else W.muted, modifier = Modifier.size(15.dp))
+                        Icon(t.icon(), contentDescription = null, tint = if (selected) NajeAccent.onColor else W.muted, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(5.dp))
                         Text(
                             text = t.label(!Lang.rtl),
-                            color = if (selected) accent else Ink,
+                            color = if (selected) NajeAccent.onColor else Ink,
                             fontSize = 12.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         )
@@ -2093,6 +2107,11 @@ fun BotRoutineEditorSheet(
                         )
                     },
                     shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
+                        disabledContainerColor = W.groupedCard,
+                        focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
+                    ),
                 )
 
                 Text(
@@ -2184,6 +2203,11 @@ fun BotRoutineEditorSheet(
                     label = { Text(br("الرابط المراد مراقبته", "URL to watch")) },
                     placeholder = { Text("https://example.com/product") },
                     shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
+                        disabledContainerColor = W.groupedCard,
+                        focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
+                    ),
                 )
             }
 
@@ -2201,6 +2225,11 @@ fun BotRoutineEditorSheet(
                     Icon(Icons.Outlined.Public, contentDescription = null, tint = W.muted, modifier = Modifier.size(18.dp))
                 },
                 shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
+                    disabledContainerColor = W.groupedCard,
+                    focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
+                ),
             )
 
             Row(
@@ -2213,13 +2242,13 @@ fun BotRoutineEditorSheet(
                     val selected = timezone.trim().equals(tz.id, ignoreCase = true)
                     Text(
                         text = "${tz.label(!Lang.rtl)} · ${tz.id}",
-                        color = if (selected) W.live else Ink,
+                        color = if (selected) NajeAccent.onColor else Ink,
                         fontSize = 11.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) W.live.copy(alpha = if (IsDark) 0.20f else 0.11f) else W.zinc100)
-                            .border(1.dp, if (selected) W.live.copy(alpha = 0.40f) else W.line, RoundedCornerShape(999.dp))
+                            .background(if (selected) NajeAccent.color else W.groupedCard)
+                            .border(1.dp, if (selected) NajeAccent.color else W.line.copy(alpha = .6f), RoundedCornerShape(999.dp))
                             .clickable { timezone = tz.id }
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                     )
@@ -2261,6 +2290,11 @@ fun BotRoutineEditorSheet(
                         label = { Text(br("يومي (نقطة)", "Daily (pts)"), fontSize = 12.sp) },
                         placeholder = { Text(br("بلا حد", "No limit")) },
                         shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
+                            disabledContainerColor = W.groupedCard,
+                            focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
+                        ),
                     )
                     OutlinedTextField(
                         value = monthlyCapText,
@@ -2273,6 +2307,11 @@ fun BotRoutineEditorSheet(
                         label = { Text(br("شهري (نقطة)", "Monthly (pts)"), fontSize = 12.sp) },
                         placeholder = { Text(br("بلا حد", "No limit")) },
                         shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = W.groupedCard, unfocusedContainerColor = W.groupedCard,
+                            disabledContainerColor = W.groupedCard,
+                            focusedBorderColor = NajeAccent.color, unfocusedBorderColor = W.line.copy(alpha = .6f),
+                        ),
                     )
                 }
                 Row(
@@ -2289,6 +2328,8 @@ fun BotRoutineEditorSheet(
                         checked = autoPauseOnCap,
                         onCheckedChange = { autoPauseOnCap = it },
                         modifier = Modifier.testTag("bot_routine_field_autopause"),
+                        colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color, checkedThumbColor = NajeAccent.onColor,
+                            uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted),
                     )
                 }
             }
@@ -2311,7 +2352,7 @@ fun BotRoutineEditorSheet(
                     onClick = onDismiss,
                     enabled = !saving,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(999.dp),
                 ) {
                     Text(br("إلغاء", "Cancel"), color = Ink)
                 }
@@ -2336,7 +2377,7 @@ fun BotRoutineEditorSheet(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("bot_routine_save_btn"),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(999.dp),
                 ) {
                     if (saving) {
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.inverse)
@@ -2575,6 +2616,7 @@ fun BotRoutineRunsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = W.groupedBg,
+        dragHandle = { NajeGrabber() },
     ) {
         BotRoutineRunsContent(
             routine = routine,
@@ -2689,13 +2731,13 @@ fun BotRoutineRunsContent(
                     val selected = filter == f
                     Text(
                         text = f.label(!Lang.rtl),
-                        color = if (selected) W.live else Ink,
+                        color = if (selected) NajeAccent.onColor else Ink,
                         fontSize = 12.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (selected) W.live.copy(alpha = if (IsDark) 0.20f else 0.11f) else W.zinc100)
-                            .border(1.dp, if (selected) W.live.copy(alpha = 0.40f) else W.line, RoundedCornerShape(999.dp))
+                            .background(if (selected) NajeAccent.color else W.groupedCard)
+                            .border(1.dp, if (selected) NajeAccent.color else W.line.copy(alpha = .6f), RoundedCornerShape(999.dp))
                             .clickable { onFilterChange(f) }
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                             .testTag("bot_routine_run_filter_${f.name.lowercase()}"),

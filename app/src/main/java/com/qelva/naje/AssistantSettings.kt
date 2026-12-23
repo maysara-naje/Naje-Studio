@@ -392,6 +392,23 @@ fun telegramStatusLabel(channels: List<BotChannelAccount>?, en: Boolean = !Lang.
 
 // ── Flat building blocks (W theme only, RTL start/end) ──────────────────────
 
+/** One white grouped card per section; rows inside are flat, split by hairlines. */
+@Composable
+private fun SettingsGroup(content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(W.groupedCard)
+            .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(18.dp)),
+    ) { content() }
+}
+
+@Composable
+private fun SettingsHairline() {
+    HorizontalDivider(
+        thickness = 1.dp, color = W.line.copy(alpha = .6f),
+        modifier = Modifier.padding(start = 56.dp),
+    )
+}
+
 @Composable
 private fun SettingsSectionLabel(text: String) {
     Text(
@@ -415,10 +432,6 @@ private fun SettingsRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = 8.dp)
-            .clip(RoundedCornerShape(22.dp))
-            .background(W.groupedCard)
-            .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(22.dp))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -452,7 +465,7 @@ private fun SettingsToggleRow(
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(22.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(22.dp)).heightIn(min = 58.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -473,7 +486,6 @@ private fun SettingsToggleRow(
             ),
         )
     }
-    HorizontalDivider(thickness = 1.dp, color = W.line)
 }
 
 @Composable
@@ -484,7 +496,7 @@ private fun SettingsSegmented(
     enabled: Boolean,
     onSelect: (String) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Text(label, color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
         Row(
             modifier = Modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.CircleShape).background(W.zinc100).padding(3.dp),
@@ -515,6 +527,34 @@ private fun SettingsSegmented(
     }
 }
 
+/** ±30-minute pill stepper for a proactive briefing time; saves via the same API. */
+@Composable
+private fun ProactiveTimeStepper(time: String, enabled: Boolean, onShift: (Int) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(a("الوقت", "Time"), color = W.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+        listOf(-30 to "−30", 30 to "+30").forEach { (delta, label) ->
+            Text(
+                label, color = if (enabled) W.ink else W.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(W.zinc100)
+                    .border(1.dp, W.line.copy(alpha = .6f), androidx.compose.foundation.shape.CircleShape)
+                    .clickable(enabled = enabled) { onShift(delta) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            )
+        }
+        Text(time, color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+private fun shiftProactiveTime(time: String, deltaMinutes: Int): String {
+    val parts = normalizeProactiveTime(time, "08:00").split(":")
+    val total = ((parts[0].toInt() * 60 + parts[1].toInt() + deltaMinutes) % 1440 + 1440) % 1440
+    return String.format(Locale.US, "%02d:%02d", total / 60, total % 60)
+}
+
 // ── D8: computer settings section + propose card ────────────────────────────
 
 /**
@@ -537,7 +577,11 @@ fun AssistantComputerSettingsSection(
     var draft by remember(current) { mutableStateOf(current.normalized()) }
     var pending by remember { mutableStateOf<ProposeComputerSpecChange?>(null) }
 
-    Column(modifier.fillMaxWidth().testTag("assistant_computer_settings")) {
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(W.groupedCard)
+            .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(18.dp))
+            .padding(vertical = 6.dp).testTag("assistant_computer_settings"),
+    ) {
         if (locked) {
             Text(
                 a(
@@ -547,12 +591,12 @@ fun AssistantComputerSettingsSection(
                 color = W.muted,
                 fontSize = 13.sp,
                 lineHeight = 20.sp,
-                modifier = Modifier.padding(vertical = 10.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             )
             Button(
                 onClick = onUpgrade,
-                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("assistant_computer_upgrade"),
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.padding(horizontal = 16.dp).height(40.dp).testTag("assistant_computer_upgrade"),
+                shape = RoundedCornerShape(999.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
             ) {
                 Text(a("ترقية الخطة", "Upgrade plan"), fontWeight = FontWeight.SemiBold)
@@ -578,7 +622,7 @@ fun AssistantComputerSettingsSection(
             enabled = !locked,
         ) { draft = draft.copy(storageGiB = it.toInt()) }
         Row(
-            Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -603,7 +647,7 @@ fun AssistantComputerSettingsSection(
                         )
                     },
                     enabled = draft.normalized() != current.normalized(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(999.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
                     modifier = Modifier.testTag("assistant_computer_save"),
                 ) {
@@ -611,7 +655,6 @@ fun AssistantComputerSettingsSection(
                 }
             }
         }
-        HorizontalDivider(thickness = 1.dp, color = W.line)
     }
 
     pending?.let { change ->
@@ -647,8 +690,8 @@ fun ProposeComputerSpecChangeCard(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(W.elevated)
-            .border(1.dp, W.line, RoundedCornerShape(14.dp)).padding(14.dp)
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(W.groupedCard)
+            .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(18.dp)).padding(14.dp)
             .testTag("propose_computer_spec_change_card"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -684,7 +727,7 @@ fun ProposeComputerSpecChangeCard(
                 onClick = onConfirm,
                 enabled = !change.isNoOp,
                 modifier = Modifier.weight(1f).height(44.dp).testTag("propose_computer_confirm"),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(999.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
             ) {
                 Text(a("تأكيد", "Confirm"), fontWeight = FontWeight.SemiBold)
@@ -692,7 +735,7 @@ fun ProposeComputerSpecChangeCard(
             OutlinedButton(
                 onClick = onCancel,
                 modifier = Modifier.weight(1f).height(44.dp).testTag("propose_computer_cancel"),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(999.dp),
             ) {
                 Text(a("إلغاء", "Cancel"), color = W.ink)
             }
@@ -754,7 +797,8 @@ fun AssistantSettingsScreen(
     var proactive by remember { mutableStateOf(AssistantProactiveSettings()) }
     var proactiveState by remember { mutableStateOf(if (preview) "ready" else "loading") } // loading|ready|soon|error
     var proactiveBusy by remember { mutableStateOf(false) }
-    LaunchedEffect(preview, bot.id) {
+    var proactiveReload by remember { mutableStateOf(0) }
+    LaunchedEffect(preview, bot.id, proactiveReload) {
         if (preview || bot.id.isEmpty()) {
             proactiveState = "ready"
             return@LaunchedEffect
@@ -845,28 +889,34 @@ fun AssistantSettingsScreen(
             }
 
             SettingsSectionLabel(a("قنوات المساعد", "Assistant channels"))
+            SettingsGroup {
             SettingsRow(
                 icon = Icons.Outlined.Send,
                 title = a("قنوات المساعد", "Assistant channels"),
                 subtitle = telegramStatusLabel(channels),
                 tag = "assistant_settings_channels",
             ) { destination = AssistantSettingsDestination.CHANNELS }
+            }
 
             SettingsSectionLabel(a("الحساب", "Account"))
+            SettingsGroup {
             SettingsRow(
                 icon = Icons.Outlined.Person,
                 title = a("الحساب", "Account"),
                 subtitle = listOf(email, planName).filter { it.isNotBlank() }.joinToString(" · "),
                 tag = "assistant_settings_account",
             ) { destination = AssistantSettingsDestination.ACCOUNT }
+            SettingsHairline()
             SettingsRow(
                 icon = Icons.Outlined.Lock,
                 title = a("الخصوصية", "Privacy"),
                 subtitle = a("الذاكرة والبيانات على هذا الجهاز", "Memory and data on this device"),
                 tag = "assistant_settings_privacy",
             ) { destination = AssistantSettingsDestination.PRIVACY }
+            }
 
             SettingsSectionLabel(a("الأدوات", "Tools"))
+            SettingsGroup {
             SettingsRow(
                 icon = LuPlug,
                 title = a("إضافاتك", "Your add-ons"),
@@ -875,38 +925,45 @@ fun AssistantSettingsScreen(
                 } ?: a("حساباتك كأدوات للمساعد", "Your accounts as assistant tools"),
                 tag = "assistant_settings_connectors",
             ) { destination = AssistantSettingsDestination.CONNECTORS }
+            SettingsHairline()
             SettingsRow(
                 icon = Icons.Outlined.EnhancedEncryption,
                 title = a("الخزنة", "Vault"),
                 subtitle = a("تسجيلات الدخول والبطاقات المشفّرة", "Encrypted logins and cards"),
                 tag = "assistant_settings_vault",
             ) { destination = AssistantSettingsDestination.VAULT }
+            SettingsHairline()
             SettingsRow(
                 icon = Icons.Outlined.Schedule,
                 title = a("الروتينات", "Routines"),
                 subtitle = a("جدولة ومهام متكررة للمساعد", "Schedules and recurring assistant work"),
                 tag = "assistant_settings_routines",
             ) { destination = AssistantSettingsDestination.ROUTINES }
+            SettingsHairline()
             SettingsRow(
                 icon = Icons.Outlined.Face,
                 title = a("الشخصية", "Personality"),
                 subtitle = a("الأسلوب والنبرة والتعليمات المخصصة", "Style, tone and custom instructions"),
                 tag = "assistant_settings_personality",
             ) { destination = AssistantSettingsDestination.PERSONALITY }
+            SettingsHairline()
             SettingsRow(
                 icon = Icons.Outlined.Psychology,
                 title = a("ذاكرة المساعد", "Assistant memory"),
                 subtitle = a("عرض ما يتذكره ومسحه", "View and clear what it remembers"),
                 tag = "assistant_settings_memory",
             ) { destination = AssistantSettingsDestination.MEMORY }
+            }
 
             SettingsSectionLabel(a("الإشعارات", "Notifications"))
+            SettingsGroup {
             SettingsRow(
                 icon = Icons.Outlined.Notifications,
                 title = a("الإشعارات وساعات الهدوء", "Notifications and quiet hours"),
                 subtitle = a("فئات التنبيه وساعات الهدوء", "Alert categories and quiet hours"),
                 tag = "assistant_settings_notifications",
             ) { destination = AssistantSettingsDestination.NOTIFICATIONS }
+            SettingsHairline()
             val proactiveEnabled = proactiveState == "ready" && !proactiveBusy
             SettingsToggleRow(
                 title = a("ملخص الصباح", "Morning briefing"),
@@ -915,6 +972,12 @@ fun AssistantSettingsScreen(
                 enabled = proactiveEnabled,
                 tag = "assistant_proactive_morning",
             ) { saveProactive(proactive.withMorning(it)) }
+            if (proactive.morningEnabled) {
+                ProactiveTimeStepper(proactive.morningTime, proactiveEnabled) { delta ->
+                    saveProactive(proactive.copy(morningTime = shiftProactiveTime(proactive.morningTime, delta)))
+                }
+            }
+            SettingsHairline()
             SettingsToggleRow(
                 title = a("ملخص المساء", "Evening wrap-up"),
                 subtitle = a("كل يوم ${proactive.eveningTime}", "Daily at ${proactive.eveningTime}"),
@@ -922,6 +985,12 @@ fun AssistantSettingsScreen(
                 enabled = proactiveEnabled,
                 tag = "assistant_proactive_evening",
             ) { saveProactive(proactive.withEvening(it)) }
+            if (proactive.eveningEnabled) {
+                ProactiveTimeStepper(proactive.eveningTime, proactiveEnabled) { delta ->
+                    saveProactive(proactive.copy(eveningTime = shiftProactiveTime(proactive.eveningTime, delta)))
+                }
+            }
+            SettingsHairline()
             SettingsToggleRow(
                 title = a("تحديثات استباقية", "Proactive updates"),
                 subtitle = a("ينبّهك المساعد عند حدوث شيء مهم", "Your assistant flags anything important"),
@@ -937,17 +1006,41 @@ fun AssistantSettingsScreen(
                     ),
                     color = W.muted,
                     fontSize = 12.sp,
-                    modifier = Modifier.padding(vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
+            }
+            if (proactiveState == "error") {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        a("ما قدرنا نحمّل إعدادات الرسائل الاستباقية.", "Couldn't load proactive message settings."),
+                        color = W.muted, fontSize = 12.sp, modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        a("إعادة", "Retry"), color = W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(androidx.compose.foundation.shape.CircleShape).background(W.zinc100)
+                            .border(1.dp, W.line.copy(alpha = .6f), androidx.compose.foundation.shape.CircleShape)
+                            .clickable { proactiveState = "loading"; proactiveReload++ }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .testTag("assistant_proactive_retry"),
+                    )
+                }
+            }
             }
 
             SettingsSectionLabel(a("إعدادات كمبيوتر المساعد", "Assistant computer settings"))
+            SettingsGroup {
             SettingsRow(
                 icon = LuRefreshCw,
                 title = a("إعادة تشغيل الكمبيوتر", "Restart computer"),
                 subtitle = a("يعيد بناء الكمبيوتر مع الحفاظ على ملفاتك", "Rebuilds the computer, keeping your files"),
                 tag = "assistant_computer_restart",
             ) { askRestart = true }
+            }
+            Spacer(Modifier.height(8.dp))
             AssistantComputerSettingsSection(
                 current = computerSpec,
                 ratePointsPerMinute = computerRatePointsPerMinute,
@@ -964,14 +1057,17 @@ fun AssistantSettingsScreen(
             )
 
             SettingsSectionLabel(a("الواجهة الرئيسية", "Start screen"))
+            SettingsGroup {
             SettingsRow(
                 icon = Icons.Outlined.Home,
                 title = a("ضبط الواجهة الرئيسية للتطبيق", "Default start screen"),
                 subtitle = startScreen.summary(!Lang.rtl),
                 tag = "assistant_settings_start_screen",
             ) { destination = AssistantSettingsDestination.START_SCREEN }
+            }
 
             SettingsSectionLabel(a("المظهر", "Appearance"))
+            SettingsGroup {
             SettingsSegmented(
                 label = a("الثيم", "Theme"),
                 options = listOf(
@@ -982,33 +1078,40 @@ fun AssistantSettingsScreen(
                 selected = theme,
                 enabled = true,
             ) { setTheme(it) }
+            SettingsHairline()
             SettingsRow(
                 icon = Icons.Outlined.Palette,
                 title = a("المظهر وحجم النص", "Appearance and text size"),
                 subtitle = a("الثيم وحجم الخط والقراءة", "Theme, text size and reading"),
                 tag = "assistant_settings_appearance",
             ) { destination = AssistantSettingsDestination.APPEARANCE }
+            }
 
             SettingsSectionLabel(a("المساعدة", "Help"))
+            SettingsGroup {
             SettingsRow(
                 icon = Icons.Outlined.HelpOutline,
                 title = a("مساعدة", "Help"),
                 subtitle = a("بلّغ عن مشكلة أو اقرأ السياسات", "Report a problem or read the policies"),
                 tag = "assistant_settings_help",
             ) { destination = AssistantSettingsDestination.HELP }
+            }
 
             SettingsSectionLabel(a("المساعد", "Assistant"))
+            SettingsGroup {
             SettingsRow(
                 icon = Icons.Outlined.Edit,
                 title = a("إعادة التسمية وتغيير الأفاتار واللون", "Rename, avatar and colour"),
                 tag = "assistant_settings_rename",
             ) { onEditProfile() }
+            SettingsHairline()
             SettingsRow(
                 icon = Icons.Outlined.DeleteOutline,
                 title = a("حذف المساعد", "Delete assistant"),
                 titleColor = W.rose,
                 tag = "assistant_settings_delete",
             ) { askDelete = true }
+            SettingsHairline()
             SettingsRow(
                 icon = Icons.Outlined.Logout,
                 title = a("تسجيل الخروج", "Sign out"),
@@ -1016,6 +1119,7 @@ fun AssistantSettingsScreen(
                 titleColor = W.rose,
                 tag = "assistant_settings_sign_out",
             ) { askSignOut = true }
+            }
 
             notice?.let { Text(it, color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp)) }
             err?.let { Text(it, color = W.rose, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp)) }
@@ -1055,7 +1159,7 @@ fun AssistantSettingsScreen(
             onDismissRequest = { destination = null },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
-            Surface(Modifier.fillMaxSize(), color = Paper) {
+            Surface(Modifier.fillMaxSize(), color = W.groupedBg) {
                 AppearanceScreen(preview, theme, setTheme) { destination = null }
             }
         }
@@ -1172,13 +1276,14 @@ internal fun AssistantChannelsDestination(preview: Boolean, bot: Bot?, onDismiss
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Surface(Modifier.fillMaxSize(), color = W.canvas) {
-            Column(Modifier.fillMaxSize().background(W.canvas)) {
+        Surface(Modifier.fillMaxSize(), color = W.groupedBg) {
+            Column(Modifier.fillMaxSize().background(W.groupedBg)) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.floatingCircle()) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, a("رجوع", "Back"), tint = W.ink)
                     }
                     Text(
@@ -1213,12 +1318,14 @@ internal fun AssistantChannelsDestination(preview: Boolean, bot: Bot?, onDismiss
                     // Primary link flow (moved here from general app settings, D10).
                     NajeTelegramLinkCard(preview)
                     SettingsSectionLabel(a("قنوات هذا المساعد", "This assistant's channels"))
+                    SettingsGroup {
                     SettingsRow(
                         icon = Icons.Outlined.Send,
                         title = a("تيليجرام لهذا المساعد", "Telegram for this assistant"),
                         subtitle = a("حالة الربط وكود الهوية", "Link status and identity code"),
                         tag = "assistant_channels_telegram_sheet",
                     ) { channelsSheetOpen = true }
+                    }
                 }
             }
         }
@@ -1241,16 +1348,19 @@ private fun AssistantAccountDestination(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = W.groupedBg,
         title = { Text(a("الحساب", "Account")) },
         text = {
-            Column {
+            SettingsGroup {
                 SettingsRow(Icons.Outlined.Person, a("البريد", "Email"), email)
+                SettingsHairline()
                 SettingsRow(Icons.Outlined.Computer, a("الخطة", "Plan"), planName)
+                SettingsHairline()
                 SettingsRow(
                     Icons.Outlined.Palette,
                     a("الخطط والرصيد", "Plans and balance"),
                     a("ترقية أو شحن نقاط", "Upgrade or add points"),
-                ) { onUpgrade() }
+                ) { onDismiss(); onUpgrade() }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(a("تم", "Done")) } },
@@ -1263,16 +1373,17 @@ private fun AssistantPrivacyDestination(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Surface(Modifier.fillMaxSize(), color = W.canvas) {
+        Surface(Modifier.fillMaxSize(), color = W.groupedBg) {
             Column(
-                Modifier.fillMaxSize().background(W.canvas).verticalScroll(rememberScrollState())
+                Modifier.fillMaxSize().background(W.groupedBg).verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp).padding(bottom = 48.dp),
             ) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 64.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.floatingCircle()) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, a("رجوع", "Back"), tint = W.ink)
                     }
                     Text(a("الخصوصية", "Privacy"), color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -1293,14 +1404,17 @@ private fun AssistantHelpDestination(onDismiss: () -> Unit) {
     var legalDoc by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = W.groupedBg,
         title = { Text(a("مساعدة", "Help")) },
         text = {
-            Column {
+            SettingsGroup {
                 SettingsRow(
                     Icons.Outlined.HelpOutline,
                     a("بلّغ عن مشكلة", "Report a problem"),
                 ) { reportOpen = true }
+                SettingsHairline()
                 SettingsRow(Icons.Outlined.Lock, a("سياسة الخصوصية", "Privacy policy")) { legalDoc = "privacy" }
+                SettingsHairline()
                 SettingsRow(Icons.Outlined.Person, a("شروط الاستخدام", "Terms of use")) { legalDoc = "terms" }
             }
         },
@@ -1326,13 +1440,14 @@ internal fun AssistantStartScreenDestination(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        Surface(Modifier.fillMaxSize(), color = W.canvas) {
-            Column(Modifier.fillMaxSize().background(W.canvas).testTag("assistant_start_screen_destination")) {
+        Surface(Modifier.fillMaxSize(), color = W.groupedBg) {
+            Column(Modifier.fillMaxSize().background(W.groupedBg).testTag("assistant_start_screen_destination")) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.floatingCircle()) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, a("رجوع", "Back"), tint = W.ink)
                     }
                     Text(
@@ -1346,14 +1461,15 @@ internal fun AssistantStartScreenDestination(
                     Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp).padding(bottom = 48.dp),
                 ) {
-                    START_SCREEN_OPTIONS.forEach { choice ->
+                    SettingsGroup {
+                    START_SCREEN_OPTIONS.forEachIndexed { index, choice ->
                         val on = choice == selected
                         Row(
                             Modifier.fillMaxWidth()
                                 .clickable(role = androidx.compose.ui.semantics.Role.RadioButton) { onSelect(choice) }
                                 .semantics { this.selected = on }
                                 .heightIn(min = 64.dp)
-                                .padding(vertical = 12.dp)
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
                                 .testTag("assistant_start_screen_" + choice.id),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -1372,10 +1488,11 @@ internal fun AssistantStartScreenDestination(
                             Spacer(Modifier.width(12.dp))
                             Box(
                                 Modifier.size(22.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                                    .border(if (on) 6.dp else 1.5.dp, if (on) W.ink else W.line, androidx.compose.foundation.shape.CircleShape),
+                                    .border(if (on) 6.dp else 1.5.dp, if (on) NajeAccent.color else W.line, androidx.compose.foundation.shape.CircleShape),
                             )
                         }
-                        HorizontalDivider(thickness = 1.dp, color = W.line)
+                        if (index < START_SCREEN_OPTIONS.lastIndex) SettingsHairline()
+                    }
                     }
                     Text(
                         a(

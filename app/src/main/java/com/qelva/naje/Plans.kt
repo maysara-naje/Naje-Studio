@@ -10,17 +10,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -54,7 +53,7 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
     Surface(Modifier.fillMaxSize(), color = W.groupedBg) { Column(Modifier.fillMaxSize().systemBarsPadding()) {
         Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             IconButton(onBack, Modifier.floatingCircle()) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, l("رجوع", "Back"), tint = W.ink, modifier = Modifier.size(22.dp)) }
-            Text(l("الباقات والرصيد", "Plans & balance"), color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Text(l("الباقات والرصيد", "Plans & balance"), color = W.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
         PlansContent(focusPlan)
     } }
@@ -69,8 +68,11 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
     var botUsageOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 40.dp)) {
         PayGate.reason?.let { Spacer(Modifier.height(8.dp)); InsufficientNote(it) }
-        WalletHero()
-        WalletDetails()
+        Spacer(Modifier.height(12.dp))
+        SetCard(Modifier.padding(18.dp)) {
+            WalletHero()
+            WalletDetails()
+        }
         if (BotFeatureFlags.botPlansEnabled) {
             BotPlanLimitsCard(
                 preview = PreviewFlags.preview,
@@ -92,7 +94,8 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
         val ctxPlay = LocalContext.current
         Text(PlanCatalog.renewNote.t,
             color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 28.dp))
-        Text(l("متوفر على Google Play", "Get it on Google Play"), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp).clickable { runCatching { ctxPlay.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.qelva.naje"))) } })
+        Text(l("متوفر على Google Play", "Get it on Google Play"), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 16.dp).floatingPill().clickable { runCatching { ctxPlay.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.qelva.naje"))) } }.padding(horizontal = 14.dp, vertical = 9.dp))
     }
     if (botUsageOpen && BotFeatureFlags.usageEnabled) {
         BotUsageScreenSheet(preview = PreviewFlags.preview, onOpenPlans = { botUsageOpen = false }) { botUsageOpen = false }
@@ -101,14 +104,12 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
 
 @Composable private fun PlanTabs(tab: String, onPick: (String) -> Unit) {
     val items = listOf("all" to PlanCatalog.groupAll.t, "designers" to PlanCatalog.groupDesigners.t, "devs" to PlanCatalog.groupDevs.t)
-    val track = if (IsDark) Color(0xFF212121) else Color.White
-    val line = if (IsDark) Color(0xFF3A3A3A) else Color(0x1409090B)
     Row(Modifier.fillMaxWidth().padding(top = 4.dp)
         .clip(CircleShape).background(W.zinc100).padding(3.dp),
         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         items.forEach { (id, label) ->
             val on = tab == id
-            Box(Modifier.weight(1f).height(36.dp).clip(CircleShape).background(if (on) NajeAccent.color else Color.Transparent).clickable { onPick(id) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).height(42.dp).clip(CircleShape).background(if (on) NajeAccent.color else Color.Transparent).clickable { onPick(id) }, contentAlignment = Alignment.Center) {
                 Text(label, color = if (on) NajeAccent.onColor else W.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
         }
     }
@@ -117,10 +118,10 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
 @Composable private fun PlansLabel(t: String) = Text(t, color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 32.dp, bottom = 6.dp))
 @Composable private fun Hair() = Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .7f)))
 
-/** Balance as the one big number; expiry and plan status as quiet lines. No box. */
+/** Balance as the one big number; expiry and plan status as quiet lines, inside the grouped card. */
 @Composable private fun WalletHero() {
     val w = Billing.wallet.value
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+    Column(Modifier.fillMaxWidth()) {
         Text(l("رصيدك", "Your balance"), color = W.muted, fontSize = 13.sp)
         Row(verticalAlignment = Alignment.Bottom) {
             Text(w?.let { Insufficient.fmtPts(it.optDouble("balance", 0.0)) } ?: "…", color = W.ink, fontSize = 40.sp, fontWeight = FontWeight.Bold, fontFamily = Cairo)
@@ -142,12 +143,10 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
     val sub = activeSub(p.id) ?: activeSub(when (p.id) { "design_pro" -> "design"; "dev_lite" -> "dev"; else -> "" })
     val busy = Billing.busy.value
     val ready = Billing.hasStoreProduct(p.id)
-    val featured = !p.badge.isNullOrBlank()
-    val sh = RoundedCornerShape(20.dp)
     val price = Billing.prices[p.id]?.takeIf { it.isNotBlank() } ?: "$${p.usdFallback}"
     val cta = Modifier.fillMaxWidth().padding(top = 14.dp).height(46.dp)
-    val ctaShape = RoundedCornerShape(14.dp)
-    Column(Modifier.fillMaxWidth().planGlass(sh, featured).then(if (highlight) Modifier.border(2.dp, NajeAccent.color, RoundedCornerShape(22.dp)) else Modifier).padding(horizontal = 20.dp, vertical = 18.dp)) {
+    val ctaShape = CircleShape
+    Column(Modifier.fillMaxWidth().planGlass().then(if (highlight) Modifier.border(2.dp, NajeAccent.color, RoundedCornerShape(22.dp)) else Modifier).padding(horizontal = 20.dp, vertical = 18.dp)) {
         if (highlight) Text(l("هذه الباقة تفتح الميزة المقفلة", "This plan unlocks the feature"), color = W.ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(bottom = 10.dp).clip(RoundedCornerShape(8.dp)).background((if (IsDark) Color.White else Color.Black).copy(alpha = .07f)).padding(horizontal = 10.dp, vertical = 4.dp))
         p.badge?.let { Text(it, color = W.ink, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
@@ -184,7 +183,7 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
     }
 }
 
-@Composable private fun Modifier.planGlass(sh: RoundedCornerShape, featured: Boolean = false): Modifier {
+@Composable private fun Modifier.planGlass(): Modifier {
     // Approved grouped card: flat white, hairline border, no shadow/sheen wash.
     val shape = RoundedCornerShape(22.dp)
     return this.clip(shape).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), shape)
@@ -193,9 +192,12 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
 @Composable private fun TopUpGrid(blocked: Boolean) {
     val ctx = LocalContext.current; val busy = Billing.busy.value
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { TOPUPS.chunked(2).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { t -> val sh = RoundedCornerShape(20.dp)
-            Column(Modifier.weight(1f).planGlass(sh)
-                .clickable(enabled = !blocked && busy == null) { Billing.buy(Billing.activityOf(ctx), t.id) }.padding(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { t ->
+            Column(Modifier.weight(1f).planGlass()
+                .then(if (blocked || (busy != null && busy != t.id)) Modifier.alpha(.45f) else Modifier)
+                .clickable(enabled = !blocked && busy == null) { Billing.buy(Billing.activityOf(ctx), t.id) }
+                .semantics { role = Role.Button }
+                .padding(16.dp)) {
                 Text(Billing.prices[t.id]?.takeIf { it.isNotBlank() } ?: "$${t.usd}", color = W.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Text(if (busy == t.id) l("بانتظار Google Play…", "Waiting…") else l("${t.points} نقطة", "${t.points} points"), color = W.muted, fontSize = 13.sp)
             } } } } }
@@ -216,10 +218,14 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
         }
     }
     val lots = w.optJSONArray("lots")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }.orEmpty()
-    Text(if (open) l("إخفاء التفاصيل", "Hide details") else l("وين نقاطي ووين راحت؟", "Where are my points, and where did they go?"),
-        color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp).clickable { open = !open }.padding(vertical = 4.dp))
+    Row(Modifier.padding(top = 12.dp).floatingPill().clickable { open = !open }.padding(horizontal = 14.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(if (open) l("إخفاء التفاصيل", "Hide details") else l("وين نقاطي ووين راحت؟", "Where are my points, and where did they go?"),
+            color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.size(16.dp), tint = W.muted)
+    }
     if (!open) return
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(18.dp)).background(W.card).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(18.dp)).background(W.zinc100).padding(16.dp)) {
         Text(l("رصيدك على دفعات", "Your balance by batch"), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         if (lots.isEmpty()) Text(l("ما في دفعات بتاريخ انتهاء.", "No batches with an expiry date."), color = W.row, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         lots.forEach { lot ->
@@ -296,41 +302,6 @@ fun previewWallet() = JSONObject().put("balance", 137.5).put("nextExpiry", Syste
         .put(JSONObject().put("points", 87.5).put("source", "play_sub:naje_core_monthly").put("expiresAt", System.currentTimeMillis() + 71L * 86400000)))
     .put("subscriptions", JSONArray().put(JSONObject().put("plan", "core").put("active", true).put("renewsAt", System.currentTimeMillis() + 12L * 86400000)))
 
-/**
- * t442u: each plan sits on its own soft card. A gentle diagonal wash (two close tints) plus one faint glow in the
- * leading-top corner, distinct per tier; no border, no shadow. [k] < 1 lightens it (specialist plans, top-ups).
- */
-private val WASH_LIGHT = mapOf(
-    "lite" to Triple(0xFFEEF6F0, 0xFFF8FAF6, 0xFFDDEFE3),      // sage
-    "core" to Triple(0xFFEDF2FA, 0xFFF7F8FC, 0xFFDCE6F7),      // mist blue
-    "pro" to Triple(0xFFF2EEFA, 0xFFFAF4F6, 0xFFE6DDF6),       // lavender → blush
-    "ultra" to Triple(0xFFF7F0E4, 0xFFF5EFF0, 0xFFF0E2C8),     // champagne → warm stone
-    "dev" to Triple(0xFFEDF4F3, 0xFFF7F9F9, 0xFFDCECEA),       // slate teal
-    "design" to Triple(0xFFFBF0EA, 0xFFFAF7F5, 0xFFF6E0D4),    // peach clay
-    "topup5" to Triple(0xFFF4F6F3, 0xFFFAFAF9, 0xFFE8EEE6),
-    "topup10" to Triple(0xFFF2F5F9, 0xFFFAFAFB, 0xFFE4EAF4),
-    "topup15" to Triple(0xFFF5F2F9, 0xFFFBFAFB, 0xFFEBE4F4),
-    "topup20" to Triple(0xFFF8F4EC, 0xFFFBFAF8, 0xFFF2E8D6),
-)
-private val WASH_DARK = mapOf(
-    "lite" to Triple(0xFF17201A, 0xFF141615, 0xFF1F3326), "core" to Triple(0xFF161B24, 0xFF141518, 0xFF1F2B40),
-    "pro" to Triple(0xFF1D1825, 0xFF181518, 0xFF2D2342), "ultra" to Triple(0xFF231E15, 0xFF1A1716, 0xFF3A2E18),
-    "dev" to Triple(0xFF152020, 0xFF141717, 0xFF1D3331), "design" to Triple(0xFF251B17, 0xFF1A1716, 0xFF3D271D),
-)
-@Composable private fun Modifier.tierWash(id: String, k: Float = 1f): Modifier {
-    val dark = IsDark
-    if (dark) return this.background(W.card)
-    val (a, b, g) = (if (dark) WASH_DARK[id] ?: WASH_DARK[when (id) { "topup5" -> "lite"; "topup10" -> "core"; "topup15" -> "pro"; else -> "ultra" }] else WASH_LIGHT[id]) ?: Triple(0xFFF6F6F8, 0xFFFAFAFA, 0xFFEDEDF0)
-    val base = W.canvas
-    fun mix(c: Long) = lerpColor(base, Color(c), if (dark) k.coerceAtLeast(.6f) else k)
-    val ca = mix(a); val cb = mix(b); val cg = mix(g)
-    val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    return this.background(Brush.linearGradient(listOf(ca, cb), start = Offset(if (rtl) Float.POSITIVE_INFINITY else 0f, 0f), end = Offset(if (rtl) 0f else Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)))
-        .drawBehind { val r = size.maxDimension * .55f; val c = Offset(if (rtl) size.width else 0f, 0f)
-            drawCircle(Brush.radialGradient(listOf(cg.copy(alpha = .9f), cg.copy(alpha = 0f)), center = c, radius = r), radius = r, center = c) }
-}
-private fun lerpColor(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(a, b, t.coerceIn(0f, 1f))
-
 /** Settings: one quiet row, plan + balance as subtitle. */
 @Composable fun PlansSettingsRow() {
     val w = Billing.wallet.value
@@ -371,7 +342,7 @@ fun activeSubName(): String? { val s = Billing.wallet.value?.optJSONArray("subsc
 }
 
 @Composable private fun PlanInfoDot(desc: String, onClick: () -> Unit) {
-    Box(Modifier.padding(start = 6.dp).size(32.dp).clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = desc; role = Role.Button }, contentAlignment = Alignment.Center) {
+    Box(Modifier.padding(start = 2.dp).size(40.dp).clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = desc; role = Role.Button }, contentAlignment = Alignment.Center) {
         Box(Modifier.size(18.dp).clip(CircleShape).border(1.3.dp, W.ink.copy(alpha = .55f), CircleShape), contentAlignment = Alignment.Center) {
             Text("i", color = W.ink.copy(alpha = .75f), fontSize = 11.sp, fontWeight = FontWeight.Bold, lineHeight = 11.sp)
         }
@@ -385,7 +356,7 @@ fun activeSubName(): String? { val s = Billing.wallet.value?.optJSONArray("subsc
             Text(p.name.t, color = W.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text(p.line.t, color = W.muted, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 6.dp))
             Text(p.info.t, color = W.row, fontSize = 15.sp, lineHeight = 24.sp, modifier = Modifier.padding(top = 16.dp))
-            Button(onDismiss, Modifier.fillMaxWidth().padding(top = 24.dp).height(46.dp), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(W.ink, W.inverse)) {
+            Button(onDismiss, Modifier.fillMaxWidth().padding(top = 24.dp).height(46.dp), shape = CircleShape, colors = ButtonDefaults.buttonColors(W.ink, W.inverse)) {
                 Text(l("تم", "Got it"), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }

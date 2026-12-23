@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,10 +24,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -157,6 +159,7 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
     var hasMore by remember { mutableStateOf(false) }
     var nextBefore by remember { mutableStateOf<Long?>(null) }
     var loadingMore by remember { mutableStateOf(false) }
+    var moreError by remember { mutableStateOf(false) }
     var openCost by remember { mutableStateOf<ReplyCost?>(null) }
     var generation by remember { mutableIntStateOf(0) }
     val list = rememberLazyListState()
@@ -166,6 +169,7 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
         val g = ++generation
         if (rows.isEmpty()) loading = true else refreshing = true
         error = false
+        if (!preview) UsageStore.loadIfStale(force = true)
         val result = runCatching { if (preview) previewUsageHistory() else UsageHistoryApi.fetch(null) }
         if (g != generation) return
         result.onSuccess { p ->
@@ -182,13 +186,14 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
         val before = nextBefore ?: return
         val g = generation
         loadingMore = true
+        moreError = false
         runCatching { UsageHistoryApi.fetch(before) }.onSuccess { p ->
             if (g == generation) {
                 rows = rows + p.rows.filterNot { r -> rows.any { it.id == r.id } }
                 hasMore = p.hasMore
                 nextBefore = p.nextBefore
             }
-        }
+        }.onFailure { if (g == generation) moreError = true }
         loadingMore = false
     }
 
@@ -204,7 +209,7 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
     }
     LaunchedEffect(list, rows.size, hasMore) {
         snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
-            if (hasMore && !loadingMore && rows.isNotEmpty() && last >= rows.size - 3) loadMore()
+            if (hasMore && !loadingMore && !moreError && rows.isNotEmpty() && last >= rows.size - 3) loadMore()
         }
     }
 
@@ -230,11 +235,17 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
                         Loc.pick("آخر 30 يوم", "Last 30 days"),
                         color = W.muted,
                         fontSize = 11.sp,
+                        modifier = Modifier.clip(CircleShape).background(W.groupedCard)
+                            .border(1.dp, W.line.copy(alpha = .6f), CircleShape)
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
-                UsageTotals(UsageStore.summary)
-                UsageBreakdown(UsageStore.summary)
-                HorizontalDivider(color = W.line, modifier = Modifier.padding(top = 12.dp))
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                    SetCard {
+                        UsageTotals(UsageStore.summary)
+                        UsageBreakdown(UsageStore.summary)
+                    }
+                }
                 Box(Modifier.fillMaxWidth().weight(1f)) {
                     when {
                         loading && rows.isEmpty() -> SkeletonList(5, Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
@@ -252,8 +263,31 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
                             isRefreshing = refreshing,
                             onRefresh = { scope.launch { refresh() } },
                         ) {
-                            LazyColumn(modifier = Modifier.fillMaxWidth(), state = list) {
-                                items(rows, key = { it.id }) { row -> UsageHistoryRowView(row) { openCost = row.cost } }
+                            LazyColumn(
+                                modifier = Modifier.fillMaxWidth(),
+                                state = list,
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+                            ) {
+                                itemsIndexed(rows, key = { _, row -> row.id }) { i, row ->
+                                    val shape = when {
+                                        rows.size == 1 -> RoundedCornerShape(22.dp)
+                                        i == 0 -> RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+                                        i == rows.lastIndex -> RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+                                        else -> RoundedCornerShape(0.dp)
+                                    }
+                                    Column(Modifier.fillMaxWidth().clip(shape).background(W.groupedCard)) {
+                                        if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 64.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
+                                        UsageHistoryRowView(row) { openCost = row.cost }
+                                    }
+                                }
+                                if (moreError) item(key = "more-error") {
+                                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Text(Loc.pick("ما قدرنا نحمّل الباقي.", "Couldn't load the rest."), color = W.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                        TextButton({ scope.launch { loadMore() } }, Modifier.heightIn(min = 40.dp)) {
+                                            Text(Loc.pick("إعادة المحاولة", "Retry"), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
+                                }
                                 if (loadingMore) item(key = "more") {
                                     Text(
                                         Loc.pick("عم نحمّل…", "Loading…"),
@@ -291,7 +325,7 @@ fun UsageSettingsSection(preview: Boolean = false, onOpen: () -> Unit) {
 @Composable
 private fun UsageTotals(summary: UsageSummary?) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         UsageTotalCell(Loc.pick("اليوم", "Today"), summary?.today, summary?.todayUsd, Modifier.weight(1f))
@@ -326,7 +360,7 @@ private fun UsageTotalCell(label: String, points: Double?, usd: Double?, modifie
 @Composable
 private fun UsageHistoryRowView(row: UsageHistoryRow, onOpen: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 20.dp, vertical = 11.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(34.dp).clip(CircleShape).background(W.zinc100), contentAlignment = Alignment.Center) {

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.WrapText
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -106,7 +107,7 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
             )
             TextButton(
                 { AppScale.reset(ctx, setTheme) },
-                Modifier.heightIn(min = 48.dp).testTag("appearance_reset"),
+                Modifier.heightIn(min = 40.dp).floatingPill().testTag("appearance_reset"),
             ) {
                 Icon(Icons.Outlined.RestartAlt, null, Modifier.size(18.dp), tint = Ink)
                 Spacer(Modifier.width(4.dp))
@@ -115,7 +116,7 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
         }
 
         SetLabel(Loc.pick("الثيم", "Theme"))
-        SetCard(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+        SetCard(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             AppearanceSeg(
                 listOf(
                     "system" to tr(R.string.s_f3d8cfb6),
@@ -143,14 +144,14 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
                     valueRange = 0f..(AppScale.STEPS.size - 1).toFloat(),
                     steps = AppScale.STEPS.size - 2,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).padding(horizontal = 8.dp).testTag("text_scale_slider"),
+                    colors = SliderDefaults.colors(thumbColor = NajeAccent.color, activeTrackColor = NajeAccent.color, inactiveTrackColor = W.line),
                 )
                 Text(sample, color = Ink, fontSize = 22.sp)
             }
         }
 
         SetLabel(Loc.pick("معاينة", "Preview"))
-        SetCard(Modifier.padding(14.dp).heightIn(min = 160.dp)) {
-            Text(Loc.pick("معاينة", "Preview"), color = Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        SetCard(Modifier.padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 160.dp)) {
             PreviewBubble(user = true, "لخّصلي الاجتماع باختصار")
             PreviewBubble(user = false, "الاجتماع غطّى ثلاث نقاط: الميزانية، الموعد، والخطوة الجاية.")
             PreviewBubble(user = true, "Summarize the meeting in a few lines.")
@@ -179,9 +180,9 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
 }
 
 @Composable
-fun AppearanceToggle(label: String, sub: String, icon: ImageVector, on: Boolean, tag: String, set: (Boolean) -> Unit) {
+fun AppearanceToggle(label: String, sub: String, icon: ImageVector, on: Boolean, tag: String, enabled: Boolean = true, set: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable { set(!on) }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp).testTag(tag),
+        Modifier.fillMaxWidth().clickable(enabled = enabled) { set(!on) }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 10.dp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SetIcon(icon)
@@ -192,7 +193,7 @@ fun AppearanceToggle(label: String, sub: String, icon: ImageVector, on: Boolean,
         }
         Spacer(Modifier.width(8.dp))
         Switch(
-            on, set,
+            on, set, enabled = enabled,
             colors = SwitchDefaults.colors(
                 checkedTrackColor = NajeAccent.color, checkedThumbColor = NajeAccent.onColor,
                 uncheckedTrackColor = W.zinc100, uncheckedBorderColor = W.line, uncheckedThumbColor = W.muted,

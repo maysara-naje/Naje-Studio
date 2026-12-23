@@ -27,13 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Reply
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -115,10 +108,10 @@ internal fun BotChatHeader(
             onClick = onOpenDrawer ?: onBack,
         ) {
             Icon(
-                if (onOpenDrawer != null) Icons.Outlined.Menu else Icons.AutoMirrored.Outlined.ArrowBack,
+                if (onOpenDrawer != null) (if (Lang.rtl) LuPanelRight else LuPanelLeft) else Icons.AutoMirrored.Outlined.ArrowBack,
                 contentDescription = null,
                 tint = W.ink,
-                modifier = Modifier.size(24.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
 
@@ -143,9 +136,7 @@ internal fun BotChatHeader(
                 // Small white name badge under the robot (owner reference).
                 Box(
                     Modifier.align(Alignment.TopCenter).offset(y = 48.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(if (IsDark) W.elevated else Color.White)
-                        .border(1.dp, W.line, RoundedCornerShape(50))
+                        .floatingPill()
                         .clickable(role = Role.Button, onClick = openSettings)
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                 ) {
@@ -165,7 +156,7 @@ internal fun BotChatHeader(
                 description = Loc.pick("خيارات إضافية", "More options"),
                 onClick = { menu = true },
             ) {
-                Icon(Icons.Outlined.MoreVert, contentDescription = null, tint = W.ink, modifier = Modifier.size(24.dp))
+                Icon(LuEllipsisVertical, contentDescription = null, tint = W.ink, modifier = Modifier.size(20.dp))
             }
             DropdownMenu(
                 expanded = menu,
@@ -200,11 +191,11 @@ internal fun BotChatHeader(
 }
 
 private fun assistantMenuIcon(action: AssistantMenuAction): ImageVector = when (action) {
-    AssistantMenuAction.PROFILE -> Icons.Outlined.Person
-    AssistantMenuAction.RENAME -> Icons.Outlined.Edit
-    AssistantMenuAction.SEARCH -> Icons.Outlined.Search
-    AssistantMenuAction.SHARE_TEMPLATE -> Icons.Outlined.Reply
-    AssistantMenuAction.SETTINGS -> Icons.Outlined.Settings
+    AssistantMenuAction.PROFILE -> LuUser
+    AssistantMenuAction.RENAME -> LuPencil
+    AssistantMenuAction.SEARCH -> LuSearch
+    AssistantMenuAction.SHARE_TEMPLATE -> LuShare2
+    AssistantMenuAction.SETTINGS -> LuSettings
 }
 
 /** Unified floating button (owner shape): 40dp light-grey circle, no border. */
@@ -291,9 +282,7 @@ private fun AssistantActivityPillView(
                 .height(32.dp)
                 .widthIn(min = 56.dp, max = 190.dp)
                 .animateContentSize()
-                .clip(shape)
-                .background(if (IsDark) W.elevated else Color(0xFFF5F5F5))
-                .border(1.dp, W.line, shape)
+                .floatingPill(shape)
                 .clickable(role = Role.Button, onClick = onClick)
                 .padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,

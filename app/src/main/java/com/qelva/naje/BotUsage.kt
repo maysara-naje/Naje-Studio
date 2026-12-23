@@ -1249,7 +1249,7 @@ fun BotComputerQueueCard(
     onLeaveQueue: (() -> Unit)? = null,
 ) {
     val en = !Lang.rtl
-    val accent = Color(0xFF6366F1)
+    val accent = NajeAccent.color
     val inf = rememberInfiniteTransition(label = "botQueuePulse")
     val pulseAlpha by inf.animateFloat(
         initialValue = 0.35f,
@@ -1604,7 +1604,7 @@ fun BotPlanLimitsCard(
                             Row(
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(if (isSel) W.ink else W.zinc100)
+                                    .background(if (isSel) NajeAccent.color else W.zinc100)
                                     .clickable { selectedTierId = tier.id }
                                     .padding(horizontal = 12.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1612,7 +1612,7 @@ fun BotPlanLimitsCard(
                             ) {
                                 Text(
                                     text = tier.displayName(en),
-                                    color = if (isSel) W.inverse else Ink,
+                                    color = if (isSel) NajeAccent.onColor else Ink,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -1748,6 +1748,16 @@ fun BotPlanLimitsCard(
                         Text(note, color = W.muted, fontSize = 11.5.sp, lineHeight = 16.sp)
                     }
 
+                    if (!selectedTier.isCurrent) {
+                        Button(
+                            onClick = { PayGate.show = true },
+                            shape = RoundedCornerShape(999.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
+                            modifier = Modifier.height(40.dp).testTag("bot_plan_upgrade_btn"),
+                        ) {
+                            Text(bu("الترقية لهذه الباقة", "Upgrade to this plan"), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                     val upgMsg = Loc.pickOrNull(selectedTier.upgradeMessageAr, selectedTier.upgradeMessageEn)
                     if (!upgMsg.isNullOrBlank()) {
                         Text(sanitizeBotCopy(upgMsg), color = W.row, fontSize = 12.sp, lineHeight = 17.sp)
@@ -2098,6 +2108,7 @@ fun BotUsageScreenSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = W.groupedBg,
+        dragHandle = { NajeGrabber() },
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
             BotUsageScreenContent(
@@ -2227,7 +2238,8 @@ fun BotUsageScreenContent(
                         .weight(1f)
                         .height(36.dp)
                         .clip(CircleShape)
-                        .background(if (selected) W.ink else W.zinc100)
+                        .background(if (selected) NajeAccent.color else W.groupedCard)
+                        .border(1.dp, if (selected) NajeAccent.color else W.line.copy(alpha = .6f), CircleShape)
                         .clickable {
                             if (range != r) {
                                 range = r
@@ -2238,7 +2250,7 @@ fun BotUsageScreenContent(
                 ) {
                     Text(
                         text = r.label(en),
-                        color = if (selected) W.inverse else Ink,
+                        color = if (selected) NajeAccent.onColor else Ink,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -2313,15 +2325,15 @@ fun BotUsageScreenContent(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(36.dp)
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(if (on) W.ink else Color.Transparent)
+                                .clip(CircleShape)
+                                .background(if (on) NajeAccent.color else Color.Transparent)
                                 .clickable { tab = t }
                                 .testTag("bot_usage_tab_${t.name.lowercase(Locale.US)}"),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = t.label(en),
-                                color = if (on) W.inverse else Ink,
+                                color = if (on) NajeAccent.onColor else Ink,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,

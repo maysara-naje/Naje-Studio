@@ -415,19 +415,8 @@ fun TextButton(
 
 
 /** DETAILS §19: hairline under header only after content scrolls under it. */
-fun Modifier.scrollEdgeHairline(scrolled: Boolean): Modifier = composed {
-    val line = Line
-    if (!scrolled) this
-    else this.drawBehind {
-        val y = size.height
-        drawLine(
-            color = line.copy(alpha = .6f),
-            start = androidx.compose.ui.geometry.Offset(0f, y),
-            end = androidx.compose.ui.geometry.Offset(size.width, y),
-            strokeWidth = 0.5.dp.toPx(),
-        )
-    }
-}
+@Suppress("UNUSED_PARAMETER")
+fun Modifier.scrollEdgeHairline(scrolled: Boolean): Modifier = this // owner rule: floating header buttons, never a divider line under the header
 
 
 /** DETAILS §297: 36×4 dp grabber in Line, centred. */

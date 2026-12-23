@@ -273,23 +273,23 @@ object AppLock {
         val offer = preview || deviceSecure(ctx)
         SetLabel(Loc.pick("الخصوصية", "Privacy"))
         SetCard {
-            if (offer) {
-                AppearanceToggle(
-                    Loc.pick("قفل التطبيق", "App lock"),
-                    Loc.pick("اطلب قفل الجهاز عند فتح ناجي", "Ask for the device lock when Naje opens"),
-                    Icons.Outlined.Lock,
-                    enabled,
-                    "app_lock_toggle",
-                ) { want ->
+            AppearanceToggle(
+                Loc.pick("قفل التطبيق", "App lock"),
+                if (offer) Loc.pick("اطلب قفل الجهاز عند فتح ناجي", "Ask for the device lock when Naje opens")
+                else Loc.pick("فعّل قفل الشاشة في إعدادات الجهاز أولاً", "Set a screen lock in device settings first"),
+                Icons.Outlined.Lock,
+                enabled && offer,
+                "app_lock_toggle",
+                enabled = offer,
+            ) { want ->
                     if (!want) setEnabled(ctx, false)
                     else if (preview) { setEnabled(ctx, true); markUnlocked() }
                     else {
                         pendingEnable = true
                         if (!launchConfirm(ctx)) pendingEnable = false
                     }
-                }
-                SetDivider()
             }
+            SetDivider()
             AppearanceToggle(
                 Loc.pick("إخفاء المحتوى في المهام الأخيرة", "Hide content in Recents"),
                 Loc.pick("أخفِ معاينة التطبيق من قائمة التطبيقات الأخيرة", "Blank the app preview in the recent-apps list"),

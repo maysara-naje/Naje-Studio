@@ -75,7 +75,7 @@ fun NajeDrawer(
                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                DrawerCircleBtn(Icons.Outlined.Search, Loc.pick("بحث", "Search")) {
+                DrawerCircleBtn(LuSearch, Loc.pick("بحث", "Search")) {
                     searching = !searching
                     if (!searching) query = ""
                 }
@@ -86,7 +86,7 @@ fun NajeDrawer(
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
-                DrawerCircleBtn(Icons.Outlined.NotificationsNone, Loc.pick("الإشعارات", "Notifications")) { onNotif() }
+                DrawerCircleBtn(LuBell, Loc.pick("الإشعارات", "Notifications")) { onNotif() }
             }
         }
         if (searching) {
@@ -166,7 +166,7 @@ fun NajeDrawer(
                     Box(Modifier.fillMaxWidth().padding(start = 42.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
                     Compact(LuStar, Loc.pick("المفضلة", "Favorites")) { onStudio("favorites") }
                     Box(Modifier.fillMaxWidth().padding(start = 42.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
-                    Compact(LuSparkles, Loc.pick("صانع المهارات", "Skill creator")) { onSkill() }
+                    Compact(LuWandSparkles, Loc.pick("صانع المهارات", "Skill creator")) { onSkill() }
                 }
                 bots()
                 runs()
@@ -187,8 +187,8 @@ fun NajeDrawer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(Modifier.floatingCapsule(), verticalAlignment = Alignment.CenterVertically) {
-                    DrawerCapsuleBtn(Icons.Outlined.Settings, Loc.pick("الإعدادات", "Settings")) { onAccount() }
-                    DrawerCapsuleBtn(Icons.Outlined.EditNote, Loc.pick("محادثة جديدة", "New chat")) { onNewSpace() }
+                    DrawerCapsuleBtn(LuSettings, Loc.pick("الإعدادات", "Settings")) { onAccount() }
+                    DrawerCapsuleBtn(LuNewChat, Loc.pick("محادثة جديدة", "New chat")) { onNewSpace() }
                 }
             }
         }
@@ -266,7 +266,7 @@ private fun DrawerSearchResults(
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(16.dp)).padding(vertical = 4.dp)) {
             settings.forEachIndexed { i, label ->
                 if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 42.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
-                Compact(Icons.Outlined.Settings, label) { onAccount() }
+                Compact(LuSettings, label) { onAccount() }
             }
             if (studiosHit) {
                 if (settings.isNotEmpty()) Box(Modifier.fillMaxWidth().padding(start = 42.dp).height(1.dp).background(W.line.copy(alpha = .6f)))

@@ -516,7 +516,7 @@ fun BgTasks.eyes(id: String? = null): String {
                     when {
                         steps.isNotEmpty() -> {
                             steps.forEachIndexed { idx, st ->
-                                Surface(shape = RoundedCornerShape(14.dp), color = W.surface, border = BorderStroke(1.dp, W.line)) {
+                                Surface(shape = RoundedCornerShape(14.dp), color = W.groupedCard, border = BorderStroke(1.dp, W.line.copy(alpha = .6f))) {
                                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Text("${idx + 1}", color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -532,7 +532,7 @@ fun BgTasks.eyes(id: String? = null): String {
                         (stepLabels + bgLines).any { buildStageLine(WorkLive.clean(it)).isNotBlank() } -> {
                             val all = stepLabels.map { buildStageLine(WorkLive.clean(it)) }.filter { it.isNotBlank() }.ifEmpty { bgLines.map { buildStageLine(WorkLive.clean(it)) }.filter { it.isNotBlank() } }
                             all.forEachIndexed { idx, line ->
-                                Surface(shape = RoundedCornerShape(14.dp), color = W.surface, border = BorderStroke(1.dp, W.line)) {
+                                Surface(shape = RoundedCornerShape(14.dp), color = W.groupedCard, border = BorderStroke(1.dp, W.line.copy(alpha = .6f))) {
                                     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Text("${idx + 1}", color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                         Text(WorkLive.clean(line), color = W.ink, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
@@ -568,7 +568,7 @@ fun BgTasks.eyes(id: String? = null): String {
                 }
             }
             items(BgTasks.items, key = { it.id }) { t ->
-                Surface(shape = RoundedCornerShape(18.dp), color = W.surface, border = BorderStroke(1.dp, W.line)) {
+                Surface(shape = RoundedCornerShape(18.dp), color = W.groupedCard, border = BorderStroke(1.dp, W.line.copy(alpha = .6f))) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             NajeAgentMark(t.section, 34.dp, status = if (t.status == "running") NajeAvatarStatus.THINKING else null)
@@ -579,7 +579,7 @@ fun BgTasks.eyes(id: String? = null): String {
                                 Text(t.title ?: t.request.take(60), color = W.ink, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             t.stop?.takeIf { t.status == "running" }?.let { stop ->
-                                OutlinedButton({ scope.launch { runCatching { stop() } } }, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, W.line),
+                                OutlinedButton({ scope.launch { runCatching { stop() }; BgTasks.finish(t.id, "cancelled") } }, shape = RoundedCornerShape(50), border = BorderStroke(1.dp, W.line),
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)) { Text(b("وقّف", "Stop"), color = W.ink, fontSize = 12.5.sp) }
                             }
                         }
@@ -611,13 +611,12 @@ fun BgTasks.eyes(id: String? = null): String {
 @Composable fun ThinkingSheet(onClose: () -> Unit) {
     val scroll = rememberScrollState()
     LaunchedEffect(WorkLive.log.length, WorkLive.file) { scroll.animateScrollTo(scroll.maxValue) }
-    ModalBottomSheet(onClose, containerColor = if (IsDark) W.elevated else androidx.compose.ui.graphics.Color.White, dragHandle = null) {
+    ModalBottomSheet(onClose, containerColor = W.groupedBg, dragHandle = { NajeGrabber() }) {
         Column(Modifier.fillMaxWidth().heightIn(min = 320.dp).padding(bottom = 18.dp)) {
             Box(Modifier.fillMaxWidth().padding(top = 14.dp, start = 8.dp, end = 8.dp)) {
                 Text(b("عملية التفكير", "Thinking"), Modifier.align(Alignment.Center), color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                IconButton(onClose, Modifier.align(Alignment.CenterEnd)) { Icon(Icons.Outlined.Close, b("إغلاق", "Close"), tint = W.ink) }
+                IconButton(onClose, Modifier.align(Alignment.CenterEnd).floatingCircle()) { Icon(Icons.Outlined.Close, b("إغلاق", "Close"), tint = W.ink) }
             }
-            Box(Modifier.padding(top = 10.dp).fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .7f)))
             val body = WorkLive.log.trim().ifBlank { b("لسا ما في تفصيل. أول ما يبلّش يفكر أو يكتب ملف، بيظهر هون مباشرة.", "Nothing detailed yet. As soon as it thinks or writes a file, it shows here live.") }
             Text(body, Modifier.heightIn(max = 460.dp).verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 16.dp), color = W.ink, fontSize = 15.sp, lineHeight = 24.sp)
             WorkLive.file?.let { f ->

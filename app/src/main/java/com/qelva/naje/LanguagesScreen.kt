@@ -1,7 +1,6 @@
 package com.qelva.naje
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -22,11 +20,13 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -71,7 +71,7 @@ fun LanguagesScreen(onDismiss: () -> Unit) {
                     Text(
                         Loc.pick("اللغات", "Languages"),
                         Modifier.weight(1f),
-                        color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold,
+                        color = W.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.size(48.dp))
                 }
@@ -80,11 +80,7 @@ fun LanguagesScreen(onDismiss: () -> Unit) {
                         .padding(horizontal = 16.dp).padding(bottom = 40.dp),
                 ) {
                     Spacer(Modifier.height(8.dp))
-                    Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(W.groupedCard)
-                            .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(22.dp))
-                            .padding(vertical = 4.dp),
-                    ) {
+                    SetCard(Modifier.padding(vertical = 4.dp)) {
                         options.forEachIndexed { i, (code, label) ->
                             if (i > 0) {
                                 Box(
@@ -93,16 +89,23 @@ fun LanguagesScreen(onDismiss: () -> Unit) {
                                 )
                             }
                             Row(
-                                Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                Modifier.fillMaxWidth().heightIn(min = 56.dp)
                                     .clickable { if (code != Lang.pref) L10n.set(ctx, code) }
-                                    .padding(horizontal = 16.dp),
+                                    .semantics { role = Role.RadioButton; selected = code == Lang.pref }
+                                    .padding(horizontal = 16.dp, vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    label, Modifier.weight(1f),
-                                    color = W.ink, fontSize = 15.sp,
-                                    fontWeight = if (code == Lang.pref) FontWeight.SemiBold else FontWeight.Normal,
-                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        label,
+                                        color = W.ink, fontSize = 15.sp,
+                                        fontWeight = if (code == Lang.pref) FontWeight.SemiBold else FontWeight.Normal,
+                                    )
+                                    if (code == "system") {
+                                        val resolved = options.firstOrNull { it.first == L10n.code(ctx) }?.second
+                                        if (resolved != null) Text(resolved, color = W.muted, fontSize = 12.sp)
+                                    }
+                                }
                                 if (code == Lang.pref) {
                                     Icon(
                                         Icons.Outlined.Check, contentDescription = null,

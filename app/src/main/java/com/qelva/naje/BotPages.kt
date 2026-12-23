@@ -1697,15 +1697,14 @@ fun BotPageViewerContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
-                .najeGlass(radius = 18.dp, lift = 6.dp, variant = NajeGlassVariant.BAR)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             IconButton(onClick = onClose, modifier = Modifier.floatingCircle().testTag("bot_page_close")) {
-                Icon(Icons.Outlined.Close, contentDescription = bp("إغلاق", "Close"), tint = Ink)
+                Icon(Icons.Outlined.Close, contentDescription = bp("إغلاق", "Close"), tint = Ink, modifier = Modifier.size(20.dp))
             }
-            Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
+            Column(modifier = Modifier.weight(1f, fill = false).floatingPill().padding(horizontal = 14.dp, vertical = 8.dp)) {
                 Text(
                     text = page?.displayTitle(en) ?: bp("صفحة ناجي", "Naje Page"),
                     color = Ink,
@@ -1724,8 +1723,9 @@ fun BotPageViewerContent(
                     Text(text = meta, color = W.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            Spacer(modifier = Modifier.weight(1f))
             IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.floatingCircle()) {
-                Icon(Icons.Outlined.Refresh, contentDescription = bp("تحديث", "Refresh"), tint = Ink)
+                Icon(Icons.Outlined.Refresh, contentDescription = bp("تحديث", "Refresh"), tint = Ink, modifier = Modifier.size(20.dp))
             }
         }
 
@@ -2395,15 +2395,14 @@ fun BotArtifactViewerDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                        .najeGlass(radius = 18.dp, lift = 6.dp, variant = NajeGlassVariant.BAR)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     IconButton(onClick = onDismiss, modifier = Modifier.floatingCircle().testTag("bot_artifact_close")) {
-                        Icon(Icons.Outlined.Close, contentDescription = bp("إغلاق", "Close"), tint = Ink)
+                        Icon(Icons.Outlined.Close, contentDescription = bp("إغلاق", "Close"), tint = Ink, modifier = Modifier.size(20.dp))
                     }
-                    Column(modifier = Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                    Column(modifier = Modifier.weight(1f, fill = false).floatingPill().padding(horizontal = 14.dp, vertical = 8.dp)) {
                         Text(
                             text = artifact?.displayTitle(!Lang.rtl) ?: bp("معاينة معزولة", "Sandboxed Artifact"),
                             color = Ink,
@@ -2423,11 +2422,12 @@ fun BotArtifactViewerDialog(
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.weight(1f))
                     if (artifact != null) {
                         TextButton(
                             onClick = { showSource = !showSource },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            modifier = Modifier.testTag("bot_artifact_toggle_source"),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.floatingPill().testTag("bot_artifact_toggle_source"),
                         ) {
                             Text(
                                 text = if (showSource) bp("معاينة", "Preview") else bp("الكود", "Code"),
@@ -2436,8 +2436,8 @@ fun BotArtifactViewerDialog(
                                 fontWeight = FontWeight.Bold,
                             )
                         }
-                        IconButton(onClick = { reloadEpoch++ }) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = bp("تحديث", "Reload"), tint = Ink)
+                        IconButton(onClick = { reloadEpoch++ }, modifier = Modifier.floatingCircle()) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = bp("تحديث", "Reload"), tint = Ink, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -2584,8 +2584,6 @@ fun BotSandboxedArtifactWebView(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = W.rose, modifier = Modifier.size(30.dp))
-                Spacer(Modifier.height(8.dp))
                 Text(bp("تعذّر عرض المخرج داخل البيئة المعزولة.", "Couldn't render artifact in sandbox."), color = Ink, fontSize = 14.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(10.dp))
                 Button(

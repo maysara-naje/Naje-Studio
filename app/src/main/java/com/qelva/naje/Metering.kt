@@ -1,6 +1,5 @@
 package com.qelva.naje
 
-import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,8 +12,11 @@ import org.json.JSONObject
  *
  * SSE events handled alongside the legacy `newBalance` / `balance` / `consumedBalance` / `usage` ones (which keep working):
  *  - `{"meter":{balance,spent,held,cap,tokens:{in,out,cached,thinking},tool_seconds,phase,tier}}` → silent [LiveBalance] update.
- *  - `{"budget_reached":{spent,next_estimate,reason:"cap|balance",resume_token}}` → the «كمّل؟» card ([MeterUi.budget]).
- *  - `{"usage_warning":{percent,resets_at}}` (12s2) → the one dismissible ≥80 % banner.
+ *  - `{"budget_reached":{spent,next_estimate,reason:"cap|balance",resume_token}}` → parsed into [MeterUi.budget].
+ *  - `{"usage_warning":{percent,resets_at}}` (12s2) → parsed into [MeterUi.warning].
+ *  NOTE: nothing in the UI reads [MeterUi.budget]/[MeterUi.warning] yet — there
+ *  is no «كمّل؟» card and no ≥80 % banner on screen, and no resume call that
+ *  sends the resume_token back. Parsing only, until that surface is built.
  * Nothing is drawn in chat headers and there is no per-message cost chip (owner t992u).
  */
 data class MeterTokens(val input: Long = 0, val output: Long = 0, val cached: Long = 0, val thinking: Long = 0) {
@@ -122,7 +124,8 @@ class MeterRun(val path: String = "", val isBuild: Boolean = false) {
 /** A budget stop waiting for the user's answer. */
 data class BudgetPrompt(val info: BudgetReached, val isBuild: Boolean, val at: Long = System.currentTimeMillis())
 
-/** UI state for the metered surfaces (Compose snapshot state; written on the main thread from the stream readers). */
+/** Parsed meter state (Compose snapshot state; written on the main thread from the stream readers).
+ *  [last] feeds nothing either today; [budget]/[warning] await a UI consumer (see file header). */
 object MeterUi {
     var budget by mutableStateOf<BudgetPrompt?>(null)
     var warning by mutableStateOf<UsageWarning?>(null)
@@ -147,14 +150,6 @@ object Metering {
         MeterParse.warning(ev)?.let { w -> MeterUi.warning = w; return true }
         return false
     }
-}
-
-/** Per-request Build cap (sent as `max_points`, clamped again by the server). 0 = no cap. */
-object UsagePrefs {
-    val CAP_CHOICES = listOf(0, 5, 10, 20, 50)
-    private fun p(c: Context) = c.getSharedPreferences("naje_usage", Context.MODE_PRIVATE)
-    fun buildCap(c: Context): Int = p(c).getInt("build_cap_" + (Backend.uid ?: "anon"), 0)
-    fun setBuildCap(c: Context, v: Int) = p(c).edit().putInt("build_cap_" + (Backend.uid ?: "anon"), v).apply()
 }
 
 /** Feature totals row for the breakdown. */

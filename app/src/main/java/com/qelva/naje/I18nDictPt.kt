@@ -6,6 +6,21 @@ package com.qelva.naje
 
 private object I18N_PT_FROM_EN_C0 {
     val map: Map<String, String> = mapOf(
+        "(Preview) Remind me tomorrow at 9 AM to review the quote." to "(Pré-visualização) Lembra-me amanhã às 9h de rever o orçamento.",
+        "(Preview) This is how the assistant replies to a voice memo — nothing was actually scheduled." to "(Pré-visualização) É assim que o assistente responde a uma nota de voz — nada foi realmente agendado.",
+        "Computer repair runs in the live session, not preview." to "A reparação do computador é feita na sessão real, não na pré-visualização.",
+        "Connect, disconnect and health checks run in the live session, not preview." to "Ligar, desligar e verificações de estado são feitos na sessão real, não na pré-visualização.",
+        "Couldn't load proactive message settings." to "Não foi possível carregar as definições de mensagens proativas.",
+        "Couldn't load the rest." to "Não foi possível carregar o resto.",
+        "Disconnect connector?" to "Desligar o conector?",
+        "Preview is local — server refresh runs in the live session." to "A pré-visualização é local — a atualização do servidor é feita na sessão real.",
+        "Server identity check runs in the live session, not preview." to "A verificação de identidade do servidor é feita na sessão real, não na pré-visualização.",
+        "Set a screen lock in device settings first" to "Defina primeiro um bloqueio de ecrã nas definições do dispositivo",
+        "Snapshot restore runs in the live session, not preview." to "O restauro de instantâneos é feito na sessão real, não na pré-visualização.",
+        "Time" to "Hora",
+        "Upgrade to this plan" to "Mudar para este plano",
+        "Waking the computer runs in the live session, not preview." to "Acordar o computador é feito na sessão real, não na pré-visualização.",
+        "“\${c.displayName(true)}” will disconnect and the assistant can't use it until you reconnect." to "«\${c.displayName(true)}» será desligado e o assistente não poderá usá-lo até voltar a ligá-lo.",
         "\n\nRequested revisions to update design:\n" to "\n\nRevisões solicitadas para atualizar o design:\n",
         "\n\n[REDESIGN - DEEP BRAINSTORM]: Please strictly maintain the user's original concept, core requests, and selected options with absolute precision and dedication. Re-architect and redesign this with spectacular new colors, ground-breaking creative concepts, and a completely refreshed, highly refined visual layout detailed down to every single pixel, while keeping the original brand identity, function, name, and elements fully intact." to "\n\n[REDESIGN - BRAINSTORM PROFUNDO]: Mantenha rigorosamente o conceito original do usuário, os pedidos principais e as opções selecionadas com precisão e dedicação absolutas. Rearquitete e redesenhe isto com cores novas espetaculares, conceitos criativos inovadores e um layout visual totalmente renovado e muito refinado, detalhado até o último pixel, mantendo totalmente intactas a identidade visual original, a função, o nome e os elementos.",
         "\n\n[…content truncated to save tokens…]" to "\n\n[…conteúdo truncado para economizar tokens…]",

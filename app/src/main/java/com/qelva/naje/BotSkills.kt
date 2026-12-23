@@ -1386,7 +1386,7 @@ fun BotSkillsCatalogSheet(
             busyIds = busyIds,
             onFilterChange = { filter = it },
             onQueryChange = { query = it },
-            onRefresh = { loadCatalog() },
+            onRefresh = { if (preview) Toast.makeText(ctx, bs("المعاينة محلية — التحديث من الخادم بالجلسة الحقيقية.", "Preview is local — server refresh runs in the live session."), Toast.LENGTH_SHORT).show() else loadCatalog() },
             onCreateSkill = {
                 onDismiss()
                 SkillCreator.show(history = history, botId = botId)
@@ -1754,8 +1754,8 @@ private fun BotSkillCatalogCard(
                 enabled = !busy && canActivate,
                 modifier = Modifier.testTag("bot_skill_toggle_${skill.id}"),
                 colors = SwitchDefaults.colors(
-                    checkedTrackColor = W.ink,
-                    checkedThumbColor = W.inverse,
+                    checkedTrackColor = NajeAccent.color,
+                    checkedThumbColor = NajeAccent.onColor,
                     uncheckedBorderColor = W.line,
                 ),
             )
@@ -1821,7 +1821,7 @@ private fun BotSkillCatalogCard(
                     onClick = onAttach,
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                 ) {
-                    Text(bs("استخدام", "Use"), color = W.live, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Text(bs("استخدام", "Use"), color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -1901,7 +1901,7 @@ private fun BotSkillInspectDialog(
                 }
                 if (skill.quarantineStatus.canActivate) {
                     TextButton(onClick = onAttach) {
-                        Text(bs("استخدام بالدردشة", "Use in chat"), color = W.live, fontWeight = FontWeight.SemiBold)
+                        Text(bs("استخدام بالدردشة", "Use in chat"), color = Ink, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

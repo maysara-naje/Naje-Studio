@@ -6,6 +6,21 @@ package com.qelva.naje
 
 private object I18N_ZH_FROM_EN_C0 {
     val map: Map<String, String> = mapOf(
+        "(Preview) Remind me tomorrow at 9 AM to review the quote." to "（预览）提醒我明天上午9点查看报价。",
+        "(Preview) This is how the assistant replies to a voice memo — nothing was actually scheduled." to "（预览）助手就是这样回复语音备忘录的——实际上并未安排任何事项。",
+        "Computer repair runs in the live session, not preview." to "电脑修复在实时会话中运行，不在预览中。",
+        "Connect, disconnect and health checks run in the live session, not preview." to "连接、断开和健康检查在实时会话中运行，不在预览中。",
+        "Couldn't load proactive message settings." to "无法加载主动消息设置。",
+        "Couldn't load the rest." to "无法加载其余内容。",
+        "Disconnect connector?" to "断开连接器？",
+        "Preview is local — server refresh runs in the live session." to "预览是本地的——服务器刷新在实时会话中运行。",
+        "Server identity check runs in the live session, not preview." to "服务器身份检查在实时会话中运行，不在预览中。",
+        "Set a screen lock in device settings first" to "请先在设备设置中设置屏幕锁定",
+        "Snapshot restore runs in the live session, not preview." to "快照恢复在实时会话中运行，不在预览中。",
+        "Time" to "时间",
+        "Upgrade to this plan" to "升级到此套餐",
+        "Waking the computer runs in the live session, not preview." to "唤醒电脑在实时会话中运行，不在预览中。",
+        "“\${c.displayName(true)}” will disconnect and the assistant can't use it until you reconnect." to "“\${c.displayName(true)}”将断开连接，在重新连接前助手无法使用它。",
         "\n\nRequested revisions to update design:\n" to "\n\n更新设计所需的修改意见：\n",
         "\n\n[REDESIGN - DEEP BRAINSTORM]: Please strictly maintain the user's original concept, core requests, and selected options with absolute precision and dedication. Re-architect and redesign this with spectacular new colors, ground-breaking creative concepts, and a completely refreshed, highly refined visual layout detailed down to every single pixel, while keeping the original brand identity, function, name, and elements fully intact." to "\n\n【重新设计 · 深度头脑风暴】：请严格保留用户最初的构想、核心要求和所选选项，做到绝对精准、尽心尽力。以惊艳的新色彩、突破性的创意概念和焕然一新、高度精致的视觉布局（精细到每一个像素）重新构思和设计，同时完整保留原有的品牌形象、功能、名称和元素。",
         "\n\n[…content truncated to save tokens…]" to "\n\n【……内容已截断，以节省 Token……】",

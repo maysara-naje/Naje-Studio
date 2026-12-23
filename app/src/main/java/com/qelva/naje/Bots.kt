@@ -1447,13 +1447,13 @@ fun BotScreen(
 
                     openBot == null -> {
                         Column(Modifier.fillMaxSize()) {
-                            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(onClick = { finishAndClose() }) {
-                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = W.ink)
+                            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(onClick = { finishAndClose() }, Modifier.floatingCircle()) {
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = W.ink, modifier = Modifier.size(20.dp))
                                 }
                                 Spacer(Modifier.weight(1f))
                                 if (!wide) {
-                                    IconButton(onClick = { showWorkspaceNav = true }) {
+                                    IconButton(onClick = { showWorkspaceNav = true }, Modifier.floatingCircle()) {
                                         Icon(LuLayoutGrid, b("القائمة", "Workspace"), tint = W.ink, modifier = Modifier.size(20.dp))
                                     }
                                 }
@@ -3169,7 +3169,7 @@ internal fun BotProfile(
                     text = b("نسخة", "Duplicate"),
                     color = W.muted,
                     fontSize = 13.sp,
-                    modifier = Modifier.clickable(enabled = !busy, onClick = ::duplicate).padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.floatingPill().clickable(enabled = !busy, onClick = ::duplicate).padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
             Text(
@@ -4086,12 +4086,12 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(Color.Black).statusBarsPadding().navigationBarsPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().height(54.dp).background(Color(0xFF212121)).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = ::leaveLive) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = Color.White) }
+        Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = ::leaveLive, Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF2F2F2F))) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
             BotMark(bot.avatar, bot.color, 26.dp, spec = bot.avatarSpec)
             Text(bot.name.ifBlank { b("الكمبيوتر", "Computer") }, Modifier.weight(1f).padding(start = 10.dp), color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (!preview) {
-                IconButton(onClick = ::leaveLive) {
+                IconButton(onClick = ::leaveLive, Modifier.size(40.dp).clip(CircleShape).background(Color(0xFF2F2F2F))) {
                     Icon(Icons.Outlined.PowerSettingsNew, b("إنهاء الجلسة", "End session"), tint = Color.White, modifier = Modifier.size(20.dp))
                 }
             }
@@ -4160,11 +4160,9 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                         .border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(22.dp)).padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(Icons.Outlined.CloudOff, null, tint = Color.White, modifier = Modifier.size(28.dp))
                     Text(
                         b("تعذّر الاتصال بكمبيوتر البوت.", "Couldn't connect to the bot's computer."),
                         color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = 12.dp),
                     )
                     Text(
                         b("لا يوجد اتصال بالإنترنت.", "No internet connection."),
@@ -4245,7 +4243,7 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
                     )
                 }
             }
-            if (apiDesktop && shotBitmap != null) {
+            if (!webError && apiDesktop && shotBitmap != null) {
                 var dragY by remember { mutableFloatStateOf(0f) }
                 val imgW = shotBitmap.width.toFloat()
                 val imgH = shotBitmap.height.toFloat()

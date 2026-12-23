@@ -6,6 +6,21 @@ package com.qelva.naje
 
 private object I18N_JA_FROM_EN_C0 {
     val map: Map<String, String> = mapOf(
+        "(Preview) Remind me tomorrow at 9 AM to review the quote." to "（プレビュー）明日午前9時に見積もりを確認するようリマインドして。",
+        "(Preview) This is how the assistant replies to a voice memo — nothing was actually scheduled." to "（プレビュー）アシスタントはボイスメモにこう返信します。実際には何も予約されていません。",
+        "Computer repair runs in the live session, not preview." to "コンピューターの修復はプレビューではなくライブセッションで実行されます。",
+        "Connect, disconnect and health checks run in the live session, not preview." to "接続、切断、ヘルスチェックはプレビューではなくライブセッションで実行されます。",
+        "Couldn't load proactive message settings." to "プロアクティブメッセージの設定を読み込めませんでした。",
+        "Couldn't load the rest." to "残りを読み込めませんでした。",
+        "Disconnect connector?" to "コネクターを切断しますか？",
+        "Preview is local — server refresh runs in the live session." to "プレビューはローカルです。サーバー更新はライブセッションで実行されます。",
+        "Server identity check runs in the live session, not preview." to "サーバーID確認はプレビューではなくライブセッションで実行されます。",
+        "Set a screen lock in device settings first" to "まずデバイス設定で画面ロックを設定してください",
+        "Snapshot restore runs in the live session, not preview." to "スナップショットの復元はプレビューではなくライブセッションで実行されます。",
+        "Time" to "時刻",
+        "Upgrade to this plan" to "このプランにアップグレード",
+        "Waking the computer runs in the live session, not preview." to "コンピューターの起動はプレビューではなくライブセッションで実行されます。",
+        "“\${c.displayName(true)}” will disconnect and the assistant can't use it until you reconnect." to "「\${c.displayName(true)}」は切断され、再接続するまでアシスタントは使用できません。",
         "\n\nRequested revisions to update design:\n" to "\n\nデザイン更新のための修正依頼：\n",
         "\n\n[REDESIGN - DEEP BRAINSTORM]: Please strictly maintain the user's original concept, core requests, and selected options with absolute precision and dedication. Re-architect and redesign this with spectacular new colors, ground-breaking creative concepts, and a completely refreshed, highly refined visual layout detailed down to every single pixel, while keeping the original brand identity, function, name, and elements fully intact." to "\n\n[再デザイン - ディープブレインストーム]：ユーザーの本来のコンセプト、中心的な要望、選択したオプションを、絶対的な正確さと誠意をもって厳密に維持してください。ブランドのアイデンティティ、機能、名前、要素を完全に保ちながら、目を見張る新しい色彩、画期的なクリエイティブコンセプト、そしてピクセル単位まで細部にこだわった全面的に刷新された洗練されたビジュアルレイアウトで、再構築し再デザインしてください。",
         "\n\n[…content truncated to save tokens…]" to "\n\n[…トークン節約のためコンテンツを省略…]",

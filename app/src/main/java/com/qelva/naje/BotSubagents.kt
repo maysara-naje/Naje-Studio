@@ -1605,19 +1605,16 @@ private fun SubagentActionButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val bg = when {
-        danger -> W.rose.copy(alpha = if (IsDark) 0.16f else 0.10f)
-        else -> W.zinc100
-    }
+    val bg = W.zinc100
     val fg = if (danger) W.rose else Ink
-    val edge = if (danger) W.rose.copy(alpha = 0.35f) else W.line
+    val edge = W.line.copy(alpha = .6f)
 
     Row(
         modifier = modifier
             .height(38.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(999.dp))
             .background(bg)
-            .border(1.dp, edge, RoundedCornerShape(12.dp))
+            .border(1.dp, edge, RoundedCornerShape(999.dp))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp),
         horizontalArrangement = Arrangement.Center,
@@ -1775,6 +1772,7 @@ fun BotSubagentTranscriptSheet(
                 Spacer(Modifier.width(6.dp))
                 if (entries.isNotEmpty() || localFallbackEntries.isNotEmpty()) {
                     IconButton(
+                        modifier = Modifier.floatingCircle(),
                         onClick = {
                             val listToCopy = entries.ifEmpty { localFallbackEntries }
                             val text = formatTranscriptForClipboard(run, listToCopy, en)
@@ -1798,6 +1796,7 @@ fun BotSubagentTranscriptSheet(
                 IconButton(
                     onClick = { scope.launch { loadPage(reset = true) } },
                     enabled = !loadingInitial && !loadingMore,
+                    modifier = Modifier.floatingCircle(),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Refresh,
@@ -1821,10 +1820,10 @@ fun BotSubagentTranscriptSheet(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(if (selected) W.ink else W.zinc100)
+                                .background(if (selected) NajeAccent.color else W.groupedCard)
                                 .border(
                                     1.dp,
-                                    if (selected) Color.Transparent else W.line,
+                                    if (selected) NajeAccent.color else W.line.copy(alpha = .6f),
                                     RoundedCornerShape(999.dp),
                                 )
                                 .clickable { activeFilter = f }
@@ -1833,7 +1832,7 @@ fun BotSubagentTranscriptSheet(
                         ) {
                             Text(
                                 text = f.label(en),
-                                color = if (selected) W.inverse else Ink,
+                                color = if (selected) NajeAccent.onColor else Ink,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -1991,8 +1990,8 @@ fun BotSubagentTranscriptSheet(
                                             .fillMaxWidth()
                                             .height(42.dp)
                                             .testTag("bot_transcript_load_more")
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .najeGlass(radius = 14.dp, lift = 4.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .najeGlass(radius = 999.dp, lift = 4.dp)
                                             .clickable(enabled = !loadingMore) {
                                                 scope.launch { loadPage(reset = false) }
                                             },

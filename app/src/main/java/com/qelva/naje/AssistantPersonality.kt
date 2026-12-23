@@ -185,7 +185,7 @@ fun AssistantPersonalityScreen(
                     Text(
                         if (busy) "…" else Loc.pick("حفظ", "Save"),
                         color = NajeAccent.onColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clip(RoundedCornerShape(20.dp))
+                        modifier = Modifier.clip(RoundedCornerShape(999.dp))
                             .background(if (dirty && !busy) NajeAccent.color else W.muted.copy(alpha = 0.4f))
                             .clickable(enabled = dirty && !busy) { save() }
                             .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -222,8 +222,11 @@ fun AssistantPersonalityScreen(
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                     ) {
                         PersonalitySlider(Loc.pick("درجة الود", "Warmth"), warmth) { warmth = it }
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .6f)))
                         PersonalitySlider(Loc.pick("الحماس", "Enthusiasm"), enthusiasm) { enthusiasm = it }
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .6f)))
                         PersonalitySlider(Loc.pick("العناوين والقوائم", "Headings & lists"), headings) { headings = it }
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .6f)))
                         PersonalitySlider(Loc.pick("رموز تعبيرية", "Emoji"), emoji) { emoji = it }
                     }
                     PersonalityLabel(Loc.pick("تعليمات مخصصة", "Custom instructions"))
@@ -302,7 +305,7 @@ private fun PersonalityChips(
         options.forEach { (id, label) ->
             val on = id == selected
             Box(
-                Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                Modifier.weight(1f).clip(RoundedCornerShape(999.dp))
                     .background(if (on) NajeAccent.color else W.zinc100)
                     .clickable { onSelect(id) }
                     .padding(vertical = 10.dp),

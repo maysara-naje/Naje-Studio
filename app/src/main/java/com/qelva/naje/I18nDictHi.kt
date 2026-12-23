@@ -6,6 +6,21 @@ package com.qelva.naje
 
 private object I18N_HI_FROM_EN_C0 {
     val map: Map<String, String> = mapOf(
+        "(Preview) Remind me tomorrow at 9 AM to review the quote." to "(पूर्वावलोकन) कल सुबह 9 बजे कोटेशन देखने की याद दिलाना।",
+        "(Preview) This is how the assistant replies to a voice memo — nothing was actually scheduled." to "(पूर्वावलोकन) सहायक वॉइस मेमो का ऐसे जवाब देता है — असल में कुछ भी शेड्यूल नहीं हुआ।",
+        "Computer repair runs in the live session, not preview." to "कंप्यूटर मरम्मत लाइव सत्र में चलती है, पूर्वावलोकन में नहीं।",
+        "Connect, disconnect and health checks run in the live session, not preview." to "कनेक्ट, डिस्कनेक्ट और स्वास्थ्य जाँच लाइव सत्र में चलती हैं, पूर्वावलोकन में नहीं।",
+        "Couldn't load proactive message settings." to "प्रोएक्टिव संदेश सेटिंग लोड नहीं हो सकीं।",
+        "Couldn't load the rest." to "बाकी लोड नहीं हो सका।",
+        "Disconnect connector?" to "कनेक्टर डिस्कनेक्ट करें?",
+        "Preview is local — server refresh runs in the live session." to "पूर्वावलोकन स्थानीय है — सर्वर रिफ़्रेश लाइव सत्र में चलता है।",
+        "Server identity check runs in the live session, not preview." to "सर्वर पहचान जाँच लाइव सत्र में चलती है, पूर्वावलोकन में नहीं।",
+        "Set a screen lock in device settings first" to "पहले डिवाइस सेटिंग में स्क्रीन लॉक सेट करें",
+        "Snapshot restore runs in the live session, not preview." to "स्नैपशॉट पुनर्स्थापना लाइव सत्र में चलती है, पूर्वावलोकन में नहीं।",
+        "Time" to "समय",
+        "Upgrade to this plan" to "इस प्लान पर अपग्रेड करें",
+        "Waking the computer runs in the live session, not preview." to "कंप्यूटर जगाना लाइव सत्र में चलता है, पूर्वावलोकन में नहीं।",
+        "“\${c.displayName(true)}” will disconnect and the assistant can't use it until you reconnect." to "“\${c.displayName(true)}” डिस्कनेक्ट हो जाएगा और दोबारा कनेक्ट करने तक सहायक इसका उपयोग नहीं कर पाएगा।",
         "\n\nRequested revisions to update design:\n" to "\n\nडिज़ाइन अपडेट करने के लिए अनुरोधित संशोधन:\n",
         "\n\n[REDESIGN - DEEP BRAINSTORM]: Please strictly maintain the user's original concept, core requests, and selected options with absolute precision and dedication. Re-architect and redesign this with spectacular new colors, ground-breaking creative concepts, and a completely refreshed, highly refined visual layout detailed down to every single pixel, while keeping the original brand identity, function, name, and elements fully intact." to "\n\n[पुनर्डिज़ाइन - गहन विचार-मंथन]: कृपया उपयोगकर्ता की मूल अवधारणा, मुख्य अनुरोधों और चुने गए विकल्पों को पूर्ण सटीकता और समर्पण से बनाए रखें। मूल ब्रांड पहचान, कार्य, नाम और तत्वों को पूरी तरह बरकरार रखते हुए, शानदार नए रंगों, अभूतपूर्व रचनात्मक अवधारणाओं और हर पिक्सेल तक विस्तृत पूरी तरह ताज़ा, अत्यंत परिष्कृत दृश्य लेआउट के साथ इसे फिर से संरचित और पुनर्डिज़ाइन करें।",
         "\n\n[…content truncated to save tokens…]" to "\n\n[…टोकन बचाने के लिए सामग्री छोटी की गई…]",

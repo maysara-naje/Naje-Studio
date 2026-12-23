@@ -805,7 +805,7 @@ fun AssistantRobot(
                     if (IsDark) R.drawable.naje_n_white else R.drawable.naje_n_black,
                 ),
                 contentDescription = description,
-                modifier = Modifier.size(clampedSize),
+                modifier = Modifier.size(clampedSize * 0.62f),
             )
         } else {
             var webView by remember { mutableStateOf<WebView?>(null) }
@@ -820,7 +820,7 @@ fun AssistantRobot(
                         if (IsDark) R.drawable.naje_n_white else R.drawable.naje_n_black,
                     ),
                     contentDescription = description,
-                    modifier = Modifier.size(clampedSize),
+                    modifier = Modifier.size(clampedSize * 0.62f),
                 )
             }
 

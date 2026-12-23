@@ -866,7 +866,8 @@ fun BotComputerControlsSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
+        dragHandle = { NajeGrabber() },
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
             BotComputerControlsContent(
@@ -984,7 +985,11 @@ fun BotComputerControlsContent(
     val isHeld = status.held == true
 
     fun triggerWake() {
-        if (preview || busyAction != null) return
+        if (preview) {
+            comingSoonNotice = "إيقاظ الكمبيوتر متاح بالجلسة الحقيقية، مو بالمعاينة." to "Waking the computer runs in the live session, not preview."
+            return
+        }
+        if (busyAction != null) return
         clearNotices()
         scope.launch {
             busyAction = "wake"
@@ -1066,7 +1071,11 @@ fun BotComputerControlsContent(
 
     fun triggerRestore(snapshotId: String?) {
         showRestoreDialog = false
-        if (preview || busyAction != null) return
+        if (preview) {
+            comingSoonNotice = "استعادة النسخة متاحة بالجلسة الحقيقية، مو بالمعاينة." to "Snapshot restore runs in the live session, not preview."
+            return
+        }
+        if (busyAction != null) return
         // Defense in depth: never send a blank/"latest" sentinel — the dialog only
         // confirms real listed ids (see canConfirmBotRestore).
         if (snapshotId.isNullOrBlank()) {
@@ -1101,7 +1110,11 @@ fun BotComputerControlsContent(
 
     fun triggerRepair() {
         showRepairDialog = false
-        if (preview || busyAction != null) return
+        if (preview) {
+            comingSoonNotice = "إصلاح الكمبيوتر متاح بالجلسة الحقيقية، مو بالمعاينة." to "Computer repair runs in the live session, not preview."
+            return
+        }
+        if (busyAction != null) return
         clearNotices()
         scope.launch {
             busyAction = "repair"
@@ -1196,7 +1209,7 @@ fun BotComputerControlsContent(
                     { triggerWake() }
                 } else null,
             )
-            IconButton(onClick = { refreshAll() }, enabled = !loading && !preview && busyAction == null) {
+            IconButton(onClick = { refreshAll() }, enabled = !loading && !preview && busyAction == null, modifier = Modifier.floatingCircle()) {
                 Icon(Icons.Outlined.Refresh, contentDescription = bc("تحديث", "Refresh"), tint = Ink)
             }
         }
@@ -1668,13 +1681,9 @@ private fun BotComputerActionTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val accent = if (destructive) W.amber700 else Ink
-    val border = if (destructive) W.amber.copy(alpha = 0.35f) else Glass.replyWellEdge
-    val bg = if (destructive) {
-        W.amber.copy(alpha = if (IsDark) 0.14f else 0.08f)
-    } else {
-        Glass.replyWellFill
-    }
+    val accent = if (destructive) W.rose else Ink
+    val border = W.line.copy(alpha = .6f)
+    val bg = W.zinc100
 
     Column(
         modifier = modifier
@@ -1724,7 +1733,7 @@ fun BotRestoreSnapshotDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
         icon = { Icon(LuHistory, contentDescription = null, tint = Ink, modifier = Modifier.size(24.dp)) },
         title = {
             Text(
@@ -1811,7 +1820,7 @@ fun BotRepairComputerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Bar,
+        containerColor = W.groupedBg,
         icon = { Icon(LuHammer, contentDescription = null, tint = W.amber700, modifier = Modifier.size(24.dp)) },
         title = {
             Text(
@@ -2231,7 +2240,7 @@ fun BotPortPreviewDialog(
             if (showExternalOpenConfirm && safeUrl != null) {
                 AlertDialog(
                     onDismissRequest = { showExternalOpenConfirm = false },
-                    containerColor = Bar,
+                    containerColor = W.groupedBg,
                     icon = { Icon(Icons.Outlined.OpenInNew, contentDescription = null, tint = W.amber700, modifier = Modifier.size(24.dp)) },
                     title = {
                         Text(

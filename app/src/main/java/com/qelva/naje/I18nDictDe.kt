@@ -6,6 +6,21 @@ package com.qelva.naje
 
 private object I18N_DE_FROM_EN_C0 {
     val map: Map<String, String> = mapOf(
+        "(Preview) Remind me tomorrow at 9 AM to review the quote." to "(Vorschau) Erinnere mich morgen um 9 Uhr, das Angebot zu prüfen.",
+        "(Preview) This is how the assistant replies to a voice memo — nothing was actually scheduled." to "(Vorschau) So antwortet der Assistent auf eine Sprachnotiz – es wurde nichts wirklich geplant.",
+        "Computer repair runs in the live session, not preview." to "Die Computerreparatur läuft in der Live-Sitzung, nicht in der Vorschau.",
+        "Connect, disconnect and health checks run in the live session, not preview." to "Verbinden, Trennen und Statusprüfungen laufen in der Live-Sitzung, nicht in der Vorschau.",
+        "Couldn't load proactive message settings." to "Einstellungen für proaktive Nachrichten konnten nicht geladen werden.",
+        "Couldn't load the rest." to "Der Rest konnte nicht geladen werden.",
+        "Disconnect connector?" to "Connector trennen?",
+        "Preview is local — server refresh runs in the live session." to "Die Vorschau ist lokal – die Serveraktualisierung läuft in der Live-Sitzung.",
+        "Server identity check runs in the live session, not preview." to "Die Server-Identitätsprüfung läuft in der Live-Sitzung, nicht in der Vorschau.",
+        "Set a screen lock in device settings first" to "Richten Sie zuerst eine Bildschirmsperre in den Geräteeinstellungen ein",
+        "Snapshot restore runs in the live session, not preview." to "Die Snapshot-Wiederherstellung läuft in der Live-Sitzung, nicht in der Vorschau.",
+        "Time" to "Zeit",
+        "Upgrade to this plan" to "Auf diesen Tarif wechseln",
+        "Waking the computer runs in the live session, not preview." to "Das Aufwecken des Computers läuft in der Live-Sitzung, nicht in der Vorschau.",
+        "“\${c.displayName(true)}” will disconnect and the assistant can't use it until you reconnect." to "„\${c.displayName(true)}“ wird getrennt und der Assistent kann es erst nach erneuter Verbindung nutzen.",
         "\n\nRequested revisions to update design:\n" to "\n\nGewünschte Änderungen am Design:\n",
         "\n\n[REDESIGN - DEEP BRAINSTORM]: Please strictly maintain the user's original concept, core requests, and selected options with absolute precision and dedication. Re-architect and redesign this with spectacular new colors, ground-breaking creative concepts, and a completely refreshed, highly refined visual layout detailed down to every single pixel, while keeping the original brand identity, function, name, and elements fully intact." to "\n\n[REDESIGN – TIEFES BRAINSTORMING]: Bitte bewahre das ursprüngliche Konzept, die Kernwünsche und die gewählten Optionen des Nutzers mit absoluter Präzision und Hingabe. Entwirf dies neu mit spektakulären neuen Farben, bahnbrechenden kreativen Konzepten und einem komplett aufgefrischten, hochverfeinerten visuellen Layout bis ins letzte Pixel, während Markenidentität, Funktion, Name und Elemente vollständig erhalten bleiben.",
         "\n\n[…content truncated to save tokens…]" to "\n\n[…Inhalt gekürzt, um Tokens zu sparen…]",

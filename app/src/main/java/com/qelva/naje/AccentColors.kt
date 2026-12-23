@@ -14,6 +14,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -83,18 +92,25 @@ object NajeAccent {
 fun AccentColorsRow() {
     val ctx = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-        Text(
-            Loc.pick("الألوان", "Colors"),
-            color = W.ink, fontSize = 15.sp,
-        )
-        Text(
-            Loc.pick(
-                "لون أزرار الإرسال والعناصر التفاعلية",
-                "Colour of send buttons and interactive elements",
-            ),
-            color = W.muted, fontSize = 12.sp,
-            modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SetIcon(Icons.Outlined.Palette)
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(
+                    Loc.pick("الألوان", "Colors"),
+                    color = W.ink, fontSize = 15.sp,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                )
+                Text(
+                    Loc.pick(
+                        "لون أزرار الإرسال والعناصر التفاعلية",
+                        "Colour of send buttons and interactive elements",
+                    ),
+                    color = W.muted, fontSize = 12.sp,
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -109,7 +125,8 @@ fun AccentColorsRow() {
                             if (selected) Modifier.border(2.dp, W.muted, CircleShape)
                             else Modifier,
                         )
-                        .clickable { NajeAccent.select(ctx, opt) },
+                        .clickable { NajeAccent.select(ctx, opt) }
+                        .semantics { role = Role.RadioButton; this.selected = selected; contentDescription = opt.id },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (selected) {

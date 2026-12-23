@@ -823,7 +823,9 @@ fun StudioHeader(
                         }
                     }
                 } else if (showTitle && title.isNotBlank()) {
-                    Column(Modifier.weight(1f, fill = false)) {
+                    // Floating title pill too: every header element is the same
+                    // small grey island, never bare text on a bar.
+                    Column(Modifier.weight(1f, fill = false).floatingPill().padding(horizontal = 14.dp, vertical = 8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 title,
@@ -961,7 +963,7 @@ fun TopBar(
                     lineHeight = 16.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
-                    modifier = Modifier.ghostIsland(CircleShape, IsDark).padding(horizontal = 12.dp, vertical = 4.dp),
+                    modifier = Modifier.floatingPill().padding(horizontal = 12.dp, vertical = 4.dp),
                 )
             }) else null,
             actionsCapsule = currentType != "image" && currentType != "video",
@@ -969,12 +971,16 @@ fun TopBar(
                 val isImageOrVideo = currentType == "image" || currentType == "video"
                 // The model switcher: opens ModelSheet so the current mode is visible and changeable.
                 // ANDROID-UI-1206 (#11): model/power picker removed from every header; it lives only inside the composer, like the website.
-                BgHeaderIcon()
+                // Owner formation: nothing else on this side — temporary only
+                // before the first message, then the ⋮+new capsule. (Running
+                // tasks stay reachable from the drawer / non-chat headers.)
                 // Owner formation: start of chat = temporary-chat button only (left).
                 // After the first message: one light-grey capsule, ⋮ against the wall
                 // (visual left in RTL) with the new-chat button beside it.
                 val webTint = if (IsDark) Color.White else Color(0xFF27272A)
-                if (isImageOrVideo) {
+                if (isImageOrVideo && !inChat) {
+                    if (onTemp != null) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(if (temp) LuX else NajeGhost, Loc.pick(if (temp) "إنهاء وضع الدردشة المؤقتة" else "دردشة مؤقتة", if (temp) "Exit incognito chat" else "Temporary chat"), size = 40.dp, glyph = 20.dp, tint = webTint) { onTemp.invoke() } }
+                } else if (isImageOrVideo) {
                     if (inChat) {
                         Row(Modifier.floatingCapsule(), verticalAlignment = Alignment.CenterVertically) {
                             WIconBtn(LuNewChat, Loc.pick("دردشة جديدة", "New chat"), size = 36.dp, glyph = 20.dp, tint = webTint) { onNewChat?.invoke(currentType) ?: onNew() }
@@ -1043,7 +1049,7 @@ fun EmailLogin(onBack: () -> Unit, onDone: () -> Unit) {
     var busy by remember { mutableStateOf(false) }; val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp), verticalArrangement = Arrangement.Center) {
         Spacer(Modifier.height(16.dp))
-        IconButton(onBack, Modifier.offset(x = (-12).dp)) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767)) }
+        IconButton(onBack, Modifier.floatingCircle()) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.s_11e83767), Modifier.size(20.dp), tint = Ink) }
         Spacer(Modifier.height(32.dp))
         Text(tr(R.string.s_d760b429), fontSize = 36.sp, fontWeight = FontWeight.Bold, color = Ink)
         Text(if (signup) tr(R.string.s_c26b7ac2) else tr(R.string.s_43c054de), color = Muted, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 6.dp, bottom = 32.dp))

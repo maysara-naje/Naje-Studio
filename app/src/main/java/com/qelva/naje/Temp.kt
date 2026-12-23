@@ -81,8 +81,8 @@ object TempChat {
     val ctx = LocalContext.current
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton({ open = true }, Modifier.size(44.dp)) {
-            Icon(Icons.Outlined.MoreVert, Loc.pick("خيارات المحادثة المؤقتة", "Temporary chat options"), tint = Ink, modifier = Modifier.size(22.dp))
+        IconButton({ open = true }, Modifier.size(36.dp)) {
+            Icon(Icons.Outlined.MoreVert, Loc.pick("خيارات المحادثة المؤقتة", "Temporary chat options"), tint = Ink, modifier = Modifier.size(20.dp))
         }
         DropdownMenu(open, { open = false }, containerColor = Pop, shape = RoundedCornerShape(16.dp)) {
             DropdownMenuItem(

@@ -255,19 +255,19 @@ fun studioChips(ctx: Context, s: JSONObject): List<String> {
     Box(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 2.dp).background(Color.Transparent)) {
         Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.padding(start = 6.dp).floatingCircle(), contentAlignment = Alignment.Center) {
-                WIconBtn(LuPanelRight, bt("القائمة الجانبية", "Open menu"), size = 48.dp, glyph = 22.dp, tint = W.ink) { openDrawer?.invoke() ?: onBack() }
+                WIconBtn(LuPanelRight, bt("القائمة الجانبية", "Open menu"), size = 40.dp, glyph = 20.dp, tint = W.ink) { openDrawer?.invoke() ?: onBack() }
             }
             BgHeaderIcon(section = "brand")
             Spacer(Modifier.weight(1f))
             // top-left: new chat (same compose icon as the rest of the app) + three-dots chat menu
             val actionMod = Modifier.floatingCircle()
             if (hasChat) Box(actionMod, contentAlignment = Alignment.Center) {
-                WIconBtn(LuNewChat, bt("دردشة جديدة", "New chat"), size = 48.dp, glyph = 22.dp, tint = if (canAct) (if (IsDark) Color.White else W.zinc700) else W.muted.copy(alpha = .5f)) { if (canAct) onNew() }
+                WIconBtn(LuNewChat, bt("دردشة جديدة", "New chat"), size = 40.dp, glyph = 20.dp, tint = if (canAct) (if (IsDark) Color.White else W.zinc700) else W.muted.copy(alpha = .5f)) { if (canAct) onNew() }
             }
             Spacer(Modifier.width(4.dp))
             Box {
                 Box(actionMod, contentAlignment = Alignment.Center) {
-                    WIconBtn(LuEllipsisVertical, bt("خيارات المحادثة", "Chat options"), size = 48.dp, glyph = 22.dp, tint = if (IsDark) Color.White else W.zinc700, active = menu) { menu = true }
+                    WIconBtn(LuEllipsisVertical, bt("خيارات المحادثة", "Chat options"), size = 40.dp, glyph = 20.dp, tint = if (IsDark) Color.White else W.zinc700, active = menu) { menu = true }
                 }
                 DropdownMenu(menu, { menu = false }, containerColor = if (IsDark) Color(0xFF212121) else W.canvas, shape = RoundedCornerShape(16.dp), shadowElevation = if (IsDark) 0.dp else 6.dp) {
                     @Composable fun row(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean = true, danger: Boolean = false, go: () -> Unit) =

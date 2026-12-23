@@ -718,21 +718,26 @@ fun Modifier.ghostIsland(shape: androidx.compose.ui.graphics.Shape, dark: Boolea
         .background(if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
         .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), shape)
 
-/** T-116: unified floating circular header button (Assistant «مساعدك» style): 48dp flat circle,
- *  dark #212121 fill + #3A3A3A border, light #FFFFFF + hairline border. No shadow, glass or gradient. */
+/** Owner-approved unified floating button (every interface): small 40dp circle,
+ *  light-grey fill (#F4F4F5 light / #2F2F2F dark), no border, no shadow. */
 @Composable
 fun Modifier.floatingCircle(): Modifier = this
-    .size(48.dp)
+    .size(40.dp)
     .clip(CircleShape)
-    .background(if (IsDark) Color(0xFF212121) else Color.White)
-    .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), CircleShape)
+    .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
 
-/** T-116: flat floating pill for compact selectors in headers (same surfaces as the circles). */
+/** Same floating surface as a pill (title pills, compact selectors). */
 @Composable
 fun Modifier.floatingPill(shape: androidx.compose.ui.graphics.Shape = CircleShape): Modifier = this
     .clip(shape)
-    .background(if (IsDark) Color(0xFF212121) else Color.White)
-    .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), shape)
+    .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
+
+/** One light-grey capsule grouping two floating buttons (chat header ⋮+new, drawer footer). */
+@Composable
+fun Modifier.floatingCapsule(): Modifier = this
+    .clip(CircleShape)
+    .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
+    .padding(4.dp)
 
 @Composable
 fun StudioHeader(
@@ -771,7 +776,7 @@ fun StudioHeader(
 
     Column(Modifier.fillMaxWidth().background(bg)) {
         Row(
-            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -787,8 +792,8 @@ fun StudioHeader(
                         WIconBtn(
                             icon = if (!Lang.rtl) LuPanelLeft else LuPanelRight,
                             desc = tr(R.string.s_426510a4),
-                            size = 48.dp,
-                            glyph = 22.dp,
+                            size = 40.dp,
+                            glyph = 20.dp,
                             tint = toggleTint,
                             onClick = onToggleSidebar,
                         )
@@ -798,7 +803,7 @@ fun StudioHeader(
                     }
                 } else if (onBack != null) {
                     IconButton(onBack, Modifier.floatingCircle()) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, Loc.pick("رجوع", "Back"), Modifier.size(22.dp), tint = toggleTint)
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, Loc.pick("رجوع", "Back"), Modifier.size(20.dp), tint = toggleTint)
                     }
                 }
 
@@ -868,8 +873,8 @@ fun StudioHeader(
                         WIconBtn(
                             icon = LuBell,
                             desc = Loc.pick("الإشعارات", "Notifications"),
-                            size = 48.dp,
-                            glyph = 20.dp,
+                            size = 40.dp,
+                            glyph = 19.dp,
                             tint = toggleTint,
                             onClick = onNotifications,
                         )
@@ -965,38 +970,16 @@ fun TopBar(
                 // The model switcher: opens ModelSheet so the current mode is visible and changeable.
                 // ANDROID-UI-1206 (#11): model/power picker removed from every header; it lives only inside the composer, like the website.
                 BgHeaderIcon()
+                // Owner formation: start of chat = temporary-chat button only (left).
+                // After the first message: one light-grey capsule, ⋮ against the wall
+                // (visual left in RTL) with the new-chat button beside it.
+                val webTint = if (IsDark) Color.White else Color(0xFF27272A)
                 if (isImageOrVideo) {
-                    // Image & Video chats: no temp-chat button; show new chat + ⋮ menu instead.
-                    val mediaBtnMod = Modifier.floatingCircle()
-                    val mediaTint = if (IsDark) Color.White else W.zinc700
-                    Box(mediaBtnMod, contentAlignment = Alignment.Center) {
-                        WIconBtn(LuNewChat, Loc.pick("دردشة جديدة", "New chat"), size = 48.dp, glyph = 22.dp, tint = mediaTint) { onNewChat?.invoke(currentType) ?: onNew() }
-                    }
-                    Box(mediaBtnMod, contentAlignment = Alignment.Center) {
-                        WIconBtn(LuEllipsisVertical, Loc.pick("خيارات المحادثة", "Chat options"), size = 48.dp, glyph = 22.dp, tint = mediaTint, active = sheet) { sheet = true }
-                    }
-                    if (sheet) ConversationSheet(
-                        preview = preview,
-                        onNew = onNew,
-                        currentType = currentType,
-                        hasMessages = inChat,
-                        onNewPrimary = { onNewChat?.invoke("text") ?: onNew() },
-                        onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
-                    ) { sheet = false }
-                } else {
-                    // Website Chat.tsx (standard chats): one capsule (p-1, gap-0.5) with
-                    // ghost (no messages, not temp) | X (temp) | new chat (has messages) | ⋮ (always).
-                    // Each button w-8 h-8 rounded-full, icon 18px stroke 1.9, text-zinc-800 / dark zinc-200; ghost 19px.
-                    val webTint = if (IsDark) Color.White else Color(0xFF27272A)
-                    if (temp && onTemp != null) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuX, Loc.pick("إنهاء وضع الدردشة المؤقتة", "Exit incognito chat"), size = 48.dp, glyph = 22.dp, tint = webTint) {
-                        if (inChat) TempLeave.ask(ChatBusy.msgCount) { onTemp.invoke() } else onTemp.invoke()
-                    }
-                    }
-                    if (!temp && onTemp != null && !inChat) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(NajeGhost, Loc.pick("دردشة مؤقتة", "Temporary chat"), size = 48.dp, glyph = 22.dp, tint = webTint) { onTemp.invoke() } }
-                    if (inChat) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuNewChat, Loc.pick("إنشاء دردشة جديدة", "New chat"), size = 48.dp, glyph = 22.dp, tint = webTint) { NewSpace.open = true } }
-                    if (temp) TempOverflowMenu(hasMessages = inChat, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
-                    else {
-                        Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuEllipsisVertical, Loc.pick("المزيد من الخيارات", "More options"), size = 48.dp, glyph = 22.dp, tint = webTint, active = sheet) { sheet = true } }
+                    if (inChat) {
+                        Row(Modifier.floatingCapsule(), verticalAlignment = Alignment.CenterVertically) {
+                            WIconBtn(LuNewChat, Loc.pick("دردشة جديدة", "New chat"), size = 36.dp, glyph = 20.dp, tint = webTint) { onNewChat?.invoke(currentType) ?: onNew() }
+                            WIconBtn(LuEllipsisVertical, Loc.pick("خيارات المحادثة", "Chat options"), size = 36.dp, glyph = 20.dp, tint = webTint, active = sheet) { sheet = true }
+                        }
                         if (sheet) ConversationSheet(
                             preview = preview,
                             onNew = onNew,
@@ -1006,6 +989,30 @@ fun TopBar(
                             onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
                         ) { sheet = false }
                     }
+                } else if (!inChat && !temp) {
+                    if (onTemp != null) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(NajeGhost, Loc.pick("دردشة مؤقتة", "Temporary chat"), size = 40.dp, glyph = 20.dp, tint = webTint) { onTemp.invoke() } }
+                } else if (!inChat && temp) {
+                    if (onTemp != null) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuX, Loc.pick("إنهاء وضع الدردشة المؤقتة", "Exit incognito chat"), size = 40.dp, glyph = 20.dp, tint = webTint) { onTemp.invoke() } }
+                } else {
+                    Row(Modifier.floatingCapsule(), verticalAlignment = Alignment.CenterVertically) {
+                        if (temp) {
+                            if (onTemp != null) WIconBtn(LuX, Loc.pick("إنهاء وضع الدردشة المؤقتة", "Exit incognito chat"), size = 36.dp, glyph = 20.dp, tint = webTint) {
+                                TempLeave.ask(ChatBusy.msgCount) { onTemp.invoke() }
+                            }
+                            TempOverflowMenu(hasMessages = inChat, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
+                        } else {
+                            WIconBtn(LuNewChat, Loc.pick("إنشاء دردشة جديدة", "New chat"), size = 36.dp, glyph = 20.dp, tint = webTint) { NewSpace.open = true }
+                            WIconBtn(LuEllipsisVertical, Loc.pick("المزيد من الخيارات", "More options"), size = 36.dp, glyph = 20.dp, tint = webTint, active = sheet) { sheet = true }
+                        }
+                    }
+                    if (!temp && sheet) ConversationSheet(
+                        preview = preview,
+                        onNew = onNew,
+                        currentType = currentType,
+                        hasMessages = inChat,
+                        onNewPrimary = { onNewChat?.invoke("text") ?: onNew() },
+                        onNewSameType = { onNewChat?.invoke(currentType) ?: onNew() },
+                    ) { sheet = false }
                 }
             },
         )

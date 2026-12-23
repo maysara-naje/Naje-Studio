@@ -283,7 +283,7 @@ fun studioSample(s: Studio): List<Msg> = when (s.id) {
 @Composable fun FaceBar(title: String, icon: ImageVector, tab: String, onTab: (String) -> Unit, onBack: () -> Unit) {
     val openDrawer = LocalOpenDrawer.current
     Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.padding(start = 6.dp).floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuPanelRight, Loc.pick("القائمة الجانبية", "Open menu"), size = 48.dp, glyph = 22.dp, tint = W.ink) { openDrawer?.invoke() ?: onBack() } }
+        Box(Modifier.padding(start = 6.dp).floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuPanelRight, Loc.pick("القائمة الجانبية", "Open menu"), size = 40.dp, glyph = 20.dp, tint = W.ink) { openDrawer?.invoke() ?: onBack() } }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             SegmentedTabs(listOf(
                 SectionTab("studio", icon, Loc.pick("استوديو", "Studio")),
@@ -299,7 +299,7 @@ fun studioSample(s: Studio): List<Msg> = when (s.id) {
 @Composable private fun WebStudioBar(s: Studio, onBack: () -> Unit) {
     val openDrawer = LocalOpenDrawer.current
     Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Transparent).heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuPanelRight, Loc.pick("القائمة الجانبية", "Open menu"), size = 48.dp, glyph = 22.dp, tint = W.ink) { openDrawer?.invoke() ?: onBack() } }
+        Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuPanelRight, Loc.pick("القائمة الجانبية", "Open menu"), size = 40.dp, glyph = 20.dp, tint = W.ink) { openDrawer?.invoke() ?: onBack() } }
         Spacer(Modifier.weight(1f))
     }
 }
@@ -818,7 +818,7 @@ object BuildMore {
     var limits by remember { mutableStateOf<JSONObject?>(if (preview) JSONObject().put("apps", 5).put("apps_used", 2).put("plan", "Naje Dev").put("custom_domain", true) else null) }
     LaunchedEffect(Unit) { if (!preview) limits = runCatching { JSONObject(Backend.get("/v1/build/limits")) }.getOrNull()?.takeIf { it.has("apps") } }
     Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) {
-        WIconBtn(LuEllipsisVertical, Loc.pick("المزيد", "More"), size = 48.dp, glyph = 22.dp, tint = W.ink, active = menu) { menu = true }
+        WIconBtn(LuEllipsisVertical, Loc.pick("المزيد", "More"), size = 40.dp, glyph = 20.dp, tint = W.ink, active = menu) { menu = true }
     }
     if (menu) {
         val g = listOf(
@@ -837,7 +837,7 @@ object BuildMore {
 @Composable fun DeveloperMenu() {
     var menu by remember { mutableStateOf(false) }
     Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) {
-        WIconBtn(LuEllipsisVertical, Loc.pick("المزيد", "More"), size = 48.dp, glyph = 22.dp, tint = W.ink, active = menu) { menu = true }
+        WIconBtn(LuEllipsisVertical, Loc.pick("المزيد", "More"), size = 40.dp, glyph = 20.dp, tint = W.ink, active = menu) { menu = true }
     }
     if (menu) {
         val g = listOf(
@@ -858,7 +858,7 @@ object BuildMore {
 @Composable fun AgentMenu() {
     var menu by remember { mutableStateOf(false) }
     Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) {
-        WIconBtn(LuEllipsisVertical, Loc.pick("المزيد", "More"), size = 48.dp, glyph = 22.dp, tint = W.ink, active = menu) { menu = true }
+        WIconBtn(LuEllipsisVertical, Loc.pick("المزيد", "More"), size = 40.dp, glyph = 20.dp, tint = W.ink, active = menu) { menu = true }
     }
     if (menu) {
         val g = listOf(

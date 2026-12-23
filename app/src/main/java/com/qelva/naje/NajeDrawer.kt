@@ -81,7 +81,7 @@ fun NajeDrawer(
                 }
                 Text(
                     "Naje AI Studios",
-                    Modifier.weight(1f),
+                    Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { onQuick("text") }.padding(vertical = 6.dp),
                     color = W.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -179,15 +179,17 @@ fun NajeDrawer(
                 Spacer(Modifier.height(12.dp))
             }
         }
-        // Fixed footer, icons only: settings left, new chat right.
+        // Fixed footer: one light-grey capsule (same formation as the chat header),
+        // settings against the wall, new-chat beside it.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                DrawerCircleBtn(Icons.Outlined.Settings, Loc.pick("الإعدادات", "Settings")) { onAccount() }
-                Spacer(Modifier.weight(1f))
-                DrawerCircleBtn(Icons.Outlined.EditNote, Loc.pick("محادثة جديدة", "New chat")) { onNewSpace() }
+                Row(Modifier.floatingCapsule(), verticalAlignment = Alignment.CenterVertically) {
+                    DrawerCapsuleBtn(Icons.Outlined.Settings, Loc.pick("الإعدادات", "Settings")) { onAccount() }
+                    DrawerCapsuleBtn(Icons.Outlined.EditNote, Loc.pick("محادثة جديدة", "New chat")) { onNewSpace() }
+                }
             }
         }
     }
@@ -195,12 +197,18 @@ fun NajeDrawer(
 
 @Composable
 private fun DrawerCircleBtn(icon: ImageVector, desc: String, onClick: () -> Unit) {
+    Box(Modifier.floatingCircle().clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, desc, Modifier.size(19.dp), tint = W.ink)
+    }
+}
+
+@Composable
+private fun DrawerCapsuleBtn(icon: ImageVector, desc: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(38.dp).clip(CircleShape).background(W.groupedCard)
-            .border(1.dp, W.line.copy(alpha = .6f), CircleShape).clickable(onClick = onClick),
+        Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, desc, Modifier.size(18.dp), tint = W.ink)
+        Icon(icon, desc, Modifier.size(19.dp), tint = W.ink)
     }
 }
 

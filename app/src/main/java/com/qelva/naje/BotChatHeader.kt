@@ -207,7 +207,7 @@ private fun assistantMenuIcon(action: AssistantMenuAction): ImageVector = when (
     AssistantMenuAction.SETTINGS -> Icons.Outlined.Settings
 }
 
-/** Flat circular bar button: W.elevated fill, 1dp W.line border, no shadow. */
+/** Unified floating button (owner shape): 40dp light-grey circle, no border. */
 @Composable
 private fun FlatBarButton(
     description: String,
@@ -217,10 +217,7 @@ private fun FlatBarButton(
 ) {
     Box(
         modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .background(W.elevated)
-            .border(1.dp, W.line, CircleShape)
+            .floatingCircle()
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,

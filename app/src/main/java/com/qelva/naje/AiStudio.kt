@@ -295,15 +295,10 @@ fun webGreeting(hour: Int) = when (hour) { in 4..11 -> Loc.pick("صباح الخ
     var pi by remember { mutableIntStateOf(if (still) 4 else 0) }
     val subDyPx = with(LocalDensity.current) { 7.dp.roundToPx() }
     LaunchedEffect(still, typing) { if (!still && !typing) while (true) { kotlinx.coroutines.delay(4200); pi = (pi + 1) % phrases.size } }
-    // Keep the idle layout on focus and typing; the keyboard may only push or resize this scrollable column.
+    // Owner: the keyboard pushes the welcome up instead of covering it — the block
+    // re-centers in the shrunken viewport (root imePadding) and scrolls if needed.
     BoxWithConstraints(modifier.clipToBounds().fillMaxWidth()) {
-    // Issue #12: the home screen must not move while typing. Remember the tallest height seen so the
-    // keyboard shrinking the viewport doesn't re-center (and lift) the welcome block; the column just scrolls.
-    var tallest by remember { mutableStateOf(0.dp) }
-    val imeBottom = androidx.compose.foundation.layout.WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-    val seen = if (maxHeight == Dp.Infinity) 520.dp else (maxHeight + imeBottom)
-    if (seen > tallest) tallest = seen
-    val room = maxOf(seen, tallest)
+    val room = if (maxHeight == Dp.Infinity) 520.dp else maxHeight
     val isWide = maxWidth >= 600.dp
     Column(Modifier.fillMaxWidth().heightIn(min = room).verticalScroll(rememberScrollState()).padding(horizontal = if (isWide) 16.dp else 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(

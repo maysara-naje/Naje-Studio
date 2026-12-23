@@ -119,16 +119,18 @@ fun Modifier.najeComposerBox(radius: Dp = 24.dp, focused: Boolean = false): Modi
     val fill = if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F7)
     val border = when {
         focused && dark -> Color(0xFF3A3A3A)
-        focused -> Color(0xFFA1A1AA)
+        focused -> Color(0xFFD4D4D8)
         dark -> Color(0xFF3A3A3A)
         else -> Color(0xE6E4E4E7)
     }
+    // Integrated soft shadow only: the old 10dp elevation + darker focused border
+    // rendered as a hard black rectangle around the box on device.
     shadow(
-        elevation = if (dark) 0.dp else 10.dp,
+        elevation = if (dark) 0.dp else 6.dp,
         shape = shape,
         clip = false,
-        ambientColor = if (dark) Color.Transparent else Color(0x0A000000),
-        spotColor = if (dark) Color.Transparent else Color(0x14000000),
+        ambientColor = if (dark) Color.Transparent else Color(0x08000000),
+        spotColor = if (dark) Color.Transparent else Color(0x0F000000),
     )
         .clip(shape)
         .background(fill)

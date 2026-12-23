@@ -1,0 +1,83 @@
+name: Signed release build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signed-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: bundleRelease + assembleRelease (signed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Provision signing and Firebase files from secrets
+        env:
+          NAJE_KEYSTORE_BASE64: ${{ secrets.NAJE_KEYSTORE_BASE64 }}
+          NAJE_KEYSTORE_PASSWORD: ${{ secrets.NAJE_KEYSTORE_PASSWORD }}
+          NAJE_KEY_ALIAS: ${{ secrets.NAJE_KEY_ALIAS }}
+          NAJE_KEY_PASSWORD: ${{ secrets.NAJE_KEY_PASSWORD }}
+          NAJE_KEYSTORE_PROPERTIES: ${{ secrets.NAJE_KEYSTORE_PROPERTIES }}
+          NAJE_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.NAJE_GOOGLE_SERVICES_JSON_BASE64 }}
+          NAJE_FIREBASE_API_KEY: ${{ secrets.NAJE_FIREBASE_API_KEY }}
+        run: |
+          set -euo pipefail
+          for name in NAJE_KEYSTORE_BASE64 NAJE_KEYSTORE_PASSWORD NAJE_KEY_ALIAS NAJE_KEY_PASSWORD NAJE_KEYSTORE_PROPERTIES NAJE_GOOGLE_SERVICES_JSON_BASE64 NAJE_FIREBASE_API_KEY; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Missing required secret: $name"
+              exit 1
+            fi
+          done
+          mkdir -p keystore
+          printf '%s' "$NAJE_KEYSTORE_BASE64" | base64 --decode > keystore/naje-release.jks
+          printf '%s' "$NAJE_GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          # Start from the provisioned properties, then pin the decoded
+          # keystore location and credentials from their dedicated secrets.
+          # Later keys win when Java loads the properties file.
+          printf '%s\n' "$NAJE_KEYSTORE_PROPERTIES" > keystore/keystore.properties
+          {
+            printf 'storeFile=%s/keystore/naje-release.jks\n' "$GITHUB_WORKSPACE"
+            printf 'storePassword=%s\n' "$NAJE_KEYSTORE_PASSWORD"
+            printf 'keyAlias=%s\n' "$NAJE_KEY_ALIAS"
+            printf 'keyPassword=%s\n' "$NAJE_KEY_PASSWORD"
+          } >> keystore/keystore.properties
+          printf 'firebaseApiKey=%s\n' "$NAJE_FIREBASE_API_KEY" > local.properties
+          chmod 600 keystore/naje-release.jks keystore/keystore.properties local.properties app/google-services.json
+      - name: Build signed release AAB and APK
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace bundleRelease assembleRelease
+      - name: Verify APK signature
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)
+          test -n "$APK"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          "$APKSIGNER" verify --verbose "$APK"
+          ls -lh app/build/outputs/bundle/release/*.aab "$APK"
+      - name: Upload signed artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: naje-signed-release-${{ github.run_number }}
+          path: |
+            app/build/outputs/bundle/release/*.aab
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove provisioned secret files
+        if: always()
+        run: rm -rf keystore local.properties app/google-services.json

@@ -1802,7 +1802,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
             msgs.isEmpty() && !isLiveCallActive && activeClarificationKind == null && temp -> TempEmpty(Modifier.weight(1f).padding(bottom = dockH))
             msgs.isEmpty() && !isLiveCallActive && activeClarificationKind == null -> WebEmpty(type, Modifier.weight(1f).padding(bottom = dockH), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type), sendNow = { send(it) }, typing = input.isNotBlank(), st = st) { input = it }
-            else -> Box(Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { threadFocus.clearFocus() }) }, state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp + dockH), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            else -> Box(Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { threadFocus.clearFocus() }) }, state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 76.dp, bottom = 24.dp + dockH), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 if (showMaintenance) item(key = "maintenance_card") {
                     MaintenanceModeCard(onClose = { SystemStatus.dismissed = true }, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp))
                 }
@@ -1851,8 +1851,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         val msgSearchingWeb = SearchSourcesStore.isSearching(m.id)
                         val msgSearchQueries = SearchSourcesStore.queriesFor(m.id)
                         val isStreamingThis = last && busy && !detached
+                        // Owner: finished replies show no search/thinking lines above the message;
+                        // site icons live only in the footer chip under it. Live indicator only while streaming.
                         val showReasoning = m.role == "assistant" && m.kind !in listOf("error", "insufficient", "note") &&
-                            (hasTimeline(m) || msgSearchSources.isNotEmpty() || msgSearchingWeb || (isStreamingThis && type in listOf("text", "general", "ui", "document")))
+                            isStreamingThis && (hasTimeline(m) || msgSearchSources.isNotEmpty() || msgSearchingWeb || type in listOf("text", "general", "ui", "document"))
                         if (showReasoning) {
                             val uiHtml = remember(m.text) { parseUi(m.text).second.orEmpty() }
                             NajeReasoningIndicator(
@@ -1870,7 +1872,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                                 searchQueries = msgSearchQueries,
                             )
                         }
-                        val bubbleMsg = if (showReasoning) m.copy(thought = "", thinkMs = null, searches = 0, steps = emptyList()) else m
+                        val bubbleMsg = if (m.role == "assistant") m.copy(thought = "", thinkMs = null, searches = 0, steps = emptyList()) else m
                         if (m.role == "assistant") {
                             MsgExtrasStore.routeInfo(m.id)?.let { routeInfo ->
                                 NajeRouteParamsChip(
@@ -3277,9 +3279,9 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                                     val cur = fieldValue.selection.start.coerceIn(0, fieldValue.text.length)
                                     handler(cur)
                                 },
-                            placeholder = { Text(ph, color = if (IsDark) Color(0xFF8E8E8E) else W.muted, fontSize = 12.sp, lineHeight = 19.5.sp) },
+                            placeholder = { Text(ph, color = if (IsDark) Color(0xFF8E8E8E) else W.muted, fontSize = 15.sp, lineHeight = 22.sp) },
                             maxLines = Int.MAX_VALUE,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 12.sp, lineHeight = 19.5.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                             visualTransformation = interimVisual,
                             colors = fieldColors,
                         )

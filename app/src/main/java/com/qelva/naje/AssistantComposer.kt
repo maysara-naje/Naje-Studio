@@ -218,16 +218,11 @@ internal fun AssistantComposer(
         Column(
             Modifier
                 .fillMaxWidth()
-                // Ambient carries the all-around halo hugging every side of
-                // the box; spot alone only pooled underneath (owner note:
-                // shadow must surround the box, not sit below it).
-                .shadow(
-                    elevation = 24.dp,
-                    shape = boxShape,
-                    clip = false,
-                    ambientColor = if (dark) Color(0x80000000) else Color(0x47000000),
-                    spotColor = if (dark) Color(0x80000000) else Color(0x40000000),
-                )
+                // Hand-drawn all-around halo (owner note: shadow must
+                // surround the box from every direction, not sit below it).
+                // Elevation shadow could not do that: spot pools underneath
+                // and ambient vanished on the white canvas.
+                .najeSurroundShadow(radius, dark, focused)
                 .clip(boxShape)
                 .background(AssistantComposerColors.fill),
         ) {

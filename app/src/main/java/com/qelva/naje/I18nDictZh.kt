@@ -6,6 +6,14 @@ package com.qelva.naje
 
 private object I18N_ZH_FROM_EN_C0 {
     val map: Map<String, String> = mapOf(
+        "Level up your work" to "提升你的工作",
+        "Your assistant will only access what you allow" to "你的助手只会访问你允许的内容",
+        "You decide what your assistant can do" to "由你决定助手能做什么",
+        "By default, your assistant will ask for confirmation before actions that need review. Disconnect anytime from Your add-ons." to "默认情况下，助手在需要审核的操作前会请求确认。你可随时在“你的插件”中断开连接。",
+        "Keep an eye on things" to "留意动态",
+        "Your assistant may take unexpected actions. Watch them closely." to "助手可能会做出意外操作。请密切关注。",
+        "Your assistant will exchange information with " to "你的助手将与以下服务交换信息：",
+        ". To learn more, see its terms and privacy policy." to "。了解更多，请查看其条款和隐私政策。",
         "Interactive elements colour" to "交互元素颜色",
         "App language" to "应用语言",
         "Ask your assistant" to "问问你的助手",

@@ -870,6 +870,7 @@ fun BotConnectorsScreenSheet(
     var busyIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var notice by remember { mutableStateOf<BotConnectorNotice?>(null) }
     var toolsFor by remember { mutableStateOf<BotConnector?>(null) }
+    var connectSheetFor by remember { mutableStateOf<BotConnector?>(null) }
 
     fun applyList(list: List<BotConnector>) {
         connectors = list
@@ -990,7 +991,7 @@ fun BotConnectorsScreenSheet(
             onFilterChange = { filter = it },
             onQueryChange = { query = it },
             onRefresh = { load() },
-            onConnect = { doConnect(it) },
+            onConnect = { connectSheetFor = it },
             onDisconnect = { doDisconnect(it) },
             onOpenTools = { toolsFor = it },
             onCheckHealth = { doCheckHealth(it) },
@@ -1000,6 +1001,14 @@ fun BotConnectorsScreenSheet(
         )
     }
     toolsFor?.let { c -> BotConnectorToolsSheet(connector = c, onDismiss = { toolsFor = null }) }
+    connectSheetFor?.let { c ->
+        BotConnectorConnectSheet(
+            connector = c,
+            busy = c.id in busyIds,
+            onContinue = { connectSheetFor = null; doConnect(c) },
+            onDismiss = { connectSheetFor = null },
+        )
+    }
 }
 
 // ── Pure, Compose-testable content ──────────────────────────────────────────
@@ -1458,6 +1467,90 @@ internal fun BotConnectorActions(
                     Icon(Icons.Outlined.LinkOff, contentDescription = bc("افصل", "Disconnect"), tint = W.rose, modifier = Modifier.size(26.dp))
                 }
             }
+        }
+    }
+}
+
+// ── Connect explanation sheet (shown after tapping Connect, before sign-in) ──
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BotConnectorConnectSheet(
+    connector: BotConnector,
+    busy: Boolean = false,
+    onContinue: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss, containerColor = Color.White,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp).padding(bottom = 28.dp)
+                .testTag("bot_connector_connect_sheet_${connector.id}"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(connector.icon(), contentDescription = null, tint = Ink, modifier = Modifier.size(56.dp))
+            Spacer(Modifier.height(14.dp))
+            Text(connector.displayName(!Lang.rtl), color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            val desc = connector.displayDescription(!Lang.rtl)
+            if (desc.isNotBlank()) {
+                Spacer(Modifier.height(6.dp))
+                Text(desc, color = W.muted, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
+            }
+            Spacer(Modifier.height(26.dp))
+            val scopes = connector.displayScopes(!Lang.rtl).joinToString(bc("، ", ", "))
+            ConnectPoint(Icons.Outlined.AutoAwesome, bc("ارتقِ بعملك", "Level up your work"),
+                bc("سيصل مساعدك إلى ما تسمح به فقط", "Your assistant will only access what you allow") +
+                    if (scopes.isNotBlank()) bc(": ", ": ") + scopes + "." else ".")
+            ConnectPoint(Icons.Outlined.Tune, bc("أنت من يحدد ما يمكن أن يفعله مساعدك", "You decide what your assistant can do"),
+                bc("افتراضيًا، سيطلب مساعدك التأكيد قبل الإجراءات التي تحتاج إلى مراجعة. افصل الاتصال في أي وقت بالرجوع إلى إضافاتك.",
+                   "By default, your assistant will ask for confirmation before actions that need review. Disconnect anytime from Your add-ons."))
+            ConnectPoint(Icons.Outlined.Visibility, bc("تابع الأشياء", "Keep an eye on things"),
+                bc("قد يتخذ مساعدك إجراءات غير متوقعة. راقبها عن كثب.",
+                   "Your assistant may take unexpected actions. Watch them closely."))
+            Spacer(Modifier.height(10.dp))
+            HorizontalDivider(color = W.zinc100)
+            Spacer(Modifier.height(14.dp))
+            Text(
+                bc("سيتبادل مساعدك المعلومات مع ", "Your assistant will exchange information with ") +
+                    connector.displayName(!Lang.rtl) +
+                    bc(". للتعرف على المزيد، اطّلع على الشروط وسياسة الخصوصية لديه.",
+                       ". To learn more, see its terms and privacy policy."),
+                color = W.muted, fontSize = 13.sp, lineHeight = 20.sp, textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(18.dp))
+            Box(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+                    .background(Color(0xFFB9D6F5))
+                    .clickable(enabled = !busy) { onContinue() }
+                    .padding(vertical = 16.dp)
+                    .testTag("bot_connector_connect_continue_${connector.id}"),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = Ink, strokeWidth = 2.dp)
+                else Text(bc("متابعة", "Continue"), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                bc("إلغاء", "Cancel"), color = Ink, fontSize = 15.sp,
+                modifier = Modifier.clip(RoundedCornerShape(20.dp)).clickable { onDismiss() }
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConnectPoint(icon: ImageVector, title: String, body: String) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 22.dp), verticalAlignment = Alignment.Top) {
+        Icon(icon, contentDescription = null, tint = Ink, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, lineHeight = 24.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(body, color = W.muted, fontSize = 14.sp, lineHeight = 21.sp)
         }
     }
 }

@@ -88,4 +88,19 @@ class SettingsGeneralShot {
         }
         shot("settings-languages")
     }
+
+    @Test fun connectorConnectSheet() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        L10n.apply(ctx, "ar")
+        val drive = BotConnectorCatalog.specs.first { it.id == "drive" }
+        rule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                MaterialTheme(colorScheme = LightC, typography = NajeType) {
+                    BotConnectorConnectSheet(BotConnectorCatalog.toConnector(drive), onContinue = {}, onDismiss = {})
+                }
+            }
+        }
+        rule.waitForIdle(); Thread.sleep(400); rule.waitForIdle()
+        shot("connector-connect-sheet")
+    }
 }

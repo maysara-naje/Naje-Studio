@@ -161,7 +161,10 @@
         }
         loader.load(modelUrl, onModel, undefined, function () { onModelFail(); });
       };
-      if (THREE.MeshoptDecoder && THREE.MeshoptDecoder.ready) THREE.MeshoptDecoder.ready.then(start, start); else start();
+      start();
+      // If the model has not arrived shortly, show the procedural robot
+      // instead of leaving the slot blank (static N) forever.
+      setTimeout(function () { if (!modelReady) onModelFail(); }, 6000);
     } catch (e) { onModelFail(); }
   } else { onModelFail(); }
 

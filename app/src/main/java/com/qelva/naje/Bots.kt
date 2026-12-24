@@ -153,6 +153,8 @@ data class BotPermission(
     val action: String,
     val intent: String,
     val site: String = "",
+    val toolName: String = "",
+    val op: String = "",
 )
 
 data class BotResultLink(
@@ -292,7 +294,11 @@ internal fun JSONObject.toBotStep() = BotStep(
 
 internal fun JSONObject.toBotTask(): BotTask {
     val perm = optJSONObject("permission")?.let {
-        BotPermission(it.optString("action"), it.optString("intent"), it.optString("site"))
+        BotPermission(
+            it.optString("action"), it.optString("intent"), it.optString("site"),
+            toolName = it.optString("name").ifBlank { it.optString("action") },
+            op = it.optJSONObject("args")?.optString("op").orEmpty(),
+        )
     }
     val links = optJSONArray("links").objs().map {
         BotResultLink(it.optString("url"), it.optString("kind", "file"), it.optString("title"))
@@ -832,6 +838,24 @@ internal fun spokenAsk(intent: String): String {
         return b("هاد الأمر بحتاج موافقتك قبل ما يكمّل.", "This step needs your OK before it continues.")
     }
     return intent
+}
+
+/** Clear permission question: «هل تسمح ل<name> بتوليد صور؟» for every connected tool. */
+internal fun permissionQuestion(botName: String, perm: BotPermission): String {
+    val tool = perm.toolName.ifBlank { perm.action }.lowercase()
+    val action = when {
+        tool == "studio_image" || tool == "generate_image" || tool == "image" || (tool == "naje" && perm.op == "image") ->
+            b("توليد صور", "generate images")
+        tool == "studio_video" || tool == "generate_video" || tool == "video" ->
+            b("توليد فيديو", "generate a video")
+        tool == "studio_brand" || tool == "brand" -> b("إنشاء هوية وبراند", "create a brand identity")
+        tool == "studio_build" || tool.startsWith("build_") -> b("استخدام ناجي بيلد", "use Naje Build")
+        tool == "studio_voice" || (tool == "naje" && perm.op == "speech") -> b("توليد صوت", "generate audio")
+        tool == "mail.send_message" -> b("إرسال بريد إلكتروني", "send an email")
+        perm.intent.startsWith("هل تسمح") -> return perm.intent
+        else -> return spokenAsk(perm.intent)
+    }
+    return b("هل تسمح ل$botName بـ$action؟", "Allow $botName to $action?")
 }
 
 internal fun stepTitle(step: BotStep): String {
@@ -2673,41 +2697,43 @@ private fun BotTaskTurn(
                     }
                 }
 
-                // Inline permission prompt: one clean grouped card, pill actions.
+                // Inline permission prompt: clear question, options stacked.
                 if (task.status == "needs_permission" && task.permission != null) {
                     Column(
                         Modifier.fillMaxWidth().padding(top = 6.dp)
                             .clip(RoundedCornerShape(22.dp)).background(W.groupedCard)
                             .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(22.dp))
                             .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(spokenAsk(task.permission.intent), color = W.ink, fontSize = 14.sp, lineHeight = 20.sp)
+                        Text(
+                            permissionQuestion(bot.name, task.permission),
+                            color = W.ink, fontSize = 16.sp, lineHeight = 22.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                         if (task.permission.site.isNotBlank()) {
                             Text(task.permission.site, color = W.muted, fontSize = 12.sp)
                         }
-                        Row(
-                            Modifier.padding(top = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Button(
-                                onClick = { onDecide("allow") },
-                                shape = CircleShape,
-                                colors = ButtonDefaults.buttonColors(NajeAccent.color, NajeAccent.onColor),
-                            ) { Text(b("اسمح", "Allow"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
-                            OutlinedButton(
-                                onClick = { onDecide("deny") },
-                                shape = CircleShape,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, W.line),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = W.ink),
-                            ) { Text(b("ارفض", "Deny"), fontSize = 13.sp) }
-                            OutlinedButton(
-                                onClick = { onDecide("always") },
-                                shape = CircleShape,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, W.line),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = W.ink),
-                            ) { Text(b("دائماً", "Always"), fontSize = 13.sp) }
-                        }
+                        Button(
+                            onClick = { onDecide("allow") },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(NajeAccent.color, NajeAccent.onColor),
+                        ) { Text(b("اسمح", "Allow"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                        OutlinedButton(
+                            onClick = { onDecide("always") },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = CircleShape,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, W.line),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = W.ink),
+                        ) { Text(b("دائماً", "Always"), fontSize = 14.sp) }
+                        OutlinedButton(
+                            onClick = { onDecide("deny") },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = CircleShape,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, W.line),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = W.ink),
+                        ) { Text(b("ارفض", "Deny"), fontSize = 14.sp) }
                     }
                 }
 

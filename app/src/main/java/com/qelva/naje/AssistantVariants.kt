@@ -1,5 +1,6 @@
 package com.qelva.naje
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -192,13 +195,47 @@ internal fun accentMatchPercent(hex: String?, accent: AssistantAccent): Int {
     return (100.0 - d / 441.67 * 100.0).roundToInt().coerceIn(0, 100)
 }
 
+
+/**
+ * Static face rendered from the same «مساعدك» model, one per variant.
+ * Small slots (sidebar, picker, lists) use this — zero WebViews. The real
+ * 3D scene lives only in the assistant interface / creation preview.
+ */
+@Composable
+fun AssistantRobotFace(variant: AssistantVariant, size: Dp, modifier: Modifier = Modifier) {
+    val res = when (variant.id) {
+        "white-gold" -> R.drawable.robot_white_gold
+        "white-green" -> R.drawable.robot_white_green
+        "white-purple" -> R.drawable.robot_white_purple
+        "white-blue" -> R.drawable.robot_white_blue
+        "white-pink" -> R.drawable.robot_white_pink
+        "white-red" -> R.drawable.robot_white_red
+        "white-orange" -> R.drawable.robot_white_orange
+        "white-cyan" -> R.drawable.robot_white_cyan
+        "white-yellow" -> R.drawable.robot_white_yellow
+        "white-teal" -> R.drawable.robot_white_teal
+        "black-gold" -> R.drawable.robot_black_gold
+        "black-green" -> R.drawable.robot_black_green
+        "black-purple" -> R.drawable.robot_black_purple
+        "black-blue" -> R.drawable.robot_black_blue
+        "black-pink" -> R.drawable.robot_black_pink
+        "black-red" -> R.drawable.robot_black_red
+        "black-orange" -> R.drawable.robot_black_orange
+        "black-cyan" -> R.drawable.robot_black_cyan
+        "black-yellow" -> R.drawable.robot_black_yellow
+        "black-teal" -> R.drawable.robot_black_teal
+        else -> R.drawable.robot_white_gold
+    }
+    Image(painterResource(res), contentDescription = null, modifier = modifier.size(size))
+}
+
 /**
  * Reference creation card: one white rounded card holding a row of the ten
  * accent colour circles and, under it, the white/black 3D robots side by
  * side in the chosen accent. Picking a circle keeps the body; picking a
  * robot keeps the accent — together they cover all 20 variants, and the
- * selected robot is framed in its accent colour. Only two mini robots are
- * live 3D scenes (plus the big preview), never twenty WebViews.
+ * selected robot is framed in its accent colour. The two robots are static faces rendered from the same model;
+ * the only live 3D scene is the big preview above them.
  */
 @Composable
 fun AssistantVariantPicker(
@@ -268,7 +305,7 @@ fun AssistantVariantPicker(
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    AssistantRobot(variant = variant, size = 72.dp)
+                    AssistantRobotFace(variant = variant, size = 72.dp)
                     // The robot's WebView would swallow the tap; this overlay
                     // is what actually selects the body.
                     Box(

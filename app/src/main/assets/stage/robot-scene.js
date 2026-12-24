@@ -27,7 +27,7 @@
   var layout = window.__NAJE_ROBOT_LAYOUT || null;
   var reduced = !!state.reducedMotion;
   var paused = false, raf = 0, last = 0;
-  var modelReady = false, usingModel = false;
+  var modelReady = false, usingModel = false; var firstFrameSent = false;
 
   // ── Renderer / scene ────────────────────────────────────────────────────
   var renderer;
@@ -134,7 +134,6 @@
     usingModel = true;
     applyVariant(state.variant).then(function () {
       modelReady = true;
-      call('onReady', 'model');
       if (reduced || paused) drawOnce(); else poke();
     });
   }
@@ -146,7 +145,6 @@
     wholeCenter.set(0, 0, 0);
     dockCamera.position.set(0, 0.5, 4.3); dockCamera.lookAt(0, 0, 0);
     modelReady = true;
-    call('onReady', 'procedural');
     if (reduced || paused) drawOnce(); else poke();
   }
 
@@ -430,6 +428,7 @@
     var eyes = computeEyes(now, { mood: mood, scan: null });
     writeEyes(eyes, dt);
     renderer.render(scene, dockCamera);
+    if (modelReady && !firstFrameSent) { firstFrameSent = true; call('onReady', 'frame'); }
   }
 
   function seatedMood() {

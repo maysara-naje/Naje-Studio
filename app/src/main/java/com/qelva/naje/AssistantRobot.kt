@@ -783,9 +783,32 @@ fun AssistantRobot(
         tapCallback?.invoke()
     }
 
-    val threeJs = remember(context) { if (inspection) null else AssistantRobotAssets.three(context) }
-    val sceneJs = remember(context) { if (inspection) null else AssistantRobotAssets.scene(context) }
-    val modelAvailable = remember(context) { AssistantRobotAssets.hasModel(context) }
+    // Asset reads (755KB JS) off the main thread; the static face covers
+    // the slot until the scene's first real frame.
+    var threeJs by remember { mutableStateOf<String?>(null) }
+    var sceneJs by remember { mutableStateOf<String?>(null) }
+    var modelAvailable by remember { mutableStateOf(false) }
+    var assetsLoaded by remember { mutableStateOf(inspection) }
+    LaunchedEffect(context) {
+        if (!inspection) {
+            val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                Triple(
+                    AssistantRobotAssets.three(context),
+                    AssistantRobotAssets.scene(context),
+                    AssistantRobotAssets.hasModel(context),
+                )
+            }
+            threeJs = loaded.first; sceneJs = loaded.second; modelAvailable = loaded.third
+            assetsLoaded = true
+        }
+    }
+    // Explicit failure deadline: if no first frame in 10s, keep the face.
+    LaunchedEffect(assetsLoaded) {
+        if (assetsLoaded && !inspection) {
+            delay(10_000L)
+            if (!webReady) webFailed = true
+        }
+    }
     val dockModifier = if (stage != null) {
         modifier.onGloballyPositioned { stage.dockBounds = it.boundsInWindow() }
     } else {
@@ -804,34 +827,17 @@ fun AssistantRobot(
             },
         contentAlignment = Alignment.Center,
     ) {
-        if (inspection || threeJs == null || sceneJs == null || webFailed) {
-            // Static NAJE mark only. BotMark renders AssistantRobot again,
-            // so falling back to it recursed: every failure spawned a fresh
-            // WebView that could paint its error page over the chat.
-            androidx.compose.foundation.Image(
-                painter = androidx.compose.ui.res.painterResource(
-                    if (IsDark) R.drawable.naje_n_white else R.drawable.naje_n_black,
-                ),
-                contentDescription = description,
-                modifier = Modifier.size(clampedSize * 0.62f),
-            )
+        if (inspection || webFailed || (assetsLoaded && (threeJs == null || sceneJs == null))) {
+            // Static face rendered from the same model — never a blank
+            // slot and never the bare N where the assistant should be.
+            AssistantRobotFace(variant = variant, size = clampedSize)
+        } else if (!assetsLoaded) {
+            AssistantRobotFace(variant = variant, size = clampedSize)
         } else {
             var webView by remember { mutableStateOf<WebView?>(null) }
             var lastPayload by remember { mutableStateOf<String?>(null) }
             val initialPayload = remember { payload }
             BindRobotLifecycle(webView)
-            // Static NAJE mark behind the transparent WebView until the 3D
-            // scene reports ready — never a blank slot while it loads.
-            if (!webReady) {
-                androidx.compose.foundation.Image(
-                    painter = androidx.compose.ui.res.painterResource(
-                        if (IsDark) R.drawable.naje_n_white else R.drawable.naje_n_black,
-                    ),
-                    contentDescription = description,
-                    modifier = Modifier.size(clampedSize * 0.62f),
-                )
-            }
-
             AndroidView(
                 factory = { ctx ->
                     WebView(ctx).apply {
@@ -871,6 +877,12 @@ fun AssistantRobot(
                 },
                 modifier = Modifier.size(clampedSize),
             )
+            // Static face ABOVE the WebView until the scene confirms its
+            // first rendered frame (onReady 'frame'), so an unpainted
+            // WebView surface can never cover it with a blank box.
+            if (!webReady) {
+                AssistantRobotFace(variant = variant, size = clampedSize)
+            }
         }
     }
 }

@@ -128,20 +128,14 @@ fun BotMark(
     state: String = if (busy) "thinking" else "idle",
     spec: String = "",
 ) {
-    // The assistant's icon is the new 3D robot only — no legacy bot mark
-    // anywhere. Small sizes scale the real model down into the slot.
+    // Small slots show the static face rendered from the same model —
+    // zero WebViews. The real 3D scene lives only in the assistant
+    // interface header and the creation preview.
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        val scale = (size.value / 56f).coerceAtMost(1f)
-        Box(Modifier.graphicsLayer { scaleX = scale; scaleY = scale }) {
-            AssistantRobot(
-                variant = AssistantVariant.resolve("", color, IsDark),
-                size = 56.dp,
-                working = state == "thinking" || state == "working",
-                fallbackKind = kind,
-                fallbackColor = color,
-                fallbackSpec = spec,
-            )
-        }
+        AssistantRobotFace(
+            variant = AssistantVariant.resolve("", color, IsDark),
+            size = size,
+        )
     }
 }
 
@@ -2321,13 +2315,8 @@ private fun BotChat(
         }
         }
     }
-    // Flight overlay: the real GLB Core flies out of the header spaceship over the chat.
-    AssistantRobotFlightOverlay(
-        stage = robotStage,
-        variant = AssistantVariant.resolve(bot.variant, bot.color, IsDark),
-        working = running,
-        typingState = robotTypingState,
-    )
+    // One WebView only in the assistant interface: the header robot.
+    // (The flight overlay was a second full 3D scene and is removed.)
     }
     }
 

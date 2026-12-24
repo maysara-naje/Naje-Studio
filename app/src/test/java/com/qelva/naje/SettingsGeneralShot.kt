@@ -62,6 +62,20 @@ class SettingsGeneralShot {
         shot("settings-colors")
     }
 
+    @Test fun usageScreen() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        L10n.apply(ctx, "ar")
+        rule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                MaterialTheme(colorScheme = LightC, typography = NajeType) {
+                    UsageHistorySheet(preview = true) {}
+                }
+            }
+        }
+        rule.waitForIdle(); Thread.sleep(400); rule.waitForIdle()
+        shot("settings-usage")
+    }
+
     @Test fun languagesScreen() {
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         L10n.apply(ctx, "ar")

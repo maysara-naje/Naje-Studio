@@ -1368,8 +1368,8 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         Spacer(Modifier.height(10.dp)); PlansSettingsRow()
         // nov30-30a: Settings → الاستخدام only when the server reports meteredBilling=true.
         if (UserFlags.metered || preview) {
-            SetLabel(Loc.pick("الاستخدام", "Usage"))
-            SetCard { UsageSettingsSection { usageOpen = true } }
+            Spacer(Modifier.height(10.dp))
+            SetCard { UsageSettingsRow { usageOpen = true } }
         }
         SetLabel(Loc.pick("الصرف", "Spending"))
         SetCard(Modifier.padding(16.dp)) { SpendSettings(preview) }

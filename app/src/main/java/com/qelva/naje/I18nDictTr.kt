@@ -10,6 +10,7 @@ private object I18N_TR_FROM_EN_C0 {
         "App language" to "Uygulama dili",
         "Ask your assistant" to "Asistanına sor",
         "Channels, connectors and vault" to "Kanallar, bağlayıcılar ve kasa",
+        "Coloured bar, percentages & full history" to "Renkli çubuk, yüzdeler ve tam geçmiş",
         "Done, I prepared the summary for you." to "Tamam, özeti senin için hazırladım.",
         "This colour controls the send buttons and interactive elements across the whole app, and works with the dark theme too." to "Bu renk, uygulamanın tamamındaki gönder düğmelerini ve etkileşimli öğeleri kontrol eder ve koyu temayla da uyumludur.",
         "We couldn't load your assistant settings. Check your connection and try again." to "Asistan ayarların yüklenemedi. Bağlantını kontrol edip tekrar dene.",

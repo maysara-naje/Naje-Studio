@@ -10,6 +10,7 @@ private object I18N_DE_FROM_EN_C0 {
         "App language" to "App-Sprache",
         "Ask your assistant" to "Frag deinen Assistenten",
         "Channels, connectors and vault" to "Kanäle, Konnektoren und Tresor",
+        "Coloured bar, percentages & full history" to "Farbiger Balken, Prozente und vollständiger Verlauf",
         "Done, I prepared the summary for you." to "Fertig, ich habe die Zusammenfassung für dich vorbereitet.",
         "This colour controls the send buttons and interactive elements across the whole app, and works with the dark theme too." to "Diese Farbe steuert die Senden-Schaltflächen und interaktiven Elemente in der ganzen App und passt auch zum dunklen Design.",
         "We couldn't load your assistant settings. Check your connection and try again." to "Die Einstellungen deines Assistenten konnten nicht geladen werden. Prüfe deine Verbindung und versuch es erneut.",

@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -21,11 +24,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -150,7 +152,7 @@ object UsageHistoryApi {
  * Settings → الاستخدام: totals plus the 12s cursor history, each row opening the same [ReplyCostSheet]
  * as a reply. Gated by `meteredBilling=true` at the call site (flag off = untouched Settings).
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
     var rows by remember { mutableStateOf<List<UsageHistoryRow>>(emptyList()) }
@@ -200,6 +202,7 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
 
     LaunchedEffect(Unit) {
         if (preview) {
+            UsageStore.seedPreview()
             val p = previewUsageHistory()
             rows = p.rows
             loading = false
@@ -221,10 +224,14 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
     }
 
     val dir = Lang.layoutDirection
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = W.groupedBg, dragHandle = { NajeGrabber() }) {
+    SettingsSubScreen(onDismiss) {
         CompositionLocalProvider(LocalLayoutDirection provides dir) {
-            Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                Modifier.fillMaxSize().background(SetBg).statusBarsPadding().navigationBarsPadding()
+                    .padding(horizontal = 16.dp).padding(bottom = 28.dp),
+            ) {
+                AssistantCenteredHeader(Loc.pick("الاستخدام", "Usage"), onBack = onDismiss)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         Loc.pick("الاستخدام", "Usage"),
                         Modifier.weight(1f),
@@ -241,7 +248,7 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
                     SetCard {
                         UsageTotals(UsageStore.summary)
                         UsageBreakdown(UsageStore.summary)
@@ -267,7 +274,7 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
                             LazyColumn(
                                 modifier = Modifier.fillMaxWidth(),
                                 state = list,
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp),
                             ) {
                                 itemsIndexed(rows, key = { _, row -> row.id }) { i, row ->
                                     val shape = when {
@@ -308,17 +315,13 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
     }
 }
 
-/** Compact Settings card: the three point totals plus the entry into the full history sheet. */
+/** General settings shows only «الاستخدام ›»; totals, coloured breakdown and history live on its own screen. */
 @Composable
-fun UsageSettingsSection(preview: Boolean = false, onOpen: () -> Unit) {
-    LaunchedEffect(preview) { if (preview) UsageStore.seedPreview() else UsageStore.loadIfStale() }
-    UsageTotals(UsageStore.summary)
-    UsageBreakdown(UsageStore.summary)
-    SetDivider()
+fun UsageSettingsRow(onOpen: () -> Unit) {
     SetRow(
-        Loc.pick("السجل والتفاصيل", "History & breakdown"),
-        Icons.Outlined.History,
-        Loc.pick("كل رد بنقاطه وتفاصيله", "Every reply with its points and exact lines"),
+        Loc.pick("الاستخدام", "Usage"),
+        Icons.Outlined.Analytics,
+        Loc.pick("الشريط الملون والنسب والسجل كاملًا", "Coloured bar, percentages & full history"),
         onClick = onOpen,
     )
 }

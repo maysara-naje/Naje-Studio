@@ -10,6 +10,7 @@ private object I18N_ZH_FROM_EN_C0 {
         "App language" to "应用语言",
         "Ask your assistant" to "问问你的助手",
         "Channels, connectors and vault" to "频道、连接器和保险库",
+        "Coloured bar, percentages & full history" to "彩色条、百分比和完整记录",
         "Done, I prepared the summary for you." to "好了，我已经为你准备好摘要。",
         "This colour controls the send buttons and interactive elements across the whole app, and works with the dark theme too." to "此颜色控制整个应用中的发送按钮和交互元素，也适用于深色主题。",
         "We couldn't load your assistant settings. Check your connection and try again." to "无法加载你的助手设置。请检查网络连接后重试。",

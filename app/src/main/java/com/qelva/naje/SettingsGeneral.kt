@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.SmartToy
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -259,7 +258,7 @@ private fun AssistantSettingsEntryHost(
             SetCard(Modifier.padding(20.dp)) {
                 when (loadState) {
                     "loading" -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = NajeAccent.color)
+                        NajeLoader(Modifier.size(22.dp), strokeWidth = 2.dp, color = NajeAccent.color)
                         Spacer(Modifier.width(12.dp))
                         Text(Loc.pick("جارٍ التحميل…", "Loading…"), color = Ink, fontSize = 15.sp)
                     }

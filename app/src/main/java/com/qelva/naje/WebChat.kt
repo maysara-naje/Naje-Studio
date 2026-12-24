@@ -1799,7 +1799,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             Text(if (mask != null) tr(R.string.s_ca27e89f) else tr(R.string.s_e95fafce), Modifier.weight(1f), color = Ink, fontSize = 13.sp)
             IconButton({ editSrc = null; mask = null }) { Icon(Icons.Outlined.Close, tr(R.string.s_c5f60175), Modifier.size(18.dp), tint = Muted) } }
         when {
-            loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
+            loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { NajeLoader(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
             msgs.isEmpty() && !isLiveCallActive && activeClarificationKind == null && temp -> TempEmpty(Modifier.weight(1f))
             msgs.isEmpty() && !isLiveCallActive && activeClarificationKind == null -> WebEmpty(type, Modifier.weight(1f), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type), sendNow = { send(it) }, typing = input.isNotBlank(), st = st) { input = it }
             else -> Box(Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { threadFocus.clearFocus() }) }, state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 76.dp, bottom = 24.dp + dockH), verticalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -2983,7 +2983,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                             contentAlignment = Alignment.Center,
                         ) {
                             when {
-                                dictating && dictationConnecting -> CircularProgressIndicator(Modifier.size(14.dp), color = Color.White, strokeWidth = 2.dp)
+                                dictating && dictationConnecting -> NajeLoader(Modifier.size(14.dp), color = Color.White, strokeWidth = 2.dp)
                                 dictating -> Icon(LuSquare, null, tint = Color.White, modifier = Modifier.size(11.dp))
                                 else -> Icon(LuMic, null, tint = if (IsDark) Color.White else Color(0xFF3F3F46), modifier = Modifier.size(16.dp))
                             }
@@ -3517,7 +3517,7 @@ suspend fun serverRoute(t: String): Decision = runCatching {
         if (type == "image") { val imgs = replies.flatMap { it.media }.filter { isImage(it) }.reversed()
             if (imgs.isEmpty()) Text(if (preview) tr(R.string.s_0f96473c) else tr(R.string.s_21a4c409), color = Muted, modifier = Modifier.padding(top = 16.dp))
             imgs.forEachIndexed { i, u -> Text(tr(R.string.s_c128dcb8, imgs.size - i), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 16.dp)); MediaItem(u) } }
-        else when { list == null -> CircularProgressIndicator(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
+        else when { list == null -> NajeLoader(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
             list!!.isEmpty() -> Text(tr(R.string.s_6ed67215), color = Muted, modifier = Modifier.padding(top = 16.dp))
             else -> list!!.forEach { v -> Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(tr(R.string.s_c128dcb8, v.optInt("version")), color = Ink); Text(v.optString("changeSummary"), color = Muted, fontSize = 13.sp, maxLines = 2) }

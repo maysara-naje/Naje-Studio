@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -405,7 +404,7 @@ internal fun BrandRevealSheet(
             err?.let { Text(it, color = W.rose, fontSize = 12.sp, lineHeight = 18.sp) }
             WPill(bm("اعمل الحركة", "Create the motion"), primary = true, modifier = Modifier.fillMaxWidth().height(42.dp)) { start() }
             if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = W.muted)
+                NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp, color = W.muted)
                 Text(bm("عم نبدأ…", "Starting…"), Modifier.padding(start = 8.dp), color = W.muted, fontSize = 12.sp)
             }
         }
@@ -739,7 +738,7 @@ internal fun BrandHybridSheet(preview: Boolean, onClose: () -> Unit, onStarted: 
 
             Text(bm("المقطع", "Clip"), color = W.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = W.muted)
+                NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp, color = W.muted)
                 Text(bm("عم نقرأ مقاطعك…", "Reading your clips…"), Modifier.padding(start = 8.dp), color = W.muted, fontSize = 12.sp)
             }
             soft?.let { Text(it, color = W.muted, fontSize = 12.sp, lineHeight = 18.sp) }
@@ -785,7 +784,7 @@ internal fun BrandHybridSheet(preview: Boolean, onClose: () -> Unit, onStarted: 
             err?.let { Text(it, color = W.rose, fontSize = 12.sp, lineHeight = 18.sp) }
             WPill(bm("أضف الطبقة", "Add the layer"), primary = true, modifier = Modifier.fillMaxWidth().height(42.dp)) { start() }
             if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = W.muted)
+                NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp, color = W.muted)
                 Text(bm("عم نجهّز الطبقة…", "Preparing the layer…"), Modifier.padding(start = 8.dp), color = W.muted, fontSize = 12.sp)
             }
         }

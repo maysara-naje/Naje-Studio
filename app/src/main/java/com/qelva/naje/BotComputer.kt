@@ -749,7 +749,7 @@ fun BotHoldControlPill(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         if (busy) {
-            CircularProgressIndicator(
+            NajeLoader(
                 color = contentColor,
                 strokeWidth = 2.dp,
                 modifier = Modifier.size(13.dp),
@@ -1477,7 +1477,7 @@ fun BotComputerControlsContent(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         if (isThisBusy) {
-                            CircularProgressIndicator(color = Ink, strokeWidth = 1.5.dp, modifier = Modifier.size(12.dp))
+                            NajeLoader(color = Ink, strokeWidth = 1.5.dp, modifier = Modifier.size(12.dp))
                         }
                         Text(
                             text = ":$port",
@@ -1680,7 +1680,7 @@ private fun BotComputerActionTile(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (busy) {
-                CircularProgressIndicator(color = accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                NajeLoader(color = accent, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
             } else {
                 Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
             }

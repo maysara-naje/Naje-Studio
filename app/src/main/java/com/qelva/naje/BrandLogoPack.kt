@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -504,7 +503,7 @@ private fun PackThumb(file: BrandPackFile, modifier: Modifier, contentScale: Con
                 contentDescription = null,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = contentScale,
-                loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.muted) } },
+                loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NajeLoader(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.muted) } },
                 error = { PackFormatBadge(file.format) },
             )
             else -> PackFormatBadge(file.format)

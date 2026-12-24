@@ -422,7 +422,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
         produceRef.value = produce
         if (!adVid) Button(produce,
             Modifier.fillMaxWidth().padding(top = 18.dp).height(52.dp), enabled = !busy && prompt.isNotBlank(), shape = RoundedCornerShape(12.dp)) {
-            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(if (s.id == "ad" && mode == tr(R.string.s_f58f599d)) WebData.t(ctx, "adui.produceCta").replace("{{points}}", "${adPoints(adPro.duration, adPro.resolution, remember { WebData.load(ctx, "lib__omniAd") })}") else tr(R.string.s_a761ed65)) }
+            if (busy) NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(if (s.id == "ad" && mode == tr(R.string.s_f58f599d)) WebData.t(ctx, "adui.produceCta").replace("{{points}}", "${adPoints(adPro.duration, adPro.resolution, remember { WebData.load(ctx, "lib__omniAd") })}") else tr(R.string.s_a761ed65)) }
         if (false) Text(WebData.t(ctx, "adui.omniPolicy"), color = Muted, fontSize = 11.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp))
         status?.let { Text(it, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
         err?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
@@ -487,7 +487,7 @@ private fun GenStudioBody(s: Studio, preview: Boolean, onBack: () -> Unit = {}) 
         Surface(color = Paper.copy(alpha = .94f), modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()) { Column { NajeDivider()
             LaunchedEffect(Unit) { if (!preview) SpendGuard.load(ctx) }
             Button({ if (!preview && studioLocked(s.id)) { PayGate.focusPlan = studioRequiredPlan(s.id); PayGate.show = true; return@Button }; produceRef.value() }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(50.dp), enabled = !busy && prompt.isNotBlank(), shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(Ink, MaterialTheme.colorScheme.background)) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else { Icon(Icons.Outlined.Movie, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text(WebData.t(ctx, "adui.produceCta").replace("{{points}}", "$pts"), fontWeight = FontWeight.SemiBold) } } } } }
+                if (busy) NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp) else { Icon(Icons.Outlined.Movie, null, Modifier.size(16.dp)); Spacer(Modifier.width(8.dp)); Text(WebData.t(ctx, "adui.produceCta").replace("{{points}}", "$pts"), fontWeight = FontWeight.SemiBold) } } } } }
     }
 }
 
@@ -529,7 +529,7 @@ fun ListStudio(s: Studio, preview: Boolean) {
     }
     when {
         err != null -> StateMsg(Icons.Outlined.CloudOff, tr(R.string.s_a13751d3, s.name), err!!)
-        items == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
+        items == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NajeLoader(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
         items!!.isEmpty() -> StateMsg(s.icon, tr(R.string.s_364ccbe7), tr(R.string.s_cf24e9fc))
         else -> LazyColumn { items(items!!.size) { i -> val a = items!![i]
             Box(Modifier.clickable { open = a }) { ListRow(a.text.ifBlank { a.messageId }, fmtTime(a.createdAt), s.icon) }; NajeDivider(Modifier.padding(start = 58.dp)) } }
@@ -624,7 +624,7 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
         if (list != null) { LinearProgressIndicator({ (total / PROJECT_MEMORY_CAP_BYTES.toFloat()).coerceIn(0f, 1f) }, Modifier.fillMaxWidth().padding(top = 12.dp), color = Ink, trackColor = Line)
             Text(tr(R.string.s_5bd10ef5).format(total / 1024.0), color = Muted, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp)) }
         when { err != null -> Text(tr(R.string.s_cdfd93f4), color = Muted, modifier = Modifier.padding(top = 16.dp))
-            list == null -> CircularProgressIndicator(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
+            list == null -> NajeLoader(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
             list!!.isEmpty() -> Text(tr(R.string.s_816477d9), color = Muted, modifier = Modifier.padding(top = 16.dp))
             else -> list!!.forEach { m -> Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.Top) {
                 Icon(when (m.optString("type")) { "url" -> Icons.Outlined.Link; "text" -> Icons.Outlined.Notes; else -> Icons.Outlined.InsertDriveFile }, null, Modifier.padding(top = 2.dp).size(18.dp), tint = Muted); Spacer(Modifier.width(12.dp))

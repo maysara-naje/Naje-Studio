@@ -1170,7 +1170,7 @@ fun EmailLogin(onBack: () -> Unit, onDone: () -> Unit) {
             runCatching { if (signup) Backend.signUp(email.trim(), pass) else Backend.signIn(email.trim(), pass) }
                 .onSuccess { onDone() }.onFailure { msg = false to authError(it) }; busy = false } },
             Modifier.fillMaxWidth().height(52.dp), enabled = !busy && emailOk && pass.length >= 6, shape = RoundedCornerShape(12.dp)) {
-            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(if (signup) tr(R.string.s_0bdf2a9d) else tr(R.string.s_269168cf)) }
+            if (busy) NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary) else Text(if (signup) tr(R.string.s_0bdf2a9d) else tr(R.string.s_269168cf)) }
         val gctx = LocalContext.current
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) { HorizontalDivider(Modifier.weight(1f), color = Line.copy(alpha = .6f), thickness = 0.5.dp); Text(tr(R.string.s_bfcc44bb), color = Muted, fontSize = 12.sp); HorizontalDivider(Modifier.weight(1f), color = Line.copy(alpha = .6f), thickness = 0.5.dp) }
         OutlinedButton({ busy = true; msg = null; scope.launch { runCatching { Backend.googleSignIn(gctx) }.onSuccess { onDone() }
@@ -1593,7 +1593,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
                 Text(subscriptionTerms(p.points), color = Muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
                 if (sub != null) ManageSubscriptionButton(Billing.PRODUCT_OF[p.id]) else Button({ (ctx as? android.app.Activity)?.let { Billing.buy(it, p.id) } }, Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp), shape = RoundedCornerShape(12.dp), enabled = Billing.busy.value == null) {
                     if (Billing.busy.value == p.id) Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                        NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
                         Spacer(Modifier.width(10.dp)); Text(Loc.pick("بانتظار Google Play", "Waiting for Google Play"), color = MaterialTheme.colorScheme.onPrimary, fontSize = 13.sp)
                     } else Text(Loc.pick("اشترك عبر Google Play", "Subscribe with Google Play")) }
                 Billing.status.value?.let { Text(it, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) } }
@@ -1641,7 +1641,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             }) { Text(Loc.pick("تعليم الكل", "Mark all")) }
         }
         when { err != null -> Text(tr(R.string.s_7bd1de9d), color = Muted, modifier = Modifier.padding(top = 16.dp))
-            items == null -> CircularProgressIndicator(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
+            items == null -> NajeLoader(Modifier.padding(top = 24.dp).size(24.dp), strokeWidth = 2.dp)
             items!!.isEmpty() -> Text(tr(R.string.s_a6b8e967), color = Muted, modifier = Modifier.padding(top = 16.dp))
             else -> LazyColumn(Modifier.fillMaxWidth()) { items(items!!.take(30), key = { it.id.ifBlank { it.time.toString() + it.title } }) { n ->
                 Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).clickable { openNotif(n) }) {
@@ -1778,7 +1778,7 @@ object PreviewFlags {
                 busy = false
             }
         }, Modifier.fillMaxWidth().height(52.dp), enabled = name.isNotBlank() && ageOk && !busy, shape = RoundedCornerShape(14.dp)) {
-            if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+            if (busy) NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
             else Text(Loc.pick("ادخل الدردشة", "Enter the chat"))
         }
     }
@@ -1879,7 +1879,7 @@ object PreviewFlags {
                 SetSwitch(contact, { contact = it }) }
             Button({ submit() }, Modifier.fillMaxWidth().padding(top = 16.dp).height(48.dp),
                 enabled = body.isNotBlank() && !busy, shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Ink, contentColor = Paper)) {
-                if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Paper)
+                if (busy) NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp, color = Paper)
                 else Text(Loc.pick("إرسال", "Send")) }
         }
     }

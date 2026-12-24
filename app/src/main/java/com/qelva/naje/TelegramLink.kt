@@ -372,7 +372,7 @@ internal suspend fun runTelegramPollLoop(
                     }, enabled = !busy) { Text(label("افتح تيليجرام", "Open Telegram")) } }
                     TextButton(onClick = { change() }, enabled = !busy) {
                         if (checking) {
-                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                            NajeLoader(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(6.dp))
                             Text(label("جارٍ التحقّق…", "Checking…"))
                         } else {

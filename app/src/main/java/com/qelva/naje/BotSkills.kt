@@ -972,7 +972,7 @@ fun BotSkillQuarantineCard(
                     modifier = Modifier.size(32.dp),
                 ) {
                     if (busy) {
-                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = color)
+                        NajeLoader(Modifier.size(14.dp), strokeWidth = 2.dp, color = color)
                     } else {
                         Icon(
                             imageVector = Icons.Outlined.Refresh,
@@ -1139,7 +1139,7 @@ fun BotSkillVersionsCard(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 if (isBusy) {
-                                    CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp, color = W.inverse)
+                                    NajeLoader(Modifier.size(12.dp), strokeWidth = 2.dp, color = W.inverse)
                                 } else {
                                     Icon(
                                         imageVector = Icons.Outlined.Restore,

@@ -21,7 +21,6 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -186,7 +185,7 @@ fun ShareLinkSheet(chatId: String?, chatTitle: String, dismiss: () -> Unit) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(dismiss, enabled = !busy) { Text(tr(R.string.cp_cancel), color = Muted) }
                 TextButton({ create() }, enabled = !busy) {
-                    if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    if (busy) NajeLoader(Modifier.size(16.dp), strokeWidth = 2.dp)
                     else Text(tr(R.string.cp_share_create), color = Ink, fontWeight = FontWeight.SemiBold)
                 }
             }

@@ -135,7 +135,7 @@ fun readCapped(cr: android.content.ContentResolver, u: android.net.Uri, maxBytes
 }
 
 @Composable fun ReadRing(p: Float, size: androidx.compose.ui.unit.Dp = 18.dp, color: androidx.compose.ui.graphics.Color = Ink) {
-    if (p < 0f) CircularProgressIndicator(Modifier.size(size), color = color, strokeWidth = 2.dp)
+    if (p < 0f) NajeLoader(Modifier.size(size), color = color, strokeWidth = 2.dp)
     else Canvas(Modifier.size(size)) {
         val stroke = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
         drawArc(color.copy(alpha = .28f), 0f, 360f, false, style = stroke)
@@ -2047,7 +2047,7 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 onLaunchWithSources = { prompt -> agentTab = "chat"; send(prompt) },
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             )
-            loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
+            loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { NajeLoader(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
             msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f).padding(bottom = dockH), pick = { input = it }, preview = preview, onSources = { agentTab = "sources" }, sourcesCount = agentSources.size, onZip = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) })
             else -> LazyColumn(
                 Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
@@ -2607,7 +2607,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                 contentAlignment = Alignment.Center,
                             ) {
                                 when {
-                                    micActive && dictation.connecting -> CircularProgressIndicator(Modifier.size(15.dp), color = Color.White, strokeWidth = 2.dp)
+                                    micActive && dictation.connecting -> NajeLoader(Modifier.size(15.dp), color = Color.White, strokeWidth = 2.dp)
                                     micActive -> Icon(LuSquare, null, tint = Color.White, modifier = Modifier.size(12.dp))
                                     else -> Icon(LuMic, Loc.pick("صوت", "Voice"), tint = if (IsDark) Color.White else W.zinc700, modifier = Modifier.size(18.dp))
                                 }
@@ -2630,7 +2630,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                                 contentAlignment = Alignment.Center,
                             ) {
                                 when {
-                                    micActive && dictation.connecting -> CircularProgressIndicator(Modifier.size(15.dp), color = Color.White, strokeWidth = 2.dp)
+                                    micActive && dictation.connecting -> NajeLoader(Modifier.size(15.dp), color = Color.White, strokeWidth = 2.dp)
                                     micActive -> Icon(LuSquare, null, tint = Color.White, modifier = Modifier.size(12.dp))
                                     else -> Icon(LuMic, Loc.pick("صوت", "Voice"), tint = if (IsDark) Color.White else W.icon, modifier = Modifier.size(18.dp))
                                 }
@@ -3523,7 +3523,7 @@ fun MediaItem(url: String, voted: String? = null, fav: Boolean? = null, onVote: 
                         contentScale = ContentScale.Crop,
                         loading = {
                             Box(Modifier.fillMaxSize().background(Raised), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = Muted)
+                                NajeLoader(Modifier.size(24.dp), strokeWidth = 2.dp, color = Muted)
                             }
                         },
                         onSuccess = { s ->
@@ -3888,7 +3888,7 @@ fun isAudioUrl(u: String) = Regex("(?i)\\.(mp3|wav|m4a|ogg|aac)(\\?|$)").contain
     val src = playUrl
     if (src == null) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(androidx.compose.ui.graphics.Color.Black), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = androidx.compose.ui.graphics.Color.White)
+            NajeLoader(Modifier.size(24.dp), strokeWidth = 2.dp, color = androidx.compose.ui.graphics.Color.White)
         }
         return
     }
@@ -3989,7 +3989,7 @@ suspend fun mediaPlayablePath(ctx: Context, url: String): String? = withContext(
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton({ toggle() }) {
-            if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Ink)
+            if (loading) NajeLoader(Modifier.size(20.dp), strokeWidth = 2.dp, color = Ink)
             else Icon(if (playing) Icons.Outlined.Pause else Icons.Outlined.PlayArrow, if (playing) (Loc.pick("إيقاف مؤقت", "Pause")) else (Loc.pick("تشغيل", "Play")), tint = Ink) }
         LinearProgressIndicator({ if (dur > 0) pos / dur.toFloat() else 0f }, Modifier.weight(1f).padding(horizontal = 8.dp), color = Ink, trackColor = Line)
         Text(String.format(java.util.Locale.US, "%d:%02d", (if (playing || pos > 0) pos else dur) / 60000, ((if (playing || pos > 0) pos else dur) / 1000) % 60), color = Muted, fontSize = 12.sp)

@@ -1499,7 +1499,7 @@ fun BotVaultItemCard(
             modifier = Modifier.testTag("bot_vault_delete_${item.id}"),
         ) {
             if (busy) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.muted)
+                NajeLoader(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.muted)
             } else {
                 Icon(Icons.Outlined.DeleteOutline, contentDescription = bv("حذف", "Delete"), tint = W.rose, modifier = Modifier.size(19.dp))
             }
@@ -1903,7 +1903,7 @@ fun BotVaultItemEditorSheet(
                 colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
             ) {
                 if (busy) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = W.inverse)
+                    NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp, color = W.inverse)
                 } else {
                     Text(bv("حفظ مشفّر في الخزنة", "Save encrypted to Vault"), fontWeight = FontWeight.SemiBold)
                 }
@@ -2403,7 +2403,7 @@ fun BotSecureFormCard(
                 colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
             ) {
                 if (busy) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.inverse)
+                    NajeLoader(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.inverse)
                 } else {
                     Icon(Icons.Outlined.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))

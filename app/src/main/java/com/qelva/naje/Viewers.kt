@@ -181,7 +181,7 @@ private fun ViewerScreen(url: String, name0: String?) {
                 err -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(Loc.pick("ما قدرنا نحمّل الملف", "Couldn't load the file"), color = if (dark) Color.White else Ink)
                     TextButton({ tick++ }) { Text(Loc.pick("إعادة المحاولة", "Retry")) } }
-                f == null -> CircularProgressIndicator(color = if (dark) Color.White else Ink)
+                f == null -> NajeLoader(color = if (dark) Color.White else Ink)
                 kind == "pdf" -> PdfPages(f) { counter = it }
                 kind == "docx" -> DocxPages(f) { counter = it }
                 isVideoK(kind) -> MediaPlayerView(f, true)
@@ -217,7 +217,7 @@ private fun PdfPages(f: File, onCounter: (String?) -> Unit) {
                         Bitmap.createBitmap(widthPx, h, Bitmap.Config.ARGB_8888).also { it.eraseColor(android.graphics.Color.WHITE); p.render(it, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY) } } }.getOrNull() } } }
                 val b = bmp
                 if (b != null) Image(b.asImageBitmap(), "${i + 1}", Modifier.fillMaxWidth().aspectRatio(b.width.toFloat() / b.height), contentScale = ContentScale.FillWidth)
-                else Box(Modifier.fillMaxWidth().aspectRatio(0.707f).background(Color.White), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Muted) }
+                else Box(Modifier.fillMaxWidth().aspectRatio(0.707f).background(Color.White), contentAlignment = Alignment.Center) { NajeLoader(Modifier.size(20.dp), strokeWidth = 2.dp, color = Muted) }
             }
         }
     }
@@ -272,7 +272,7 @@ private fun DocxPages(f: File, onCounter: (String?) -> Unit) {
     var lines by remember(f) { mutableStateOf<List<DLine>?>(null) }
     LaunchedEffect(f) { lines = withContext(Dispatchers.IO) { runCatching { parseDocx(f) }.getOrDefault(emptyList()) } }
     val ls = lines
-    if (ls == null) { CircularProgressIndicator(color = Ink); return }
+    if (ls == null) { NajeLoader(color = Ink); return }
     if (ls.isEmpty()) { Text(Loc.pick("ما قدرنا نقرأ المستند", "Couldn't read the document"), color = Ink); return }
     val total = ls.sumOf { it.text.length }; val pages = maxOf(1, Math.ceil(total / 2200.0).toInt())
     val st = rememberLazyListState()

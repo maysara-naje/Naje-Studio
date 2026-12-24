@@ -601,7 +601,7 @@ internal fun applyWebViewViewport(wv: android.webkit.WebView, viewportWidth: Int
             if (pid == null) {
                 Text(L("ابنِ الموقع أول، بعدين بتنحفظ المتغيرات على السيرفر.", "Build the site first, then variables are stored on the server."), color = W.muted, fontSize = 11.sp)
             } else if (secLoading) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
+                Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.Center) { NajeLoader(Modifier.size(22.dp), strokeWidth = 2.dp) }
             } else {
                 secErr?.let {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

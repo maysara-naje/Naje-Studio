@@ -169,7 +169,7 @@ fun AssistantEntryGate(preview: Boolean, onOpen: (Bot) -> Unit, onNew: () -> Uni
     // if loading actually takes a while.
     Box(Modifier.fillMaxSize().background(W.groupedBg), contentAlignment = Alignment.Center) {
         if (showSpinner) {
-            CircularProgressIndicator(color = W.ink, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+            NajeLoader(color = W.ink, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
         }
     }
 }

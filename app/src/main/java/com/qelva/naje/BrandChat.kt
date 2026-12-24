@@ -704,7 +704,7 @@ fun brandPieces(j: JSONObject): List<BrandPiece> {
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Fit,
-                    loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = W.muted) } },
+                    loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NajeLoader(Modifier.size(22.dp), strokeWidth = 2.dp, color = W.muted) } },
                     onSuccess = { s ->
                         if (safeBrandAspect(aspect) == null) {
                             val d = s.painter.intrinsicSize

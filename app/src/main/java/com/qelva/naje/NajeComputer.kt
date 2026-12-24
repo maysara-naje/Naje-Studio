@@ -2052,7 +2052,7 @@ private fun NajeComputerDesktopScreen(
                                 } else {
                                     // Stream connected, waiting for first video frame
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
+                                        NajeLoader(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
                                         Text(
                                             nc("متصل — بانتظار أول إطار للشاشة…", "Connected — waiting for first screen frame…"),
                                             color = Color.White.copy(alpha = 0.75f),
@@ -2245,7 +2245,7 @@ private fun NajeComputerDesktopScreen(
                                 HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
                                 if (filesLoading) {
                                     Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                                        NajeLoader(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                                     }
                                 } else if (filePreview != null) {
                                     Column(Modifier.fillMaxWidth().padding(10.dp)) {
@@ -2926,7 +2926,7 @@ private fun BootStepRow(label: String, done: Boolean, active: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
             done -> Icon(LuCheck, null, Modifier.size(18.dp), tint = Color(0xFF10B981))
-            active -> CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+            active -> NajeLoader(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
             else -> Box(Modifier.size(16.dp).border(1.5.dp, Color.White.copy(alpha = 0.3f), CircleShape))
         }
         Text(

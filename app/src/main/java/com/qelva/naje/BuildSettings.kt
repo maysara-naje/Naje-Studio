@@ -63,7 +63,7 @@ internal class BsLoad(val data: JSONObject?, val loading: Boolean, val error: St
     val fg = if (primary) W.inverse else if (danger) W.rose else W.ink
     Box(modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp)).background(bg).border(1.dp, if (primary) W.ink else W.line, RoundedCornerShape(12.dp))
         .clickable(enabled = enabled && !busy, role = androidx.compose.ui.semantics.Role.Button, onClick = onClick).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-        if (busy) CircularProgressIndicator(Modifier.size(16.dp), color = fg, strokeWidth = 2.dp)
+        if (busy) NajeLoader(Modifier.size(16.dp), color = fg, strokeWidth = 2.dp)
         else Text(text, color = if (enabled) fg else W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
@@ -101,7 +101,7 @@ internal class BsLoad(val data: JSONObject?, val loading: Boolean, val error: St
     }
 }
 
-@Composable internal fun BsLoading() { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(22.dp), color = W.ink, strokeWidth = 2.dp) } }
+@Composable internal fun BsLoading() { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { NajeLoader(Modifier.size(22.dp), color = W.ink, strokeWidth = 2.dp) } }
 
 private val SECTIONS = listOf("overview" to ("نظرة عامة" to "Overview"), "design" to ("التصميم" to "Design"), "publish" to ("النشر والنطاق" to "Publish"), "seo" to ("SEO ومشاركة" to "SEO"),
     "versions" to ("النسخ والرجوع" to "Versions"), "analytics" to ("الإحصاءات" to "Analytics"), "ai" to ("الذكاء وقواعد المشروع" to "AI & rules"), "api" to ("Naje API" to "Naje API"))

@@ -1805,7 +1805,7 @@ private fun BotTelegramSection(
                         colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
                     ) {
                         if (codeBusy) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.inverse)
+                            NajeLoader(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.inverse)
                         } else {
                             Icon(Icons.Outlined.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
@@ -2068,7 +2068,7 @@ fun BotTelegramSecureLinkCard(
             colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
         ) {
             if (busy) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = W.inverse)
+                NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp, color = W.inverse)
             } else {
                 Icon(Icons.Outlined.Shield, contentDescription = null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(8.dp))
@@ -2556,7 +2556,7 @@ fun BotNotificationSettingsContent(
             colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
         ) {
             if (syncBusy) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = W.inverse)
+                NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp, color = W.inverse)
             } else {
                 Icon(Icons.Outlined.Sync, contentDescription = null, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(8.dp))
@@ -2967,7 +2967,7 @@ fun BotVoiceMemoContent(
                         colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
                     ) {
                         if (uploading) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.inverse)
+                            NajeLoader(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.inverse)
                             Spacer(Modifier.width(6.dp))
                             Text(bc("جاري الرفع…", "Uploading…"), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         } else {

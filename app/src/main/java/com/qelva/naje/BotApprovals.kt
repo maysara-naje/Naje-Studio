@@ -871,7 +871,7 @@ fun BotDraftCard(
                     colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
                 ) {
                     if (busy) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.inverse)
+                        NajeLoader(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.inverse)
                     } else {
                         Icon(Icons.Outlined.Send, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -1070,7 +1070,7 @@ fun BotApprovalCard(
                     colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse),
                 ) {
                     if (busy) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.inverse)
+                        NajeLoader(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.inverse)
                     } else {
                         Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))

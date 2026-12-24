@@ -73,7 +73,7 @@ import org.json.JSONObject
                         if (preview) { dismiss(); changed() }
                         else run { PendingChatDelete.deleteNow(id, "text", ctx.applicationContext).getOrThrow() }
                     }, Modifier.weight(1f).height(48.dp), enabled = !busy, shape = RoundedCornerShape(24.dp), colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)) {
-                        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onError)
+                        if (busy) NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onError)
                         else Text(WebData.t(ctx, "shell.confirmDeleteSpace", tr(R.string.s_b9568e86)))
                     } } }
         }

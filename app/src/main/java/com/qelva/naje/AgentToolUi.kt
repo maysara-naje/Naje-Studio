@@ -37,7 +37,6 @@ import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -1286,7 +1285,7 @@ fun AgentToolRowView(
                 contentAlignment = Alignment.Center,
             ) {
                 if (row.status == AgentToolStatus.RUNNING) {
-                    CircularProgressIndicator(
+                    NajeLoader(
                         Modifier.size(13.dp),
                         strokeWidth = 1.6.dp,
                         color = statusColor,
@@ -1623,7 +1622,7 @@ fun AgentApprovalCard(
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                 ) { Text(AgentApprovalChoice.DENY.label(), color = c.bad, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                 if (sending) {
-                    CircularProgressIndicator(
+                    NajeLoader(
                         Modifier.size(18.dp).testTag("agent-approval-sending"),
                         strokeWidth = 2.dp,
                         color = c.warn,
@@ -1894,7 +1893,7 @@ fun AgentRewindSheet(
                     enabled = !executing,
                 ) {
                     if (executing) {
-                        CircularProgressIndicator(
+                        NajeLoader(
                             Modifier.size(16.dp).testTag("agent-rewind-sending"),
                             strokeWidth = 2.dp,
                         )

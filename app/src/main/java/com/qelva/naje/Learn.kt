@@ -162,7 +162,7 @@ import org.json.JSONObject
                     }
                 }
             }) {
-                if (creatingBusy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                if (creatingBusy) NajeLoader(Modifier.size(16.dp), strokeWidth = 2.dp)
                 else Text(Loc.pick("أنشئ", "Create"))
             }
         },
@@ -279,7 +279,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                     Text(Loc.pick("المصادر (${sourceList.size})", "Sources (${sourceList.size})"), color = Ink, fontWeight = FontWeight.SemiBold)
                     Text(Loc.pick("ملفات أو روابط أو نص ملصوق", "Files, links, or pasted text"), color = Muted, fontSize = 12.sp)
                 }
-                if (loadingSources) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Ink)
+                if (loadingSources) NajeLoader(Modifier.size(16.dp), strokeWidth = 2.dp, color = Ink)
             }
 
             if (sourceList.isNotEmpty()) {
@@ -367,7 +367,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                         busy = null
                     }
                 }, enabled = busy == null, shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
-                    if (busy == "src") CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Paper)
+                    if (busy == "src") NajeLoader(Modifier.size(16.dp), strokeWidth = 2.dp, color = Paper)
                     else Text(Loc.pick("أضف مصدراً", "Add source"))
                 }
                 OutlinedButton(
@@ -375,7 +375,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                     enabled = busy == null,
                     shape = RoundedCornerShape(12.dp),
                 ) {
-                    if (busy == "file") CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Ink)
+                    if (busy == "file") NajeLoader(Modifier.size(16.dp), strokeWidth = 2.dp, color = Ink)
                     else {
                         Icon(Icons.Outlined.AttachFile, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -429,7 +429,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                     busy = null
                 }
             }, Modifier.padding(top = 8.dp), enabled = busy == null && question.isNotBlank(), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(Ink, Paper)) {
-                if (busy == "ask") CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Paper)
+                if (busy == "ask") NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp, color = Paper)
                 else Text(Loc.pick("اسأل", "Ask"))
             }
 
@@ -552,7 +552,7 @@ private fun learnSourceCount(n: JSONObject): Int {
                         onClick = { run(t.id) },
                         label = { Text(Loc.pick(t.ar, t.en)) },
                         leadingIcon = {
-                            if (busy == t.id) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Ink)
+                            if (busy == t.id) NajeLoader(Modifier.size(14.dp), strokeWidth = 2.dp, color = Ink)
                             else Icon(t.icon, null, Modifier.size(16.dp))
                         },
                         enabled = busy == null,

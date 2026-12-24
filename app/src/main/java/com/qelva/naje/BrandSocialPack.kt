@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -264,7 +263,7 @@ internal fun BrandSocialPackSheet(kit: BrandKit, preview: Boolean, onClose: () -
             }
 
             if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = W.muted)
+                NajeLoader(Modifier.size(20.dp), strokeWidth = 2.dp, color = W.muted)
                 Text(bs("عم نجهّز الباقة…", "Building the pack…"), Modifier.padding(start = 8.dp), color = W.muted, fontSize = 12.sp)
             }
             err?.let { Text(it, color = W.rose, fontSize = 12.sp, lineHeight = 18.sp) }
@@ -334,7 +333,7 @@ internal fun BrandKitPickDialog(title: String, preview: Boolean = false, onClose
         text = {
             Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = W.muted)
+                    NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp, color = W.muted)
                     Text(bs("عم نحمّل الطقوم…", "Loading kits…"), Modifier.padding(start = 8.dp), color = W.muted, fontSize = 12.sp)
                 } else if (kits.isEmpty()) {
                     Text(bs("ما عندك طقم بعد. احفظ هوية أو استخرج طقم من طقومي.", "No kit yet. Save an identity or extract one in My kits."), color = W.muted, fontSize = 12.sp, lineHeight = 18.sp)
@@ -457,7 +456,7 @@ private fun BrandBusyDialog(label: String, error: String?, onClose: () -> Unit) 
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (error == null) {
-                CircularProgressIndicator(Modifier.size(26.dp), strokeWidth = 2.5.dp, color = W.terracotta)
+                NajeLoader(Modifier.size(26.dp), strokeWidth = 2.5.dp, color = W.terracotta)
                 Text(label, color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             } else {
                 Text(label, color = W.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)

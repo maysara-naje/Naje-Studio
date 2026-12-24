@@ -640,7 +640,7 @@ fun NajeSourceDocumentCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (downloading) {
-                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.6.dp, color = btnFg)
+                NajeLoader(Modifier.size(14.dp), strokeWidth = 1.6.dp, color = btnFg)
             } else {
                 Icon(LuDownload, null, tint = btnFg, modifier = Modifier.size(14.dp))
             }
@@ -968,7 +968,7 @@ fun NajeSourceComposer(
                             contentAlignment = Alignment.Center,
                         ) {
                             if (adding) {
-                                CircularProgressIndicator(
+                                NajeLoader(
                                     Modifier.size(14.dp),
                                     strokeWidth = 1.6.dp,
                                     color = if (showAttachMenu) attachActiveFg else W.ink,
@@ -1337,7 +1337,7 @@ fun NajeSourceEmptyState(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (adding) {
-                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.6.dp, color = W.ink)
+                    NajeLoader(Modifier.size(14.dp), strokeWidth = 1.6.dp, color = W.ink)
                 } else {
                     Icon(LuSourceUpload, null, tint = W.ink, modifier = Modifier.size(14.dp))
                 }
@@ -2449,7 +2449,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                             ) {
                                                 if (deletingChat) {
-                                                    CircularProgressIndicator(
+                                                    NajeLoader(
                                                         Modifier.size(12.dp),
                                                         strokeWidth = 1.6.dp,
                                                         color = Color.White,
@@ -2503,7 +2503,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 1.6.dp, color = W.ink)
+                            NajeLoader(Modifier.size(12.dp), strokeWidth = 1.6.dp, color = W.ink)
                             if (liveToolLabel.isNotBlank()) {
                                 Text(liveToolLabel, color = W.ink, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 110.dp))
                             }
@@ -2988,7 +2988,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 1.6.dp, color = W.muted)
+                                NajeLoader(Modifier.size(14.dp), strokeWidth = 1.6.dp, color = W.muted)
                                 Text(srcText("عم يعالج ويحفظ…", "Processing and saving…"), color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }

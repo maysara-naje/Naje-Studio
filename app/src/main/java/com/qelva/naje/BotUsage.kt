@@ -1405,7 +1405,7 @@ fun BotComputerQueueCard(
                         modifier = Modifier.height(36.dp),
                     ) {
                         if (busy) {
-                            CircularProgressIndicator(
+                            NajeLoader(
                                 color = if (darkOverlay) Color(0xFF121212) else W.inverse,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(14.dp),

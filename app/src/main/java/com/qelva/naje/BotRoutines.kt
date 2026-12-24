@@ -2380,7 +2380,7 @@ fun BotRoutineEditorSheet(
                     shape = RoundedCornerShape(999.dp),
                 ) {
                     if (saving) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.inverse)
+                        NajeLoader(Modifier.size(16.dp), strokeWidth = 2.dp, color = W.inverse)
                     } else {
                         Text(if (initial == null) br("إنشاء", "Create") else br("حفظ التعديلات", "Save changes"))
                     }

@@ -4831,7 +4831,7 @@ private fun CreativelyAdminScreen(
                         textAlign = TextAlign.Center,
                     )
                     if (isLoadingAdmin) {
-                        CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.dp, color = fgInk)
+                        NajeLoader(modifier = Modifier.size(28.dp), strokeWidth = 2.dp, color = fgInk)
                     }
                     adminError?.let { e ->
                         Text(e, color = CreativeTw.Red500, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)

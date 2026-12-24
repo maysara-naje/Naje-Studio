@@ -2370,51 +2370,17 @@ internal fun BotRtlComposer(
 
 
 /**
- * WhatsApp-style typing bubble: three dots waving in sequence inside a small
- * assistant-side bubble, shown in the chat flow while the assistant is
- * thinking/writing. Replaces the old floating «يفكر في طلبك» header pill,
- * which overlapped the message text underneath it.
+ * مؤشر كتابة المساعد: أيقونة التفكير الجديدة حسب الثيم، زي ما هي على الواجهة
+ * بلا فقاعة ولا بطاقة (كانت قبلًا فقاعة ثلاث نقاط متموجة).
  */
 @Composable
 private fun AssistantTypingBubble() {
-    val still = LocalStill.current || reducedMotion()
-    val transition = rememberInfiniteTransition(label = "assistantTyping")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "assistantTypingPhase",
-    )
     Row(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 18.dp))
-                .background(if (IsDark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
-                .semantics { contentDescription = b("يكتب الآن", "Typing now") }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            repeat(3) { i ->
-                val wave = if (still) 0f else {
-                    val t = (phase - i * 0.16f).mod(1f)
-                    if (t < 0.5f) kotlin.math.sin(t * 2f * Math.PI.toFloat()) else 0f
-                }
-                Box(
-                    Modifier
-                        .size(7.dp)
-                        .graphicsLayer {
-                            translationY = -9f * wave
-                            alpha = 0.45f + 0.55f * wave
-                        }
-                        .clip(CircleShape)
-                        .background(W.muted),
-                )
-            }
-        }
+        NajeLoader(
+            modifier = Modifier
+                .size(38.dp)
+                .semantics { contentDescription = b("يكتب الآن", "Typing now") },
+        )
     }
 }
 
@@ -2528,7 +2494,7 @@ private fun BotTaskTurn(
                             modifier = Modifier.weight(1f, fill = false),
                         )
                         if (task.status == "running") {
-                            CircularProgressIndicator(
+                            NajeLoader(
                                 modifier = Modifier.size(12.dp),
                                 strokeWidth = 1.5.dp,
                                 color = W.muted,
@@ -4197,7 +4163,7 @@ private fun BotLive(preview: Boolean, bot: Bot, onBack: () -> Unit) {
             if (phase == "acquiring" || (phase == "opening" && shotBitmap == null)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     if (err == null) {
-                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
+                        NajeLoader(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
                         StepLine(b("الحصول على جهاز", "Acquiring machine"), done = phase != "acquiring", active = phase == "acquiring")
                         StepLine(b("فتح شاشته", "Opening its screen"), done = false, active = phase == "opening")
                     } else {

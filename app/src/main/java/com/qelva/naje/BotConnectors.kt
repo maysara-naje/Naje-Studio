@@ -1836,7 +1836,7 @@ fun BotConnectorConnectSheet(
                     .testTag("bot_connector_connect_continue_${connector.id}"),
                 contentAlignment = Alignment.Center,
             ) {
-                if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = Ink, strokeWidth = 2.dp)
+                if (busy) NajeLoader(Modifier.size(22.dp), color = Ink, strokeWidth = 2.dp)
                 else Text(
                     bc("متابعة", "Continue"),
                     color = if (canContinue) Ink else W.muted,
@@ -2002,7 +2002,7 @@ fun BotWorkspaceConnectSheet(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 36.dp, top = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                CircularProgressIndicator(Modifier.size(26.dp), color = Ink, strokeWidth = 2.dp)
+                NajeLoader(Modifier.size(26.dp), color = Ink, strokeWidth = 2.dp)
                 Spacer(Modifier.height(12.dp))
                 Text(bc("عم نحمّل الخدمات…", "Loading services…"), color = W.muted, fontSize = 13.sp)
             }

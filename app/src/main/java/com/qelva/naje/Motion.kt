@@ -40,7 +40,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlin.math.*
-import com.qelva.naje.loginbrand.NajeLogo
 
 /** Motion language: firm springs (no bounce), ink strokes as the recurring accent. */
 val NajeSpring = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
@@ -185,16 +184,13 @@ internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.
         },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        NajeLogo(
-            dark = IsDark,
-            progress = { 1f },
-            size = size,
-            still = still,
-            animate = onScreen && MotionClock.foreground,
-            reveal = false,
+        // أيقونة التفكير الجديدة حسب الثيم، بلا بطاقة ولا إطار.
+        NajeLoader(
             modifier = Modifier
+                .size(size)
                 .semantics { contentDescription = description }
                 .najeLivingTapReaction(interactive = interactive && !still && onScreen && MotionClock.foreground),
+            stillOverride = still || !onScreen,
         )
         if (label != null) {
             Spacer(Modifier.width(10.dp))
@@ -225,7 +221,7 @@ internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.
     }
 }
 
-/** Ring N pulse loader for non-thinking loader surfaces (white/gold on dark, black/gold on light). */
+/** مؤشر تحميل عام: أيقونة التفكير الجديدة حسب سطحها، بلا بطاقة ولا إطار. */
 @Composable fun NajeRingLoader(
     size: androidx.compose.ui.unit.Dp = 30.dp,
     label: String? = null,
@@ -234,32 +230,13 @@ internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.
     modifier: Modifier = Modifier,
 ) = Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
     val still = preview || LocalStill.current || reducedMotion() || !MotionClock.foreground
-    val pulseState: State<Float> = if (still) remember { mutableFloatStateOf(1f) }
-    else rememberInfiniteTransition(label = "najeRingLoaderPulse").animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "pulse",
-    )
-    val pulse by pulseState
     val onDarkSurface = androidx.compose.material3.LocalContentColor.current.luminance() > 0.5f
-    val ringRes = if (onDarkSurface) R.drawable.naje_n_ring_dark else R.drawable.naje_n_ring_light
-    val cd = Loc.pick("عم يتحمّل", "Loading")
-    androidx.compose.foundation.Image(
-        painter = androidx.compose.ui.res.painterResource(ringRes),
-        contentDescription = cd,
-        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+    NajeLoader(
         modifier = Modifier
             .size(size)
-            .graphicsLayer {
-                if (!still) {
-                    val s = 0.94f + 0.08f * pulse
-                    scaleX = s
-                    scaleY = s
-                    alpha = 0.72f + 0.28f * pulse
-                }
-            }
             .najeLivingTapReaction(interactive = interactive && !still),
+        dark = onDarkSurface,
+        stillOverride = still,
     )
     if (label != null) { Spacer(Modifier.width(10.dp)); Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium) }
 }

@@ -2832,7 +2832,7 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
 }
 
 @Composable private fun AiLink(label: String, busy: Boolean, go: () -> Unit) = Row(Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(8.dp)).clickable(enabled = !busy) { go() }.padding(vertical = 6.dp, horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-    if (busy) CircularProgressIndicator(Modifier.size(14.dp), color = Ink, strokeWidth = 1.5.dp) else Icon(Icons.Outlined.EditNote, null, Modifier.size(18.dp), tint = Ink)
+    if (busy) NajeLoader(Modifier.size(14.dp), color = Ink, strokeWidth = 1.5.dp) else Icon(Icons.Outlined.EditNote, null, Modifier.size(18.dp), tint = Ink)
     Text(label, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
 }
 
@@ -2911,7 +2911,7 @@ private val SECTIONS = listOf("identity", "contact", "experience", "education", 
             formErr?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp, modifier = Modifier.padding(bottom = 8.dp)) }
             when {
                 formBusy -> Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Ink); Spacer(Modifier.width(10.dp))
+                    NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp, color = Ink); Spacer(Modifier.width(10.dp))
                     Text(Loc.pick("عم نشوف شو ناقص…", "Checking what's missing…"), color = Muted, fontSize = 13.sp) }
                 form != null -> AskForm(form!!) { answers ->
                     formBusy = true; formErr = null
@@ -3561,7 +3561,7 @@ private fun CvDetailFormPane(
                 ) {
                     val currentBmp = bmp
                     if (photoBusy) {
-                        CircularProgressIndicator(Modifier.size(28.dp), color = Color(0xFF059669), strokeWidth = 2.5.dp)
+                        NajeLoader(Modifier.size(28.dp), color = Color(0xFF059669), strokeWidth = 2.5.dp)
                     } else if (currentBmp != null) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -5483,7 +5483,7 @@ private fun RealPdfViewerPane(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     if (isExportingDocx) {
-                        CircularProgressIndicator(
+                        NajeLoader(
                             modifier = Modifier.size(11.dp),
                             color = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A),
                             strokeWidth = 1.6.dp,
@@ -5510,7 +5510,7 @@ private fun RealPdfViewerPane(
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     if (isGeneratingPdf) {
-                        CircularProgressIndicator(
+                        NajeLoader(
                             modifier = Modifier.size(12.dp),
                             color = Color.White,
                             strokeWidth = 1.8.dp,
@@ -5591,7 +5591,7 @@ private fun RealPdfViewerPane(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        CircularProgressIndicator(Modifier.size(13.dp), color = emerald, strokeWidth = 1.8.dp)
+                        NajeLoader(Modifier.size(13.dp), color = emerald, strokeWidth = 1.8.dp)
                         Text(
                             text = Loc.pick("جاري تصيير ملف الـ PDF بدقة طباعة A4…", "Rendering print-ready A4 PDF…"),
                             color = emeraldText,

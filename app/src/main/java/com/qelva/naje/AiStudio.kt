@@ -2115,7 +2115,7 @@ fun ChatOptionsMenuSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isRenaming) {
-                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = saveFg)
+                        NajeLoader(Modifier.size(14.dp), strokeWidth = 2.dp, color = saveFg)
                     } else {
                         Text(
                             Loc.pick("حفظ", "Save"),
@@ -2147,7 +2147,7 @@ fun ChatOptionsMenuSheet(
             Spacer(Modifier.height(14.dp))
             if (loadingProjects) {
                 Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = Tw.muted)
+                    NajeLoader(Modifier.size(22.dp), strokeWidth = 2.dp, color = Tw.muted)
                 }
             } else {
                 Column(
@@ -2224,7 +2224,7 @@ fun ChatOptionsMenuSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isAssigningProject) {
-                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = saveFg)
+                        NajeLoader(Modifier.size(14.dp), strokeWidth = 2.dp, color = saveFg)
                     } else {
                         Text(Loc.pick("تأكيد", "Save"), color = saveFg, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
@@ -2330,7 +2330,7 @@ fun ChatOptionsMenuSheet(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (isDeleting) {
-                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
+                        NajeLoader(Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
                     } else {
                         Text(Loc.pick("نعم، احذف", "Delete"), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }

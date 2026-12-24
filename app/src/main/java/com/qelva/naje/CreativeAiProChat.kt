@@ -617,7 +617,7 @@ internal fun CreativeGalleryModal(
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            CircularProgressIndicator(
+                            NajeLoader(
                                 modifier = Modifier.size(32.dp),
                                 color = Color(0xFFFBBF24),
                                 strokeWidth = 3.dp,

@@ -757,7 +757,7 @@ fun DomainSelector(
                 Spacer(Modifier.height(18.dp))
                 Button({ publish(false) }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp), colors = ButtonDefaults.buttonColors(Ink, Paper),
                     enabled = busy == null && valid && avail != false && (preview || BuildPub.hasPublishableBuild())) {
-                    if (busy != null) CircularProgressIndicator(Modifier.size(18.dp), color = Paper, strokeWidth = 2.dp) else Text(L("نشر", "Publish"), fontWeight = FontWeight.SemiBold)
+                    if (busy != null) NajeLoader(Modifier.size(18.dp), color = Paper, strokeWidth = 2.dp) else Text(L("نشر", "Publish"), fontWeight = FontWeight.SemiBold)
                 }
                 if (!preview && !BuildPub.hasPublishableBuild()) Text(L("ابنِ التطبيق أول، بعدين انشره.", "Build the app first, then publish it."), Modifier.fillMaxWidth().padding(top = 8.dp), color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
             } else {
@@ -815,7 +815,7 @@ fun DomainSelector(
                     Button({ confirmUnpub = true }, Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(26.dp),
                         colors = ButtonDefaults.buttonColors(Field, MaterialTheme.colorScheme.error), enabled = busy == null) { Text(L("إلغاء النشر", "Unpublish"), fontWeight = FontWeight.SemiBold) }
                     Button({ publish(true) }, Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(26.dp), colors = ButtonDefaults.buttonColors(Ink, Paper), enabled = busy == null) {
-                        if (busy == "republish") CircularProgressIndicator(Modifier.size(18.dp), color = Paper, strokeWidth = 2.dp) else Text(L("إعادة النشر", "Republish"), fontWeight = FontWeight.SemiBold)
+                        if (busy == "republish") NajeLoader(Modifier.size(18.dp), color = Paper, strokeWidth = 2.dp) else Text(L("إعادة النشر", "Republish"), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -897,7 +897,7 @@ fun DomainSelector(
                     busy = false
                 }
             }.heightIn(min = 44.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = Ink) else Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(16.dp), tint = Ink)
+                if (busy) NajeLoader(Modifier.size(16.dp), strokeWidth = 2.dp, color = Ink) else Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(16.dp), tint = Ink)
                 Spacer(Modifier.width(6.dp)); Text(L("إعادة إنشاء", "Regenerate"), color = Ink, fontSize = 13.sp)
             }
             Box(Modifier.size(44.dp).clip(CircleShape).background(Paper).border(1.dp, Line.copy(alpha = .6f), CircleShape).clickable(enabled = !busy, role = Role.Button) { pick.launch("image/*") }, contentAlignment = Alignment.Center) {
@@ -926,7 +926,7 @@ fun DomainSelector(
 
 @Composable private fun SaveButton(busy: Boolean, enabled: Boolean = true, label: String = L("حفظ", "Save"), onClick: () -> Unit) {
     Button(onClick, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(26.dp), colors = ButtonDefaults.buttonColors(Ink, Paper), enabled = !busy && enabled) {
-        if (busy) CircularProgressIndicator(Modifier.size(18.dp), color = Paper, strokeWidth = 2.dp) else Text(label, fontWeight = FontWeight.SemiBold)
+        if (busy) NajeLoader(Modifier.size(18.dp), color = Paper, strokeWidth = 2.dp) else Text(label, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -1158,7 +1158,7 @@ internal fun secretValueChanged(row: SecretRow, v: String): SecretRow =
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button({ if (!preview) act("verify") { val id = pid() ?: throw ApiError(L("انشر التطبيق أول.", "Publish the app first.")); Backend.call("/v1/build/projects/$id/domain/verify", JSONObject()) } }, Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(26.dp), colors = ButtonDefaults.buttonColors(Ink, Paper), enabled = busy == null) {
-                    if (busy == "verify") CircularProgressIndicator(Modifier.size(18.dp), color = Paper, strokeWidth = 2.dp) else Text(L("تحقّق", "Verify"), fontWeight = FontWeight.SemiBold) }
+                    if (busy == "verify") NajeLoader(Modifier.size(18.dp), color = Paper, strokeWidth = 2.dp) else Text(L("تحقّق", "Verify"), fontWeight = FontWeight.SemiBold) }
                 Button({ if (!preview) act("remove") { val id = pid() ?: throw ApiError(L("انشر التطبيق أول.", "Publish the app first.")); Backend.send("/v1/build/projects/$id/domain", JSONObject(), "DELETE") } }, Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(26.dp),
                     colors = ButtonDefaults.buttonColors(Field, MaterialTheme.colorScheme.error), enabled = busy == null) { Text(L("إزالة", "Remove"), fontWeight = FontWeight.SemiBold) }
             }
@@ -1185,7 +1185,7 @@ internal fun secretValueChanged(row: SecretRow, v: String): SecretRow =
         when {
             o != null -> CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Text(o.optString("content").take(60_000), Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Raised).horizontalScroll(rememberScrollState()).padding(12.dp), color = Ink, fontSize = 12.sp, fontFamily = FontFamily.Monospace, lineHeight = 17.sp) }
-            files == null -> Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
+            files == null -> Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { NajeLoader(Modifier.size(24.dp), strokeWidth = 2.dp) }
             files!!.isEmpty() -> Text(err ?: L("ما في ملفات لسّا.", "No files yet."), color = Muted, fontSize = 13.sp)
             else -> files!!.forEach { f ->
                 Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { open = f }.heightIn(min = 52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1214,7 +1214,7 @@ private fun fmtBytes(b: Long) = if (b < 1024) "$b B" else if (b < 1024 * 1024) "
     SubSheet(L("ادفع إلى GitHub", "Push to GitHub"), L("ناجي بيعمل مستودع باسم تطبيقك، وكل تحديث بينرفع كـ commit جديد.", "NAJE creates a repository named after your app and pushes every update as a new commit."), dismiss) {
         val s = st
         when {
-            s == null && err == null -> Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
+            s == null && err == null -> Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { NajeLoader(Modifier.size(24.dp), strokeWidth = 2.dp) }
             s != null && !s.optBoolean("configured") -> Text(L("ربط GitHub مش مفعّل على ناجي لسّا. أول ما يتفعّل بتقدر تربط حسابك من هون.", "GitHub isn't enabled on NAJE yet. Once it is, you can connect your account here."), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
             s != null && !s.optBoolean("connected") -> {
                 Text(L("اربط حسابك عن طريق تطبيق ناجي على GitHub. إنت بتختار المستودعات المسموحة، وما بتحتاج تكتب كلمة سر أو توكن.", "Connect through NAJE's GitHub App. You pick which repositories it may use; no password or token to type."), color = Ink, fontSize = 14.sp, lineHeight = 20.sp)
@@ -1387,7 +1387,7 @@ internal fun buildGithubImportPrompt(
         if (repo == null) L("اختار مستودع من اللي سمحت لتطبيق ناجي يوصلها، وناجي بيكمّل عليه.", "Pick a repository you allowed NAJE's app to access, and Naje continues from it.") else repo, dismiss) {
         val s = st
         when {
-            s == null && err == null -> Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
+            s == null && err == null -> Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { NajeLoader(Modifier.size(24.dp), strokeWidth = 2.dp) }
             s != null && !s.optBoolean("configured") -> Text(L("ربط GitHub مش مفعّل على ناجي لسّا.", "GitHub isn't enabled on NAJE yet."), color = Muted, fontSize = 14.sp)
             s != null && !connected -> {
                 Text(L("اربط حسابك عن طريق تطبيق ناجي على GitHub. إنت بتختار المستودعات المسموحة، وما بتحتاج تكتب كلمة سر أو توكن.", "Connect through NAJE's GitHub App. You choose which repositories it can access; no password or token needed."), color = Muted, fontSize = 14.sp, lineHeight = 22.sp)
@@ -1400,7 +1400,7 @@ internal fun buildGithubImportPrompt(
                     placeholder = { Text(if (repo == null) L("ابحث بالمستودعات", "Search repositories") else L("ابحث بالفروع", "Search branches"), fontSize = 13.sp) })
                 Spacer(Modifier.height(8.dp))
                 val list = items
-                if (list == null || busy) Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) }
+                if (list == null || busy) Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) { NajeLoader(Modifier.size(24.dp), strokeWidth = 2.dp) }
                 else if (list.isEmpty()) Text(if (repo == null) L("ما في مستودعات. اسمح لتطبيق ناجي يوصل لمستودعاتك من إعدادات GitHub.", "No repositories. Allow NAJE's app to access them in GitHub settings.") else L("ما في فروع بهالاسم.", "No matching branches."),
                     color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 12.dp))
                 else Column(Modifier.heightIn(max = 380.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {

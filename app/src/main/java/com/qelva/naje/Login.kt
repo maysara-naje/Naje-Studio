@@ -190,7 +190,7 @@ private fun Landing(stillT: Float?, onEmail: () -> Unit, onDone: () -> Unit) {
 
 @Composable private fun PillRow(busy: Boolean, fg: Color, icon: @Composable () -> Unit, label: String) =
     Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        if (busy) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = fg) else icon()
+        if (busy) NajeLoader(Modifier.size(18.dp), strokeWidth = 2.dp, color = fg) else icon()
         Spacer(Modifier.width(12.dp)); Text(label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = fg) }
 
 /** Lang now lives in L10n.kt (5 languages + system mode). */

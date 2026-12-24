@@ -806,7 +806,7 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
 @Composable private fun SkcButton(label: String, busy: Boolean, enabled: Boolean = true, onClick: () -> Unit) =
     Button(onClick, enabled = enabled && !busy, shape = RoundedCornerShape(50), colors = ButtonDefaults.buttonColors(containerColor = W.ink, contentColor = W.inverse, disabledContainerColor = W.zinc100, disabledContentColor = W.muted),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)) {
-        if (busy) { CircularProgressIndicator(Modifier.size(14.dp), color = W.muted, strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
+        if (busy) { NajeLoader(Modifier.size(14.dp), color = W.muted, strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
         Text(label, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
     }
 

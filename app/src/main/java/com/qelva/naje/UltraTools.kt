@@ -220,7 +220,7 @@ fun UltraToolsPanel(aspect: String, onClose: () -> Unit) {
         if (act.id == "upscale" && size == "8K") Text(Lx("8K بتحتاج صورة 2K أو أكبر.", "8K needs a 2K or larger input."), fontSize = 10.sp, color = Color.Gray)
         if (err.isNotEmpty()) Text(err, fontSize = 12.sp, color = Color(0xFFDC2626))
         Button(onClick = { run() }, enabled = !busy, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-            if (busy) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
+            if (busy) { NajeLoader(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
             Text(if (busy) Lx("ناجي بيشتغل… (الطبقات و8K ممكن تاخد دقايق)", "Working… (layers and 8K can take minutes)") else Lx("نفّذ", "Run"), fontSize = 13.sp)
         }
         cost?.let { Text(Lx("الخصم الفعلي: $it نقطة", "Charged: $it pts"), fontSize = 11.sp) }

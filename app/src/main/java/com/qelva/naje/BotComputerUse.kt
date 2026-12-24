@@ -14,7 +14,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
@@ -725,7 +724,7 @@ fun BotComputerProgressChatRow(progress: BotComputerProgress, modifier: Modifier
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (local.isActive) {
-            CircularProgressIndicator(color = W.live, strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
+            NajeLoader(color = W.live, strokeWidth = 2.dp, modifier = Modifier.size(13.dp))
         } else {
             Icon(LuMonitor, null, Modifier.size(14.dp), tint = if (local.status.contains("fail")) W.rose else W.emerald)
         }
@@ -1084,7 +1083,7 @@ fun BotComputerProgressPill(progress: BotComputerProgress, modifier: Modifier = 
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         if (progress.isActive) {
-            CircularProgressIndicator(color = Color.White, strokeWidth = 1.6.dp, modifier = Modifier.size(12.dp))
+            NajeLoader(color = Color.White, strokeWidth = 1.6.dp, modifier = Modifier.size(12.dp))
         } else {
             Icon(LuCheck, null, Modifier.size(12.dp), tint = Color.White.copy(alpha = 0.9f))
         }

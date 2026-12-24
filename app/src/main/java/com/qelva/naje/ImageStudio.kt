@@ -165,7 +165,7 @@ private val SHAPES = listOf("circle", "square", "arrow", "line", "heart", "star"
                             contentDescription = null,
                             modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(22.dp)),
                             contentScale = ContentScale.Fit,
-                            loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Color.White, strokeWidth = 2.5.dp) } },
+                            loading = { Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { NajeLoader(color = Color.White, strokeWidth = 2.5.dp) } },
                             onSuccess = { intrinsic = it.painter.intrinsicSize },
                             onError = { imgFailed = true },
                         )

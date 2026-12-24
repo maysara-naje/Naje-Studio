@@ -1621,7 +1621,7 @@ private fun SubagentActionButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (loading) {
-            CircularProgressIndicator(
+            NajeLoader(
                 modifier = Modifier.size(14.dp),
                 strokeWidth = 2.dp,
                 color = fg,
@@ -1999,7 +1999,7 @@ fun BotSubagentTranscriptSheet(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         if (loadingMore) {
-                                            CircularProgressIndicator(
+                                            NajeLoader(
                                                 modifier = Modifier.size(16.dp),
                                                 strokeWidth = 2.dp,
                                                 color = Ink,

@@ -90,7 +90,7 @@ object Headshot {
         Box(Modifier.size(84.dp, 105.dp).clip(RoundedCornerShape(10.dp)).background(Raised).border(1.dp, Line, RoundedCornerShape(10.dp)).clickable { launchPhotoGallery() }, contentAlignment = Alignment.Center) {
             if (bmp != null) Image(bmp.asImageBitmap(), WebData.t(ctx, "cv.photo.alt"), Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             else Column(horizontalAlignment = Alignment.CenterHorizontally) { Icon(Icons.Outlined.AddAPhoto, null, tint = Muted); Text(WebData.t(ctx, "cv.photo.attach"), fontSize = 11.sp, color = Muted) }
-            if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp) }
+            if (busy) NajeLoader(Modifier.size(22.dp), strokeWidth = 2.dp) }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text(WebData.t(ctx, "cv.photo.title"), fontWeight = FontWeight.SemiBold, color = Ink)
             Text(WebData.t(ctx, "cv.photo.hint"), fontSize = 12.sp, color = Muted, lineHeight = 17.sp)

@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
@@ -394,7 +393,7 @@ private fun BrandResizeSheet(j: JSONObject, preview: Boolean, onTrack: ((String)
             }
 
             if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = W.muted)
+                NajeLoader(Modifier.size(20.dp), strokeWidth = 2.dp, color = W.muted)
                 Text(bz("عم نجهّز المقاسات…", "Preparing the sizes…"), Modifier.padding(start = 8.dp), color = W.muted, fontSize = 12.sp)
             }
             err?.let { Text(it, color = W.rose, fontSize = 12.sp, lineHeight = 18.sp) }

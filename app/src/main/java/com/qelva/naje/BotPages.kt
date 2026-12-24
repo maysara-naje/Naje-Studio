@@ -1731,7 +1731,7 @@ fun BotPageViewerContent(
 
         if (loading && page == null) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Ink)
+                NajeLoader(color = Ink)
             }
             return
         }
@@ -1902,7 +1902,7 @@ private fun BotPageShareControlCard(
                     modifier = Modifier.testTag("bot_page_share_btn"),
                 ) {
                     if (busy) {
-                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = W.inverse)
+                        NajeLoader(Modifier.size(14.dp), strokeWidth = 2.dp, color = W.inverse)
                     } else {
                         Icon(Icons.Outlined.Link, contentDescription = null, modifier = Modifier.size(15.dp))
                         Spacer(Modifier.width(5.dp))
@@ -1965,7 +1965,7 @@ private fun BotPageShareControlCard(
                     modifier = Modifier.testTag("bot_page_revoke_btn"),
                 ) {
                     if (busy) {
-                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = W.rose)
+                        NajeLoader(Modifier.size(14.dp), strokeWidth = 2.dp, color = W.rose)
                     } else {
                         Icon(Icons.Outlined.LinkOff, contentDescription = null, modifier = Modifier.size(15.dp), tint = W.rose)
                         Spacer(Modifier.width(4.dp))
@@ -2125,7 +2125,7 @@ private fun BotPageBlockView(
                         .clickable { onZoomImage(block.url) },
                     loading = {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = W.muted)
+                            NajeLoader(Modifier.size(22.dp), strokeWidth = 2.dp, color = W.muted)
                         }
                     },
                     error = {
@@ -2445,7 +2445,7 @@ fun BotArtifactViewerDialog(
                 when {
                     loading && artifact == null -> {
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = Ink)
+                            NajeLoader(color = Ink)
                         }
                     }
                     comingSoon != null && artifact == null -> {

@@ -37,7 +37,6 @@ import androidx.compose.material.icons.outlined.FlashAuto
 import androidx.compose.material.icons.outlined.FlashOff
 import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -695,7 +694,7 @@ fun NajeFullScreenCamera(
                         contentAlignment = Alignment.Center,
                     ) {
                         if (capturing) {
-                            CircularProgressIndicator(
+                            NajeLoader(
                                 modifier = Modifier.size(26.dp),
                                 color = Color.Black,
                                 strokeWidth = 2.5.dp,

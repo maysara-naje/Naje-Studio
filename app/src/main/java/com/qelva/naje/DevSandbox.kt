@@ -464,7 +464,7 @@ fun DevSandboxHeaderButton(running: Boolean, enabled: Boolean, onClick: () -> Un
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (running) {
-            CircularProgressIndicator(Modifier.size(13.dp), color = fg, strokeWidth = 2.dp)
+            NajeLoader(Modifier.size(13.dp), color = fg, strokeWidth = 2.dp)
         } else {
             Icon(Icons.Outlined.PlayArrow, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(16.dp))
         }

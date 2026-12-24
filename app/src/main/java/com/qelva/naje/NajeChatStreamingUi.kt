@@ -299,7 +299,8 @@ fun NajeThinkingShimmerText(
 }
 
 /**
- * G3-050: Exact port of `NajeThinkingBadge.tsx` (`inline-flex items-center gap-2 py-1 px-0.5`).
+ * G3-050: Port of `NajeThinkingBadge.tsx` — headline first, thinking
+ * loader under it, theme-aware with no card or frame.
  */
 @Composable
 fun NajeThinkingBadge(
@@ -308,30 +309,34 @@ fun NajeThinkingBadge(
     modifier: Modifier = Modifier,
 ) {
     val dark = IsDark
-    Row(
+    Column(
         modifier = modifier.padding(vertical = 4.dp, horizontal = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        NajeThinking(size = 22.dp, interactive = false)
-        NajeThinkingShimmerText(
-            text = label,
-            active = true,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
-        if (!subLabel.isNullOrBlank()) {
-            Text(
-                text = "· $subLabel",
-                color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            NajeThinkingShimmerText(
+                text = label,
+                active = true,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(textDirection = TextDirection.Content),
             )
+            if (!subLabel.isNullOrBlank()) {
+                Text(
+                    text = "· $subLabel",
+                    color = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(textDirection = TextDirection.Content),
+                )
+            }
         }
+        NajeThinking(size = 38.dp, interactive = false)
     }
 }
 
@@ -643,7 +648,6 @@ fun NajeReasoningIndicator(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (!isDone) NajeThinking(size = 26.dp, interactive = false)
             NajeThinkingShimmerText(
                 text = currentTickerHeadline,
                 active = !isDone,
@@ -661,6 +665,13 @@ fun NajeReasoningIndicator(
                 tint = if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA),
                 modifier = Modifier.size(16.dp),
             )
+        }
+
+        // Thinking loader under the headline, theme-aware, no card (web parity).
+        if (!isDone) {
+            Box(Modifier.padding(horizontal = 4.dp)) {
+                NajeThinking(size = 40.dp, interactive = false)
+            }
         }
 
         // Live reasoning snippet preview while streaming (turns "Thinking" into live snippets of the reasoning stream)

@@ -173,7 +173,7 @@ internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.
     var onScreen by remember { mutableStateOf(true) }
     val still = preview || LocalStill.current || reducedMotion() || LocalInspectionMode.current
     val description = Loc.pick("عم يتحمّل", "Loading")
-    Row(
+    Column(
         modifier = modifier.onGloballyPositioned { coordinates ->
             val bounds = coordinates.boundsInWindow()
             val root = view.rootView
@@ -182,9 +182,12 @@ internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.
             onScreen = coordinates.isAttached && (width <= 0f || height <= 0f ||
                 (bounds.right > 0f && bounds.bottom > 0f && bounds.left < width && bounds.top < height))
         },
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // أيقونة التفكير الجديدة حسب الثيم، بلا بطاقة ولا إطار.
+        // العنوان أولًا، وأيقونة التفكير الجديدة تحته حسب الثيم، بلا بطاقة ولا إطار.
+        if (label != null) {
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        }
         NajeLoader(
             modifier = Modifier
                 .size(size)
@@ -192,10 +195,6 @@ internal fun safeAspectRatio(aspect: Float): Float = if (aspect > 0f && !aspect.
                 .najeLivingTapReaction(interactive = interactive && !still && onScreen && MotionClock.foreground),
             stillOverride = still || !onScreen,
         )
-        if (label != null) {
-            Spacer(Modifier.width(10.dp))
-            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        }
     }
 }
 

@@ -141,19 +141,36 @@ object BotListNav { var back = false }
  * Other assistants created before the unification stay reachable from the assistant sidebar,
  * and nothing is deleted. If the list cannot be loaded, [onFallback] shows the assistants manager.
  */
+/** Last resolved assistant, so re-entry never flashes a loading screen. */
+private object AssistantEntryCache { var bot: Bot? = null }
+
 @Composable
 fun AssistantEntryGate(preview: Boolean, onOpen: (Bot) -> Unit, onNew: () -> Unit, onFallback: () -> Unit) = SystemFontTheme {
+    var showSpinner by remember { mutableStateOf(false) }
     LaunchedEffect(preview) {
         if (preview) { onOpen(Bots.samples[0]); return@LaunchedEffect }
+        // Cached: open instantly, refresh in the background.
+        AssistantEntryCache.bot?.let { cached ->
+            onOpen(cached)
+            runCatching { Bots.snapshot().bots }.getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { AssistantEntryCache.bot = pickAssistant(it) }
+            return@LaunchedEffect
+        }
         val mine = runCatching { Bots.snapshot().bots }.getOrNull()
         when {
             mine == null -> onFallback()
             mine.isEmpty() -> onNew()
-            else -> onOpen(pickAssistant(mine))
+            else -> { val picked = pickAssistant(mine); AssistantEntryCache.bot = picked; onOpen(picked) }
         }
     }
-    Box(Modifier.fillMaxSize().background(Color(0xFFF4F4F4)), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = W.ink, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(450L); showSpinner = true }
+    // Same canvas as the assistant screens — no white flash, spinner only
+    // if loading actually takes a while.
+    Box(Modifier.fillMaxSize().background(W.groupedBg), contentAlignment = Alignment.Center) {
+        if (showSpinner) {
+            CircularProgressIndicator(color = W.ink, strokeWidth = 2.dp, modifier = Modifier.size(28.dp))
+        }
     }
 }
 

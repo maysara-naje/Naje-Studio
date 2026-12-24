@@ -2868,16 +2868,14 @@ private fun NewAssistantScreen(
         }
 
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(16.dp))
-            // Big logo: the real 3D robot in the chosen variant.
-            AssistantRobot(
-                variant = variant,
-                size = 184.dp,
-                fallbackColor = variant.accent.hex,
-            )
+            // Big logo: static face rendered from the same model — always
+            // visible, correct proportions, no WebView blank/flicker here.
+            // The live 3D scene stays in the assistant interface header.
+            AssistantRobotFace(variant = variant, size = 184.dp)
             Spacer(Modifier.height(20.dp))
             // Name: white pill, placeholder «اسم المساعد», centred.
             Box(
@@ -2936,9 +2934,8 @@ private fun NewAssistantScreen(
                     modifier = Modifier.padding(top = 10.dp),
                 )
             }
+            Spacer(Modifier.height(24.dp))
         }
-        // Large empty space under the card (reference layout).
-        Spacer(Modifier.weight(1f))
     }
 }
 

@@ -375,7 +375,10 @@ private fun parseConnectorServices(scopes: List<JSONObject>): List<String> {
         "serviceId", "service_id",
     )
     if (single.isNotEmpty()) raw += single
-    val arr = scopes.array("services", "requestedServices", "requested_services", "neededServices", "needed_services")
+    val preselected = scopes.array("preselectedServices", "preselected_services", "requestedServices", "requested_services", "neededServices", "needed_services")
+    // The full `services` catalog lists every service; only fall back to it
+    // when nothing was preselected/requested.
+    val arr = preselected ?: if (single.isEmpty()) scopes.array("services") else null
     if (arr != null) {
         for (i in 0 until arr.length()) {
             when (val item = arr.opt(i)) {
@@ -576,9 +579,9 @@ fun parseAssistantCard(json: JSONObject): AssistantResultCard? {
     val card = AssistantResultCard(
         kind = kind,
         id = scopes.str("id", "cardId", "card_id").take(128),
-        title = scopes.str("title", "name", "heading", "summary", "summaryAr", "label").take(160),
+        title = scopes.str("title", "titleAr", "name", "heading", "summary", "summaryAr", "label").take(160),
         subtitle = scopes.str(
-            "subtitle", "description", "details", "reason", "reasonAr", "body", "text", "statusLineAr",
+            "subtitle", "description", "details", "reason", "reasonAr", "body", "bodyAr", "text", "statusLineAr",
         ).take(400),
         status = scopes.str("status", "state", "phase").lowercase().take(32),
         progressPercent = parseCardProgress(scopes, doneSteps, steps.size),

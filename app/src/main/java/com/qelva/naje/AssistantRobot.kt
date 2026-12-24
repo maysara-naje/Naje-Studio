@@ -740,7 +740,7 @@ fun AssistantRobot(
     // Heartbeat drives idle→sleepy and lets time-based transitions settle.
     LaunchedEffect(Unit) {
         while (true) {
-            delay(500L)
+            delay(5_000L)
             nowMs = System.currentTimeMillis()
         }
     }

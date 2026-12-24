@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.Role
@@ -226,7 +230,7 @@ fun AssistantRobotFace(variant: AssistantVariant, size: Dp, modifier: Modifier =
         "black-teal" -> R.drawable.robot_black_teal
         else -> R.drawable.robot_white_gold
     }
-    Image(painterResource(res), contentDescription = null, modifier = modifier.size(size))
+    Image(painterResource(res), contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier.size(size).aspectRatio(1f))
 }
 
 /**
@@ -302,6 +306,7 @@ fun AssistantVariantPicker(
                             if (on) accentColor else W.line.copy(alpha = .6f),
                             RoundedCornerShape(18.dp),
                         )
+                        .height(88.dp)
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {

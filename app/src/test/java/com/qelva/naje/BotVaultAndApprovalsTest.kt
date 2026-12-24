@@ -166,6 +166,40 @@ class BotVaultAndApprovalsTest {
     }
 
     @Test
+    fun permissionCardNamesAssistantAndActionWithoutRawToolIds() {
+        // Clean server question (assistant + exact action + recipient) passes through.
+        val mail = BotPermission(
+            action = "mail.send_message",
+            intent = "هل تسمح لعمر بإرسال بريد إلكتروني إلى a@example.com؟",
+            toolName = "mail.send_message",
+        )
+        assertEquals(mail.intent, permissionQuestion("عمر", mail))
+        // No tatweel «بـتوليد», and every tool gets a human action phrase.
+        for (tool in listOf(
+            "studio_image", "studio_video", "studio_brand", "studio_build", "build_publish",
+            "studio_voice", "mail.send_message", "docs.create_document", "sheets.append_rows",
+            "slack.post_message", "notion.create_page", "drive.create_doc", "shell", "python",
+            "vault_fill", "cloud_browser_signup", "generate_pdf", "save_memory",
+        )) {
+            val q = permissionQuestion("عمر", BotPermission(action = tool, intent = "", toolName = tool))
+            assertTrue("$tool -> $q", q.contains("عمر"))
+            assertFalse("$tool -> $q", q.contains("بـ"))
+            assertFalse("$tool -> $q", q.contains("_"))
+        }
+        // Raw tool ids never leak through the approvals panel labels/details.
+        assertFalse(localizeBotToolName("request_approval").contains("request"))
+        assertFalse(localizeBotToolName("studio_image").contains("_"))
+        val req = parseBotApprovalRequest(
+            JSONObject(
+                """{"id":"apr_9","tool":"studio_image","kind":"external","summary":"هل تسمح لعمر بتوليد صور؟","details":{"tool":"studio_image","kind":"external","args":{"prompt":"moon"},"target":"moon"}}""",
+            ),
+        )
+        assertNotNull(req)
+        assertTrue(req!!.details.none { it.key in setOf("tool", "kind", "args") })
+        assertTrue(req.details.none { it.value.contains("studio_image") })
+    }
+
+    @Test
     fun unknownApprovalStatusFailsClosedAndNeverShowsActions() {
         // Explicit pending states stay actionable.
         listOf("pending", "waiting", "waiting_approval", "open", "requested", " Pending ").forEach { raw ->

@@ -282,7 +282,13 @@ private val DETAIL_LABELS_EN = mapOf(
     "cost" to "Cost",
 )
 
-private val REDACTED_DETAIL_KEYS = setOf("password", "pass", "pwd", "otp", "token", "secret", "cvv", "pan", "cardnumber", "apikey", "api_key")
+private val REDACTED_DETAIL_KEYS = setOf(
+    "password", "pass", "pwd", "otp", "token", "secret", "cvv", "pan", "cardnumber", "apikey", "api_key",
+    // Internal broker fields: raw tool ids / JSON args / rule plumbing are
+    // never user-facing copy on the permission card.
+    "tool", "kind", "args", "targets", "intent", "reason", "rulesource", "fastmodelrisklevel",
+    "toolname", "toolkind", "decisionpath", "approvedby", "createdruleid",
+)
 
 fun parseBotMessageDraft(json: JSONObject?): BotMessageDraft? {
     if (json == null) return null

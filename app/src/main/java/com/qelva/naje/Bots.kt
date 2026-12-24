@@ -863,15 +863,25 @@ internal fun permissionQuestion(botName: String, perm: BotPermission): String {
             }
         }
     }
+    // A clean server question passes through first: it names the assistant,
+    // the exact action, recipient/URL and cost. A raw tool id never does.
+    val intent = perm.intent.trim()
+    if (intent.startsWith("هل تسمح") && !intent.contains("request_approval") && !intent.contains("create_draft")) {
+        return intent.replace("بـ", "ب")
+    }
     val action = when {
         tool == "studio_image" || tool == "generate_image" || tool == "image" || (tool == "naje" && perm.op == "image") ->
             b("توليد صور", "generate images")
         tool == "studio_video" || tool == "generate_video" || tool == "video" ->
             b("توليد فيديو", "generate a video")
         tool == "studio_brand" || tool == "brand" -> b("إنشاء هوية وبراند", "create a brand identity")
-        tool == "studio_build" || tool.startsWith("build_") -> b("استخدام ناجي بيلد", "use Naje Build")
+        tool == "studio_build" -> b("بناء موقع بناجي بيلد", "build a site with Naje Build")
+        tool == "build_publish" -> b("نشر الموقع بناجي بيلد", "publish the site with Naje Build")
+        tool == "build_unpublish" -> b("إلغاء نشر الموقع", "unpublish the site")
+        tool.startsWith("build_domain") -> b("تعديل نطاق المشروع", "change the project domain")
         tool == "studio_voice" || tool == "speech" || (tool == "naje" && perm.op == "speech") -> b("توليد صوت", "generate audio")
         tool == "mail.send_message" -> b("إرسال بريد إلكتروني", "send an email")
+        tool == "mail.delete_message" -> b("حذف رسالة بريد", "delete an email")
         tool.startsWith("mail.") -> b("التعامل مع البريد", "work with email")
         tool.startsWith("calendar.") -> b("التعامل مع التقويم", "work with the calendar")
         tool.startsWith("docs.") -> b("التعامل مع المستندات", "work with documents")
@@ -879,16 +889,25 @@ internal fun permissionQuestion(botName: String, perm: BotPermission): String {
         tool.startsWith("slides.") -> b("التعامل مع العروض", "work with slides")
         tool.startsWith("tasks.") -> b("التعامل مع المهام", "work with tasks")
         tool.startsWith("contacts.") -> b("التعامل مع جهات الاتصال", "work with contacts")
-        tool == "shell" -> b("تنفيذ أمر على الكمبيوتر السحابي", "run a command on the cloud computer")
-        tool == "files" -> b("التعامل مع ملفات الكمبيوتر السحابي", "work with cloud computer files")
-        tool == "drive" -> b("التعامل مع ملفات درايف", "work with Drive files")
+        tool == "shell" || tool == "run_terminal" -> b("تنفيذ أمر على الكمبيوتر السحابي", "run a command on the cloud computer")
+        tool == "python" || tool == "run_sandbox_code" -> b("تشغيل كود على الكمبيوتر السحابي", "run code on the cloud computer")
+        tool == "files" || tool == "write_file" || tool == "remove_path" -> b("التعامل مع ملفات الكمبيوتر السحابي", "work with cloud computer files")
+        tool == "drive" || tool.startsWith("drive.") -> b("التعامل مع ملفات درايف", "work with Drive files")
         tool.startsWith("github") -> b("التعامل مع GitHub", "work with GitHub")
-        // A clean server question passes through; a raw tool id never does.
-        perm.intent.startsWith("هل تسمح") && !perm.intent.contains("_") && !perm.intent.contains("request") ->
-            return perm.intent
+        tool.startsWith("slack") -> b("التعامل مع Slack", "work with Slack")
+        tool.startsWith("notion") -> b("التعامل مع Notion", "work with Notion")
+        tool == "cloud_browser_signup" -> b("فتح موقع والتسجيل فيه", "open a site and sign up")
+        tool == "vault_fill" -> b("تعبئة بيانات من الخزنة في المتصفح", "fill vault data in the browser")
+        tool == "generate_docx" || tool == "generate_pdf" || tool == "generate_pptx" || tool == "generate_xlsx" ->
+            b("إنشاء ملف", "create a file")
+        tool == "save_memory" -> b("حفظ معلومة في الذاكرة", "save to memory")
+        tool == "handoff" || tool == "spawn_background_agent" || tool == "dispatch_subagent" ->
+            b("تشغيل مساعد فرعي", "run a sub-assistant")
+        tool == "routine_create" || tool == "schedule_routine" -> b("إنشاء روتين مجدول", "create a scheduled routine")
+        tool == "deep_research" || tool == "web_search" -> b("البحث على الويب", "search the web")
         else -> b("تنفيذ هاد الإجراء", "do this")
     }
-    return b("هل تسمح ل$botName بـ$action؟", "Allow $botName to $action?")
+    return b("هل تسمح ل$botName ب$action؟", "Allow $botName to $action?")
 }
 
 internal fun stepTitle(step: BotStep): String {
@@ -2112,16 +2131,26 @@ private fun BotChat(
                             isLatest = t.id == tasks.firstOrNull()?.id,
                             onOpenSteps = { summaryTask = t },
                             onSendClarification = ::send,
-                            onDecide = { decision ->
+                            onDecide = { decision, done ->
                                 if (preview) {
                                     tasks = tasks.map { x ->
                                         if (x.id == t.id) {
                                             x.copy(status = if (decision == "deny") "cancelled" else "running", permission = null)
                                         } else x
                                     }
+                                    done()
                                 } else {
                                     scope.launch {
-                                        runCatching { Bots.decide(bot.id, t.id, decision) }.onFailure { err = it.message }
+                                        try {
+                                            runCatching { Bots.decide(bot.id, t.id, decision) }
+                                                .onFailure { err = it.message }
+                                            runCatching { Bots.botTasks(bot.id) }
+                                                .onSuccess { server -> tasks = mergeBotTasks(server, tasks) }
+                                        } finally {
+                                            // Never leave the card locked: a failed or
+                                            // timed-out decision must be tappable again.
+                                            done()
+                                        }
                                     }
                                 }
                             },
@@ -2414,7 +2443,7 @@ private fun BotTaskTurn(
     isLatest: Boolean,
     onOpenSteps: () -> Unit,
     onSendClarification: (String) -> Unit,
-    onDecide: (String) -> Unit,
+    onDecide: (String, () -> Unit) -> Unit,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
     onEdit: () -> Unit,
@@ -2431,7 +2460,7 @@ private fun BotTaskTurn(
     var showShot by remember(task.id) { mutableStateOf(false) }
     // Permission decision in flight: buttons lock + loader shows immediately,
     // so Allow never looks frozen while the approved tool executes.
-    var deciding by remember(task.id) { mutableStateOf(false) }
+    var deciding by remember(task.id, task.permission?.intent, task.permission?.toolName) { mutableStateOf(false) }
     val shotBitmap = remember(task.shot) { if (task.shot.isNotBlank()) decodeBase64Bitmap(task.shot) else null }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2705,7 +2734,7 @@ private fun BotTaskTurn(
                         }
                         Button(
                             enabled = !deciding,
-                            onClick = { deciding = true; onDecide("allow") },
+                            onClick = { deciding = true; onDecide("allow") { deciding = false } },
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(NajeAccent.color, NajeAccent.onColor),
@@ -2718,7 +2747,7 @@ private fun BotTaskTurn(
                         }
                         OutlinedButton(
                             enabled = !deciding,
-                            onClick = { deciding = true; onDecide("always") },
+                            onClick = { deciding = true; onDecide("always") { deciding = false } },
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                             shape = CircleShape,
                             border = androidx.compose.foundation.BorderStroke(1.dp, W.line),
@@ -2726,7 +2755,7 @@ private fun BotTaskTurn(
                         ) { Text(b("دائماً", "Always"), fontSize = 14.sp) }
                         OutlinedButton(
                             enabled = !deciding,
-                            onClick = { deciding = true; onDecide("deny") },
+                            onClick = { deciding = true; onDecide("deny") { deciding = false } },
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                             shape = CircleShape,
                             border = androidx.compose.foundation.BorderStroke(1.dp, W.line),

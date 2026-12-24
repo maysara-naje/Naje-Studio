@@ -1273,7 +1273,30 @@ fun localizeBotToolName(toolName: String, en: Boolean = !Lang.rtl): String {
         "save_page", "page_write", "page_edit" -> Loc.pick("صفحات ناجي", "Pages", en)
         "artifact_write", "create_artifact", "compose_artifact" -> Loc.pick("مخرج تفاعلي", "Artifact", en)
         "todo_write", "todo_update" -> Loc.pick("قائمة المهام", "Task list", en)
-        else -> sanitizeBotCopy(toolName.replace('_', ' '))
+        "studio_image", "generate_image", "image" -> Loc.pick("توليد صور", "Image generation", en)
+        "studio_video", "generate_video", "video" -> Loc.pick("توليد فيديو", "Video generation", en)
+        "studio_brand", "brand" -> Loc.pick("الهوية والبراند", "Brand identity", en)
+        "studio_voice", "speech" -> Loc.pick("توليد صوت", "Audio generation", en)
+        "studio_build", "build_publish", "build_unpublish" -> Loc.pick("ناجي بيلد", "Naje Build", en)
+        "mail.send_message" -> Loc.pick("إرسال بريد", "Send email", en)
+        "cloud_browser_signup" -> Loc.pick("تسجيل في موقع", "Site sign-up", en)
+        "vault_fill" -> Loc.pick("الخزنة", "Vault", en)
+        "python", "run_sandbox_code" -> Loc.pick("تشغيل كود", "Run code", en)
+        else -> when {
+            clean.startsWith("mail.") -> Loc.pick("البريد", "Email", en)
+            clean.startsWith("calendar.") -> Loc.pick("التقويم", "Calendar", en)
+            clean.startsWith("docs.") -> Loc.pick("المستندات", "Documents", en)
+            clean.startsWith("sheets.") -> Loc.pick("الجداول", "Sheets", en)
+            clean.startsWith("slides.") -> Loc.pick("العروض", "Slides", en)
+            clean.startsWith("tasks.") -> Loc.pick("المهام", "Tasks", en)
+            clean.startsWith("drive") -> Loc.pick("درايف", "Drive", en)
+            clean.startsWith("github") -> Loc.pick("GitHub", "GitHub", en)
+            clean.startsWith("slack") -> Loc.pick("Slack", "Slack", en)
+            clean.startsWith("notion") -> Loc.pick("Notion", "Notion", en)
+            clean.startsWith("contacts.") -> Loc.pick("جهات الاتصال", "Contacts", en)
+            // Never leak a raw tool id («request approval») to the user.
+            else -> Loc.pick("إجراء", "Action", en)
+        }
     }
 }
 

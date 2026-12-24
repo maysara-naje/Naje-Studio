@@ -734,28 +734,31 @@ fun webSample(screen: String?, type: String): List<Msg> = when {
  * end: custom actions + optional notifications.
  * Standing rule: balance appears ONLY in the drawer — `showBalance` is intentionally kept false/ignored here.
  */
-/** AI Studio 1127 "ghost header" island: zinc-100 / zinc-900 fill, hairline border, soft 2/8 shadow, no blur. */
+/** AI Studio 1127 "ghost header" island: translucent gray glass, content showing through. */
 fun Modifier.ghostIsland(shape: androidx.compose.ui.graphics.Shape, dark: Boolean): Modifier =
-    this.shadow(if (dark) 0.dp else 3.dp, shape, clip = false, ambientColor = Color.Black.copy(alpha = if (dark) 0f else .06f), spotColor = Color.Black.copy(alpha = if (dark) 0f else .08f))
-        .clip(shape)
-        .background(if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F5))
-        .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), shape)
+    this.clip(shape)
+        // Owner reference: translucent gray glass, distinct from the interface,
+        // content showing through behind it. No opaque fill, no strip.
+        .background(if (dark) Color(0xFF8E8E93).copy(alpha = 0.32f) else Color(0xFFC7C7CC).copy(alpha = 0.45f))
+        .border(1.dp, if (dark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.55f), shape)
 
 /** T-116: unified floating circular header button (Assistant «مساعدك» style): 48dp flat circle,
- *  dark #212121 fill + #3A3A3A border, light #FFFFFF + hairline border. No shadow, glass or gradient. */
+ *  translucent gray glass (owner reference), content showing through. No opaque fill or strip. */
 @Composable
 fun Modifier.floatingCircle(): Modifier = this
     .size(48.dp)
     .clip(CircleShape)
-    .background(if (IsDark) Color(0xFF212121) else Color.White)
-    .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), CircleShape)
+    // Owner reference: translucent gray glass circle, distinct from the
+    // interface, content showing through behind it. No opaque fill.
+    .background(if (IsDark) Color(0xFF8E8E93).copy(alpha = 0.32f) else Color(0xFFC7C7CC).copy(alpha = 0.45f))
+    .border(1.dp, if (IsDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.55f), CircleShape)
 
 /** T-116: flat floating pill for compact selectors in headers (same surfaces as the circles). */
 @Composable
 fun Modifier.floatingPill(shape: androidx.compose.ui.graphics.Shape = CircleShape): Modifier = this
     .clip(shape)
-    .background(if (IsDark) Color(0xFF212121) else Color.White)
-    .border(1.dp, if (IsDark) Color(0xFF3A3A3A) else Color(0xE6E4E4E7), shape)
+    .background(if (IsDark) Color(0xFF8E8E93).copy(alpha = 0.32f) else Color(0xFFC7C7CC).copy(alpha = 0.45f))
+    .border(1.dp, if (IsDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.55f), shape)
 
 @Composable
 fun StudioHeader(

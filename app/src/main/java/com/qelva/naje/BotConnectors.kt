@@ -141,6 +141,12 @@ data class BotConnectorTool(
         sanitizeBotCopy(Loc.pick(descriptionAr, descriptionEn))
 }
 
+/** One selectable service inside a multi-service connector (Google Workspace). */
+data class BotConnectorService(
+    val id: String,
+    val status: BotConnectorStatus = BotConnectorStatus.NEEDS_AUTH,
+)
+
 data class BotConnector(
     val id: String,
     val nameAr: String,
@@ -158,8 +164,19 @@ data class BotConnector(
     val lastCheckedAt: Long = 0L,
     val tools: List<BotConnectorTool> = emptyList(),
     val authKind: String = "oauth",
+    /** Per-service state for multi-service connectors (empty for single-service ones). */
+    val services: List<BotConnectorService> = emptyList(),
 ) {
     val isConnected: Boolean get() = status == BotConnectorStatus.CONNECTED
+
+    val isWorkspace: Boolean get() = id == BotWorkspaceServices.CONNECTOR_ID
+
+    /** Services the server reports as already linked. */
+    val connectedServiceIds: Set<String>
+        get() = services.filter { it.status == BotConnectorStatus.CONNECTED }.map { it.id }.toSet()
+
+    fun serviceStatus(serviceId: String): BotConnectorStatus =
+        services.firstOrNull { it.id == serviceId }?.status ?: BotConnectorStatus.NEEDS_AUTH
 
     /** Red badge (P07-11): expired token or failing health check. */
     val needsAttention: Boolean get() = status == BotConnectorStatus.ERROR
@@ -183,6 +200,100 @@ data class BotConnector(
     }
 }
 
+// ── Google Workspace services (one connector, pick-what-you-need) ──────────
+// Server contract: connector id `google-workspace`; the catalog returns
+// `services` with a status per service; connect accepts `{services:[…]}` and
+// only the selected services are linked. Visible names stay generic
+// (البريد/الدرايف/…) — no vendor/model names beyond the connector label.
+
+data class BotWorkspaceServiceSpec(
+    val id: String,
+    val aliases: Set<String>,
+    val nameAr: String,
+    val nameEn: String,
+    val permissionAr: String,
+    val permissionEn: String,
+)
+
+object BotWorkspaceServices {
+    const val CONNECTOR_ID = "google-workspace"
+
+    val specs: List<BotWorkspaceServiceSpec> = listOf(
+        BotWorkspaceServiceSpec(
+            id = "gmail", aliases = setOf("gmail", "mail", "email", "google_mail", "inbox"),
+            nameAr = "البريد", nameEn = "Mail",
+            permissionAr = "بحث وقراءة الرسائل وكتابة مسودات. الإرسال بس بموافقتك.",
+            permissionEn = "Search, read and draft emails. Sending only with your approval.",
+        ),
+        BotWorkspaceServiceSpec(
+            id = "drive", aliases = setOf("drive", "google_drive", "gdrive", "files"),
+            nameAr = "الدرايف", nameEn = "Drive",
+            permissionAr = "إيجاد ملفاتك وقراءتها ورفع ملفات جديدة.",
+            permissionEn = "Find and read your files, and upload new ones.",
+        ),
+        BotWorkspaceServiceSpec(
+            id = "docs", aliases = setOf("docs", "google_docs", "documents", "document"),
+            nameAr = "المستندات", nameEn = "Docs",
+            permissionAr = "قراءة مستنداتك وإنشاء مستندات جديدة وتعديلها بموافقتك.",
+            permissionEn = "Read your documents; create and edit them with your approval.",
+        ),
+        BotWorkspaceServiceSpec(
+            id = "sheets", aliases = setOf("sheets", "google_sheets", "spreadsheets", "spreadsheet"),
+            nameAr = "الجداول", nameEn = "Sheets",
+            permissionAr = "قراءة جداولك وإنشاء جداول جديدة وتعديلها بموافقتك.",
+            permissionEn = "Read your spreadsheets; create and edit them with your approval.",
+        ),
+        BotWorkspaceServiceSpec(
+            id = "slides", aliases = setOf("slides", "google_slides", "presentations", "presentation"),
+            nameAr = "العروض", nameEn = "Slides",
+            permissionAr = "قراءة عروضك التقديمية وإنشاء عروض جديدة وتعديلها بموافقتك.",
+            permissionEn = "Read your presentations; create and edit them with your approval.",
+        ),
+        BotWorkspaceServiceSpec(
+            id = "calendar", aliases = setOf("calendar", "google_calendar", "gcal", "cal"),
+            nameAr = "التقويم", nameEn = "Calendar",
+            permissionAr = "قراءة مواعيدك واقتراح أوقات، وإنشاء موعد بموافقتك.",
+            permissionEn = "Read your events, suggest times, and create events with approval.",
+        ),
+        BotWorkspaceServiceSpec(
+            id = "contacts", aliases = setOf("contacts", "google_contacts", "people", "address_book"),
+            nameAr = "جهات الاتصال", nameEn = "Contacts",
+            permissionAr = "البحث بجهات اتصالك وقراءتها لتعبئة الأسماء والعناوين.",
+            permissionEn = "Search and read your contacts to fill in names and addresses.",
+        ),
+        BotWorkspaceServiceSpec(
+            id = "tasks", aliases = setOf("tasks", "google_tasks", "task", "todos", "to_do"),
+            nameAr = "المهام", nameEn = "Tasks",
+            permissionAr = "قراءة مهامك وإضافة مهام جديدة وإتمامها بموافقتك.",
+            permissionEn = "Read your tasks; add and complete them with your approval.",
+        ),
+    )
+
+    val ids: List<String> get() = specs.map { it.id }
+
+    /** Canonical service id for any wire spelling, or null when not a Workspace service. */
+    fun canonicalId(raw: String?): String? {
+        val norm = raw?.trim()?.lowercase()?.replace('-', '_')?.replace(' ', '_').orEmpty()
+        if (norm.isEmpty()) return null
+        return specs.firstOrNull { norm == it.id || norm in it.aliases }?.id
+    }
+
+    fun spec(id: String?): BotWorkspaceServiceSpec? =
+        canonicalId(id)?.let { canonical -> specs.firstOrNull { it.id == canonical } }
+
+    /** True when [raw] names the Workspace connector itself (not one service). */
+    fun isConnectorId(raw: String?): Boolean {
+        val norm = raw?.trim()?.lowercase()?.replace('-', '_')?.replace(' ', '_').orEmpty()
+        return norm in setOf("google_workspace", "workspace", "google", "googleworkspace", "gworkspace")
+    }
+
+    /** Keeps only known service ids, in catalog order, deduped. */
+    fun sanitize(raw: Iterable<String>): List<String> {
+        val wanted = raw.mapNotNull { canonicalId(it) }.toSet()
+        return ids.filter { it in wanted }
+    }
+}
+
 // ── Built-in catalog: localized names, Arabic search keywords, default tools ─
 
 data class BotConnectorSpec(
@@ -203,6 +314,38 @@ object BotConnectorCatalog {
         BotConnectorTool(name = name, titleAr = ar, titleEn = en, write = write)
 
     val specs: List<BotConnectorSpec> = listOf(
+        BotConnectorSpec(
+            id = BotWorkspaceServices.CONNECTOR_ID,
+            aliases = setOf("google_workspace", "workspace", "google", "googleworkspace", "gworkspace"),
+            nameAr = "Google Workspace",
+            nameEn = "Google Workspace",
+            descriptionAr = "بريدك وملفاتك ومواعيدك بمكان واحد — اربط بس الخدمات إلي بتحتاجها.",
+            descriptionEn = "Your mail, files and calendar in one place — connect only the services you need.",
+            keywords = listOf(
+                "بريد", "ايميل", "إيميل", "درايف", "ملفات", "مستندات", "جداول", "عروض", "تقويم",
+                "مواعيد", "جهات اتصال", "مهام", "workspace", "mail", "drive", "docs", "sheets",
+                "slides", "calendar", "contacts", "tasks",
+            ),
+            scopesAr = BotWorkspaceServices.specs.map { it.nameAr },
+            scopesEn = BotWorkspaceServices.specs.map { it.nameEn },
+            tools = listOf(
+                tool("gmail.search", "بحث بالرسائل", "Search messages"),
+                tool("gmail.send", "إرسال رسالة", "Send a message", write = true),
+                tool("drive.search", "بحث بالملفات", "Search files"),
+                tool("drive.create", "رفع ملف", "Upload a file", write = true),
+                tool("docs.read", "قراءة مستند", "Read a document"),
+                tool("docs.create", "إنشاء مستند", "Create a document", write = true),
+                tool("sheets.read", "قراءة جدول", "Read a spreadsheet"),
+                tool("sheets.create", "إنشاء جدول", "Create a spreadsheet", write = true),
+                tool("slides.read", "قراءة عرض", "Read a presentation"),
+                tool("slides.create", "إنشاء عرض", "Create a presentation", write = true),
+                tool("calendar.list", "قراءة المواعيد", "List events"),
+                tool("calendar.create", "إنشاء موعد", "Create an event", write = true),
+                tool("contacts.search", "بحث بجهات الاتصال", "Search contacts"),
+                tool("tasks.list", "قراءة المهام", "List tasks"),
+                tool("tasks.create", "إضافة مهمة", "Add a task", write = true),
+            ),
+        ),
         BotConnectorSpec(
             id = "mail",
             aliases = setOf("mail", "email", "gmail", "google_mail", "inbox"),
@@ -426,6 +569,57 @@ private fun parsePolicyMap(obj: JSONObject?): Map<String, BotToolPolicy> {
     return out
 }
 
+/** Parses the per-service state of a multi-service connector. Accepts an array of
+ *  `{id|service|key, status|state|connected}` objects (or bare id strings) and an
+ *  id→status/object/boolean map. Unknown services are dropped; order is catalog order. */
+internal fun parseBotConnectorServices(obj: JSONObject): List<BotConnectorService> {
+    val byId = linkedMapOf<String, BotConnectorStatus>()
+    fun put(rawId: String?, status: BotConnectorStatus) {
+        val id = BotWorkspaceServices.canonicalId(rawId) ?: return
+        val prev = byId[id]
+        // A connected report wins over a stale needs-auth one for the same service.
+        if (prev == null || prev != BotConnectorStatus.CONNECTED) byId[id] = status
+    }
+    val arr = obj.firstArray("services", "serviceStates", "service_states")
+    if (arr != null) {
+        for (i in 0 until arr.length()) {
+            when (val item = arr.opt(i)) {
+                is String -> put(item, BotConnectorStatus.NEEDS_AUTH)
+                is JSONObject -> {
+                    val connectedFlag = when {
+                        item.has("connected") -> item.optBoolean("connected")
+                        item.has("linked") -> item.optBoolean("linked")
+                        else -> null
+                    }
+                    put(
+                        item.firstString("id", "service", "key", "name", "slug"),
+                        BotConnectorStatus.fromWire(item.firstString("status", "state"), connectedFlag),
+                    )
+                }
+            }
+        }
+    }
+    val map = obj.optJSONObject("services")
+    if (map != null) {
+        val keys = map.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            when (val v = map.opt(k)) {
+                is String -> put(k, BotConnectorStatus.fromWire(v))
+                is Boolean -> put(k, if (v) BotConnectorStatus.CONNECTED else BotConnectorStatus.NEEDS_AUTH)
+                is JSONObject -> put(
+                    k,
+                    BotConnectorStatus.fromWire(
+                        v.firstString("status", "state"),
+                        if (v.has("connected")) v.optBoolean("connected") else null,
+                    ),
+                )
+            }
+        }
+    }
+    return BotWorkspaceServices.ids.mapNotNull { id -> byId[id]?.let { BotConnectorService(id, it) } }
+}
+
 fun parseBotConnector(obj: JSONObject, fallbackId: String? = null): BotConnector? {
     val rawId = obj.firstString("id", "connectorId", "key", "slug", "provider") ?: fallbackId ?: return null
     val id = BotConnectorCatalog.canonicalId(rawId).ifEmpty { return null }
@@ -466,6 +660,16 @@ fun parseBotConnector(obj: JSONObject, fallbackId: String? = null): BotConnector
     val nameEn = spec?.nameEn ?: obj.firstString("name", "name_en", "nameEn", "title") ?: nameAr
     val scopesAr = obj.firstArray("scopes_ar", "scopesAr", "permissions_ar", "permissionsAr").strings()
     val scopesEn = obj.firstArray("scopes_en", "scopesEn", "permissions", "permissionLabels").strings()
+    val services = if (id == BotWorkspaceServices.CONNECTOR_ID) parseBotConnectorServices(obj) else emptyList()
+    // Partial link: one connected service means the connector itself is connected,
+    // even when the server leaves the overall status at needs-auth.
+    if (status == BotConnectorStatus.NEEDS_AUTH && services.any { it.status == BotConnectorStatus.CONNECTED }) {
+        status = BotConnectorStatus.CONNECTED
+    } else if (status == BotConnectorStatus.NEEDS_AUTH && services.isNotEmpty() &&
+        services.all { it.status == BotConnectorStatus.ERROR }
+    ) {
+        status = BotConnectorStatus.ERROR
+    }
 
     return BotConnector(
         id = id,
@@ -484,6 +688,7 @@ fun parseBotConnector(obj: JSONObject, fallbackId: String? = null): BotConnector
         lastCheckedAt = healthObj?.optEpochMs("checkedAt", "lastCheckedAt") ?: obj.optEpochMs("lastCheckedAt", "checkedAt"),
         tools = tools,
         authKind = obj.firstString("authKind", "auth", "type")?.lowercase() ?: "oauth",
+        services = services,
     )
 }
 
@@ -563,6 +768,9 @@ fun connectorMatchesQuery(connector: BotConnector, query: String): Boolean {
             connector.scopesAr.forEach { append(it).append(' ') }
             connector.scopesEn.forEach { append(it).append(' ') }
             connector.tools.forEach { append(it.titleAr).append(' ').append(it.titleEn).append(' ') }
+            connector.services.forEach { svc ->
+                BotWorkspaceServices.spec(svc.id)?.let { append(it.nameAr).append(' ').append(it.nameEn).append(' ') }
+            }
             append(connector.status.label(en = false)).append(' ').append(connector.status.label(en = true))
         },
     )
@@ -607,21 +815,33 @@ fun upsertBotConnector(connectors: List<BotConnector>, updated: BotConnector): L
 
 fun sampleBotConnectors(): List<BotConnector> {
     val now = System.currentTimeMillis()
-    return BotConnectorCatalog.specs.map { spec ->
-        val base = BotConnectorCatalog.toConnector(spec)
-        when (spec.id) {
-            "mail" -> base.copy(status = BotConnectorStatus.CONNECTED, accountLabel = "demo@example.com", lastCheckedAt = now - 5 * 60_000L)
-            "calendar" -> base.copy(
-                status = BotConnectorStatus.ERROR,
-                accountLabel = "demo@example.com",
-                errorAr = "انتهت صلاحية الربط. اربط من جديد.",
-                errorEn = "Sign-in expired. Reconnect.",
-            )
-            "github" -> base.copy(status = BotConnectorStatus.CONNECTED, accountLabel = "naje-demo", lastCheckedAt = now - 60 * 60_000L)
-            "notion" -> base.copy(status = BotConnectorStatus.COMING_SOON)
-            else -> base
+    // The server now serves mail/drive/calendar inside the one Workspace
+    // connector, so the preview sample shows that single row, partially linked.
+    return BotConnectorCatalog.specs
+        .filter { it.id !in setOf("mail", "drive", "calendar") }
+        .map { spec ->
+            val base = BotConnectorCatalog.toConnector(spec)
+            when (spec.id) {
+                BotWorkspaceServices.CONNECTOR_ID -> base.copy(
+                    status = BotConnectorStatus.CONNECTED,
+                    accountLabel = "demo@example.com",
+                    lastCheckedAt = now - 5 * 60_000L,
+                    services = BotWorkspaceServices.ids.map { serviceId ->
+                        BotConnectorService(
+                            serviceId,
+                            if (serviceId in setOf("gmail", "drive")) {
+                                BotConnectorStatus.CONNECTED
+                            } else {
+                                BotConnectorStatus.NEEDS_AUTH
+                            },
+                        )
+                    },
+                )
+                "github" -> base.copy(status = BotConnectorStatus.CONNECTED, accountLabel = "naje-demo", lastCheckedAt = now - 60 * 60_000L)
+                "notion" -> base.copy(status = BotConnectorStatus.COMING_SOON)
+                else -> base
+            }
         }
-    }
 }
 
 // ── Health badge state (P07-11) ─────────────────────────────────────────────
@@ -666,6 +886,7 @@ internal fun BotConnectorFilter.accentColor(): Color = when (this) {
 }
 
 internal fun BotConnector.icon(): ImageVector = when (id) {
+    BotWorkspaceServices.CONNECTOR_ID -> Icons.Outlined.Workspaces
     "mail" -> Icons.Outlined.Email
     "drive" -> Icons.Outlined.Folder
     "calendar" -> Icons.Outlined.CalendarMonth
@@ -897,12 +1118,12 @@ fun BotConnectorsScreenSheet(
         }
     }
 
-    fun doConnect(c: BotConnector) {
+    fun doConnect(c: BotConnector, services: List<String> = emptyList()) {
         if (preview || c.id in busyIds) return
         busyIds = busyIds + c.id
         bannerError = null
         scope.launch {
-            when (val r = BotApi.connectConnector(c.id)) {
+            when (val r = BotApi.connectConnector(c.id, services)) {
                 is BotApiResult.Success -> {
                     r.data.connector?.let { updated -> applyList(upsertBotConnector(connectors, updated)) }
                     val url = r.data.authUrl
@@ -1005,7 +1226,7 @@ fun BotConnectorsScreenSheet(
         BotConnectorConnectSheet(
             connector = c,
             busy = c.id in busyIds,
-            onContinue = { connectSheetFor = null; doConnect(c) },
+            onContinue = { services -> connectSheetFor = null; doConnect(c, services) },
             onDismiss = { connectSheetFor = null },
         )
     }
@@ -1362,13 +1583,33 @@ fun BotConnectorCard(
             Text(text = desc, color = W.muted, fontSize = 12.5.sp, lineHeight = 18.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
 
-        val scopes = connector.displayScopes(!Lang.rtl)
-        if (scopes.isNotEmpty()) {
+        if (connector.isWorkspace) {
+            // One chip per service with its own state (متصل / خطأ shown, the rest plain).
             Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .testTag("bot_connector_services_${connector.id}"),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                scopes.forEach { s -> RoutineMetaChip(icon = Icons.Outlined.Shield, text = s) }
+                BotWorkspaceServices.specs.forEach { svc ->
+                    val svcStatus = connector.serviceStatus(svc.id)
+                    val label = Loc.pick(svc.nameAr, svc.nameEn) +
+                        if (svcStatus == BotConnectorStatus.CONNECTED || svcStatus == BotConnectorStatus.ERROR) {
+                            " · " + svcStatus.label(!Lang.rtl)
+                        } else {
+                            ""
+                        }
+                    RoutineMetaChip(icon = workspaceServiceIcon(svc.id), text = label)
+                }
+            }
+        } else {
+            val scopes = connector.displayScopes(!Lang.rtl)
+            if (scopes.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    scopes.forEach { s -> RoutineMetaChip(icon = Icons.Outlined.Shield, text = s) }
+                }
             }
         }
 
@@ -1439,6 +1680,15 @@ internal fun BotConnectorActions(
                         modifier = Modifier.weight(1f).testTag("bot_connector_reconnect_${connector.id}"),
                         onClick = onConnect,
                     )
+                } else if (connector.isWorkspace) {
+                    RoutineActionChip(
+                        label = if (busy) "…" else bc("الخدمات", "Services"),
+                        icon = Icons.Outlined.Tune,
+                        tint = W.live,
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f).testTag("bot_connector_services_open_${connector.id}"),
+                        onClick = onConnect,
+                    )
                 } else {
                     RoutineActionChip(
                         label = if (busy) "…" else bc("افحص", "Check"),
@@ -1472,22 +1722,49 @@ internal fun BotConnectorActions(
 }
 
 // ── Connect explanation sheet (shown after tapping Connect, before sign-in) ──
+// For the Workspace connector this is the one pick-what-you-need sheet: a
+// checkbox per service with its permissions, select-all, and Continue links
+// only the selected services. The chat/assistant card opens this same sheet
+// with the requested service pre-checked (see [BotWorkspaceConnectSheet]).
+
+internal fun workspaceServiceIcon(serviceId: String): ImageVector = when (serviceId) {
+    "gmail" -> Icons.Outlined.Email
+    "drive" -> Icons.Outlined.Folder
+    "docs" -> Icons.Outlined.Description
+    "sheets" -> Icons.Outlined.GridOn
+    "slides" -> Icons.Outlined.Slideshow
+    "calendar" -> Icons.Outlined.CalendarMonth
+    "contacts" -> Icons.Outlined.Contacts
+    "tasks" -> Icons.Outlined.Checklist
+    else -> Icons.Outlined.Hub
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BotConnectorConnectSheet(
     connector: BotConnector,
     busy: Boolean = false,
-    onContinue: () -> Unit,
+    /** Services pre-checked on open (the one the assistant asked for). */
+    initialServices: Set<String> = emptySet(),
+    /** Card entry: headline reads «اختار إلي بتحتاجه». */
+    choosePrompt: Boolean = false,
+    notice: BotConnectorNotice? = null,
+    onContinue: (List<String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val isWorkspace = connector.isWorkspace
+    // Already-linked services stay checked so Continue never silently drops them.
+    var selected by remember(connector.id, initialServices) {
+        mutableStateOf(connector.connectedServiceIds + BotWorkspaceServices.sanitize(initialServices))
+    }
+    val canContinue = !busy && (!isWorkspace || selected.isNotEmpty())
     ModalBottomSheet(
-        onDismissRequest = onDismiss, containerColor = Color.White,
+        onDismissRequest = onDismiss, containerColor = AssistantUiBg,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp).padding(bottom = 28.dp)
+                .padding(horizontal = 20.dp).padding(bottom = 28.dp)
                 .testTag("bot_connector_connect_sheet_${connector.id}"),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -1499,19 +1776,43 @@ fun BotConnectorConnectSheet(
                 Spacer(Modifier.height(6.dp))
                 Text(desc, color = W.muted, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
             }
-            Spacer(Modifier.height(26.dp))
-            val scopes = connector.displayScopes(!Lang.rtl).joinToString(bc("، ", ", "))
-            ConnectPoint(Icons.Outlined.AutoAwesome, bc("ارتقِ بعملك", "Level up your work"),
-                bc("سيصل مساعدك إلى ما تسمح به فقط", "Your assistant will only access what you allow") +
-                    if (scopes.isNotBlank()) bc(": ", ": ") + scopes + "." else ".")
-            ConnectPoint(Icons.Outlined.Tune, bc("أنت من يحدد ما يمكن أن يفعله مساعدك", "You decide what your assistant can do"),
-                bc("افتراضيًا، سيطلب مساعدك التأكيد قبل الإجراءات التي تحتاج إلى مراجعة. افصل الاتصال في أي وقت بالرجوع إلى إضافاتك.",
-                   "By default, your assistant will ask for confirmation before actions that need review. Disconnect anytime from Your add-ons."))
-            ConnectPoint(Icons.Outlined.Visibility, bc("تابع الأشياء", "Keep an eye on things"),
-                bc("قد يتخذ مساعدك إجراءات غير متوقعة. راقبها عن كثب.",
-                   "Your assistant may take unexpected actions. Watch them closely."))
-            Spacer(Modifier.height(10.dp))
-            HorizontalDivider(color = W.zinc100)
+            Spacer(Modifier.height(22.dp))
+            if (isWorkspace) {
+                WorkspaceServicePicker(
+                    connector = connector,
+                    selected = selected,
+                    choosePrompt = choosePrompt,
+                    enabled = !busy,
+                    onToggle = { serviceId, checked ->
+                        selected = if (checked) selected + serviceId else selected - serviceId
+                    },
+                    onSelectAll = { all ->
+                        selected = if (all) BotWorkspaceServices.ids.toSet() else emptySet()
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    bc(
+                        "بس الخدمات المحددة رح تنربط، وتقدر تضيف أو تفصل أي خدمة بعدين.",
+                        "Only the selected services will be connected. You can add or disconnect any service later.",
+                    ),
+                    color = W.muted, fontSize = 12.5.sp, lineHeight = 18.sp, textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(18.dp))
+            } else {
+                val scopes = connector.displayScopes(!Lang.rtl).joinToString(bc("، ", ", "))
+                ConnectPoint(Icons.Outlined.AutoAwesome, bc("ارتقِ بعملك", "Level up your work"),
+                    bc("سيصل مساعدك إلى ما تسمح به فقط", "Your assistant will only access what you allow") +
+                        if (scopes.isNotBlank()) bc(": ", ": ") + scopes + "." else ".")
+                ConnectPoint(Icons.Outlined.Tune, bc("أنت من يحدد ما يمكن أن يفعله مساعدك", "You decide what your assistant can do"),
+                    bc("افتراضيًا، سيطلب مساعدك التأكيد قبل الإجراءات التي تحتاج إلى مراجعة. افصل الاتصال في أي وقت بالرجوع إلى إضافاتك.",
+                       "By default, your assistant will ask for confirmation before actions that need review. Disconnect anytime from Your add-ons."))
+                ConnectPoint(Icons.Outlined.Visibility, bc("تابع الأشياء", "Keep an eye on things"),
+                    bc("قد يتخذ مساعدك إجراءات غير متوقعة. راقبها عن كثب.",
+                       "Your assistant may take unexpected actions. Watch them closely."))
+                Spacer(Modifier.height(10.dp))
+            }
+            HorizontalDivider(color = AssistantUiHairline)
             Spacer(Modifier.height(14.dp))
             Text(
                 bc("سيتبادل مساعدك المعلومات مع ", "Your assistant will exchange information with ") +
@@ -1520,17 +1821,27 @@ fun BotConnectorConnectSheet(
                        ". To learn more, see its terms and privacy policy."),
                 color = W.muted, fontSize = 13.sp, lineHeight = 20.sp, textAlign = TextAlign.Center,
             )
+            notice?.let {
+                Spacer(Modifier.height(14.dp))
+                BotConnectorNoticeRow(it, onDismiss = {}, modifier = Modifier.fillMaxWidth())
+            }
             Spacer(Modifier.height(18.dp))
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
-                    .background(Color(0xFFB9D6F5))
-                    .clickable(enabled = !busy) { onContinue() }
+                    .background(if (canContinue) Color(0xFFB9D6F5) else W.zinc100)
+                    .clickable(enabled = canContinue) {
+                        onContinue(if (isWorkspace) BotWorkspaceServices.sanitize(selected) else emptyList())
+                    }
                     .padding(vertical = 16.dp)
                     .testTag("bot_connector_connect_continue_${connector.id}"),
                 contentAlignment = Alignment.Center,
             ) {
                 if (busy) CircularProgressIndicator(Modifier.size(22.dp), color = Ink, strokeWidth = 2.dp)
-                else Text(bc("متابعة", "Continue"), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                else Text(
+                    bc("متابعة", "Continue"),
+                    color = if (canContinue) Ink else W.muted,
+                    fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                )
             }
             Spacer(Modifier.height(14.dp))
             Text(
@@ -1540,6 +1851,208 @@ fun BotConnectorConnectSheet(
             )
         }
     }
+}
+
+/** Checkbox list of the eight Workspace services, each with its permissions. */
+@Composable
+private fun WorkspaceServicePicker(
+    connector: BotConnector,
+    selected: Set<String>,
+    choosePrompt: Boolean,
+    enabled: Boolean,
+    onToggle: (String, Boolean) -> Unit,
+    onSelectAll: (Boolean) -> Unit,
+) {
+    val allSelected = selected.size == BotWorkspaceServices.specs.size
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (choosePrompt) {
+                bc("اختار إلي بتحتاجه", "Pick what you need")
+            } else {
+                bc("اختار الخدمات إلي بدك تربطها", "Choose the services to connect")
+            },
+            color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
+        Row(
+            modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                .background(AssistantUiCard)
+                .border(1.dp, AssistantUiHairline, RoundedCornerShape(999.dp))
+                .clickable(enabled = enabled) { onSelectAll(!allSelected) }
+                .padding(horizontal = 12.dp, vertical = 7.dp)
+                .testTag("bot_workspace_select_all"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                if (allSelected) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
+                contentDescription = null, tint = Ink, modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(5.dp))
+            Text(
+                if (allSelected) bc("إلغاء التحديد", "Clear selection") else bc("تحديد الكل", "Select all"),
+                color = Ink, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Column(
+        modifier = Modifier.fillMaxWidth().assistantGroupCard()
+            .testTag("bot_workspace_service_picker"),
+    ) {
+        BotWorkspaceServices.specs.forEachIndexed { index, svc ->
+            val checked = svc.id in selected
+            val svcStatus = connector.serviceStatus(svc.id)
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .clickable(enabled = enabled) { onToggle(svc.id, !checked) }
+                    .padding(horizontal = 14.dp, vertical = 11.dp)
+                    .testTag("bot_workspace_service_${svc.id}"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(workspaceServiceIcon(svc.id), contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            Loc.pick(svc.nameAr, svc.nameEn),
+                            color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        )
+                        if (svcStatus == BotConnectorStatus.CONNECTED || svcStatus == BotConnectorStatus.ERROR) {
+                            Spacer(Modifier.width(8.dp))
+                            BotConnectorStatusBadge(svcStatus)
+                        }
+                    }
+                    Text(
+                        Loc.pick(svc.permissionAr, svc.permissionEn),
+                        color = W.muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Checkbox(
+                    checked = checked,
+                    onCheckedChange = { if (enabled) onToggle(svc.id, it) },
+                    enabled = enabled,
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = NajeAccent.color,
+                        checkmarkColor = NajeAccent.onColor,
+                        uncheckedColor = W.muted,
+                    ),
+                    modifier = Modifier.testTag("bot_workspace_service_check_${svc.id}"),
+                )
+            }
+            if (index < BotWorkspaceServices.specs.lastIndex) {
+                HorizontalDivider(
+                    color = AssistantUiHairline,
+                    modifier = Modifier.padding(start = 52.dp, end = 14.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Host for the Workspace sheet from the chat/assistant connector card: loads
+ * the real catalog state first (so already-linked services show as متصل),
+ * pre-checks [initialServices], and starts the link with only the selection.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BotWorkspaceConnectSheet(
+    preview: Boolean = false,
+    initialServices: Set<String> = emptySet(),
+    onDismiss: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var connector by remember { mutableStateOf<BotConnector?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<BotConnectorNotice?>(null) }
+
+    fun fallback(): BotConnector =
+        BotConnectorCatalog.spec(BotWorkspaceServices.CONNECTOR_ID)
+            ?.let { BotConnectorCatalog.toConnector(it) }
+            ?: BotConnector(id = BotWorkspaceServices.CONNECTOR_ID, nameAr = "Google Workspace", nameEn = "Google Workspace")
+
+    LaunchedEffect(preview) {
+        if (preview) {
+            connector = sampleBotConnectors().firstOrNull { it.isWorkspace } ?: fallback()
+            return@LaunchedEffect
+        }
+        when (val res = BotApi.listConnectors()) {
+            is BotApiResult.Success ->
+                connector = res.data.firstOrNull { it.isWorkspace } ?: fallback()
+            is BotApiResult.ComingSoon -> {
+                connector = fallback()
+                notice = BotConnectorNotice(res.messageAr, res.messageEn, false)
+            }
+            is BotApiResult.Error -> {
+                connector = fallback()
+                notice = BotConnectorNotice(res.error.message(false), res.error.message(true), false)
+            }
+        }
+    }
+
+    val current = connector
+    if (current == null) {
+        ModalBottomSheet(onDismissRequest = onDismiss, containerColor = AssistantUiBg) {
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 36.dp, top = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CircularProgressIndicator(Modifier.size(26.dp), color = Ink, strokeWidth = 2.dp)
+                Spacer(Modifier.height(12.dp))
+                Text(bc("عم نحمّل الخدمات…", "Loading services…"), color = W.muted, fontSize = 13.sp)
+            }
+        }
+        return
+    }
+
+    BotConnectorConnectSheet(
+        connector = current,
+        busy = busy,
+        initialServices = initialServices,
+        choosePrompt = true,
+        notice = notice,
+        onContinue = { services ->
+            if (preview) {
+                notice = BotConnectorNotice(
+                    "معاينة بس — ما بدأ ربط حقيقي.",
+                    "Preview only — no real connection was started.",
+                    false,
+                )
+            } else if (!busy) {
+                busy = true
+                notice = null
+                scope.launch {
+                    when (val r = BotApi.connectConnector(current.id, services)) {
+                        is BotApiResult.Success -> {
+                            r.data.connector?.let { connector = it }
+                            val url = r.data.authUrl
+                            if (url != null) {
+                                openConnectorUrl(ctx, url)
+                                onDismiss()
+                            } else {
+                                notice = BotConnectorNotice(
+                                    "تم بدء الربط — كمّل الخطوات ورجع.",
+                                    "Sign-in started — finish the steps and come back.",
+                                    true,
+                                )
+                            }
+                        }
+                        is BotApiResult.ComingSoon ->
+                            notice = BotConnectorNotice(r.messageAr, r.messageEn, false)
+                        is BotApiResult.Error ->
+                            notice = BotConnectorNotice(r.error.message(false), r.error.message(true), false)
+                    }
+                    busy = false
+                }
+            }
+        },
+        onDismiss = onDismiss,
+    )
 }
 
 @Composable

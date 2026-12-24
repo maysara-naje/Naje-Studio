@@ -86,7 +86,7 @@ class BotConnectorDeepLinkTest {
 
     @Test fun connectorSearchHelpersStayConsistent() {
         val connectors = sampleBotConnectors()
-        assertTrue(connectorMatchesQuery(connectors.first { it.id == "calendar" }, "تقويم"))
+        assertTrue(connectorMatchesQuery(connectors.first { it.isWorkspace }, "تقويم"))
         val filtered = filterBotConnectors(connectors, BotConnectorFilter.NEEDS_AUTH, "")
         assertTrue(filtered.none { it.status == BotConnectorStatus.CONNECTED })
         val updated = upsertBotConnectorsForTest(connectors)

@@ -348,12 +348,22 @@ private fun AssistantResultCardView(
             }
         }
         AssistantCardKind.CONNECTOR -> CardShell(card, LuPlug) {
-            ActionRow {
-                PrimaryAction(rc("اربط", "Connect")) {
-                    onAction(AssistantCardAction.OpenConnectors(card))
+            if (card.isWorkspaceConnectorCard) {
+                // Opens the one Workspace sheet with the requested service
+                // pre-checked; the user picks exactly what they need.
+                Text(
+                    rc("اختار إلي بتحتاجه", "Pick what you need"),
+                    color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                )
+                val requested = card.requestedWorkspaceServices
+                    .mapNotNull { BotWorkspaceServices.spec(it) }
+                if (requested.isNotEmpty()) {
+                    Text(
+                        requested.joinToString(rc("، ", ", ")) { Loc.pick(it.nameAr, it.nameEn) },
+                        color = W.muted, fontSize = 12.sp, lineHeight = 18.sp,
+                    )
                 }
-            }
-            if (card.subtitle.isBlank()) {
+            } else if (card.subtitle.isBlank()) {
                 Text(
                     rc(
                         "اربط حسابك ليستخدمه مساعدك كأداة، وتقدر تفصله أي وقت من إضافاتك.",
@@ -361,6 +371,11 @@ private fun AssistantResultCardView(
                     ),
                     color = W.muted, fontSize = 12.sp, lineHeight = 18.sp,
                 )
+            }
+            ActionRow {
+                PrimaryAction(rc("اربط", "Connect")) {
+                    onAction(AssistantCardAction.OpenConnectors(card))
+                }
             }
         }
         AssistantCardKind.APPROVAL -> CardShell(card, LuShieldCheck) {

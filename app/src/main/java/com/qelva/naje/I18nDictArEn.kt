@@ -6,6 +6,21 @@ package com.qelva.naje
 
 private object I18N_EN_FROM_AR_C0 {
     val map: Map<String, String> = mapOf(
+        "جداول" to "Sheets",
+        "جهات اتصال" to "Contacts",
+        "بريدك وملفاتك ومواعيدك بمكان واحد — اربط بس الخدمات إلي بتحتاجها." to "Your mail, files and calendar in one place — connect only the services you need.",
+        "الدرايف" to "Drive",
+        "إيجاد ملفاتك وقراءتها ورفع ملفات جديدة." to "Find and read your files, and upload new ones.",
+        "المستندات" to "Docs",
+        "قراءة مستنداتك وإنشاء مستندات جديدة وتعديلها بموافقتك." to "Read your documents; create and edit them with your approval.",
+        "الجداول" to "Sheets",
+        "قراءة جداولك وإنشاء جداول جديدة وتعديلها بموافقتك." to "Read your spreadsheets; create and edit them with your approval.",
+        "العروض" to "Slides",
+        "قراءة عروضك التقديمية وإنشاء عروض جديدة وتعديلها بموافقتك." to "Read your presentations; create and edit them with your approval.",
+        "جهات الاتصال" to "Contacts",
+        "البحث بجهات اتصالك وقراءتها لتعبئة الأسماء والعناوين." to "Search and read your contacts to fill in names and addresses.",
+        "المهام" to "Tasks",
+        "قراءة مهامك وإضافة مهام جديدة وإتمامها بموافقتك." to "Read your tasks; add and complete them with your approval.",
         "حبري" to "Ink",
         "بني" to "Brown",
         "\n\n[رابط مرجعي للتصميم]: \$url" to "\n\n[Design reference link]: \$url",

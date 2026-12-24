@@ -1707,6 +1707,7 @@ private fun BotChat(
     var renameText by remember(bot.id) { mutableStateOf(bot.name) }
     var summaryTask by remember { mutableStateOf<BotTask?>(null) }
     var cardConnectorsOpen by remember { mutableStateOf(false) }
+    var cardWorkspaceServices by remember { mutableStateOf<Set<String>?>(null) }
     var err by remember { mutableStateOf<String?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
     var tasks by remember(bot.id) {
@@ -2000,7 +2001,14 @@ private fun BotChat(
                 send(action.text)
             }
             is AssistantCardAction.OpenConnectors -> {
-                cardConnectorsOpen = true
+                // Workspace card: straight into the pick-what-you-need sheet
+                // with the requested service pre-checked. Anything else keeps
+                // the full connectors list.
+                if (action.card.isWorkspaceConnectorCard) {
+                    cardWorkspaceServices = action.card.requestedWorkspaceServices.toSet()
+                } else {
+                    cardConnectorsOpen = true
+                }
             }
             is AssistantCardAction.CancelWorker -> {
                 if (preview) {
@@ -2327,7 +2335,14 @@ private fun BotChat(
     summaryTask?.let { t ->
         val latestTask = tasks.firstOrNull { it.id == t.id } ?: t
         BotTaskThinkSheet(task = latestTask, onClose = { summaryTask = null })
-        if (cardConnectorsOpen) BotConnectorsScreenSheet(preview) { cardConnectorsOpen = false }
+    }
+    if (cardConnectorsOpen) BotConnectorsScreenSheet(preview) { cardConnectorsOpen = false }
+    cardWorkspaceServices?.let { services ->
+        BotWorkspaceConnectSheet(
+            preview = preview,
+            initialServices = services,
+            onDismiss = { cardWorkspaceServices = null },
+        )
     }
 }
 

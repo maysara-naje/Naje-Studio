@@ -81,6 +81,8 @@ INTERNAL_WIRE_IDS = {
     "veo-3.1-lite",
     "gemini-2.5",
     "google",
+    "google-workspace",
+    "google_workspace",
 }
 
 # Narrow per-file non-AI UI allowlist (SEO preview / UI auth form example).

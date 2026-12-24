@@ -2755,15 +2755,27 @@ object BotApi {
      * starts the provider sign-in. When the server returns a sign-in URL the app opens it
      * in the browser; the provider redirects back to `naje://bot/connectors?...`
      * (see [BotConnectorDeepLink]) and the sheet shows the result.
+     *
+     * Multi-service connectors (Google Workspace) take [services]: the body is
+     * `{services:[…]}` with only the services the user selected in the sheet.
      */
-    suspend fun connectConnector(id: String): BotApiResult<BotConnectorConnectResult> {
+    suspend fun connectConnector(
+        id: String,
+        services: List<String> = emptyList(),
+    ): BotApiResult<BotConnectorConnectResult> {
         val cleanId = id.trim()
         if (cleanId.isEmpty()) return BotApiResult.Error(BotArabicErrors.resolve(code = "invalid_input"), 400)
         val safeId = URLEncoder.encode(cleanId, "UTF-8")
+        val selectedServices = BotWorkspaceServices.sanitize(services)
+        fun connectBody(): JSONObject = JSONObject().apply {
+            if (selectedServices.isNotEmpty()) {
+                put("services", org.json.JSONArray(selectedServices))
+            }
+        }
         val primary = executeJson(
             method = "POST",
             url = buildUrl("/api/bot/connectors/$safeId/connect"),
-            body = JSONObject(),
+            body = connectBody(),
             comingSoonAr = "ربط الموصّلات قريباً على حسابك.",
             comingSoonEn = "Connecting accounts is coming soon to your account.",
         ) { json -> parseBotConnectorConnectResult(json, fallbackId = cleanId) }
@@ -2771,7 +2783,7 @@ object BotApi {
         return executeJson(
             method = "POST",
             url = buildUrl("/api/bot/connectors/$safeId"),
-            body = JSONObject().put("action", "connect"),
+            body = connectBody().put("action", "connect"),
             comingSoonAr = "ربط الموصّلات قريباً على حسابك.",
             comingSoonEn = "Connecting accounts is coming soon to your account.",
         ) { json -> parseBotConnectorConnectResult(json, fallbackId = cleanId) }

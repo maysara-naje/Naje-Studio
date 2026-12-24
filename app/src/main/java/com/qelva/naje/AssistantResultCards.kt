@@ -125,6 +125,8 @@ data class AssistantResultCard(
     val choices: List<String> = emptyList(),
     /** Connector-card target id/name when the server names one. */
     val connectorId: String = "",
+    /** Workspace service(s) the assistant needs (gmail/drive/docs/…), pre-checked in the sheet. */
+    val connectorServices: List<String> = emptyList(),
 ) {
     /** Workers actually running: explicit list wins, else the server count. */
     val runningCount: Int
@@ -137,6 +139,21 @@ data class AssistantResultCard(
     val approvalActionable: Boolean
         get() = kind == AssistantCardKind.APPROVAL &&
             status.lowercase() in setOf("", "pending", "waiting", "waiting_approval", "open", "requested")
+
+    /**
+     * Workspace services this card asks to link, resolved from the explicit
+     * service list and from a service named as the connector itself
+     * (e.g. `connectorId: "gmail"`). Empty for non-Workspace cards.
+     */
+    val requestedWorkspaceServices: List<String>
+        get() = BotWorkspaceServices.sanitize(
+            connectorServices + listOfNotNull(BotWorkspaceServices.canonicalId(connectorId)),
+        )
+
+    /** True when the card targets the Workspace connector or one of its services. */
+    val isWorkspaceConnectorCard: Boolean
+        get() = kind == AssistantCardKind.CONNECTOR &&
+            (BotWorkspaceServices.isConnectorId(connectorId) || requestedWorkspaceServices.isNotEmpty())
 
     /** Stable dedupe key across the several places a card can appear. */
     val dedupeKey: String
@@ -343,6 +360,32 @@ private fun List<JSONObject>.obj(vararg keys: String): JSONObject? {
         scope.optJSONObject(key)?.let { return it }
     }
     return null
+}
+
+/**
+ * Requested Workspace service(s) on a connector card. Accepts `service` /
+ * `neededService` / `requestedService` (string) and `services` /
+ * `requestedServices` / `neededServices` (array of ids or `{id}` objects).
+ * Only known Workspace services survive, in catalog order.
+ */
+private fun parseConnectorServices(scopes: List<JSONObject>): List<String> {
+    val raw = mutableListOf<String>()
+    val single = scopes.str(
+        "service", "neededService", "needed_service", "requestedService", "requested_service",
+        "serviceId", "service_id",
+    )
+    if (single.isNotEmpty()) raw += single
+    val arr = scopes.array("services", "requestedServices", "requested_services", "neededServices", "needed_services")
+    if (arr != null) {
+        for (i in 0 until arr.length()) {
+            when (val item = arr.opt(i)) {
+                is String -> raw += item
+                is JSONObject -> listOf(item).str("id", "service", "key", "name")
+                    .takeIf { it.isNotEmpty() }?.let { raw += it }
+            }
+        }
+    }
+    return BotWorkspaceServices.sanitize(raw)
 }
 
 /** Only https links are openable from a card; anything else is dropped. */
@@ -561,9 +604,14 @@ fun parseAssistantCard(json: JSONObject): AssistantResultCard? {
         workers = workers,
         choices = if (kind == AssistantCardKind.QUESTION) parseChoices(scopes) else emptyList(),
         connectorId = if (kind == AssistantCardKind.CONNECTOR) {
-            scopes.str("connectorId", "connector_id", "connector", "provider", "service").take(64)
+            scopes.str("connectorId", "connector_id", "connector", "provider").take(64)
         } else {
             ""
+        },
+        connectorServices = if (kind == AssistantCardKind.CONNECTOR) {
+            parseConnectorServices(scopes)
+        } else {
+            emptyList()
         },
         runningWorkers = scopes.doubleOrNull(
             "runningWorkers", "running_workers", "runningCount", "activeCount", "active",
@@ -587,7 +635,8 @@ fun parseAssistantCard(json: JSONObject): AssistantResultCard? {
         AssistantCardKind.SUBAGENTS ->
             card.workers.isNotEmpty() || (card.runningWorkers ?: 0) > 0 || (card.totalWorkers ?: 0) > 0
         AssistantCardKind.QUESTION -> card.choices.isNotEmpty() && card.title.isNotEmpty()
-        AssistantCardKind.CONNECTOR -> card.title.isNotEmpty() || card.connectorId.isNotEmpty()
+        AssistantCardKind.CONNECTOR ->
+            card.title.isNotEmpty() || card.connectorId.isNotEmpty() || card.connectorServices.isNotEmpty()
     }
     return if (renderable) card else null
 }

@@ -224,7 +224,7 @@ val checkVendorStrings by tasks.registering {
     )
     val adminFileRe = Regex("""^Admin.*\.kt$""")
     val scrubberFiles = setOf("L10n.kt", "BotEvents.kt", "Dictation.kt", "AiStudio.kt", "Campaign.kt")
-    val internalWireIds = setOf("veo", "veo-lite", "veo-pro", "veo-ultra", "veo-3.1", "veo-3.1-lite", "gemini-2.5", "google")
+    val internalWireIds = setOf("veo", "veo-lite", "veo-pro", "veo-ultra", "veo-3.1", "veo-3.1-lite", "gemini-2.5", "google", "google-workspace", "google_workspace")
     val allowedLiteralsByFile = mapOf(
       "BuildSettingsSeo.kt" to setOf(
         "Google search preview",

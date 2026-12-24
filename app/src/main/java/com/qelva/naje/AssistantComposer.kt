@@ -218,12 +218,15 @@ internal fun AssistantComposer(
         Column(
             Modifier
                 .fillMaxWidth()
+                // Ambient carries the all-around halo hugging every side of
+                // the box; spot alone only pooled underneath (owner note:
+                // shadow must surround the box, not sit below it).
                 .shadow(
-                    elevation = 20.dp,
+                    elevation = 24.dp,
                     shape = boxShape,
                     clip = false,
-                    ambientColor = if (dark) Color(0x59000000) else Color(0x1F000000),
-                    spotColor = if (dark) Color(0x73000000) else Color(0x33000000),
+                    ambientColor = if (dark) Color(0x80000000) else Color(0x47000000),
+                    spotColor = if (dark) Color(0x80000000) else Color(0x40000000),
                 )
                 .clip(boxShape)
                 .background(AssistantComposerColors.fill),

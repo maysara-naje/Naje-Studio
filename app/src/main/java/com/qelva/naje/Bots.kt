@@ -1999,26 +1999,6 @@ private fun BotChat(
         toast = b("اننسخ آخر رد", "Copied latest reply")
     }
 
-    fun exportChat() {
-        val text = tasks.reversed().mapNotNull { t ->
-            val body = "${t.goal}\n${humanNote(t.note.ifBlank { t.summary })}".trim()
-            body.takeIf { it.isNotBlank() }
-        }.joinToString("\n\n")
-        if (text.isBlank()) return
-        runCatching {
-            val dir = File(ctx.cacheDir, "shared").apply { mkdirs() }
-            val safeName = bot.name.replace(Regex("[^\\p{L}\\p{N}_-]+"), "_").ifBlank { "bot" }
-            val file = File(dir, "$safeName.txt")
-            file.writeText(text)
-            val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
-            val intent = Intent(Intent.ACTION_SEND)
-                .setType("text/plain")
-                .putExtra(Intent.EXTRA_STREAM, uri)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            ctx.startActivity(Intent.createChooser(intent, b("تصدير المحادثة", "Export chat")))
-        }.onFailure { err = it.message }
-    }
-
     val openDrawer = LocalOpenDrawer.current
     // GLB robot: shared stage between the header dock robot and the flight overlay.
     val robotStage = remember { AssistantRobotStage() }
@@ -2203,7 +2183,6 @@ private fun BotChat(
                     onBack = onBack,
                     onNewChat = onStartPrimaryChat,
                     onSearch = { searchOn = true },
-                    onShare = { exportChat() },
                     onOpenDrawer = openDrawer ?: onOpenNav,
                     onOpenSettings = onOpenSettings,
                     onRename = { renameText = bot.name; renameOn = true },

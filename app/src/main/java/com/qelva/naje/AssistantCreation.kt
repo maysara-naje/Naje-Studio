@@ -117,7 +117,6 @@ fun currentUserDisplayName(): String? =
 enum class AssistantMenuAction(val id: String, val ar: String, val en: String) {
     RENAME("rename", "إعادة التسمية", "Rename"),
     SEARCH("search", "البحث في الدردشة", "Search in chat"),
-    SHARE_TEMPLATE("share_template", "مشاركة كقالب…", "Share as template…"),
     SETTINGS("settings", "إعدادات المساعد", "Assistant settings");
 
     val title: String get() = Loc.pick(ar, en)

@@ -45,7 +45,7 @@ import androidx.compose.ui.zIndex
  * RTL start: sidebar/drawer button. Center: the floating spaceship with the
  * robot inside (compact 50dp, ~ the 48dp side buttons; AssistantRobot); tapping the ship opens assistant
  * settings. RTL end: new-chat button + ⋮ flat dropdown (إعادة التسمية،
- * البحث في الدردشة، مشاركة كقالب...، إعدادات المساعد).
+ * البحث في الدردشة، إعدادات المساعد).
  * No name label around the avatar. Flat W theme only — dark #000 canvas,
  * #212121/#2F2F2F surfaces, #3A3A3A borders; light white. No glass,
  * gradients, shadows or glow. Start/end alignment only, so RTL mirrors.
@@ -63,7 +63,6 @@ internal fun BotChatHeader(
     @Suppress("UNUSED_PARAMETER")
     onNewChat: () -> Unit,
     onSearch: () -> Unit,
-    onShare: () -> Unit,
     typing: Boolean = false,
     typingState: RobotTypingState? = null,
     onOpenDrawer: (() -> Unit)? = null,
@@ -162,7 +161,6 @@ internal fun BotChatHeader(
                             when (action) {
                                 AssistantMenuAction.RENAME -> (onRename ?: openSettings)()
                                 AssistantMenuAction.SEARCH -> onSearch()
-                                AssistantMenuAction.SHARE_TEMPLATE -> onShare()
                                 AssistantMenuAction.SETTINGS -> openSettings()
                             }
                         },
@@ -177,7 +175,6 @@ internal fun BotChatHeader(
 private fun assistantMenuIcon(action: AssistantMenuAction): ImageVector = when (action) {
     AssistantMenuAction.RENAME -> LuPencil
     AssistantMenuAction.SEARCH -> LuSearch
-    AssistantMenuAction.SHARE_TEMPLATE -> LuShare2
     AssistantMenuAction.SETTINGS -> LuSettings
 }
 

@@ -68,11 +68,11 @@ class AssistantCreationTest {
     @Test
     fun menuOrderMatchesSpec() {
         assertEquals(
-            listOf("rename", "search", "share_template", "settings"),
+            listOf("rename", "search", "settings"),
             ASSISTANT_MENU_ACTIONS.map { it.id },
         )
         assertEquals(
-            listOf("إعادة التسمية", "البحث في الدردشة", "مشاركة كقالب…", "إعدادات المساعد"),
+            listOf("إعادة التسمية", "البحث في الدردشة", "إعدادات المساعد"),
             ASSISTANT_MENU_ACTIONS.map { it.ar },
         )
         assertTrue(ASSISTANT_MENU_ACTIONS.all { it.en.isNotBlank() })

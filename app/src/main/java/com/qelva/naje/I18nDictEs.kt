@@ -4134,7 +4134,6 @@ private object I18N_ES_FROM_EN_C4 {
         "Share GIF" to "Compartir GIF",
         "Share ad" to "Compartir anuncio",
         "Share as file" to "Compartir como archivo",
-        "Share as template…" to "Compartir como plantilla…",
         "Share avatar" to "Compartir avatar",
         "Share chat" to "Compartir chat",
         "Share diagnostics on WhatsApp?" to "¿Compartir diagnósticos en WhatsApp?",

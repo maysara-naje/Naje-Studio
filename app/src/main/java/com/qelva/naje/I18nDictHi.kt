@@ -4134,7 +4134,6 @@ private object I18N_HI_FROM_EN_C4 {
         "Share GIF" to "GIF साझा करें",
         "Share ad" to "विज्ञापन साझा करें",
         "Share as file" to "फ़ाइल के रूप में साझा करें",
-        "Share as template…" to "टेम्पलेट के रूप में साझा करें…",
         "Share avatar" to "अवतार साझा करें",
         "Share chat" to "चैट साझा करें",
         "Share diagnostics on WhatsApp?" to "WhatsApp पर निदान साझा करें?",

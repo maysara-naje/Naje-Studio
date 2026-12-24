@@ -4134,7 +4134,6 @@ private object I18N_JA_FROM_EN_C4 {
         "Share GIF" to "GIF を共有",
         "Share ad" to "広告を共有",
         "Share as file" to "ファイルとして共有",
-        "Share as template…" to "テンプレートとして共有…",
         "Share avatar" to "アバターを共有",
         "Share chat" to "チャットを共有",
         "Share diagnostics on WhatsApp?" to "WhatsApp で診断を共有しますか？",

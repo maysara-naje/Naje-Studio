@@ -4134,7 +4134,6 @@ private object I18N_ZH_FROM_EN_C4 {
         "Share GIF" to "分享 GIF",
         "Share ad" to "分享广告",
         "Share as file" to "作为文件分享",
-        "Share as template…" to "作为模板分享…",
         "Share avatar" to "分享头像",
         "Share chat" to "分享对话",
         "Share diagnostics on WhatsApp?" to "在 WhatsApp 上分享诊断信息？",

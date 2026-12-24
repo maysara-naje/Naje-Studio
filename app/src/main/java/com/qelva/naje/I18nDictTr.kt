@@ -4134,7 +4134,6 @@ private object I18N_TR_FROM_EN_C4 {
         "Share GIF" to "GIF paylaş",
         "Share ad" to "Reklamı paylaş",
         "Share as file" to "Dosya olarak paylaş",
-        "Share as template…" to "Şablon olarak paylaş…",
         "Share avatar" to "Avatarı paylaş",
         "Share chat" to "Sohbeti paylaş",
         "Share diagnostics on WhatsApp?" to "Tanılama WhatsApp'ta paylaşılsın mı?",

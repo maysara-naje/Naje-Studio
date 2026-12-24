@@ -12,12 +12,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,13 +24,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,8 +48,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
@@ -511,7 +504,6 @@ fun RenderCopyBlock(
 
 /** Flat dark card palette scoped strictly to the copy card (does not alter global theme). */
 private val CopyCardDarkSurface = Color(0xFF262626)
-private val CopyCardDarkFullscreen = Color(0xFF212121)
 private val CopyCardDarkBorder = Color(0xFF3A3A3A)
 private val CopyCardDarkText = Color(0xFFFFFFFF)
 private val CopyCardDarkSecondary = Color(0xFFAFAFAF)
@@ -560,7 +552,6 @@ private fun CopyCardStreamingPlaceholder(label: String, statusText: String) {
  * - Renders classical Arabic poetry with [PoetryBlock] (no `***`).
  * - Header shows parsed label (or «الكتابة»), never duplicates the label as the title.
  * - Copy & Share put clean text (no `label:`, no `***`) on the clipboard / share sheet.
- * - Expand opens a full-screen reader dialog.
  */
 @Composable
 fun NajeCopyBlockCard(
@@ -573,7 +564,6 @@ fun NajeCopyBlockCard(
     val dark = IsDark
 
     val surfaceColor = if (dark) CopyCardDarkSurface else CopyCardLightSurface
-    val fullscreenBg = if (dark) CopyCardDarkFullscreen else Paper
     val borderColor = if (dark) CopyCardDarkBorder else CopyCardLightBorder
     val primaryColor = if (dark) CopyCardDarkText else Ink
     val secondaryColor = if (dark) CopyCardDarkSecondary else Muted
@@ -587,7 +577,6 @@ fun NajeCopyBlockCard(
 
     val isVeryLong = remember(content) { content.lines().size > 24 || content.length > 1600 }
     var expanded by remember(content) { mutableStateOf(false) }
-    var openFullscreen by remember { mutableStateOf(false) }
     var justCopied by remember { mutableStateOf(false) }
 
     LaunchedEffect(justCopied) {
@@ -632,7 +621,7 @@ fun NajeCopyBlockCard(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Header row: icon + label + Copy / Share / Expand buttons.
+        // Header row: icon + label + Copy / Share buttons.
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -680,21 +669,6 @@ fun NajeCopyBlockCard(
                     contentDescription = Loc.pick("مشاركة", "Share"),
                     tint = secondaryColor,
                     modifier = Modifier.size(17.dp),
-                )
-            }
-            Spacer(Modifier.width(2.dp))
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { openFullscreen = true },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.OpenInFull,
-                    contentDescription = Loc.pick("توسيع", "Expand"),
-                    tint = secondaryColor,
-                    modifier = Modifier.size(16.dp),
                 )
             }
         }
@@ -754,102 +728,6 @@ fun NajeCopyBlockCard(
                     .clickable { expanded = !expanded }
                     .padding(vertical = 4.dp, horizontal = 2.dp),
             )
-        }
-    }
-
-    if (openFullscreen) {
-        Dialog(
-            onDismissRequest = { openFullscreen = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(fullscreenBg)
-                    .systemBarsPadding(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = { openFullscreen = false }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = Loc.pick("إغلاق", "Close"),
-                            tint = primaryColor,
-                        )
-                    }
-                    Text(
-                        text = effectiveLabel,
-                        color = secondaryColor,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    IconButton(onClick = { copyClean() }) {
-                        Icon(
-                            imageVector = if (justCopied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
-                            contentDescription = Loc.pick("نسخ", "Copy"),
-                            tint = primaryColor,
-                        )
-                    }
-                    IconButton(onClick = { shareClean() }) {
-                        Icon(
-                            imageVector = Icons.Outlined.IosShare,
-                            contentDescription = Loc.pick("مشاركة", "Share"),
-                            tint = primaryColor,
-                        )
-                    }
-                }
-                HorizontalDivider(thickness = 1.dp, color = borderColor)
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (effectiveTitle != null) {
-                        Text(
-                            text = effectiveTitle,
-                            color = primaryColor,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 21.sp,
-                            lineHeight = 29.sp,
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                textDirection = TextDirection.Content,
-                                letterSpacing = 0.sp,
-                            ),
-                        )
-                    }
-                    if (effectiveSubtitle != null) {
-                        Text(
-                            text = effectiveSubtitle,
-                            color = secondaryColor,
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                textDirection = TextDirection.Content,
-                                letterSpacing = 0.sp,
-                            ),
-                        )
-                    }
-                    SelectionContainer {
-                        CopyCardBody(
-                            content = content,
-                            primaryColor = primaryColor,
-                            dividerColor = borderColor,
-                            collapsed = false,
-                            fontSize = 17.sp,
-                            lineHeight = 30.sp,
-                        )
-                    }
-                }
-            }
         }
     }
 }

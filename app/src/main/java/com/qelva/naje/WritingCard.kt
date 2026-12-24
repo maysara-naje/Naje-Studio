@@ -25,7 +25,7 @@ fun parseWritingBlock(raw: String): WritingBlockData? {
     )
 }
 
-/** Flat «الكتابة» copy card inside a reply: full inline body, poetry layout, copy/share/expand. */
+/** Flat «الكتابة» copy card inside a reply: full inline body, poetry layout, copy/share. */
 @Composable
 fun NajeWritingReplyCard(data: WritingBlockData, label: String = tr(R.string.cp_writing)) {
     NajeCopyBlockCard(

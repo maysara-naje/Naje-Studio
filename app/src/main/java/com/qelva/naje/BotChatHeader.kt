@@ -223,16 +223,13 @@ private fun AssistantSpaceship(
             },
         contentAlignment = Alignment.Center,
     ) {
-        AssistantRobot(
+        // Fixed face rendered from the same model: the live WebView scene
+        // confirmed a first frame yet left the header slot blank on the
+        // owner's phone, so the header face must always paint (same fix
+        // as the create-assistant screen). No WebView in the header.
+        AssistantRobotFace(
             variant = AssistantVariant.resolve(bot.variant, bot.color, IsDark),
             size = 50.dp,
-            working = running,
-            typing = typing,
-            typingState = typingState,
-            fallbackKind = bot.avatar,
-            fallbackColor = bot.color,
-            fallbackSpec = bot.avatarSpec,
-            onTap = onClick,
         )
     }
 }

@@ -513,33 +513,24 @@ val W_MODES get() = listOf(
             else -> LuMessageSquare
         }
         val pillShape = RoundedCornerShape(12.dp)
+        // Owner rule: switch cards are transparent — whatever is behind shows through.
+        // Only the active card carries the same translucent grey glass as the floating
+        // header icons, so the current mode still reads at a glance.
         val bg = when {
-            on && dark -> Color(0xFFFBBF24)
-            on -> Color(0xFF18181B)
-            dark -> Color(0xFF2F2F2F)
-            else -> Color.White
+            on && dark -> Color(0xFF8E8E93).copy(alpha = .32f)
+            on -> Color(0xFFC7C7CC).copy(alpha = .45f)
+            else -> Color.Transparent
         }
         val borderCol = when {
-            on && dark -> Color(0xFFFBBF24)
-            on -> bg
-            dark -> Color(0xFF3A3A3A)
+            on && dark -> Color.White.copy(alpha = .25f)
+            on -> Color(0xFFC7C7CC).copy(alpha = .7f)
+            dark -> Color.White.copy(alpha = .18f)
             else -> Color(0xE6E4E4E7)
         }
-        val fg = when {
-            on && dark -> Color.Black
-            on -> Color.White
-            dark -> Color.White
-            else -> Color(0xFF3F3F46)
-        }
+        val fg = if (dark) Color.White else Color(0xFF3F3F46)
         Row(
             mod
                 .pressScale(.95f)
-                .shadow(
-                    elevation = if (dark) 0.dp else if (on) 2.dp else 1.dp,
-                    shape = pillShape,
-                    ambientColor = if (on) Color(0x2E000000) else if (dark) Color(0x59000000) else Color(0x14000000),
-                    spotColor = if (on) Color(0x2E000000) else if (dark) Color(0x59000000) else Color(0x14000000),
-                )
                 .height(32.dp)
                 .clip(pillShape)
                 .background(bg)
@@ -2078,7 +2069,7 @@ fun ChatOptionsMenuSheet(
                         color = Tw.muted,
                     )
                 },
-                textStyle = TextStyle(fontSize = 13.sp, color = Tw.ink),
+                textStyle = TextStyle(fontSize = 15.sp, color = Tw.ink),
                 shape = RoundedCornerShape(12.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { saveRename() }),

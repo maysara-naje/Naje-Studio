@@ -155,6 +155,8 @@ data class BotPermission(
     val site: String = "",
     val toolName: String = "",
     val op: String = "",
+    val argsTool: String = "",
+    val argsSummary: String = "",
 )
 
 data class BotResultLink(
@@ -298,6 +300,8 @@ internal fun JSONObject.toBotTask(): BotTask {
             it.optString("action"), it.optString("intent"), it.optString("site"),
             toolName = it.optString("name").ifBlank { it.optString("action") },
             op = it.optJSONObject("args")?.optString("op").orEmpty(),
+            argsTool = it.optJSONObject("args")?.optString("tool").orEmpty(),
+            argsSummary = it.optJSONObject("args")?.optString("summary").orEmpty(),
         )
     }
     val links = optJSONArray("links").objs().map {
@@ -842,7 +846,23 @@ internal fun spokenAsk(intent: String): String {
 
 /** Clear permission question: «هل تسمح ل<name> بتوليد صور؟» for every connected tool. */
 internal fun permissionQuestion(botName: String, perm: BotPermission): String {
-    val tool = perm.toolName.ifBlank { perm.action }.lowercase()
+    // request_approval/create_draft are meta tools: name the underlying
+    // action (args.tool / Arabic summary), never «request approval» itself.
+    var tool = perm.toolName.ifBlank { perm.action }.lowercase()
+    if (tool == "request_approval" || tool == "create_draft") {
+        tool = perm.argsTool.lowercase().ifBlank {
+            val sum = perm.argsSummary.ifBlank { perm.intent }
+            when {
+                sum.contains("صور") || sum.contains("صورة") -> "studio_image"
+                sum.contains("فيديو") -> "studio_video"
+                sum.contains("براند") || sum.contains("هوية") || sum.contains("شعار") -> "studio_brand"
+                sum.contains("موقع") || sum.contains("تطبيق") || sum.contains("بناء") -> "studio_build"
+                sum.contains("صوت") || sum.contains("نطق") -> "studio_voice"
+                sum.contains("بريد") || sum.contains("إيميل") -> "mail.send_message"
+                else -> ""
+            }
+        }
+    }
     val action = when {
         tool == "studio_image" || tool == "generate_image" || tool == "image" || (tool == "naje" && perm.op == "image") ->
             b("توليد صور", "generate images")
@@ -850,10 +870,23 @@ internal fun permissionQuestion(botName: String, perm: BotPermission): String {
             b("توليد فيديو", "generate a video")
         tool == "studio_brand" || tool == "brand" -> b("إنشاء هوية وبراند", "create a brand identity")
         tool == "studio_build" || tool.startsWith("build_") -> b("استخدام ناجي بيلد", "use Naje Build")
-        tool == "studio_voice" || (tool == "naje" && perm.op == "speech") -> b("توليد صوت", "generate audio")
+        tool == "studio_voice" || tool == "speech" || (tool == "naje" && perm.op == "speech") -> b("توليد صوت", "generate audio")
         tool == "mail.send_message" -> b("إرسال بريد إلكتروني", "send an email")
-        perm.intent.startsWith("هل تسمح") -> return perm.intent
-        else -> return spokenAsk(perm.intent)
+        tool.startsWith("mail.") -> b("التعامل مع البريد", "work with email")
+        tool.startsWith("calendar.") -> b("التعامل مع التقويم", "work with the calendar")
+        tool.startsWith("docs.") -> b("التعامل مع المستندات", "work with documents")
+        tool.startsWith("sheets.") -> b("التعامل مع الجداول", "work with sheets")
+        tool.startsWith("slides.") -> b("التعامل مع العروض", "work with slides")
+        tool.startsWith("tasks.") -> b("التعامل مع المهام", "work with tasks")
+        tool.startsWith("contacts.") -> b("التعامل مع جهات الاتصال", "work with contacts")
+        tool == "shell" -> b("تنفيذ أمر على الكمبيوتر السحابي", "run a command on the cloud computer")
+        tool == "files" -> b("التعامل مع ملفات الكمبيوتر السحابي", "work with cloud computer files")
+        tool == "drive" -> b("التعامل مع ملفات درايف", "work with Drive files")
+        tool.startsWith("github") -> b("التعامل مع GitHub", "work with GitHub")
+        // A clean server question passes through; a raw tool id never does.
+        perm.intent.startsWith("هل تسمح") && !perm.intent.contains("_") && !perm.intent.contains("request") ->
+            return perm.intent
+        else -> b("تنفيذ هاد الإجراء", "do this")
     }
     return b("هل تسمح ل$botName بـ$action؟", "Allow $botName to $action?")
 }
@@ -870,6 +903,15 @@ internal fun stepTitle(step: BotStep): String {
         "list_files" to ("الملفات" to "Files"),
         "capture_screen" to ("لقطة" to "Shot"),
         "naje" to ("ناجي" to "Naje"),
+        "studio_image" to ("صورة" to "Image"),
+        "generate_image" to ("صورة" to "Image"),
+        "studio_video" to ("فيديو" to "Video"),
+        "generate_video" to ("فيديو" to "Video"),
+        "studio_brand" to ("براند" to "Brand"),
+        "studio_build" to ("بناء" to "Build"),
+        "studio_voice" to ("صوت" to "Voice"),
+        "request_approval" to ("إذن" to "Permission"),
+        "create_draft" to ("مسودة" to "Draft"),
         "drive" to ("درايف" to "Drive"),
         "schedule_routine" to ("روتين" to "Routine"),
         "set_routine" to ("الجدول" to "Schedule"),
@@ -883,7 +925,10 @@ internal fun stepTitle(step: BotStep): String {
     }
     known[step.action]?.let { (ar, en) -> return b(ar, en) }
     val text = step.intent.replace(Regex("\\s+"), " ").trim()
-    if (text.isEmpty() || text.length > 42 || text.contains("{") || text.contains("error", true)) return step.action
+    if (text.isEmpty() || text.length > 42 || text.contains("{") || text.contains("error", true)) {
+        // Never leak a raw tool id («request_approval») as the step label.
+        return if (step.action.contains("_") || step.action.contains(".")) b("خطوة", "Step") else step.action
+    }
     return text
 }
 
@@ -2384,6 +2429,9 @@ private fun BotTaskTurn(
     var pickerUser by remember(task.id) { mutableStateOf(false) }
     var pickerAssistant by remember(task.id) { mutableStateOf(false) }
     var showShot by remember(task.id) { mutableStateOf(false) }
+    // Permission decision in flight: buttons lock + loader shows immediately,
+    // so Allow never looks frozen while the approved tool executes.
+    var deciding by remember(task.id) { mutableStateOf(false) }
     val shotBitmap = remember(task.shot) { if (task.shot.isNotBlank()) decodeBase64Bitmap(task.shot) else null }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2656,20 +2704,29 @@ private fun BotTaskTurn(
                             Text(task.permission.site, color = W.muted, fontSize = 12.sp)
                         }
                         Button(
-                            onClick = { onDecide("allow") },
+                            enabled = !deciding,
+                            onClick = { deciding = true; onDecide("allow") },
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(NajeAccent.color, NajeAccent.onColor),
-                        ) { Text(b("اسمح", "Allow"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                        ) {
+                            if (deciding) {
+                                NajeLoader(modifier = Modifier.size(22.dp))
+                            } else {
+                                Text(b("اسمح", "Allow"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                         OutlinedButton(
-                            onClick = { onDecide("always") },
+                            enabled = !deciding,
+                            onClick = { deciding = true; onDecide("always") },
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                             shape = CircleShape,
                             border = androidx.compose.foundation.BorderStroke(1.dp, W.line),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = W.ink),
                         ) { Text(b("دائماً", "Always"), fontSize = 14.sp) }
                         OutlinedButton(
-                            onClick = { onDecide("deny") },
+                            enabled = !deciding,
+                            onClick = { deciding = true; onDecide("deny") },
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                             shape = CircleShape,
                             border = androidx.compose.foundation.BorderStroke(1.dp, W.line),

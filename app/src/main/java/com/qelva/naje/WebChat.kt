@@ -1800,8 +1800,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             IconButton({ editSrc = null; mask = null }) { Icon(Icons.Outlined.Close, tr(R.string.s_c5f60175), Modifier.size(18.dp), tint = Muted) } }
         when {
             loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
-            msgs.isEmpty() && !isLiveCallActive && activeClarificationKind == null && temp -> TempEmpty(Modifier.weight(1f).padding(bottom = dockH))
-            msgs.isEmpty() && !isLiveCallActive && activeClarificationKind == null -> WebEmpty(type, Modifier.weight(1f).padding(bottom = dockH), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type), sendNow = { send(it) }, typing = input.isNotBlank(), st = st) { input = it }
+            msgs.isEmpty() && !isLiveCallActive && activeClarificationKind == null && temp -> TempEmpty(Modifier.weight(1f))
+            msgs.isEmpty() && !isLiveCallActive && activeClarificationKind == null -> WebEmpty(type, Modifier.weight(1f), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type), sendNow = { send(it) }, typing = input.isNotBlank(), st = st) { input = it }
             else -> Box(Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { threadFocus.clearFocus() }) }, state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 76.dp, bottom = 24.dp + dockH), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 if (showMaintenance) item(key = "maintenance_card") {
                     MaintenanceModeCard(onClose = { SystemStatus.dismissed = true }, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp))
@@ -2592,7 +2592,7 @@ private fun siteKind(type: String): SiteKind? {
                                 value = q,
                                 onValueChange = { q = it },
                                 singleLine = true,
-                                textStyle = TextStyle(color = if (dark) Color(0xFFE5E7EB) else Color(0xFF1F2937), fontSize = 12.sp, fontFamily = FontFamily.Default),
+                                textStyle = TextStyle(color = if (dark) Color(0xFFE5E7EB) else Color(0xFF1F2937), fontSize = 15.sp, fontFamily = FontFamily.Default),
                                 cursorBrush = SolidColor(if (dark) Color.White else Color(0xFF18181B)),
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -2728,7 +2728,9 @@ private fun siteKind(type: String): SiteKind? {
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            // Scroll room so the last styles can rise clear of the floating
+            // switch cards + composer; the surround itself stays transparent.
+            Spacer(Modifier.height(190.dp))
         }
     }
 }
@@ -3279,9 +3281,9 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                                     val cur = fieldValue.selection.start.coerceIn(0, fieldValue.text.length)
                                     handler(cur)
                                 },
-                            placeholder = { Text(ph, color = if (IsDark) Color(0xFF8E8E8E) else W.muted, fontSize = 15.sp, lineHeight = 22.sp) },
+                            placeholder = { Text(ph, color = if (IsDark) Color(0xFF8E8E8E) else W.muted, fontSize = 16.sp, lineHeight = 24.sp) },
                             maxLines = Int.MAX_VALUE,
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                             visualTransformation = interimVisual,
                             colors = fieldColors,
                         )

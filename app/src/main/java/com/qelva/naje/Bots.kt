@@ -1192,7 +1192,6 @@ fun BotScreen(
     // D6: where the profile editor returns to (settings when opened from there).
     var profileReturn by remember { mutableStateOf("chat") }
     // D8: last confirmed computer spec for this session (server apply = B8).
-    var computerSpec by remember { mutableStateOf(AssistantComputerSpec.DEFAULT) }
 
     // Keep BotNav live so drawer reflects active bot/view
     LaunchedEffect(openBot?.id, view, channelId) {
@@ -1235,7 +1234,7 @@ fun BotScreen(
         when {
             showWorkspaceNav -> showWorkspaceNav = false
             view == "live" && openBot != null -> view = "chat"
-            view == "profile" && openBot != null && !isNewBot && profileReturn == "settings" -> view = "settings"
+            view == "profile" && openBot != null && !isNewBot && profileReturn == "settings" -> view = "chat"
             view != "chat" && openBot != null && !isNewBot -> view = "chat"
             else -> finishAndClose()
         }
@@ -1340,30 +1339,6 @@ fun BotScreen(
                         )
                     }
 
-                    !isNewBot && view == "settings" && openBot != null -> {
-                        val cur = openBot!!
-                        AssistantSettingsScreen(
-                            preview = preview,
-                            bot = cur,
-                            theme = theme,
-                            setTheme = setTheme,
-                            onBack = { view = "chat" },
-                            onEditProfile = {
-                                profileReturn = "settings"
-                                view = "profile"
-                            },
-                            onDeleted = {
-                                bots = bots.filter { it.id != cur.id }
-                                openBot = null
-                                isNewBot = false
-                                finishAndClose()
-                            },
-                            onSignOut = onSignOut,
-                            computerSpec = computerSpec,
-                            onComputerSpecConfirmed = { computerSpec = it },
-                        )
-                    }
-
                     isNewBot || view == "profile" -> {
                         val target = if (isNewBot) {
                             Bot("", "", 0, "#111111", "")
@@ -1389,7 +1364,7 @@ fun BotScreen(
                                 openBot = saved
                                 val wasNew = isNewBot
                                 isNewBot = false
-                                view = if (!wasNew && profileReturn == "settings") "settings" else "chat"
+                                view = "chat"
                             },
                             onLive = { view = "live" },
                             onDeleted = {
@@ -1442,7 +1417,7 @@ fun BotScreen(
                             },
                             // D6: spaceship tap / ⋮ settings open the unified
                             // assistant settings; the profile editor lives inside it.
-                            onOpenSettings = { view = "settings" },
+                            onOpenSettings = { profileReturn = "chat"; view = "profile" },
                             greeting = greetingFor?.takeIf { it.first == cur.id }?.second.orEmpty(),
                         )
                     }
@@ -3001,19 +2976,11 @@ internal fun BotProfile(
     onLive: () -> Unit,
     onDeleted: () -> Unit,
 ) {
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-
     var name by remember(start.id) { mutableStateOf(start.name) }
-    val title = start.title
-    var role by remember(start.id) { mutableStateOf(start.role) }
-    var instructions by remember(start.id) { mutableStateOf(start.instructions) }
-    val av = start.avatar
     val spec = remember(start.id) {
         NajeAvatarSpec.parse(start.avatarSpec) ?: NajeAvatarSpec.fromLegacy(start.avatar, start.color)
     }
-    // D3: robot colour variant; picking one also writes its accent hex into
-    // `color`, so the saved bot is correct even before backend variant sync.
     val profileDark = IsDark
     var variant by remember(start.id) {
         mutableStateOf(AssistantVariant.resolve(start.variant, start.color, profileDark))
@@ -3021,70 +2988,14 @@ internal fun BotProfile(
     var color by remember(start.id) {
         mutableStateOf(if (isNew) variant.toBotColorHex() else start.color.ifBlank { variant.toBotColorHex() })
     }
-
-    var tab by remember { mutableStateOf(if (preview && PreviewFlags.sub == "computer") "computer" else "info") }
-    var showRules by remember { mutableStateOf(false) }
-    var notesOn by remember { mutableStateOf(true) }
-    var paused by remember(start.id) { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
     var busy by remember { mutableStateOf(false) }
     var err by remember { mutableStateOf<String?>(null) }
-    var toast by remember { mutableStateOf<String?>(null) }
-    var askDelete by remember { mutableStateOf(false) }
 
-    // Live screen, files, visits state for existing bot tabs
-    var screen by remember { mutableStateOf(BotScreenSnap()) }
-    var files by remember { mutableStateOf(if (preview) Bots.sampleFiles else emptyList()) }
-    var visits by remember { mutableStateOf(if (preview) Bots.sampleVisits else emptyList()) }
-    var showAllFiles by remember { mutableStateOf(false) }
-
-    LaunchedEffect(toast) {
-        if (toast != null) {
-            delay(1800)
-            toast = null
-        }
-    }
-
-    // Poll computer screen while the Computer tab is resumed; files/links load once when opened.
-    val profileLifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(start.id, tab, isNew, preview) {
-        if (isNew || preview || start.id.isEmpty()) return@LaunchedEffect
-        if (tab != "computer" && tab != "files" && tab != "links") return@LaunchedEffect
-        suspend fun pull(fresh: Boolean = false) {
-            runCatching { Bots.computerScreen(fresh = fresh) }.onSuccess { next ->
-                if (next != screen) screen = next
-            }
-            if (tab == "files" || tab == "links") {
-                runCatching { Bots.computerInfo() }.onSuccess { info ->
-                    files = info.files
-                    visits = info.visits
-                    if (info.url.isNotBlank()) screen = screen.copy(url = info.url, title = info.title)
-                }
-            }
-        }
-        if (tab != "computer") {
-            pull()
-            return@LaunchedEffect
-        }
-        profileLifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            var fails = 0
-            pull()
-            while (isActive) {
-                delay(computerScreenPollDelayMs(control = false, failStreak = fails))
-                val result = runCatching { Bots.computerScreen() }
-                result.onSuccess { next ->
-                    fails = 0
-                    if (next != screen) screen = next
-                }.onFailure { fails++ }
-            }
-        }
-    }
-
-    val cur = start.copy(name = name, title = title, role = role, avatar = av, color = color, avatarSpec = spec.code, variant = variant.id, instructions = instructions)
+    val cur = start.copy(name = name, avatar = start.avatar, color = color, avatarSpec = spec.code, variant = variant.id)
 
     fun save() {
         if (!isValidAssistantName(name)) {
-            err = if (isNew) b("سمّي مساعدك أول.", "Name your assistant first.")
-            else b("سمّي البوت أول.", "Name the bot first.")
+            err = b("سمّي مساعدك أول.", "Name your assistant first.")
             return
         }
         busy = true
@@ -3097,19 +3008,19 @@ internal fun BotProfile(
         scope.launch {
             runCatching {
                 if (isNew) {
-                    Bots.create(name.trim(), av, color, role.trim(), title.trim(), instructions.trim(), avatarSpec = spec.code, variant = variant.id)!!
+                    Bots.create(name.trim(), start.avatar, color, start.role.trim(), start.title.trim(), start.instructions.trim(), avatarSpec = spec.code, variant = variant.id)!!
                 } else {
                     val res = Bots.update(
                         start.id,
                         JSONObject()
                             .put("name", name.trim())
-                            .put("title", title.trim())
-                            .put("avatar", av)
+                            .put("title", start.title.trim())
+                            .put("avatar", start.avatar)
                             .put("color", color)
                             .put("avatar_spec", spec.code)
                             .put("variant", variant.id)
-                            .put("role", role.trim())
-                            .put("instructions", instructions.trim()),
+                            .put("role", start.role.trim())
+                            .put("instructions", start.instructions.trim()),
                     )
                     (res.optJSONObject("bot")?.toBot() ?: cur).let {
                         it.copy(
@@ -3125,22 +3036,6 @@ internal fun BotProfile(
                 busy = false
                 if ((it as? ApiError)?.code == 402) PayGate.show = true else err = it.message
             }
-        }
-    }
-
-    fun duplicate() {
-        if (isNew || start.id.isEmpty()) return
-        busy = true
-        err = null
-        if (preview) {
-            busy = false
-            onSaved(cur.copy(id = "dup_${System.currentTimeMillis()}", name = "${cur.name} 2"))
-            return
-        }
-        scope.launch {
-            runCatching { Bots.clone(start.id)!! }
-                .onSuccess { busy = false; onSaved(it) }
-                .onFailure { busy = false; err = it.message }
         }
     }
 
@@ -3161,8 +3056,8 @@ internal fun BotProfile(
         return
     }
 
+    // Existing assistant: only rename + colour/shape. Nothing else.
     Column(Modifier.fillMaxSize().background(W.groupedBg)) {
-        // Header matching NajeBot.tsx Profile header
         Row(
             Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -3178,12 +3073,6 @@ internal fun BotProfile(
             }
             Spacer(Modifier.weight(1f))
             Text(
-                text = b("نسخة", "Duplicate"),
-                color = W.muted,
-                fontSize = 13.sp,
-                modifier = Modifier.floatingPill().clickable(enabled = !busy, onClick = ::duplicate).padding(horizontal = 14.dp, vertical = 8.dp),
-            )
-            Text(
                 text = if (busy) "…" else b("حفظ", "Save"),
                 color = if (busy || name.isBlank()) W.muted.copy(alpha = 0.4f) else NajeAccent.onColor,
                 fontSize = 13.sp,
@@ -3194,7 +3083,6 @@ internal fun BotProfile(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             )
         }
-
         Column(
             Modifier
                 .weight(1f)
@@ -3210,8 +3098,6 @@ internal fun BotProfile(
                 placeholder = b("يزن", "Yazan"),
             )
             Spacer(Modifier.height(20.dp))
-            // Same card as creation: ten accent circles + white/black 3D
-            // robots; saved as variant id + accent hex.
             AssistantVariantPicker(
                 selected = variant,
                 onSelect = { picked ->
@@ -3219,280 +3105,8 @@ internal fun BotProfile(
                     color = picked.toBotColorHex()
                 },
             )
-
-            // G10-009: 5 underline tabs — ONLY shown for existing bots (!isNew)
-            if (!isNew) {
-                val tabs = listOf(
-                    "info" to b("معلومات", "Info"),
-                    "computer" to b("حاسوب", "Computer"),
-                    "links" to b("روابط", "Links"),
-                    "media" to b("الوسائط", "Media"),
-                    "files" to b("الملفات", "Files"),
-                )
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(top = 24.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    tabs.forEach { (id, label) ->
-                        val active = tab == id
-                        Column(
-                            Modifier.clickable { tab = id },
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                text = label,
-                                color = if (active) W.ink else W.muted,
-                                fontSize = 13.sp,
-                                fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
-                            Box(
-                                Modifier
-                                    .width(IntrinsicSize.Max)
-                                    .widthIn(min = 36.dp)
-                                    .height(1.5.dp)
-                                    .background(if (active) W.ink else Color.Transparent),
-                            )
-                        }
-                    }
-                }
-                HorizontalDivider(thickness = 1.dp, color = W.line)
-            }
-
-            // Tab contents
-            when {
-                !isNew && tab == "computer" -> {
-                    ComputerTab(preview = preview, bot = cur, screen = screen, onLive = onLive)
-                }
-
-                !isNew && tab == "files" -> {
-                    // G10-013: Numbered 01-08 bot files list with extension + Copy + Show more
-                    BotFilesTab(
-                        files = files,
-                        showAll = showAllFiles,
-                        onShowMore = { showAllFiles = true },
-                        onCopy = { path ->
-                            copyToClipboard(ctx, "path", path)
-                            toast = b("اننسخ المسار", "Path copied")
-                        },
-                    )
-                }
-
-                !isNew && tab == "links" -> {
-                    BotLinksTab(visits = visits, screen = screen)
-                }
-
-                !isNew && tab == "media" -> {
-                    BotMediaTab(tasks = start.tasks)
-                }
-
-                else -> {
-                    // Info tab (also rendered for new bots)
-                    if (!isNew) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 24.dp)
-                                .clickable { showRules = !showRules }
-                                .padding(bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(b("التعليمات", "Instructions"), color = W.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                            Text(if (showRules) b("إخفاء", "Hide") else b("فتح", "Open"), color = W.muted, fontSize = 12.sp)
-                        }
-                        HorizontalDivider(thickness = 1.dp, color = W.line)
-                    }
-
-                    // G10-010: Guardrails / Instructions field with exact Levantine placeholder
-                    if (showRules) {
-                        BotField(
-                            label = b("حدود الشغل", "Guardrails"),
-                            value = instructions,
-                            onValueChange = { instructions = it },
-                            placeholder = b("لا ترسل، لا تدفع، لا تحذف إلا بعد ما أوافق.", "Do not send, pay, or delete until I approve."),
-                            area = true,
-                        )
-                    }
-
-                    // G10-011: Routines list (only for existing bots)
-                    if (!isNew) {
-                        Spacer(Modifier.height(24.dp))
-                        Text(
-                            text = b("الروتينات", "Routines"),
-                            color = W.muted,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        )
-                        HorizontalDivider(thickness = 1.dp, color = W.line)
-                        start.routines.forEach { r ->
-                            val enabled = paused[r.id] ?: r.enabled
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Text(
-                                    text = if (r.every == "hour") b("ساعة", "1h") else String.format(Locale.US, "%02d:00", r.hour),
-                                    color = W.muted,
-                                    fontSize = 12.sp,
-                                    style = TextStyle(fontFeatureSettings = "tnum"),
-                                    modifier = Modifier.width(48.dp),
-                                )
-                                Text(
-                                    text = r.name,
-                                    color = if (enabled) W.ink else W.muted,
-                                    fontSize = 14.sp,
-                                    textDecoration = if (enabled) TextDecoration.None else TextDecoration.LineThrough,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    text = if (enabled) b("إيقاف", "Pause") else b("تشغيل", "Resume"),
-                                    color = W.muted,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.clickable {
-                                        val next = !enabled
-                                        paused = paused + (r.id to next)
-                                        if (!preview) {
-                                            scope.launch {
-                                                runCatching { Bots.toggleRoutine(start.id, r.id, next) }.onFailure { err = it.message }
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-                            HorizontalDivider(thickness = 1.dp, color = W.line)
-                        }
-                        if (BotFeatureFlags.routinesEnabled) {
-                            var botRoutinesOpen by remember { mutableStateOf(false) }
-                            Spacer(Modifier.height(10.dp))
-                            BotRoutinesEntryBanner(onOpen = { botRoutinesOpen = true })
-                            if (botRoutinesOpen) {
-                                BotRoutinesScreenSheet(
-                                    preview = preview,
-                                    botId = start.id,
-                                    onDismiss = { botRoutinesOpen = false },
-                                )
-                            }
-                        } else {
-                            Text(
-                                text = b("الروتين يُضاف من الدردشة، مو من هنا.", "Routines are added from the chat, not from here."),
-                                color = W.muted,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(vertical = 12.dp),
-                            )
-                        }
-
-                        // Copy as template + Notify checkbox
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = b("نسخ كقالب", "Copy as a template"),
-                                color = W.ink,
-                                fontSize = 13.sp,
-                                textDecoration = TextDecoration.Underline,
-                                modifier = Modifier.clickable {
-                                    copyToClipboard(ctx, start.name, "${start.name}\n${role}\n$instructions")
-                                    toast = b("اننسخ القالب", "Template copied")
-                                },
-                            )
-                            Row(
-                                Modifier.clickable { notesOn = !notesOn },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(12.dp)
-                                        .border(1.dp, W.ink)
-                                        .background(if (notesOn) W.ink else Color.Transparent),
-                                )
-                                Text(b("تنبيه عند الانتهاء", "Notify when it finishes"), color = W.muted, fontSize = 13.sp)
-                            }
-                        }
-
-                        // Keep existing Android Skills shortcut
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 18.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .border(1.dp, W.line, RoundedCornerShape(14.dp))
-                                .clickable { SkillCreator.show(botId = start.id, botSkills = start.skills) }
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(20.dp), tint = W.ink)
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(b("المهارات", "Skills"), color = W.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                Text(
-                                    if (start.skills.isEmpty()) b("اربط مهارات من مهاراتك، أو اعمل وحدة جديدة", "Attach your skills, or make a new one")
-                                    else b("${start.skills.size} مربوطة · البوت بيقرأها لما الشغل يناسبها", "${start.skills.size} attached · read when the task fits"),
-                                    color = W.muted,
-                                    fontSize = 12.sp,
-                                )
-                            }
-                        }
-                    }
-
-                    // Role field
-                    BotField(
-                        label = b("الدور", "Role"),
-                        value = role,
-                        onValueChange = { role = it.take(280) },
-                        placeholder = b("تتابع الطلبات وترد على الرسائل.", "Follows orders and answers messages."),
-                        area = true,
-                    )
-
-                    if (!isNew) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 20.dp)
-                                .clickable { askDelete = true }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(b("حذف البوت", "Delete bot"), color = W.rose, fontSize = 13.sp)
-                        }
-                    }
-                }
-            }
-
-            toast?.let { Text(it, color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)) }
             err?.let { Text(it, color = W.rose, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp)) }
         }
-    }
-
-    if (askDelete) {
-        AlertDialog(
-            onDismissRequest = { askDelete = false },
-            confirmButton = {
-                TextButton({
-                    askDelete = false
-                    if (preview) {
-                        onDeleted()
-                    } else {
-                        scope.launch {
-                            runCatching { Bots.delete(start.id) }
-                                .onSuccess { onDeleted() }
-                                .onFailure { err = it.message }
-                        }
-                    }
-                }) { Text(b("احذف", "Delete"), color = W.rose) }
-            },
-            dismissButton = { TextButton({ askDelete = false }) { Text(b("إلغاء", "Cancel")) } },
-            title = { Text(b("نحذف ${start.name}؟", "Delete ${start.name}?")) },
-            text = { Text(b("بنحذف البوت ومهامه، وبنطفى كمبيوتره وبنمسح.", "The bot and its tasks are deleted, and its computer is shut down and wiped.")) },
-        )
     }
 }
 
@@ -3569,245 +3183,6 @@ internal fun BotUnderlineInput(
             },
         )
         if (divider) HorizontalDivider(thickness = 1.dp, color = W.line)
-    }
-}
-
-// ── Profile Tabs: Computer, Files (G10-013), Links, Media (G10-009) ──────────
-
-@Composable
-private fun ComputerTab(preview: Boolean, bot: Bot, screen: BotScreenSnap, onLive: () -> Unit) {
-    val ctx = LocalContext.current
-    val liveShot = rememberDecodedShot(screen.shot, maxEdge = 1280)
-    val previewThumb = remember(preview) {
-        if (preview) runCatching { ctx.assets.open("preview/bot_screen.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() } }.getOrNull() else null
-    }
-    val bmp = liveShot ?: previewThumb
-
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 220.dp)
-                .border(1.dp, W.line)
-                .background(if (bmp != null) Color.Black else W.canvas),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (bmp != null) {
-                Image(bmp, null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
-                if (preview && liveShot == null) {
-                    Text(
-                        b("معاينة", "Preview"),
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.Black.copy(alpha = 0.72f))
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
-            } else {
-                Text(
-                    screen.error.ifBlank { b("الشاشة غير متاحة حالياً — اضغط للاتصال", "Screen not available yet — tap to connect") },
-                    color = W.muted,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(16.dp),
-                )
-            }
-        }
-        Text(
-            text = b("شاشة ${bot.name}", "${bot.name}'s screen"),
-            color = W.muted,
-            fontSize = 12.sp,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        if (Caps.botsCompute || preview) {
-            Box(
-                Modifier
-                    .padding(top = 12.dp)
-                    .height(36.dp)
-                    .background(W.ink)
-                    .clickable(enabled = bot.id.isNotEmpty() || preview, onClick = onLive)
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(b("تولَّ السيطرة", "Take control"), color = W.canvas, fontSize = 13.sp)
-            }
-        } else {
-            Text(b("الكمبيوتر مش متاح هلأ.", "Computer isn’t available yet."), color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp))
-        }
-    }
-}
-
-@Composable
-private fun BotFilesTab(
-    files: List<BotFileRow>,
-    showAll: Boolean,
-    onShowMore: () -> Unit,
-    onCopy: (String) -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-        HorizontalDivider(thickness = 1.dp, color = W.line)
-        if (files.isEmpty()) {
-            Text(b("ما في ملفات لسا.", "No files yet."), color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 16.dp))
-        } else {
-            val shown = if (showAll) files else files.take(8)
-            shown.forEachIndexed { idx, f ->
-                val base = f.path.substringAfterLast('/').ifBlank { f.path }
-                val ext = base.substringAfterLast('.', "file").uppercase(Locale.US)
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = String.format(Locale.US, "%02d", idx + 1),
-                        color = W.muted,
-                        fontSize = 11.sp,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
-                        modifier = Modifier.width(20.dp),
-                    )
-                    Text(
-                        text = base,
-                        color = W.ink,
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = ext,
-                        color = W.muted,
-                        fontSize = 11.sp,
-                    )
-                    Text(
-                        text = b("نسخ", "Copy"),
-                        color = W.muted,
-                        fontSize = 12.sp,
-                        modifier = Modifier.clickable { onCopy(f.path) },
-                    )
-                }
-                HorizontalDivider(thickness = 1.dp, color = W.line)
-            }
-            if (files.size > 8 && !showAll) {
-                Text(
-                    text = b("إظهار المزيد", "Show more"),
-                    color = Color(0xFF8A8A8A),
-                    fontSize = 14.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().clickable(onClick = onShowMore).padding(top = 12.dp),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BotLinksTab(visits: List<BotVisitRow>, screen: BotScreenSnap) {
-    val ctx = LocalContext.current
-    val rows = remember(visits, screen.url, screen.title) {
-        when {
-            visits.isNotEmpty() -> visits
-            screen.url.isNotBlank() -> listOf(BotVisitRow(screen.url, screen.title.ifBlank { screen.url }, 0L))
-            else -> emptyList()
-        }
-    }
-    Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-        HorizontalDivider(thickness = 1.dp, color = W.line)
-        if (rows.isEmpty()) {
-            Text(
-                b("الروابط اللي بفتحها البوت بتظهر هون.", "Pages the bot opens show up here."),
-                color = W.muted,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(vertical = 16.dp),
-            )
-        } else {
-            rows.forEach { row ->
-                val host = runCatching { URI(row.url).host?.removePrefix("www.") }.getOrNull()?.takeIf { it.isNotBlank() } ?: row.url
-                val cleanUrl = row.url.removePrefix("https://").removePrefix("http://")
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(row.url))) } }
-                        .padding(vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Box(Modifier.size(6.dp).background(W.ink))
-                    Text(host, color = W.ink, fontSize = 14.sp, maxLines = 1)
-                    Text(
-                        text = cleanUrl,
-                        color = W.muted,
-                        fontSize = 12.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                HorizontalDivider(thickness = 1.dp, color = W.line)
-            }
-        }
-    }
-}
-
-@Composable
-private fun BotMediaTab(tasks: List<BotTask>) {
-    val shots = remember(tasks) { tasks.filter { it.shot.isNotBlank() } }
-    var extra by remember { mutableIntStateOf(0) }
-    val cap = 30 + extra
-    val shown = remember(shots, cap) { shots.take(cap) }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = 16.dp)
-            .border(1.dp, W.line)
-            .background(W.line),
-    ) {
-        if (shots.isEmpty()) {
-            Box(Modifier.fillMaxWidth().background(W.canvas).padding(16.dp)) {
-                Text(b("اللقطات اللي برسلها البوت بتظهر هون.", "Shots the bot sends show up here."), color = W.muted, fontSize = 13.sp)
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 120.dp, max = 520.dp)
-                    .background(W.line),
-                horizontalArrangement = Arrangement.spacedBy(1.dp),
-                verticalArrangement = Arrangement.spacedBy(1.dp),
-                userScrollEnabled = true,
-            ) {
-                itemsIndexed(shown, key = { i, t -> botMediaShotKey(t.id, i, t.shot.length) }) { _, t ->
-                    val bmp = rememberDecodedShot(t.shot, maxEdge = 480)
-                    Box(
-                        Modifier.aspectRatio(4f / 3f).background(W.canvas),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (bmp != null) {
-                            Image(bmp, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                        }
-                    }
-                }
-            }
-            if (shots.size > shown.size) {
-                Text(
-                    b("تحميل المزيد", "Load more"),
-                    color = W.ink,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(W.canvas)
-                        .clickable { extra += 30 }
-                        .padding(vertical = 12.dp),
-                    textAlign = TextAlign.Center,
-                )
-            }
-        }
     }
 }
 

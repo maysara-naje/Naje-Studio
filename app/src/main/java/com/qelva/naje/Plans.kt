@@ -131,16 +131,20 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
     }
 }
 
-/** Naje Free (server plan `naje_free`): real scope from the server registry —
- * chat on Lite/Core tiers, Lite images, and the one personal assistant. */
+/** Naje Free (server plan `naje_free`), same card shape as Naje Lite:
+ * name, tagline, $0, points line, current-plan state, included list. */
 @Composable private fun FreePlanRow() {
     val current = activeSubName() == null
     Column(Modifier.fillMaxWidth().planGlass().padding(horizontal = 20.dp, vertical = 18.dp)) {
         Text(l("Naje Free", "Naje Free"), color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Text(l("ابدأ مجانًا، بدون اشتراك", "Start free, no subscription"), color = W.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 3.dp))
         Text("$0", color = W.ink, fontSize = 32.sp, fontWeight = FontWeight.Bold, fontFamily = Cairo, modifier = Modifier.padding(top = 10.dp))
-        if (current) Text(l("باقتك الحالية", "Your current plan"), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-        Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(PlanCatalog.pointsLine.t.replace("{points}", "10"), color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+        if (current) {
+            Text(l("باقتك الحالية", "Your current plan"), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
+        }
+        Text(PlanCatalog.included.t, color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
+        Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf(
                 l("10 نقاط تتجدد شهريًا (بدون ترحيل)", "10 points renewed monthly (no rollover)"),
                 l("محادثة لايت وكور", "Chat Lite and Core"),

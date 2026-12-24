@@ -641,7 +641,7 @@ private fun PersonalityChoiceRow(
                 Modifier.weight(1f).heightIn(min = 40.dp).clip(RoundedCornerShape(11.dp))
                     .background(if (on) SetCardBg else androidx.compose.ui.graphics.Color.Transparent)
                     .clickable { onSelect(id) }
-                    .semantics { selected = on }
+                    .semantics { this.selected = on }
                     .padding(horizontal = 4.dp, vertical = 8.dp)
                     .testTag("personality_choice_$id"),
                 contentAlignment = Alignment.Center,

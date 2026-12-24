@@ -1080,7 +1080,6 @@ fun TopBar(
                 val isImageOrVideo = currentType == "image" || currentType == "video"
                 // The model switcher: opens ModelSheet so the current mode is visible and changeable.
                 // ANDROID-UI-1206 (#11): model/power picker removed from every header; it lives only inside the composer, like the website.
-                BgHeaderIcon()
                 if (isImageOrVideo) {
                     // Image & Video chats: no temp-chat button; show new chat + ⋮ menu instead.
                     val mediaBtnMod = Modifier.floatingCircle()

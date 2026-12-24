@@ -2528,17 +2528,10 @@ private fun siteKind(type: String): SiteKind? {
 
 /** New image/video chat: the 50 web styles grid (AI Studio TextChatPanel.tsx:1149-1361). */
 @Composable fun StyleWall(list: List<Tmpl>, sel: Tmpl?, pick: (Tmpl?) -> Unit, type: String = "image", modifier: Modifier = Modifier) {
-    var q by remember { mutableStateOf("") }
     val en = !Lang.rtl
     val dark = IsDark
     val isVideo = type == "video"
-    val title = if (isVideo) (Loc.pick("أنماط وتصاميم الفيديو", "Video Styles & Templates")) else (Loc.pick("أنماط وتصاميم الصور", "Image Styles & Templates"))
-    val placeholder = if (isVideo) (Loc.pick("ابحث في أنماط الفيديو الـ 50...", "Search 50 video styles...")) else (Loc.pick("ابحث في الأنماط الـ 50...", "Search 50 styles..."))
-    val trimmed = q.trim()
-    val found = remember(list, trimmed) {
-        if (trimmed.isEmpty()) list
-        else list.filter { it.name.contains(trimmed, ignoreCase = true) || it.desc.contains(trimmed, ignoreCase = true) }
-    }
+    val found = list
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val wide = maxWidth >= 600.dp
         val cols = when {
@@ -2549,105 +2542,12 @@ private fun siteKind(type: String): SiteKind? {
         }
         val gap = if (wide) 14.dp else 12.dp
 
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
-            @Composable fun TitleGroup() {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(if (isVideo) LuFilm else LuLayoutGrid, null, Modifier.size(16.dp), tint = if (dark) Color(0xFFE4E4E7) else Color(0xFF27272A))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(title, color = if (dark) Color(0xFFE5E7EB) else Color(0xFF111827), fontWeight = FontWeight.Bold, fontSize = if (wide) 14.sp else 13.sp)
-                        Text(
-                            "${list.size} " + Loc.pick("نمط", "styles"),
-                            Modifier
-                                .clip(CircleShape)
-                                .background(if (dark) Color(0x9909090B) else Color(0xFFFAFAFA))
-                                .border(1.dp, if (dark) Color(0xCC27272A) else Color(0xFFE4E4E7), CircleShape)
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                            color = if (dark) Color(0xFFA1A1AA) else Color(0xFF52525B),
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
-
-            @Composable fun SearchControls(rowMod: Modifier = Modifier) {
-                Row(rowMod, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val searchShape = RoundedCornerShape(12.dp)
-                    Row(
-                        Modifier
-                            .then(if (wide) Modifier.width(224.dp) else Modifier.weight(1f))
-                            .shadow(if (dark) 0.dp else 1.dp, searchShape, ambientColor = Color(0x0D000000), spotColor = Color(0x0D000000))
-                            .clip(searchShape)
-                            .background(if (dark) Color(0xFF212121) else Color.White)
-                            .border(1.dp, if (dark) Color(0xFF3A3A3A) else Color(0xFFE5E7EB), searchShape)
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(Icons.Outlined.Search, null, Modifier.size(14.dp), tint = if (dark) Color(0xFF8E8E8E) else Color(0xFF9CA3AF))
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                            if (q.isEmpty()) Text(placeholder, color = if (dark) Color(0xFF8E8E8E) else Color(0xFF9CA3AF), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            BasicTextField(
-                                value = q,
-                                onValueChange = { q = it },
-                                singleLine = true,
-                                textStyle = TextStyle(color = if (dark) Color(0xFFE5E7EB) else Color(0xFF1F2937), fontSize = 15.sp, fontFamily = FontFamily.Default),
-                                cursorBrush = SolidColor(if (dark) Color.White else Color(0xFF18181B)),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        if (q.isNotEmpty()) {
-                            Box(
-                                Modifier
-                                    .clip(CircleShape)
-                                    .clickable { q = "" }
-                                    .padding(2.dp)
-                                    .semantics { contentDescription = Loc.pick("مسح البحث", "Clear search") },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(LuX, null, Modifier.size(12.dp), tint = Color(0xFF9CA3AF))
-                            }
-                        }
-                    }
-
-                    if (sel != null) {
-                        val clrShape = RoundedCornerShape(12.dp)
-                        Row(
-                            Modifier
-                                .clip(clrShape)
-                                .border(1.dp, if (dark) Color(0xFF3F3F46) else Color(0xFFE4E4E7), clrShape)
-                                .clickable { pick(null) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(LuX, null, Modifier.size(12.dp), tint = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46))
-                            Text(Loc.pick("إلغاء المحدد", "Clear selection"), color = if (dark) Color(0xFFD4D4D8) else Color(0xFF3F3F46), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
-                    }
-                }
-            }
-
-            if (wide) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    TitleGroup()
-                    SearchControls()
-                }
-            } else {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    TitleGroup()
-                    SearchControls(Modifier.fillMaxWidth())
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, top = 88.dp, bottom = 8.dp)) {
             if (found.isEmpty()) {
                 DashedEmptyStylesCard(
                     text = if (en) {
-                        if (isVideo) "No matching video styles found" else "No matching styles found"
-                    } else "ما في أنماط مطابقة لبحثك",
+                        if (isVideo) "No video styles" else "No styles"
+                    } else "ما في أنماط",
                 )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(gap)) {
@@ -3722,8 +3622,8 @@ fun playSample(voice: String) { runCatching { samplePlayer?.release(); samplePla
         if (filtered.isEmpty()) {
             DashedEmptyStylesCard(
                 text = if (en) {
-                    if (isVideo) "No matching video styles found" else "No matching styles found"
-                } else "ما في أنماط مطابقة لبحثك",
+                    if (isVideo) "No video styles" else "No styles"
+                } else "ما في أنماط",
                 modifier = Modifier.padding(bottom = 24.dp),
             )
         } else {

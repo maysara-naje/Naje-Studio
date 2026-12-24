@@ -96,6 +96,7 @@ enum class BotApprovalStatus(val wire: String) {
 
 enum class BotApprovalDecision(val wire: String) {
     APPROVE("approve"),
+    ALWAYS("allow_always"),
     DENY("deny"),
 }
 
@@ -424,8 +425,8 @@ fun buildBotApprovalDecisionPayload(
     editedDraft: BotMessageDraft? = null,
 ): JSONObject = JSONObject().apply {
     put("decision", decision.wire)
-    put("approved", decision == BotApprovalDecision.APPROVE)
-    if (decision == BotApprovalDecision.APPROVE && editedDraft != null) {
+    put("approved", decision != BotApprovalDecision.DENY)
+    if (decision != BotApprovalDecision.DENY && editedDraft != null) {
         val draftJson = editedDraft.toJson()
         put("draft", draftJson)
         // Also provide top-level convenience fields in case the server reads flat edited draft keys.
@@ -860,7 +861,7 @@ fun BotDraftCard(
                     modifier = Modifier.weight(0.9f).height(44.dp).testTag("bot_approval_deny_$approvalId"),
                     shape = RoundedCornerShape(999.dp),
                 ) {
-                    Text(ba("لا", "No"), color = W.rose, fontWeight = FontWeight.Bold)
+                    Text(ba("ارفض", "Deny"), color = W.rose, fontWeight = FontWeight.Bold)
                 }
                 Button(
                     onClick = {
@@ -902,6 +903,7 @@ fun BotApprovalCard(
     highlighted: Boolean = false,
     busy: Boolean = false,
     onApprove: (BotMessageDraft?) -> Unit = {},
+    onAlways: () -> Unit = {},
     onDeny: () -> Unit = {},
 ) {
     val statusTone = approval.status.toneColor()
@@ -1066,7 +1068,15 @@ fun BotApprovalCard(
                 ) {
                     Icon(Icons.Outlined.Close, contentDescription = null, tint = W.rose, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(ba("لا", "No"), color = W.rose, fontWeight = FontWeight.Bold)
+                    Text(ba("ارفض", "Deny"), color = W.rose, fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = onAlways,
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f).height(44.dp).testTag("bot_approval_always_${approval.id}"),
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Text(ba("دائماً", "Always"), color = Ink, fontWeight = FontWeight.Bold)
                 }
                 Button(
                     onClick = { onApprove(null) },
@@ -1080,7 +1090,7 @@ fun BotApprovalCard(
                     } else {
                         Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(ba("موافق", "Approve"), fontWeight = FontWeight.Bold)
+                        Text(ba("اسمح", "Allow"), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -1177,7 +1187,7 @@ fun BotApprovalsScreenSheet(
     fun submitDecision(approval: BotApprovalRequest, decision: BotApprovalDecision, editedDraft: BotMessageDraft?) {
         if (approval.id in busyIds) return
         if (preview) {
-            val nextStatus = if (decision == BotApprovalDecision.APPROVE) BotApprovalStatus.APPROVED else BotApprovalStatus.DENIED
+            val nextStatus = if (decision != BotApprovalDecision.DENY) BotApprovalStatus.APPROVED else BotApprovalStatus.DENIED
             approvals = upsertBotApproval(approvals, approval.copy(status = nextStatus, draft = editedDraft ?: approval.draft))
             BotApprovalBadge.update(approvals)
             return
@@ -1260,6 +1270,7 @@ fun BotApprovalsContent(
     busyIds: Set<String> = emptySet(),
     onFilterChange: (BotApprovalFilter) -> Unit = {},
     onApprove: (BotApprovalRequest, BotMessageDraft?) -> Unit = { _, _ -> },
+    onAlways: (BotApprovalRequest) -> Unit = {},
     onDeny: (BotApprovalRequest) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
@@ -1352,6 +1363,7 @@ fun BotApprovalsContent(
                             highlighted = !highlightApprovalId.isNullOrBlank() && req.id == highlightApprovalId,
                             busy = req.id in busyIds,
                             onApprove = { draft -> onApprove(req, draft) },
+                            onAlways = { onAlways(req) },
                             onDeny = { onDeny(req) },
                         )
                     }

@@ -901,6 +901,17 @@ internal fun permissionQuestion(botName: String, perm: BotPermission): String {
         tool == "generate_docx" || tool == "generate_pdf" || tool == "generate_pptx" || tool == "generate_xlsx" ->
             b("إنشاء ملف", "create a file")
         tool == "save_memory" -> b("حفظ معلومة في الذاكرة", "save to memory")
+        tool == "save_page" -> b("حفظ صفحة", "save a page")
+        tool == "save_skill" -> b("حفظ مهارة جديدة", "save a new skill")
+        tool == "set_routine" || tool == "routine_update" -> b("تعديل روتين مجدول", "update a scheduled routine")
+        tool == "create_draft" -> b("إنشاء مسودة رسالة", "create a message draft")
+        tool == "calendar.create_event" -> b("إنشاء موعد في التقويم", "create a calendar event")
+        tool == "docs.create_document" -> b("إنشاء مستند", "create a document")
+        tool == "sheets.create_spreadsheet" -> b("إنشاء جدول بيانات", "create a spreadsheet")
+        tool == "slides.create_presentation" -> b("إنشاء عرض تقديمي", "create a presentation")
+        tool == "tasks.create_task" -> b("إنشاء مهمة", "create a task")
+        tool == "github.create_issue" -> b("فتح قضية على GitHub", "open a GitHub issue")
+        tool == "capture_screen" -> b("لقطة شاشة الكمبيوتر السحابي", "capture the cloud computer screen")
         tool == "handoff" || tool == "spawn_background_agent" || tool == "dispatch_subagent" ->
             b("تشغيل مساعد فرعي", "run a sub-assistant")
         tool == "routine_create" || tool == "schedule_routine" -> b("إنشاء روتين مجدول", "create a scheduled routine")

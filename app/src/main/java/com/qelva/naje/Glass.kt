@@ -12,9 +12,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -99,30 +102,54 @@ fun Modifier.najeCanvas(): Modifier = composed { background(Glass.canvas) }
 val LocalNajeScreenBg = staticCompositionLocalOf<Color?> { null }
 
 /**
+ * All-around composer shadow, drawn by hand as concentric soft rings hugging
+ * every side of the box equally. Android elevation shadow cannot do this: its
+ * spot light pools underneath the box and its ambient part is multiplied down
+ * to near-invisible on a white canvas, which is exactly why the owner kept
+ * seeing a shadow only below the box (or none). These rings have no offset
+ * and no direction, so top, bottom, start and end all carry the same halo.
+ */
+fun Modifier.najeSurroundShadow(radius: Dp, dark: Boolean, focused: Boolean = false): Modifier =
+    drawBehind {
+        val r = radius.toPx()
+        val steps = 18
+        val reach = 18.dp.toPx()
+        // Per-ring alpha; rings accumulate toward the edge, so the halo is
+        // strongest right against the box and fades out over [reach].
+        val ringAlpha = when {
+            dark && focused -> 0.055f
+            dark -> 0.045f
+            focused -> 0.034f
+            else -> 0.027f
+        }
+        for (i in steps downTo 1) {
+            val d = reach * i / steps
+            // Outer rings fainter: quadratic falloff away from the box.
+            val falloff = 1f - (i - 1).toFloat() / steps
+            drawRoundRect(
+                color = Color.Black.copy(alpha = ringAlpha * falloff * falloff),
+                topLeft = Offset(-d, -d),
+                size = Size(size.width + 2 * d, size.height + 2 * d),
+                cornerRadius = CornerRadius(r + d, r + d),
+            )
+        }
+    }
+
+/**
  * Composer / prompt box in every chat: opaque fill (messages never show through the box
  * itself), NO border in either mode and no darker focus edge — the 1dp border around the
  * grey/dark fill is what read as a hard rectangle slab around the composer. The box is
- * distinguished only by a soft, diffuse, integrated shadow (large blur, low alpha, same
- * corner radius, clip=false so it fades into the transparent surround instead of ending
- * in a straight cut); focus deepens that shadow slightly instead of drawing a ring.
+ * distinguished only by a soft shadow hugging every side equally
+ * ([najeSurroundShadow] — hand-drawn rings, because elevation shadow pools underneath
+ * and its ambient part vanishes on white); focus deepens that shadow slightly instead
+ * of drawing a ring.
  * Light fill #F4F4F7, dark fill flat #2F2F2F.
  */
 fun Modifier.najeComposerBox(radius: Dp = 24.dp, focused: Boolean = false): Modifier = composed {
     val dark = IsDark
     val shape = RoundedCornerShape(radius)
     val fill = if (dark) Color(0xFF2F2F2F) else Color(0xFFF4F4F7)
-    shadow(
-        elevation = 12.dp,
-        shape = shape,
-        clip = false,
-        ambientColor = if (dark) Color(0x2E000000) else Color(0x0A000000),
-        spotColor = when {
-            dark && focused -> Color(0x59000000)
-            dark -> Color(0x40000000)
-            focused -> Color(0x1A000000)
-            else -> Color(0x14000000)
-        },
-    )
+    najeSurroundShadow(radius, dark, focused)
         .clip(shape)
         .background(fill)
 }

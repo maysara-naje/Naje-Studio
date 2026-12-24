@@ -2147,7 +2147,6 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                 WorkLive.open = true
             }
         }
-        if (!isBuildOrUi && !isAgent && !isDeveloper) BgHeaderIcon()
     }
     Column(Modifier.align(Alignment.BottomCenter).asDock(dock).najeComposerSurround()) {
         if (attachNames.isNotEmpty() || attachments.any { it.loading || it.error != null } || attachErr != null || workspaceId != null) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -118,22 +118,20 @@ internal fun BotChatHeader(
                 onClick = openSettings,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
-            run {
-                // Small white name badge under the robot (owner reference).
-                // No activity pill here: it floated over the chat text.
-                Box(
-                    Modifier.align(Alignment.TopCenter).offset(y = 48.dp)
-                        .floatingPill()
-                        .clickable(role = Role.Button, onClick = openSettings)
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
-                ) {
-                    Text(
-                        bot.name, color = W.ink, fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 140.dp),
-                    )
-                }
+            // Small white name badge under the robot (owner reference).
+            // No activity pill here: it floated over the chat text.
+            Box(
+                Modifier.align(Alignment.TopCenter).offset(y = 48.dp)
+                    .floatingPill()
+                    .clickable(role = Role.Button, onClick = openSettings)
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    bot.name, color = W.ink, fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 140.dp),
+                )
             }
         }
 

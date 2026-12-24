@@ -37,10 +37,10 @@
   renderer.setClearColor(0x000000, 0);
   if ('outputColorSpace' in renderer && THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
   var lowEnd = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 3;
-  function dpr() { return Math.min(window.devicePixelRatio || 1, lowEnd ? 1.5 : 2); }
+  function dpr() { return Math.min(window.devicePixelRatio || 1, 1.25); }
   function viewW() { return window.innerWidth || (ROLE === 'flight' ? 360 : 52); }
   function viewH() { return window.innerHeight || (ROLE === 'flight' ? 640 : 52); }
-  function sizeRenderer() { renderer.setSize(Math.round(viewW() * dpr()), Math.round(viewH() * dpr()), false); }
+  function sizeRenderer() { var k = Math.min(dpr(), 420 / Math.max(viewW(), viewH(), 1)); renderer.setSize(Math.max(1, Math.round(viewW() * k)), Math.max(1, Math.round(viewH() * k)), false); }
   sizeRenderer();
   renderer.domElement.style.width = '100%';
   renderer.domElement.style.height = '100%';
@@ -363,7 +363,7 @@
     var rawDt = last ? (now - last) / 1000 : 0.016;
     last = now;
     var dt = Math.min(0.05, rawDt);
-    if (lowEnd && step.lastRender && now - step.lastRender < 1000 / 30 - 1) { schedule(); return; }
+    if (step.lastRender && now - step.lastRender < 1000 / 30 - 1) { schedule(); return; }
     step.lastRender = now;
 
     if (state.mode !== lastMode) { modeStart = now; lastMode = state.mode; }

@@ -45,40 +45,46 @@ import androidx.compose.ui.unit.sp
  */
 data class AccentOption(val id: String, val color: Color, val darkText: Boolean = false, val nameAr: String = id, val nameEn: String = id)
 
+/** The ten approved accent colours, in picker order. */
 val ACCENT_OPTIONS: List<AccentOption> = listOf(
-    AccentOption("ink", Color(0xFF18181B), nameAr = "حبري", nameEn = "Ink"),
+    AccentOption("gold", Color(0xFFC9A227), nameAr = "ذهبي", nameEn = "Gold"),
+    AccentOption("green", Color(0xFF22C55E), nameAr = "أخضر", nameEn = "Green"),
+    AccentOption("purple", Color(0xFF8B5CF6), nameAr = "بنفسجي", nameEn = "Purple"),
     AccentOption("blue", Color(0xFF2563EB), nameAr = "أزرق", nameEn = "Blue"),
-    AccentOption("sky", Color(0xFF0EA5E9), nameAr = "سماوي", nameEn = "Sky"),
-    AccentOption("teal", Color(0xFF0D9488), nameAr = "فيروزي", nameEn = "Teal"),
-    AccentOption("green", Color(0xFF16A34A), nameAr = "أخضر", nameEn = "Green"),
-    AccentOption("gold", Color(0xFFF5C518), darkText = true, nameAr = "ذهبي", nameEn = "Gold"),
-    AccentOption("orange", Color(0xFFEA580C), nameAr = "برتقالي", nameEn = "Orange"),
-    AccentOption("rose", Color(0xFFE11D48), nameAr = "وردي", nameEn = "Rose"),
-    AccentOption("violet", Color(0xFF7C3AED), nameAr = "بنفسجي", nameEn = "Violet"),
-    AccentOption("brown", Color(0xFF92400E), nameAr = "بني", nameEn = "Brown"),
+    AccentOption("pink", Color(0xFFEC4899), nameAr = "وردي", nameEn = "Pink"),
+    AccentOption("red", Color(0xFFEF4444), nameAr = "أحمر", nameEn = "Red"),
+    AccentOption("orange", Color(0xFFF97316), nameAr = "برتقالي", nameEn = "Orange"),
+    AccentOption("cyan", Color(0xFF06B6D4), nameAr = "سماوي", nameEn = "Cyan"),
+    AccentOption("yellow", Color(0xFFEAB308), darkText = true, nameAr = "أصفر", nameEn = "Yellow"),
+    AccentOption("teal", Color(0xFF14B8A6), nameAr = "فيروزي", nameEn = "Teal"),
 )
 
 object NajeAccent {
     private const val PREFS = "naje_accent"
     private const val KEY = "accent_id"
+    const val DEFAULT_ID = "blue"
 
-    var option: AccentOption by mutableStateOf(ACCENT_OPTIONS.first())
+    var option: AccentOption by mutableStateOf(ACCENT_OPTIONS.first { it.id == DEFAULT_ID })
         private set
 
-    /** Accent fill; the default ink follows the theme (black/white). */
+    /** Accent fill for send buttons and interactive elements. */
     val color: Color
-        @Composable get() = if (option.id == "ink") W.ink else option.color
+        @Composable get() = option.color
 
     val onColor: Color
-        @Composable get() = when {
-            option.id == "ink" -> W.inverse
-            option.darkText -> Color(0xFF18181B)
-            else -> Color.White
-        }
+        @Composable get() = if (option.darkText) Color(0xFF18181B) else Color.White
 
     fun load(ctx: Context) {
-        val id = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "ink")
-        option = ACCENT_OPTIONS.firstOrNull { it.id == id } ?: ACCENT_OPTIONS.first()
+        val saved = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, DEFAULT_ID)
+        // Migrate ids from the earlier option set to the approved ten.
+        val id = when (saved) {
+            "sky" -> "cyan"
+            "rose" -> "pink"
+            "violet" -> "purple"
+            else -> saved
+        }
+        option = ACCENT_OPTIONS.firstOrNull { it.id == id }
+            ?: ACCENT_OPTIONS.first { it.id == DEFAULT_ID }
     }
 
     fun select(ctx: Context, next: AccentOption) {
@@ -120,7 +126,7 @@ fun AccentColorsRow() {
                 val selected = NajeAccent.option.id == opt.id
                 Box(
                     Modifier.size(32.dp).clip(CircleShape)
-                        .background(if (opt.id == "ink") W.ink else opt.color)
+                        .background(opt.color)
                         .then(
                             if (selected) Modifier.border(2.dp, W.muted, CircleShape)
                             else Modifier,
@@ -132,7 +138,7 @@ fun AccentColorsRow() {
                     if (selected) {
                         Icon(
                             Icons.Outlined.Check, contentDescription = null,
-                            tint = if (opt.darkText || (opt.id == "ink" && IsDark)) Color(0xFF18181B) else Color.White,
+                            tint = if (opt.darkText) Color(0xFF18181B) else Color.White,
                             modifier = Modifier.size(16.dp),
                         )
                     }

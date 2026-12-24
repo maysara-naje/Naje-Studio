@@ -6,6 +6,14 @@ package com.qelva.naje
 
 private object I18N_ZH_FROM_EN_C0 {
     val map: Map<String, String> = mapOf(
+        "Interactive elements colour" to "交互元素颜色",
+        "App language" to "应用语言",
+        "Ask your assistant" to "问问你的助手",
+        "Channels, connectors and vault" to "频道、连接器和保险库",
+        "Done, I prepared the summary for you." to "好了，我已经为你准备好摘要。",
+        "This colour controls the send buttons and interactive elements across the whole app, and works with the dark theme too." to "此颜色控制整个应用中的发送按钮和交互元素，也适用于深色主题。",
+        "We couldn't load your assistant settings. Check your connection and try again." to "无法加载你的助手设置。请检查网络连接后重试。",
+        "You don't have an assistant yet. Create your assistant first, then you can change its settings here." to "你还没有助手。先创建你的助手，然后就可以在这里更改它的设置。",
         "Summarize the meeting in a few lines." to "用几行总结这次会议。",
         "The meeting covered budget, timing, and the next step." to "会议涵盖了预算、时间和下一步。",
         "Two-step confirmation, then it's final" to "两步确认，之后即为最终决定",

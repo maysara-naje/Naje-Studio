@@ -3006,14 +3006,14 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                     else -> Box(Modifier.size(32.dp).pressScale(.92f)
                         .then(if (canSend && !IsDark) Modifier.shadow(3.dp, CircleShape, clip = false) else Modifier)
                         .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(if (canSend) (if (IsDark) Color.White else Color(0xFF18181B)) else (if (IsDark) Color(0xFF212121) else Color(0xFFF3F4F6)))
+                        .background(if (canSend) NajeAccent.color else (if (IsDark) Color(0xFF212121) else Color(0xFFF3F4F6)))
                         .border(1.dp, if (canSend) Color.Transparent else (if (IsDark) Color(0xFF3A3A3A) else Color(0xCCE5E7EB)), CircleShape)
                         .clickable(enabled = canSend) {
                         Haptic.confirm(view); onSend()
                         // ANDROID-UI-1206 (#11): hide the keyboard and drop focus on send (all chats).
                         sendKbd?.hide(); view.clearFocus()
                     }.semantics { contentDescription = Loc.pick("إرسال", "Send") }, contentAlignment = Alignment.Center) {
-                        Icon(LuArrowUpBold, null, Modifier.size(16.dp), tint = if (canSend) (if (IsDark) Color.Black else Color.White) else (if (IsDark) Color(0xFF8E8E8E) else Color(0xFF9CA3AF))) }
+                        Icon(LuArrowUpBold, null, Modifier.size(16.dp), tint = if (canSend) NajeAccent.onColor else (if (IsDark) Color(0xFF8E8E8E) else Color(0xFF9CA3AF))) }
                 }
                 }
             }

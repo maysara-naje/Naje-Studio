@@ -6,6 +6,14 @@ package com.qelva.naje
 
 private object I18N_DE_FROM_EN_C0 {
     val map: Map<String, String> = mapOf(
+        "Interactive elements colour" to "Farbe der interaktiven Elemente",
+        "App language" to "App-Sprache",
+        "Ask your assistant" to "Frag deinen Assistenten",
+        "Channels, connectors and vault" to "Kanäle, Konnektoren und Tresor",
+        "Done, I prepared the summary for you." to "Fertig, ich habe die Zusammenfassung für dich vorbereitet.",
+        "This colour controls the send buttons and interactive elements across the whole app, and works with the dark theme too." to "Diese Farbe steuert die Senden-Schaltflächen und interaktiven Elemente in der ganzen App und passt auch zum dunklen Design.",
+        "We couldn't load your assistant settings. Check your connection and try again." to "Die Einstellungen deines Assistenten konnten nicht geladen werden. Prüfe deine Verbindung und versuch es erneut.",
+        "You don't have an assistant yet. Create your assistant first, then you can change its settings here." to "Du hast noch keinen Assistenten. Erstelle zuerst deinen Assistenten, dann kannst du seine Einstellungen hier ändern.",
         "Summarize the meeting in a few lines." to "Fasse das Meeting in wenigen Zeilen zusammen.",
         "The meeting covered budget, timing, and the next step." to "Das Meeting behandelte Budget, Zeitplan und den nächsten Schritt.",
         "Two-step confirmation, then it's final" to "Bestätigung in zwei Schritten, dann ist es endgültig",

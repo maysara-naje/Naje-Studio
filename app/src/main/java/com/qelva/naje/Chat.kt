@@ -2558,9 +2558,12 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                     val sendKbd = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
                     PopSwap(face) {
                     val sendShape = if (buildBox) RoundedCornerShape(12.dp) else CircleShape
-                    val sendBg = if (IsDark) Color(0xFF2F2F2F) else W.ink
-                    val sendFg = if (IsDark) Color.White else W.inverse
-                    Box(Modifier.size(36.dp).pressScale(.92f).clip(sendShape).background(if (showStop) sendBg else if (showTalk || ready) sendBg else if (buildBox) (if (IsDark) Color(0xFF212121) else Color(0xFFE4E4E7)) else W.zinc300).clickable(enabled = showStop || showTalk || ready) {
+                    // Send follows the approved accent colour; stop keeps its neutral fill.
+                    val sendBg = NajeAccent.color
+                    val sendFg = NajeAccent.onColor
+                    val stopBg = if (IsDark) Color(0xFF2F2F2F) else W.ink
+                    val stopFg = if (IsDark) Color.White else W.inverse
+                    Box(Modifier.size(36.dp).pressScale(.92f).clip(sendShape).background(if (showStop) stopBg else if (showTalk || ready) sendBg else if (buildBox) (if (IsDark) Color(0xFF212121) else Color(0xFFE4E4E7)) else W.zinc300).clickable(enabled = showStop || showTalk || ready) {
                         when {
                             showStop -> onStop?.invoke()
                             showTalk -> LiveCall.open = true
@@ -2573,7 +2576,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         }
                     }, contentAlignment = Alignment.Center) {
                         when {
-                            showStop -> Icon(LuSquare, Loc.pick("إيقاف", "Stop"), tint = sendFg, modifier = Modifier.size(12.dp))
+                            showStop -> Icon(LuSquare, Loc.pick("إيقاف", "Stop"), tint = stopFg, modifier = Modifier.size(12.dp))
                             showTalk -> Icon(NajeCallWave, Loc.pick("مكالمة", "Call"), tint = sendFg, modifier = Modifier.size(18.dp))
                             else -> Icon(if (buildBox) LuArrowUpBold else LuArrowUp, Loc.pick("إرسال", "Send"), tint = if (ready || buildBox) sendFg else Color.White, modifier = Modifier.size(if (buildBox) 16.dp else 18.dp))
                         }

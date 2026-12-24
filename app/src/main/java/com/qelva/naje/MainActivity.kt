@@ -200,7 +200,7 @@ data class StartArgs(val screen: String? = null, val studio: String? = null, val
 fun NajeRoot(preview: Boolean, args: StartArgs) {
     val ctx = LocalContext.current
     // A recreated activity can start before this composition's lifecycle observer exists, so check once here too.
-    remember { Prefs.hydrate(ctx); AppLock.onForeground(preview) }
+    remember { Prefs.hydrate(ctx); NajeAccent.load(ctx); AppLock.onForeground(preview) }
     WorkKeeper.Watch()
     var theme by remember { mutableStateOf(Local.theme(ctx)) }
     val dark = args.dark ?: when (theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
@@ -230,7 +230,15 @@ fun NajeRoot(preview: Boolean, args: StartArgs) {
         onDispose { life.removeObserver(obs) }
     }
     CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection, LocalStill provides preview) {
-        val scheme = if (dark) DarkC else LightC
+        // Approved accent colour: drives primary/secondary/tertiary so send
+        // buttons and interactive elements follow the picked colour.
+        val scheme = (if (dark) DarkC else LightC).copy(
+            primary = NajeAccent.color, onPrimary = NajeAccent.onColor,
+            secondary = NajeAccent.color, onSecondary = NajeAccent.onColor,
+            tertiary = NajeAccent.color, onTertiary = NajeAccent.onColor,
+            primaryContainer = NajeAccent.color.copy(alpha = 0.15f),
+            onPrimaryContainer = if (dark) Color.White else Color(0xFF111111),
+        )
         MaterialTheme(colorScheme = scheme, typography = NajeType) {
             val sysDensity = LocalDensity.current
             CompositionLocalProvider(androidx.compose.material3.LocalRippleConfiguration provides null, androidx.compose.foundation.LocalIndication provides NajePress, LocalDensity provides Density(sysDensity.density, fontScale = AppScale.appliedFontScale(sysDensity.fontScale))) {
@@ -1371,12 +1379,17 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         if (UserFlags.admin && !focusCredits && !focusStore) {
             SetLabel(Loc.pick("الإدارة", "Admin"))
             SetCard { SetRow(Loc.pick("شحن باقة لمستخدم", "Charge a plan to a user"), Icons.Outlined.CardGiftcard, Loc.pick("بإيميل حسابه بالتطبيق", "By their Naje account email")) { adminGrant = true } } }
-        // «مساعدك» settings: memory, skills, routines, connectors, vault, approvals, channels and usage stay reachable here
-        // (they hold user data). Hidden unless the server enables at least one NAJE_BOT_* flag for this user.
-        if ((BotFeatureFlags.anyBotFlagEnabled || preview) && !focusCredits && !focusStore) {
+        // «مساعدك» settings: the assistant-settings entry is always here; memory, skills, routines,
+        // connectors, vault, approvals, channels and usage stay reachable here too (they hold user
+        // data), shown when the server enables at least one NAJE_BOT_* flag for this user.
+        if (!focusCredits && !focusStore) {
             SetLabel(Loc.pick("مساعدك", "Your Assistant"))
             SetCard {
-                SetRow(Loc.pick("المهام المباشرة (تجريبي)", "Live tasks (Beta)"), Icons.Outlined.Bolt, Loc.pick("المهام المباشرة وبث الأحداث", "Live tasks and event stream")) { botBetaOpen = true }
+                AssistantSettingsEntryRow(preview, theme, setTheme, onOut)
+                if (BotFeatureFlags.anyBotFlagEnabled || preview) {
+                    SetDivider()
+                    SetRow(Loc.pick("المهام المباشرة (تجريبي)", "Live tasks (Beta)"), Icons.Outlined.Bolt, Loc.pick("المهام المباشرة وبث الأحداث", "Live tasks and event stream")) { botBetaOpen = true }
+                }
                 if (BotFeatureFlags.memoryEnabled) {
                     SetDivider()
                     SetRow(Loc.pick("ذاكرة المساعد", "Assistant memory"), Icons.Outlined.Psychology, Loc.pick("الذاكرة المصنّفة، التعديل، الحذف والتصدير", "Typed memory, edit, delete & export")) { botMemoryOpen = true }
@@ -1434,19 +1447,10 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             SetRow(tr(R.string.s_98b5984f), Icons.Outlined.DarkMode, value = when (theme) { "dark" -> tr(R.string.s_31546428); "light" -> tr(R.string.s_f9d987e7); else -> tr(R.string.s_f3d8cfb6) })
             WSeg(listOf("system" to tr(R.string.s_f3d8cfb6), "light" to tr(R.string.s_f9d987e7), "dark" to tr(R.string.s_31546428)), theme, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) { setTheme(it) }
             SetDivider()
-            SetRow(tr(R.string.lang_title), Icons.Outlined.Language, value = when (Lang.pref) {
-                "ar" -> "العربية"; "en" -> "English"; "fr" -> "Français"; "es" -> "Español"; "tr" -> "Türkçe"
-                "pt" -> "Português"; "de" -> "Deutsch"; "zh" -> "简体中文"; "ja" -> "日本語"; "hi" -> "हिन्दी"
-                else -> Loc.pick("لغة النظام", "System default") + " · " + when (Lang.code) {
-                    "ar" -> "العربية"; "fr" -> "Français"; "es" -> "Español"; "tr" -> "Türkçe"
-                    "pt" -> "Português"; "de" -> "Deutsch"; "zh" -> "简体中文"; "ja" -> "日本語"; "hi" -> "हिन्दी"
-                    else -> "English"
-                }
-            })
-            WSeg(listOf("system" to Loc.pick("لغة النظام", "System default"), "ar" to "العربية", "en" to "English"), Lang.pref, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
-            WSeg(listOf("fr" to "Français", "es" to "Español", "tr" to "Türkçe"), Lang.pref, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
-            WSeg(listOf("pt" to "Português", "de" to "Deutsch", "zh" to "简体中文"), Lang.pref, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
-            WSeg(listOf("ja" to "日本語", "hi" to "हिन्दी"), Lang.pref, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) { k -> if (k != Lang.pref) L10n.set(ctx, k) }
+            AccentColorsSettingsRow()
+            SetDivider()
+            LanguagesSettingsRow()
+            SetDivider()
             AppearanceSettingsRow(theme, setTheme, preview)
             SetDivider()
             FirstRunTipsSettingsRow()

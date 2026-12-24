@@ -513,13 +513,14 @@ val W_MODES get() = listOf(
             else -> LuMessageSquare
         }
         val pillShape = RoundedCornerShape(12.dp)
-        // Owner rule: switch cards are transparent — whatever is behind shows through.
-        // Only the active card carries the same translucent grey glass as the floating
-        // header icons, so the current mode still reads at a glance.
+        // Owner rule: the card itself is opaque light grey inside, around the
+        // label, in every chat — the surround stays transparent, but the text
+        // must stay readable over whatever scrolls behind the cards.
         val bg = when {
-            on && dark -> Color(0xFF8E8E93).copy(alpha = .32f)
-            on -> Color(0xFFC7C7CC).copy(alpha = .45f)
-            else -> Color.Transparent
+            on && dark -> Color(0xFF3A3A3C)
+            on -> Color(0xFFE3E3E8)
+            dark -> Color(0xFF2C2C2E)
+            else -> Color(0xFFEDEEF0)
         }
         val borderCol = when {
             on && dark -> Color.White.copy(alpha = .25f)

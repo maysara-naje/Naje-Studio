@@ -211,20 +211,19 @@ internal fun AssistantComposer(
     val density = LocalDensity.current
     val fieldScroll = rememberScrollState()
 
-    // Transparent surround: nothing paints around the pill. No border in either mode —
-    // the dark 1dp edge and the old heavy light shadow (12dp at 8%/12% alpha, cut
-    // straight where the dock padding ended) read as a rectangle around the box.
-    // Only a soft diffuse shadow distinguishes the box itself.
+    // Transparent surround: nothing paints around the pill and there is no
+    // border/rectangle. One integrated soft shadow hugging the pill shape is
+    // what distinguishes the box from the background (owner note).
     Box(modifier.fillMaxWidth().testTag(AssistantComposerTags.ROOT)) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .shadow(
-                    elevation = 12.dp,
+                    elevation = 20.dp,
                     shape = boxShape,
                     clip = false,
-                    ambientColor = if (dark) Color(0x2E000000) else Color(0x0A000000),
-                    spotColor = if (dark) Color(0x40000000) else Color(0x14000000),
+                    ambientColor = if (dark) Color(0x59000000) else Color(0x1F000000),
+                    spotColor = if (dark) Color(0x73000000) else Color(0x33000000),
                 )
                 .clip(boxShape)
                 .background(AssistantComposerColors.fill),

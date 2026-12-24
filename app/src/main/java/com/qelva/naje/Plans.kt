@@ -65,19 +65,12 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
     LaunchedEffect(Unit) { Billing.refreshStore() }
     val blocked = PreviewFlags.screen == "billing-unavailable"
     var tab by remember { mutableStateOf(if (PreviewFlags.preview && PreviewFlags.sub in listOf("designers", "devs")) PreviewFlags.sub else when (focusPlan) { "design_lite", "design_pro" -> "designers"; "dev_lite", "dev_pro" -> "devs"; else -> "all" }) }
-    var botUsageOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 40.dp)) {
         PayGate.reason?.let { Spacer(Modifier.height(8.dp)); InsufficientNote(it) }
         Spacer(Modifier.height(12.dp))
         SetCard(Modifier.padding(18.dp)) {
             WalletHero()
             WalletDetails()
-        }
-        if (BotFeatureFlags.botPlansEnabled) {
-            BotPlanLimitsCard(
-                preview = PreviewFlags.preview,
-                onOpenUsage = if (BotFeatureFlags.usageEnabled) ({ botUsageOpen = true }) else null,
-            )
         }
         if (blocked) RegionUnavailableCard()
         Billing.status.value?.let { Text(it, color = W.muted, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
@@ -86,7 +79,10 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
         val list = when (tab) { "designers" -> DESIGN_PACKAGES; "devs" -> DEV_PACKAGES; else -> PACKAGES }
         if (tab != "all") Text(PlanCatalog.specialistNote.t,
             color = W.muted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 10.dp))
-        Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { list.forEach { p -> PlanRow(p, blocked, p.id == focusPlan) } }
+        Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (tab == "all") FreePlanRow()
+            list.forEach { p -> PlanRow(p, blocked, p.id == focusPlan) }
+        }
         PlansLabel(l("شحن رصيد", "Top up"))
         Text(l("دفعة لمرة وحدة، بدون اشتراك. النقاط بتخلص بعد 3 شهور من إضافتها.", "One payment, no subscription. Points expire 3 months after they're added."),
             color = W.muted, fontSize = 13.sp, lineHeight = 20.sp)
@@ -96,9 +92,6 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
             color = W.muted, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 28.dp))
         Text(l("متوفر على Google Play", "Get it on Google Play"), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(top = 16.dp).floatingPill().clickable { runCatching { ctxPlay.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=com.qelva.naje"))) } }.padding(horizontal = 14.dp, vertical = 9.dp))
-    }
-    if (botUsageOpen && BotFeatureFlags.usageEnabled) {
-        BotUsageScreenSheet(preview = PreviewFlags.preview, onOpenPlans = { botUsageOpen = false }) { botUsageOpen = false }
     }
 }
 
@@ -135,6 +128,32 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
             val renews = s.optLong("renewsAt", 0L); val ends = s.optLong("endsAt", 0L)
             Text(when { renews > 0 -> l("$name · بيتجدد بتاريخ ${walletDate(renews)}", "$name · renews on ${walletDate(renews)}")
                 ends > 0 -> l("$name · بينتهي بتاريخ ${walletDate(ends)}", "$name · ends on ${walletDate(ends)}"); else -> name }, color = W.row, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
+    }
+}
+
+/** Naje Free (server plan `naje_free`): real scope from the server registry —
+ * chat on Lite/Core tiers, Lite images, and the one personal assistant. */
+@Composable private fun FreePlanRow() {
+    val current = activeSubName() == null
+    Column(Modifier.fillMaxWidth().planGlass().padding(horizontal = 20.dp, vertical = 18.dp)) {
+        Text(l("Naje Free", "Naje Free"), color = W.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(l("ابدأ مجانًا، بدون اشتراك", "Start free, no subscription"), color = W.muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 3.dp))
+        Text("$0", color = W.ink, fontSize = 32.sp, fontWeight = FontWeight.Bold, fontFamily = Cairo, modifier = Modifier.padding(top = 10.dp))
+        if (current) Text(l("باقتك الحالية", "Your current plan"), color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+        Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(
+                l("10 نقاط تتجدد شهريًا (بدون ترحيل)", "10 points renewed monthly (no rollover)"),
+                l("محادثة لايت وكور", "Chat Lite and Core"),
+                l("صور لايت", "Imagine Lite images"),
+                l("مساعد واحد (واحد لكل الباقات)", "One assistant (one on every plan)"),
+                l("روتينان وموصّل واحد و250MB تخزين", "2 routines, 1 connector, 250MB storage"),
+            ).forEach { f ->
+                Row(verticalAlignment = Alignment.Top) {
+                    Icon(Icons.Outlined.Check, null, Modifier.padding(top = 1.dp).size(16.dp), tint = W.ink.copy(alpha = .50f))
+                    Text(f, color = W.row, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 10.dp))
+                }
+            }
+        }
     }
 }
 

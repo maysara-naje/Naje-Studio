@@ -52,16 +52,15 @@ import androidx.compose.ui.zIndex
  *
  * RTL start: sidebar/drawer button. Center: the floating spaceship with the
  * robot inside (compact 50dp, ~ the 48dp side buttons; AssistantRobot); tapping the ship opens assistant
- * settings. RTL end: new-chat button + ⋮ flat dropdown (عرض الملف الشخصي،
- * إعادة التسمية، البحث في الدردشة، مشاركة كقالب...، إعدادات المساعد).
+ * settings. RTL end: new-chat button + ⋮ flat dropdown (إعادة التسمية،
+ * البحث في الدردشة، مشاركة كقالب...، إعدادات المساعد).
  * No name label around the avatar. Flat W theme only — dark #000 canvas,
  * #212121/#2F2F2F surfaces, #3A3A3A borders; light white. No glass,
  * gradients, shadows or glow. Start/end alignment only, so RTL mirrors.
  *
- * Compatibility: the original callbacks keep working. The new optional
+ * Compatibility: the original callbacks keep working. The optional
  * callbacks (onOpenDrawer / onOpenSettings / onRename) fall back to the
- * closest existing action (back / profile / profile) when not supplied, so
- * old call sites never break; BotChat wires the real ones.
+ * closest existing action when not supplied; BotChat wires the real ones.
  */
 @Composable
 internal fun BotChatHeader(
@@ -71,7 +70,6 @@ internal fun BotChatHeader(
     /** Kept for call-site compatibility; the header has no new-chat button (one continuous assistant chat). */
     @Suppress("UNUSED_PARAMETER")
     onNewChat: () -> Unit,
-    onProfile: () -> Unit,
     onSearch: () -> Unit,
     onShare: () -> Unit,
     typing: Boolean = false,
@@ -82,7 +80,7 @@ internal fun BotChatHeader(
     activity: AssistantActivityPill? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
-    val openSettings = onOpenSettings ?: onProfile
+    val openSettings = onOpenSettings ?: onBack
 
     Box(
         Modifier.fillMaxWidth().height(92.dp).zIndex(2f)
@@ -175,8 +173,7 @@ internal fun BotChatHeader(
                         onClick = {
                             menu = false
                             when (action) {
-                                AssistantMenuAction.PROFILE -> onProfile()
-                                AssistantMenuAction.RENAME -> (onRename ?: onProfile)()
+                                AssistantMenuAction.RENAME -> (onRename ?: openSettings)()
                                 AssistantMenuAction.SEARCH -> onSearch()
                                 AssistantMenuAction.SHARE_TEMPLATE -> onShare()
                                 AssistantMenuAction.SETTINGS -> openSettings()
@@ -191,7 +188,6 @@ internal fun BotChatHeader(
 }
 
 private fun assistantMenuIcon(action: AssistantMenuAction): ImageVector = when (action) {
-    AssistantMenuAction.PROFILE -> LuUser
     AssistantMenuAction.RENAME -> LuPencil
     AssistantMenuAction.SEARCH -> LuSearch
     AssistantMenuAction.SHARE_TEMPLATE -> LuShare2

@@ -68,14 +68,25 @@ class AssistantCreationTest {
     @Test
     fun menuOrderMatchesSpec() {
         assertEquals(
-            listOf("profile", "rename", "search", "share_template", "settings"),
+            listOf("rename", "search", "share_template", "settings"),
             ASSISTANT_MENU_ACTIONS.map { it.id },
         )
         assertEquals(
-            listOf("عرض الملف الشخصي", "إعادة التسمية", "البحث في الدردشة", "مشاركة كقالب…", "إعدادات المساعد"),
+            listOf("إعادة التسمية", "البحث في الدردشة", "مشاركة كقالب…", "إعدادات المساعد"),
             ASSISTANT_MENU_ACTIONS.map { it.ar },
         )
         assertTrue(ASSISTANT_MENU_ACTIONS.all { it.en.isNotBlank() })
+    }
+
+    @Test
+    fun welcomeMessagesIntroduceCapabilitiesAndInviteCommand() {
+        val msgs = assistantWelcomeMessages(userName = null, assistantName = "يزن", en = false)
+        assertTrue(msgs.size >= 3)
+        assertTrue(msgs[0].contains("أنا مساعد يزن"))
+        assertTrue(msgs.any { it.contains("فيديو") && it.contains("مواقع") })
+        assertTrue(msgs.last().contains("أمر"))
+        val en = assistantWelcomeMessages(userName = "Sara", assistantName = "Yazan", en = true)
+        assertTrue(en[0].contains("assistant Yazan"))
     }
 
     @Test

@@ -426,7 +426,12 @@ object Bots {
             // clients keep working even if the server ignores `variant` yet.
             .apply { if (variant.isNotBlank()) put("variant", variant) }
             .put("role", role)
-            .put("instructions", instructions),
+            .put("instructions", instructions)
+            // The one personal assistant: the server marks it primary,
+            // resolves the plan/permissions and seeds the welcome messages.
+            .put("kind", "assistant")
+            .put("isPrimary", true)
+            .put("locale", if (Lang.rtl) "ar" else "en"),
     ).optJSONObject("bot")?.toBot()?.let {
         it.copy(
             avatarSpec = it.avatarSpec.ifBlank { avatarSpec },
@@ -1155,12 +1160,12 @@ fun BotScreen(
     var showArchived by remember { mutableStateOf(false) }
     var showWorkspaceNav by remember { mutableStateOf(false) }
     var loadErr by remember { mutableStateOf<String?>(null) }
-    // D4.3: greeting shown in the chat right after creation (session-only,
-    // no server endpoint invented). Keyed by bot id so it never leaks to
-    // another assistant's thread.
-    var greetingFor by remember { mutableStateOf<Pair<String, String>?>(null) }
+    // Welcome bubbles right after creation. Real creation: the server seeds
+    // them as completed tasks (plan-aware) and they arrive with the bot.
+    // Preview only: local copies, keyed by bot id so they never leak.
+    var greetingFor by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     // D6: where the profile editor returns to (settings when opened from there).
-    var profileReturn by remember { mutableStateOf("page") }
+    var profileReturn by remember { mutableStateOf("chat") }
     // D8: last confirmed computer spec for this session (server apply = B8).
     var computerSpec by remember { mutableStateOf(AssistantComputerSpec.DEFAULT) }
 
@@ -1204,7 +1209,7 @@ fun BotScreen(
     BackHandler {
         when {
             showWorkspaceNav -> showWorkspaceNav = false
-            view == "live" && openBot != null -> view = "profile"
+            view == "live" && openBot != null -> view = "chat"
             view == "profile" && openBot != null && !isNewBot && profileReturn == "settings" -> view = "settings"
             view != "chat" && openBot != null && !isNewBot -> view = "chat"
             else -> finishAndClose()
@@ -1310,16 +1315,6 @@ fun BotScreen(
                         )
                     }
 
-                    !isNewBot && view == "page" && openBot != null -> {
-                        BotPage(
-                            bot = openBot!!,
-                            onBack = { view = "chat" },
-                            onEdit = { profileReturn = "page"; view = "profile" },
-                            onComputer = { view = "live" },
-                            onChanged = { saved -> bots = bots.map { if (it.id == saved.id) saved else it }; openBot = saved },
-                        )
-                    }
-
                     !isNewBot && view == "settings" && openBot != null -> {
                         val cur = openBot!!
                         AssistantSettingsScreen(
@@ -1358,8 +1353,8 @@ fun BotScreen(
                                 if (isNewBot || openBot == null) finishAndClose() else view = profileReturn
                             },
                             onSaved = { saved ->
-                                if (isNewBot) {
-                                    greetingFor = saved.id to assistantGreeting(
+                                if (isNewBot && preview) {
+                                    greetingFor = saved.id to assistantWelcomeMessages(
                                         userName = currentUserDisplayName(),
                                         assistantName = saved.name,
                                         en = !Lang.rtl,
@@ -1407,10 +1402,6 @@ fun BotScreen(
                             showNavButton = !wide,
                             onOpenNav = { showWorkspaceNav = true },
                             onBack = { finishAndClose() },
-                            onProfile = {
-                                refreshSnapshot(alsoSyncOpen = true)
-                                view = "page"
-                            },
                             onStartPrimaryChat = {
                                 ComposerFocus.request()
                                 finishAndClose()
@@ -1427,7 +1418,7 @@ fun BotScreen(
                             // D6: spaceship tap / ⋮ settings open the unified
                             // assistant settings; the profile editor lives inside it.
                             onOpenSettings = { view = "settings" },
-                            greeting = greetingFor?.takeIf { it.first == cur.id }?.second,
+                            greeting = greetingFor?.takeIf { it.first == cur.id }?.second.orEmpty(),
                         )
                     }
                 }
@@ -1517,73 +1508,13 @@ fun LiveBadge() = Row(
     Text(b("مباشر", "Live"), color = Color(0xFF2E9E5B), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
 }
 
-// ── G10-017: Role-based starters (NajeBot.tsx SUGGEST + roleSuggestions) ────
-
-internal val BOT_SUGGEST: List<Pair<String, String>> = listOf(
-    "تابع إيميلاتي ورد على المهم منها" to "Watch my inbox and answer what matters",
-    "ابحث عن أرخص سعر لمنتج وقارن بين ٣ مواقع" to "Find the best price for a product across 3 sites",
-    "عبّي نموذج على موقع وخليني أراجعه قبل الإرسال" to "Fill a web form and let me review before sending",
-    "راقب صفحة وخبرني إذا تغيّر السعر" to "Watch a page and tell me when the price changes",
-    "جهّز ملخص أخبار مجالي كل صباح" to "Prepare a morning brief of news in my field",
-)
-
-private val RX_ROLE_RESEARCH = Regex("بحث|مصادر|research|source|compare")
-private val RX_ROLE_WRITER = Regex("كاتب|مسود|writer|draft|copy|content")
-private val RX_ROLE_OPERATOR = Regex("مشغ|كمبيوتر|متصفح|operator|browser|computer|file")
-private val RX_ROLE_COORDINATOR = Regex("منسق|طاقم|coordinator|chief|delegate|team")
-private val RX_ROLE_SALES = Regex("مبيعات|متابع|sales|follow|عميل")
-private val RX_ROLE_HIRING = Regex("توظيف|سير|hiring|resume|candidate")
-private val RX_ROLE_EXPENSE = Regex("مصروف|فاتور|expense|invoice|budget")
-
-internal fun roleSuggestions(bot: Bot): List<Pair<String, String>> {
-    val profileText = "${bot.name} ${bot.role} ${bot.instructions}".lowercase(Locale.ROOT)
-    return when {
-        RX_ROLE_RESEARCH.containsMatchIn(profileText) -> listOf(
-            "ابحث عن أحدث ٥ مصادر موثوقة حول هذا الموضوع وقارنها" to "Find 5 reliable sources on this topic and compare them",
-            "لخّص أهم الفروقات بين ٣ خيارات أو منافسين في جدول" to "Summarize the key differences across 3 options or competitors",
-            "احفظ تقرير البحث كاملاً في صفحة بالمكتبة" to "Save the full research brief as a page in the library",
-        )
-        RX_ROLE_WRITER.containsMatchIn(profileText) -> listOf(
-            "اكتب مسودة رسالة رسمية واضحة ومختصرة بلغة احترافية" to Loc.en("Draft a concise, professional formal message"),
-            "راجع هذا النص وحسّن الصياغة مع الحفاظ على المعنى" to "Edit and refine this draft while keeping its tone",
-            "جهّز ٣ أفكار محتوى مناسبة للجمهور المستهدف" to "Prepare 3 tailored content drafts for our audience",
-        )
-        RX_ROLE_OPERATOR.containsMatchIn(profileText) -> listOf(
-            "افحص الملفات الحالية على الكمبيوتر ورتّب ما فيها" to "Inspect the current files on the computer and organize them",
-            "افتح الصفحة المطلوبة والتقط لقطة شاشة لأراجعها" to "Open the target page and take a screenshot for review",
-            "عبّي البيانات على النموذج وتوقف قبل الإرسال للمراجعة" to "Fill out the web form and pause before submitting",
-        )
-        RX_ROLE_COORDINATOR.containsMatchIn(profileText) -> listOf(
-            "رتّب مهام اليوم المفتوحة ووزّعها على البوتات المناسبة" to "Organize today’s tasks and assign them to the right bots",
-            "راجع ما أنجزه الفريق حتى الآن ولخّص الخطوة التالية" to "Review team progress so far and summarize next steps",
-            "أنشئ صفحة متابعة أسبوعية لحالة كل مهمة" to "Create a weekly tracking page for task status",
-        )
-        RX_ROLE_SALES.containsMatchIn(profileText) -> listOf(
-            "اكتب مسودة متابعة مهذبة للعميل بدون إرسالها" to "Write a polite client follow-up draft without sending it",
-            "لخّص نقاط الاعتراض الشائعة واقترح ردوداً مقنعة" to "Summarize common objections with concise responses",
-            "جهّز قائمة بأهم العملاء المحتملين للمراجعة اليومية" to "Prepare a checklist of top leads for daily review",
-        )
-        RX_ROLE_HIRING.containsMatchIn(profileText) -> listOf(
-            "لخّص السير الذاتية المرفقة وقارن المرشحين في صفحة" to "Summarize attached résumés and compare candidates on a page",
-            "اقترح ٥ أسئلة مقابلة مركّزة على الخبرة العملية" to "Suggest 5 focused interview questions for practical skills",
-            "رتّب المرشحين حسب ملاءمة الدور الوظيفي" to "Rank candidates by fit for the open role",
-        )
-        RX_ROLE_EXPENSE.containsMatchIn(profileText) -> listOf(
-            "افرز الفواتير واجمع المبالغ والتواريخ في جدول واضح" to "Sort invoices and total amounts by date in a table",
-            "نبّهني لأي بنود متكررة أو مصاريف مرتفعة هذا الشهر" to "Flag recurring subscriptions or high expenses this month",
-            "جهّز ملخص مصاريف شهري في المكتبة بدون تنفيذ أي دفع" to "Save a monthly expense digest to the library without paying",
-        )
-        else -> BOT_SUGGEST.take(3)
-    }
-}
+// ── Assistant empty state: face + name only (no suggestion messages) ─────
 
 @Composable
-internal fun BotChatEmptyStarters(
+internal fun BotChatEmptyState(
     bot: Bot,
-    onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val suggestions = remember(bot.id, bot.name, bot.role, bot.instructions) { roleSuggestions(bot) }
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
@@ -1593,7 +1524,7 @@ internal fun BotChatEmptyStarters(
         BotMark(bot.avatar, bot.color, 64.dp, spec = bot.avatarSpec)
         Spacer(Modifier.height(12.dp))
         Text(
-            text = bot.name.ifBlank { b("بوت", "Bot") },
+            text = bot.name.ifBlank { b("مساعد", "Assistant") },
             color = W.ink,
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold,
@@ -1610,58 +1541,10 @@ internal fun BotChatEmptyStarters(
                 modifier = Modifier.widthIn(max = 384.dp),
             )
         }
-        Spacer(Modifier.height(20.dp))
-        BoxWithConstraints(Modifier.fillMaxWidth().widthIn(max = 672.dp)) {
-            val wideCards = maxWidth >= 600.dp
-            if (wideCards) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    suggestions.forEach { (ar, en) ->
-                        BotStarterCard(
-                            text = b(ar, en),
-                            onClick = { onSelect(b(ar, en)) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-            } else {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    suggestions.forEach { (ar, en) ->
-                        BotStarterCard(
-                            text = b(ar, en),
-                            onClick = { onSelect(b(ar, en)) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
-@Composable
-private fun BotStarterCard(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Box(
-        modifier = modifier
-            .najeEmptyCard(14.dp)
-            .clickable(onClick = onClick)
-            .padding(14.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Text(
-            text = text,
-            color = W.ink,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
-            textAlign = TextAlign.Start,
-        )
-    }
-}
-
-// ── G10-006 & G10-015 & G10-017 & G10-019 & G10-020: BotChat ────────────────
+// ── G10-006 & G10-015 & G10-019 & G10-020: BotChat ────────────────
 
 private data class BotComposerAttachment(
     val id: String,
@@ -1678,12 +1561,11 @@ private fun BotChat(
     showNavButton: Boolean,
     onOpenNav: () -> Unit,
     onBack: () -> Unit,
-    onProfile: () -> Unit,
     onStartPrimaryChat: () -> Unit,
     onNewBot: () -> Unit,
     onPinned: (Bot) -> Unit,
-    onOpenSettings: () -> Unit = onProfile,
-    greeting: String? = null,
+    onOpenSettings: () -> Unit = onBack,
+    greeting: List<String> = emptyList(),
 ) {
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -2153,17 +2035,19 @@ private fun BotChat(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tasks.isEmpty()) {
                 Column(Modifier.fillMaxSize()) {
-                    // D4.3: post-creation greeting as the first message.
-                    if (greeting != null) {
+                    // Post-creation welcome bubbles (preview copies; real
+                    // ones arrive as server tasks). No suggestion messages.
+                    greeting.forEachIndexed { i, text ->
                         AssistantGreetingBubble(
-                            text = greeting,
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 90.dp),
+                            text = text,
+                            modifier = Modifier.padding(
+                                start = 16.dp, end = 16.dp,
+                                top = if (i == 0) 90.dp else 8.dp,
+                            ),
                         )
                     }
-                    // G10-017: Role-based empty state (64dp BotMark, 16sp semibold name, 12sp muted role, 3 profile-aware starter cards)
-                    BotChatEmptyStarters(
-                    bot = bot,
-                    onSelect = ::send,
+                    BotChatEmptyState(
+                        bot = bot,
                         modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH + 12.dp),
                     )
                 }
@@ -2233,7 +2117,6 @@ private fun BotChat(
                     typingState = robotTypingState,
                     onBack = onBack,
                     onNewChat = onStartPrimaryChat,
-                    onProfile = onProfile,
                     onSearch = { searchOn = true },
                     onShare = { exportChat() },
                     onOpenDrawer = openDrawer ?: onOpenNav,

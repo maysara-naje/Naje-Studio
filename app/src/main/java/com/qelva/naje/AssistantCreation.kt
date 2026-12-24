@@ -80,13 +80,41 @@ fun assistantGreeting(userName: String?, assistantName: String, en: Boolean): St
     }
 }
 
+/**
+ * Welcome messages shown right after creation (owner note): several
+ * assistant bubbles introducing itself as «أنا مساعد <الاسم>», explaining
+ * its capabilities and inviting a command. The server seeds the real,
+ * plan-aware copies as completed tasks on creation; this pure twin covers
+ * preview mode. Pure.
+ */
+fun assistantWelcomeMessages(userName: String?, assistantName: String, en: Boolean): List<String> {
+    val me = normalizeAssistantName(assistantName).ifBlank { Loc.pick("مساعدك", "your assistant", en) }
+    val user = userName?.trim()?.takeIf { it.isNotEmpty() }
+    return if (en) {
+        listOf(
+            (if (user != null) "Hi $user! " else "Hi! ") +
+                "I'm assistant $me — connected and ready, with the permissions of your plan.",
+            "I can create videos and images, build and publish websites, research, write, " +
+                "plan and follow up on your work — with access across NAJE according to your plan.",
+            "Give me a command and I'll start right away.",
+        )
+    } else {
+        listOf(
+            (if (user != null) "أهلاً $user! " else "أهلاً! ") +
+                "أنا مساعد $me — متصل وجاهز، وبصلاحيات خطتك.",
+            "بقدر أعمل فيديو وصور، أبني وأنشر مواقع، أبحث وأكتب وأخطّط وأتابع شغلك — " +
+                "مع وصول لكل NAJE حسب خطتك.",
+            "اعطيني أمر وببلّش فورًا.",
+        )
+    }
+}
+
 /** Current user's display name for the greeting, or null when unknown. */
 fun currentUserDisplayName(): String? =
     Backend.auth?.currentUser?.displayName?.trim()?.takeIf { it.isNotEmpty() }
 
 /** D5 ⋮ menu entries, in spec order. Ids are stable for wiring/tests. */
 enum class AssistantMenuAction(val id: String, val ar: String, val en: String) {
-    PROFILE("profile", "عرض الملف الشخصي", "View profile"),
     RENAME("rename", "إعادة التسمية", "Rename"),
     SEARCH("search", "البحث في الدردشة", "Search in chat"),
     SHARE_TEMPLATE("share_template", "مشاركة كقالب…", "Share as template…"),

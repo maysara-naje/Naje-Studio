@@ -854,7 +854,7 @@ fun AssistantRobot(
                         webViewClient = robotWebViewClient(ctx) { webFailed = true }
                         loadDataWithBaseURL(
                             ROBOT_PAGE_ORIGIN,
-                            buildAssistantRobotPage(threeJs, initialPayload, modelAvailable, sceneJs, role),
+                            buildAssistantRobotPage(threeJs!!, initialPayload, modelAvailable, sceneJs!!, role),
                             "text/html",
                             "utf-8",
                             null,

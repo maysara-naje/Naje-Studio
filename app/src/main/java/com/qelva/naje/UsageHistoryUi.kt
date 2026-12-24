@@ -231,14 +231,7 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
                     .padding(horizontal = 16.dp).padding(bottom = 28.dp),
             ) {
                 AssistantCenteredHeader(Loc.pick("الاستخدام", "Usage"), onBack = onDismiss)
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        Loc.pick("الاستخدام", "Usage"),
-                        Modifier.weight(1f),
-                        color = Ink,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
                     Text(
                         Loc.pick("آخر 30 يوم", "Last 30 days"),
                         color = W.muted,

@@ -3173,6 +3173,30 @@ internal fun BotProfile(
                 onValueChange = { name = capAssistantNameInput(it) },
                 placeholder = b("يزن", "Yazan"),
             )
+            Spacer(Modifier.height(24.dp))
+            // «التطبيق يفتح بواجهة المساعد»: writes the same per-account
+            // start-screen choice MainActivity reads on a normal launch.
+            val startCtx = androidx.compose.ui.platform.LocalContext.current
+            var openAssistantFirst by remember {
+                mutableStateOf(AssistantStartScreenPrefs.read(startCtx) == StartScreenChoice.ASSISTANT)
+            }
+            SetCard {
+                SetToggle(
+                    Loc.pick("التطبيق يفتح بواجهة المساعد", "Open the app on your assistant"),
+                    Icons.Outlined.SmartToy,
+                    openAssistantFirst,
+                    Loc.pick(
+                        "عند فتح التطبيق بتظهر واجهة مساعدك أولًا",
+                        "Your assistant is the first screen when the app opens",
+                    ),
+                ) { on ->
+                    openAssistantFirst = on
+                    AssistantStartScreenPrefs.write(
+                        startCtx,
+                        if (on) StartScreenChoice.ASSISTANT else StartScreenChoice.TEXT_CHAT,
+                    )
+                }
+            }
             Spacer(Modifier.height(20.dp))
             AssistantVariantPicker(
                 selected = variant,

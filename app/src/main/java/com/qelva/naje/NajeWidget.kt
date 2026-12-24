@@ -33,6 +33,19 @@ class NajeWidget : AppWidgetProvider() {
     }
 
     companion object {
+        /** True when the launcher can pin the widget from inside the app. */
+        fun canRequestPin(ctx: Context): Boolean = runCatching {
+            android.os.Build.VERSION.SDK_INT >= 26 &&
+                AppWidgetManager.getInstance(ctx)?.isRequestPinAppWidgetSupported == true
+        }.getOrDefault(false)
+
+        /** Asks the launcher to pin «أداة ناجي» on the home screen. */
+        fun requestPin(ctx: Context): Boolean = runCatching {
+            if (!canRequestPin(ctx)) return false
+            AppWidgetManager.getInstance(ctx)
+                .requestPinAppWidget(ComponentName(ctx, NajeWidget::class.java), null, null)
+        }.getOrDefault(false)
+
         fun refresh(ctx: Context) {
             runCatching {
                 val mgr = AppWidgetManager.getInstance(ctx) ?: return

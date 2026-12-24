@@ -50,11 +50,8 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
         Billing.hapticView = view
         onDispose { window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE); if (Billing.hapticView === view) Billing.hapticView = null }
     }
-    Surface(Modifier.fillMaxSize(), color = W.groupedBg) { Column(Modifier.fillMaxSize().systemBarsPadding()) {
-        Row(Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            IconButton(onBack, Modifier.floatingCircle()) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, l("رجوع", "Back"), tint = W.ink, modifier = Modifier.size(22.dp)) }
-            Text(l("الباقات والرصيد", "Plans & balance"), color = W.ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        }
+    Surface(Modifier.fillMaxSize(), color = SetBg) { Column(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = 16.dp)) {
+        AssistantCenteredHeader(l("الباقات والرصيد", "Plans & balance"), onBack = onBack)
         PlansContent(focusPlan)
     } }
 }
@@ -65,7 +62,7 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
     LaunchedEffect(Unit) { Billing.refreshStore() }
     val blocked = PreviewFlags.screen == "billing-unavailable"
     var tab by remember { mutableStateOf(if (PreviewFlags.preview && PreviewFlags.sub in listOf("designers", "devs")) PreviewFlags.sub else when (focusPlan) { "design_lite", "design_pro" -> "designers"; "dev_lite", "dev_pro" -> "devs"; else -> "all" }) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 40.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 40.dp)) {
         PayGate.reason?.let { Spacer(Modifier.height(8.dp)); InsufficientNote(it) }
         Spacer(Modifier.height(12.dp))
         SetCard(Modifier.padding(18.dp)) {
@@ -325,12 +322,43 @@ fun previewWallet() = JSONObject().put("balance", 137.5).put("nextExpiry", Syste
         .put(JSONObject().put("points", 87.5).put("source", "play_sub:naje_core_monthly").put("expiresAt", System.currentTimeMillis() + 71L * 86400000)))
     .put("subscriptions", JSONArray().put(JSONObject().put("plan", "core").put("active", true).put("renewsAt", System.currentTimeMillis() + 12L * 86400000)))
 
-/** Settings: one quiet row, plan + balance as subtitle. */
+/**
+ * Settings plan row: the user's real current plan name (never a generic
+ * premium label); a new / unsubscribed user is on Naje Free. Wallet loads
+ * on open so the name is server truth, not a guess.
+ */
 @Composable fun PlansSettingsRow() {
+    LaunchedEffect(Unit) {
+        if (PreviewFlags.preview && Billing.wallet.value == null) Billing.wallet.value = previewWallet()
+        else if (Billing.wallet.value == null) Billing.refreshWallet()
+    }
     val w = Billing.wallet.value
-    val plan = activeSubName(); val bal = w?.let { Insufficient.fmtPts(it.optDouble("balance", 0.0)) }
-    SetCard { SetRow(l("الباقات والرصيد", "Plans & balance"), Icons.Outlined.Star,
-        listOfNotNull(plan ?: l("بدون اشتراك", "No plan"), bal?.let { l("$it نقطة", "$it points") }).joinToString(" · ")) { PayGate.show = true } }
+    val plan = currentPlanName(w)
+    val bal = w?.let { Insufficient.fmtPts(it.optDouble("balance", 0.0)) }
+    SetCard {
+        SetRow(
+            plan,
+            Icons.Outlined.Star,
+            listOfNotNull(
+                l("باقتك الحالية", "Your current plan"),
+                bal?.let { l("$it نقطة", "$it points") },
+            ).joinToString(" · "),
+        ) { PayGate.show = true }
+    }
+}
+
+/** Active subscription's plan name, or Naje Free when there is none. */
+fun currentPlanName(wallet: JSONObject?): String {
+    val subs = wallet?.optJSONArray("subscriptions")
+    if (subs != null) {
+        for (i in 0 until subs.length()) {
+            val o = subs.optJSONObject(i) ?: continue
+            if (o.optBoolean("active")) {
+                planPkg(o.optString("plan"))?.name?.let { return it }
+            }
+        }
+    }
+    return "Naje Free"
 }
 fun activeSubName(): String? { val s = Billing.wallet.value?.optJSONArray("subscriptions") ?: return null
     for (i in 0 until s.length()) { val o = s.optJSONObject(i) ?: continue; if (o.optBoolean("active")) return planPkg(o.optString("plan"))?.name }

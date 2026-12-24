@@ -1343,23 +1343,32 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     var usageOpen by remember { mutableStateOf(false) }
     var confirmOut by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(SetBg).verticalScroll(sc).padding(horizontal = 16.dp).padding(bottom = 28.dp)) {
+        // Approved order: account card, real plan, usage, app, customization —
+        // light-gray page, white rounded grouped cards, neat type. No
+        // «professional» section in settings.
         if (!focusCredits && !focusStore) {
             SettingsIdentity(preview, bal, onNotif)
             Spacer(Modifier.height(16.dp))
-            // D10: Telegram linking lives in Assistant Channels only. This
-            // general entry redirects there; already-linked users keep the
-            // same link flow (nothing is unlinked or hidden from them).
-            if (telegramEntryDecision(TelegramEntrySurface.GENERAL_APP_SETTINGS) ==
-                TelegramEntryDecision.REDIRECT_TO_ASSISTANT_CHANNELS
-            ) {
-                SetCard {
-                    SetRow(
-                        Loc.pick("قنوات المساعد", "Assistant channels"),
-                        Icons.Outlined.Send,
-                        Loc.pick("ربط تيليجرام صار داخل قنوات مساعدك", "Telegram linking moved to your assistant's channels"),
-                    ) { botChannelsOpen = true }
-                }
+            PlansSettingsRow()
+            Spacer(Modifier.height(10.dp))
+            SetCard { UsageSettingsRow { usageOpen = true } }
+            SetLabel(Loc.pick("التطبيق", "App"))
+            SetCard {
+                AppearanceSettingsRow(theme, setTheme, preview)
+                SetDivider()
+                var hap by remember { mutableStateOf(Prefs.haptics(ctx)) }
+                SetToggle(
+                    Loc.pick("اللمس التفاعلي", "Haptic feedback"),
+                    Icons.Outlined.Vibration,
+                    hap,
+                    Loc.pick("الاهتزاز عند اللمس", "Vibration on touch"),
+                ) { hap = it; Prefs.setHaptics(ctx, it); Prefs.hapticsOn = it }
+                SetDivider()
+                WidgetSettingsRow()
+                SetDivider()
+                LanguagesSettingsRow()
             }
+            CustomizationSettingsSection(preview)
         }
         SetLabel(tr(R.string.s_3a5dee6a))
         SetCard(Modifier.padding(20.dp)) {
@@ -1373,12 +1382,6 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             Prefs.lastPurchase(ctx)?.let { (_, pts, at) ->
                 val whenStr = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(at))
                 Text(Loc.pick("آخر شراء · $pts نقطة · $whenStr", "Last purchase · $pts pts · $whenStr"), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
-        }
-        Spacer(Modifier.height(10.dp)); PlansSettingsRow()
-        // nov30-30a: Settings → الاستخدام only when the server reports meteredBilling=true.
-        if (UserFlags.metered || preview) {
-            Spacer(Modifier.height(10.dp))
-            SetCard { UsageSettingsRow { usageOpen = true } }
         }
         SetLabel(Loc.pick("الصرف", "Spending"))
         SetCard(Modifier.padding(16.dp)) { SpendSettings(preview) }
@@ -1395,6 +1398,15 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
             SetLabel(Loc.pick("مساعدك", "Your Assistant"))
             SetCard {
                 AssistantSettingsEntryRow(preview, theme, setTheme, onOut)
+                // D10: Telegram linking lives in Assistant Channels only; this
+                // entry redirects there and stays reachable even if the hub
+                // flag is off, so linked users are never stranded.
+                SetDivider()
+                SetRow(
+                    Loc.pick("قنوات المساعد", "Assistant channels"),
+                    Icons.Outlined.Send,
+                    Loc.pick("ربط تيليجرام صار داخل قنوات مساعدك", "Telegram linking moved to your assistant's channels"),
+                ) { botChannelsOpen = true }
                 if (BotFeatureFlags.anyBotFlagEnabled || preview) {
                     SetDivider()
                     SetRow(Loc.pick("المهام المباشرة (تجريبي)", "Live tasks (Beta)"), Icons.Outlined.Bolt, Loc.pick("المهام المباشرة وبث الأحداث", "Live tasks and event stream")) { botBetaOpen = true }
@@ -1451,39 +1463,18 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
         SetLabel(tr(R.string.s_e9c893dd))
         SetCard(Modifier.padding(16.dp)) { ProfileEdit(preview) }
         Spacer(Modifier.height(10.dp)); SetCard { ProfileExtras(preview, onOut, showDelete = false) }
-        SetLabel(Loc.pick("الشكل واللغة", "Appearance"))
-        SetCard {
-            SetRow(tr(R.string.s_98b5984f), Icons.Outlined.DarkMode, value = when (theme) { "dark" -> tr(R.string.s_31546428); "light" -> tr(R.string.s_f9d987e7); else -> tr(R.string.s_f3d8cfb6) })
-            WSeg(listOf("system" to tr(R.string.s_f3d8cfb6), "light" to tr(R.string.s_f9d987e7), "dark" to tr(R.string.s_31546428)), theme, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 16.dp)) { setTheme(it) }
-            SetDivider()
-            AccentColorsSettingsRow()
-            SetDivider()
-            LanguagesSettingsRow()
-            SetDivider()
-            AppearanceSettingsRow(theme, setTheme, preview)
-            SetDivider()
-            FirstRunTipsSettingsRow()
-        }
-        SetLabel(Loc.pick("الإحساس", "Feel"))
-        SetCard {
-            var rm by remember { mutableStateOf(Prefs.reduceMotion(ctx)) }
-            var hap by remember { mutableStateOf(Prefs.haptics(ctx)) }
-            SetToggle(Loc.pick("تقليل الحركة", "Reduce motion"), Icons.Outlined.Animation, rm) { rm = it; Prefs.setReduceMotion(ctx, it); Prefs.reduceMotionOn = it }
-            SetDivider()
-            SetToggle(Loc.pick("الاهتزاز عند اللمس", "Haptics"), Icons.Outlined.Vibration, hap) { hap = it; Prefs.setHaptics(ctx, it); Prefs.hapticsOn = it }
-            if (onNotif != null) {
-                SetDivider()
-                SetRow(Loc.pick("الإشعارات", "Notifications"), Icons.Outlined.Notifications) { onNotif() }
-            }
-            SystemEntry.AssistantSettingsRow()
-        }
         SetLabel(Loc.pick("عن ناجي", "About Naje"))
         SetCard {
+            if (onNotif != null) {
+                SetRow(Loc.pick("الإشعارات", "Notifications"), Icons.Outlined.Notifications) { onNotif() }
+                SetDivider()
+            }
             SetRow(tr(R.string.s_c7a00bae), Icons.Outlined.Lock) { legalDoc = "privacy" }
             SetDivider()
             SetRow(tr(R.string.s_0abee586), Icons.Outlined.Description) { legalDoc = "terms" }
             SetDivider()
             SetRow(Loc.pick("بلّغ عن مشكلة", "Report a problem"), Icons.Outlined.Campaign) { report = true }
+            SystemEntry.AssistantSettingsRow()
         }
         Text(Loc.ar("ناجي ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"), Modifier.fillMaxWidth().padding(top = 18.dp).pointerInput(Unit) { detectTapGestures(onLongPress = {
             (ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("Naje", "Naje ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
@@ -1512,7 +1503,7 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     if (botChannelsOpen) AssistantChannelsDestination(preview, bot = null) { botChannelsOpen = false }
     if (botPagesOpen && BotFeatureFlags.pagesHubEnabled) BotPagesLibrarySheet(preview) { botPagesOpen = false }
     if (botUsageOpen && BotFeatureFlags.billingHubEnabled) BotUsageScreenSheet(preview) { botUsageOpen = false }
-    if (usageOpen && (UserFlags.metered || preview)) UsageHistorySheet(preview) { usageOpen = false }
+    if (usageOpen) UsageHistorySheet(preview) { usageOpen = false }
     if (confirmOut) {
         val email = if (preview) "demo@example.com" else (Backend.auth?.currentUser?.email ?: "")
         AlertDialog({ confirmOut = false },
@@ -1568,10 +1559,13 @@ fun fmtTime(ms: Long): String = keepLatn(SimpleDateFormat(tr(R.string.s_ac20e283
     Switch(on, set, enabled = enabled, modifier =  modifier.graphicsLayer(scaleX = .85f, scaleY = .85f), colors = SwitchDefaults.colors(
         checkedTrackColor = Color(0xFF34C759), checkedThumbColor = Color.White, checkedBorderColor = Color.Transparent,
         uncheckedTrackColor = if (IsDark) Color(0xFF39393D) else Color(0xFFE9E9EA), uncheckedBorderColor = Color.Transparent, uncheckedThumbColor = Color.White))
-@Composable fun SetToggle(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, set: (Boolean) -> Unit) =
+@Composable fun SetToggle(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, on: Boolean, sub: String = "", set: (Boolean) -> Unit) =
     Row(Modifier.fillMaxWidth().clickable { set(!on) }.heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         SetIcon(icon); Spacer(Modifier.width(14.dp))
-        Text(label, Modifier.weight(1f), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+        Column(Modifier.weight(1f)) {
+            Text(label, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            if (sub.isNotBlank()) Text(sub, color = W.muted, fontSize = 13.sp, lineHeight = 18.sp)
+        }
         SetSwitch(on, set) }
 /** Reference row icon: bare black outline glyph, 26dp, nothing behind it. */
 @Composable fun SetIcon(icon: androidx.compose.ui.graphics.vector.ImageVector) =

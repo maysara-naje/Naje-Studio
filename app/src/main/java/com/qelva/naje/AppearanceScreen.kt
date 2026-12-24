@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -59,12 +60,14 @@ import androidx.compose.ui.window.DialogProperties
 @Composable
 fun AppearanceSettingsRow(theme: String, setTheme: (String) -> Unit, preview: Boolean) {
     var open by rememberSaveable { mutableStateOf(false) }
-    val pct = AppScale.percent()
-    SetDivider()
     SetRow(
         Loc.pick("المظهر", "Appearance"),
         Icons.Outlined.Palette,
-        Loc.pick("حجم النص $pct%", "Text $pct%"),
+        value = when (theme) {
+            "dark" -> Loc.pick("داكن", "Dark")
+            "light" -> Loc.pick("فاتح", "Light")
+            else -> Loc.pick("نظام", "System")
+        },
     ) { open = true }
     if (open) {
         Dialog(
@@ -165,6 +168,22 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
                 AppScale.codeWrap,
                 "code_wrap_toggle",
             ) { AppScale.setCodeWrap(ctx, it) }
+        }
+
+        SetLabel(Loc.pick("الألوان والحركة", "Colours & motion"))
+        SetCard {
+            AccentColorsSettingsRow()
+            SetDivider()
+            var rm by androidx.compose.runtime.remember { mutableStateOf(Prefs.reduceMotion(ctx)) }
+            AppearanceToggle(
+                Loc.pick("تقليل الحركة", "Reduce motion"),
+                Loc.pick("حركة أخف بكل التطبيق", "Lighter motion across the app"),
+                Icons.Outlined.Animation,
+                rm,
+                "reduce_motion_toggle",
+            ) { rm = it; Prefs.setReduceMotion(ctx, it); Prefs.reduceMotionOn = it }
+            SetDivider()
+            FirstRunTipsSettingsRow()
         }
 
         AppLock.SettingsSection(preview)

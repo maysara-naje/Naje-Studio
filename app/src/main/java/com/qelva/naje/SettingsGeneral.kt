@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ColorLens
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -281,5 +282,30 @@ private fun AssistantSettingsEntryHost(
                 }
             }
         }
+    }
+}
+
+/** «أداة» row in the app section: pins the Naje home-screen widget. */
+@Composable
+fun WidgetSettingsRow() {
+    val ctx = LocalContext.current
+    SetRow(
+        Loc.pick("أداة", "Widget"),
+        Icons.Outlined.Widgets,
+        Loc.pick("أداة ناجي على الشاشة الرئيسية", "Naje widget on your home screen"),
+    ) {
+        val asked = NajeWidget.requestPin(ctx)
+        android.widget.Toast.makeText(
+            ctx,
+            if (asked) {
+                Loc.pick("اختار مكان الأداة على شاشتك الرئيسية.", "Pick a spot for the widget on your home screen.")
+            } else {
+                Loc.pick(
+                    "مشغّلك ما بيدعم الإضافة من هون. اضغط مطوّلًا على الشاشة الرئيسية وأضف أداة ناجي.",
+                    "Your launcher can't add it from here. Long-press the home screen and add the Naje widget.",
+                )
+            },
+            android.widget.Toast.LENGTH_LONG,
+        ).show()
     }
 }

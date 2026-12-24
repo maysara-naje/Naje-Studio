@@ -61,7 +61,7 @@ fun LanguagesSettingsRow() {
     } else {
         languageDisplayName(Lang.pref)
     }
-    SetRow(Loc.pick("اللغات", "Languages"), Icons.Outlined.Language, value = value) { open = true }
+    SetRow(Loc.pick("لغة التطبيق", "App language"), Icons.Outlined.Language, value = value) { open = true }
     if (open) SettingsSubScreen({ open = false }) { LanguagesScreen { open = false } }
 }
 

@@ -89,8 +89,10 @@ object Glass {
     val composerFocusBorder @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xFFA1A1AA)
     val emptyCardFill @Composable get() = if (IsDark) Color(0xFF212121) else Color(0xFFF9F9F9)
     val emptyCardBorder @Composable get() = if (IsDark) Color(0xFF3A3A3A) else Color(0xFFE4E4E7)
-    // Unselected composer mode-chip fill. Selected (dark ink) stays in each switcher.
-    val modeChipFill @Composable get() = if (IsDark) Color(0xFF212121) else Color(0xFFF9F9F9)
+    // Unselected switch-card fill: opaque light grey inside, around the label
+    // (owner rule — same fill as the chat ModeTabs cards; the surround around
+    // the cards stays transparent). Selected (dark ink) stays in each switcher.
+    val modeChipFill @Composable get() = if (IsDark) Color(0xFF2C2C2E) else Color(0xFFEDEEF0)
 }
 
 fun Modifier.najeCanvas(): Modifier = composed { background(Glass.canvas) }

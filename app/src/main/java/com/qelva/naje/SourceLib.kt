@@ -806,14 +806,15 @@ fun NajeSourceComposer(
             }
         }
 
-        // Signature rounded-3xl composer card
+        // Signature rounded-3xl composer card: opaque fill, no border, and the
+        // same hand-drawn all-around halo as every other chat composer
+        // (elevation shadow pooled underneath only — owner rule).
         Column(
             Modifier
                 .fillMaxWidth()
-                .shadow(4.dp, RoundedCornerShape(24.dp), ambientColor = Color(0x1E000000), spotColor = Color(0x14000000))
+                .najeSurroundShadow(24.dp, dark)
                 .clip(RoundedCornerShape(24.dp))
-                .background(cardBg)
-                .border(1.dp, cardBorder, RoundedCornerShape(24.dp)),
+                .background(cardBg),
         ) {
             // G10-058: Exact ComposerAttachmentTray for attached chat images (max 4)
             NajeComposerAttachmentTray(
@@ -3533,7 +3534,7 @@ fun NajeSourceModeSwitcherPills(
     val dark = IsDark
     val activeBg = if (dark) Color.White else Color(0xFF18181B)
     val activeFg = if (dark) Color(0xFF09090B) else Color.White
-    val inactiveBg = if (dark) Color(0xFF212121) else Glass.modeChipFill
+    val inactiveBg = Glass.modeChipFill
     val inactiveFg = if (dark) Color(0xFFE4E4E7) else Color(0xFF3F3F46)
     val inactiveBorder = if (dark) Color(0xFF27272A) else Color(0xE6E4E4E7)
 

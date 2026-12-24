@@ -3,14 +3,6 @@ package com.qelva.naje
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -77,6 +69,8 @@ internal fun BotChatHeader(
     onOpenDrawer: (() -> Unit)? = null,
     onOpenSettings: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
+    /** Kept for call-site compatibility; activity is shown in-flow as a typing bubble, never as an overlapping header pill. */
+    @Suppress("UNUSED_PARAMETER")
     activity: AssistantActivityPill? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -114,7 +108,7 @@ internal fun BotChatHeader(
         }
 
         // Center: floating 3D robot/spaceship (GLB, no extra frame) with the
-        // live 2–3 word activity pill tucked directly underneath.
+        // name badge underneath.
         Box(Modifier.align(Alignment.TopCenter).padding(top = 3.dp)) {
             AssistantSpaceship(
                 bot = bot,
@@ -124,14 +118,9 @@ internal fun BotChatHeader(
                 onClick = openSettings,
                 modifier = Modifier.align(Alignment.TopCenter),
             )
-            if (activity != null) {
-                AssistantActivityPillView(
-                    activity = activity,
-                    onClick = openSettings,
-                    modifier = Modifier.align(Alignment.TopCenter).offset(y = 46.dp),
-                )
-            } else {
+            run {
                 // Small white name badge under the robot (owner reference).
+                // No activity pill here: it floated over the chat text.
                 Box(
                     Modifier.align(Alignment.TopCenter).offset(y = 48.dp)
                         .floatingPill()
@@ -247,58 +236,5 @@ private fun AssistantSpaceship(
             fallbackSpec = bot.avatarSpec,
             onTap = onClick,
         )
-    }
-}
-
-/**
- * Live activity pill tucked directly under the center robot. Hidden while the
- * assistant is idle; AnimatedVisibility + animateContentSize + AnimatedContent
- * morph its size and crossfade/slide the 2–3 word label as the real activity
- * changes. Tapping it opens assistant settings.
- */
-@Composable
-private fun AssistantActivityPillView(
-    activity: AssistantActivityPill?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    // Keep the last label while the exit animation plays.
-    var last by remember { mutableStateOf(activity) }
-    if (activity != null) last = activity
-    AnimatedVisibility(
-        visible = activity != null,
-        modifier = modifier,
-        enter = fadeIn() + slideInVertically { -it / 2 },
-        exit = fadeOut() + slideOutVertically { -it / 2 },
-    ) {
-        val shown = last ?: return@AnimatedVisibility
-        val shape = RoundedCornerShape(50)
-        Box(
-            Modifier
-                .height(32.dp)
-                .widthIn(min = 56.dp, max = 190.dp)
-                .animateContentSize()
-                .floatingPill(shape)
-                .clickable(role = Role.Button, onClick = onClick)
-                .padding(horizontal = 14.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            AnimatedContent(
-                targetState = shown.label,
-                transitionSpec = {
-                    (fadeIn() + slideInVertically { it / 2 }) togetherWith (fadeOut() + slideOutVertically { -it / 2 })
-                },
-                label = "assistantActivityPill",
-            ) { label ->
-                Text(
-                    label,
-                    color = W.ink,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
     }
 }

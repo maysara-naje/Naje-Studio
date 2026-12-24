@@ -212,7 +212,7 @@ private fun l(ar: String, en: String) = Loc.pick(ar, en)
     return this.clip(shape).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), shape)
 }
 
-@Composable private fun TopUpGrid(blocked: Boolean) {
+@Composable fun TopUpGrid(blocked: Boolean) {
     val ctx = LocalContext.current; val busy = Billing.busy.value
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { TOPUPS.chunked(2).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { row.forEach { t ->

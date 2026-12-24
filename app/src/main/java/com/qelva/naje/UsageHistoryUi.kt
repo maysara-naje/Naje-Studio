@@ -213,7 +213,7 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
     }
     LaunchedEffect(list, rows.size, hasMore) {
         snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
-            if (hasMore && !loadingMore && !moreError && rows.isNotEmpty() && last >= rows.size - 3) loadMore()
+            if (hasMore && !loadingMore && !moreError && rows.isNotEmpty() && last >= rows.size) loadMore()
         }
     }
 
@@ -248,66 +248,83 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
-                Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                    SetCard {
-                        UsageTotals(UsageStore.summary)
-                        UsageBreakdown(UsageStore.summary)
-                    }
-                }
-                Box(Modifier.fillMaxWidth().weight(1f)) {
-                    when {
-                        loading && rows.isEmpty() -> SkeletonList(5, Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
-                        error && rows.isEmpty() -> ErrorRetry(
-                            Loc.pick("ما قدرنا نحمّل الاستخدام.", "Couldn't load usage."),
-                            onRetry = { scope.launch { refresh() } },
-                            modifier = Modifier.padding(top = 10.dp),
-                        )
-                        rows.isEmpty() -> EmptyState(
-                            icon = Icons.Outlined.History,
-                            title = Loc.pick("ما في استخدام مسجّل بعد", "No usage yet"),
-                            body = Loc.pick("كل رد محسوب بيظهر هون مع تفاصيل تكلفته.", "Every metered reply shows up here with its breakdown."),
-                        )
-                        else -> androidx.compose.material3.pulltorefresh.PullToRefreshBox(
-                            isRefreshing = refreshing,
-                            onRefresh = { scope.launch { refresh() } },
-                        ) {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxWidth(),
-                                state = list,
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp),
-                            ) {
-                                itemsIndexed(rows, key = { _, row -> row.id }) { i, row ->
-                                    val shape = when {
-                                        rows.size == 1 -> RoundedCornerShape(22.dp)
-                                        i == 0 -> RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
-                                        i == rows.lastIndex -> RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
-                                        else -> RoundedCornerShape(0.dp)
-                                    }
-                                    Column(Modifier.fillMaxWidth().clip(shape).background(W.groupedCard)) {
-                                        if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 64.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
-                                        UsageHistoryRowView(row) { openCost = row.cost }
-                                    }
+                // One scroll: usage totals, then الرصيد والشحن (extra balance,
+                // top-up, auto-recharge, monthly limit), then the history.
+                androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+                    isRefreshing = refreshing,
+                    onRefresh = { scope.launch { refresh() } },
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                ) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth(),
+                        state = list,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp),
+                    ) {
+                        item(key = "totals") {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                                SetCard {
+                                    UsageTotals(UsageStore.summary)
+                                    UsageBreakdown(UsageStore.summary)
                                 }
-                                if (moreError) item(key = "more-error") {
-                                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text(Loc.pick("ما قدرنا نحمّل الباقي.", "Couldn't load the rest."), color = W.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                        TextButton({ scope.launch { loadMore() } }, Modifier.heightIn(min = 40.dp).floatingPill().padding(horizontal = 6.dp)) {
-                                            Text(Loc.pick("إعادة المحاولة", "Retry"), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                        }
-                                    }
-                                }
-                                if (loadingMore) item(key = "more") {
-                                    Text(
-                                        Loc.pick("عم نحمّل…", "Loading…"),
-                                        Modifier.fillMaxWidth().padding(14.dp),
-                                        color = W.muted,
-                                        fontSize = 12.sp,
-                                        textAlign = TextAlign.Center,
-                                    )
-                                }
-                                item(key = "tail") { Spacer(Modifier.height(18.dp)) }
                             }
                         }
+                        item(key = "balance-topup") { BalanceTopUpSection(preview) }
+                        item(key = "history-label") {
+                            Text(
+                                Loc.pick("سجل الاستخدام", "Usage history"),
+                                color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
+                            )
+                        }
+                        when {
+                            loading && rows.isEmpty() -> item(key = "history-loading") {
+                                SkeletonList(5, Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
+                            }
+                            error && rows.isEmpty() -> item(key = "history-error") {
+                                ErrorRetry(
+                                    Loc.pick("ما قدرنا نحمّل الاستخدام.", "Couldn't load usage."),
+                                    onRetry = { scope.launch { refresh() } },
+                                    modifier = Modifier.padding(top = 10.dp),
+                                )
+                            }
+                            rows.isEmpty() -> item(key = "history-empty") {
+                                EmptyState(
+                                    icon = Icons.Outlined.History,
+                                    title = Loc.pick("ما في استخدام مسجّل بعد", "No usage yet"),
+                                    body = Loc.pick("كل رد محسوب بيظهر هون مع تفاصيل تكلفته.", "Every metered reply shows up here with its breakdown."),
+                                )
+                            }
+                            else -> itemsIndexed(rows, key = { _, row -> row.id }) { i, row ->
+                                val shape = when {
+                                    rows.size == 1 -> RoundedCornerShape(22.dp)
+                                    i == 0 -> RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+                                    i == rows.lastIndex -> RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+                                    else -> RoundedCornerShape(0.dp)
+                                }
+                                Column(Modifier.fillMaxWidth().clip(shape).background(W.groupedCard)) {
+                                    if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 64.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
+                                    UsageHistoryRowView(row) { openCost = row.cost }
+                                }
+                            }
+                        }
+                        if (moreError) item(key = "more-error") {
+                            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(Loc.pick("ما قدرنا نحمّل الباقي.", "Couldn't load the rest."), color = W.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                TextButton({ scope.launch { loadMore() } }, Modifier.heightIn(min = 40.dp).floatingPill().padding(horizontal = 6.dp)) {
+                                    Text(Loc.pick("إعادة المحاولة", "Retry"), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                        if (loadingMore) item(key = "more") {
+                            Text(
+                                Loc.pick("عم نحمّل…", "Loading…"),
+                                Modifier.fillMaxWidth().padding(14.dp),
+                                color = W.muted,
+                                fontSize = 12.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        item(key = "tail") { Spacer(Modifier.height(18.dp)) }
                     }
                 }
             }

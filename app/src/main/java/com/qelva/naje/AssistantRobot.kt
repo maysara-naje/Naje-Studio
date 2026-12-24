@@ -535,8 +535,12 @@ private fun robotWebViewClient(
 
     override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
 
-    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse =
-        robotAssetResponse(context, request)
+    // Never intercept the main frame: the page itself is supplied by
+    // loadDataWithBaseURL, and answering it with the asset 404 killed the
+    // WebView (onReceivedHttpError -> fail -> static N) before the 3D
+    // scene could ever run. Only subresources (the GLB) are served here.
+    override fun shouldInterceptRequest(view: WebView?, request: WebResourceRequest?): WebResourceResponse? =
+        if (request?.isForMainFrame == true) null else robotAssetResponse(context, request)
 
     // A failed main frame must never paint the browser's own error page
     // («صفحة الويب غير متاحة» / ERR_HTTP_RESPONSE_CODE_FAILURE) over the

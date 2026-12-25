@@ -135,27 +135,14 @@ internal fun BotChatHeader(
             }
         }
 
-        // RTL end: one floating pill holding the edit button and the ⋮ menu, as in
-        // the owner's reference (start side keeps the single circular drawer button).
+        // RTL end: ONE floating circular ⋮ button. No new-chat button on this
+        // screen (owner's call) and no compose/edit icon in the header.
         Box(Modifier.align(Alignment.TopEnd).offset(y = 2.dp)) {
-            Row(
-                Modifier.floatingPill().height(40.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            FlatBarButton(
+                description = Loc.pick("خيارات إضافية", "More options"),
+                onClick = { menu = true },
             ) {
-                Box(
-                    Modifier.size(40.dp).clickable(role = Role.Button, onClick = openSettings)
-                        .semantics { contentDescription = Loc.pick("تعديل المساعد", "Edit assistant") },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(LuPencil, contentDescription = null, tint = W.ink, modifier = Modifier.size(18.dp))
-                }
-                Box(
-                    Modifier.size(40.dp).clickable(role = Role.Button, onClick = { menu = true })
-                        .semantics { contentDescription = Loc.pick("خيارات إضافية", "More options") },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(LuEllipsisVertical, contentDescription = null, tint = W.ink, modifier = Modifier.size(20.dp))
-                }
+                Icon(LuEllipsisVertical, contentDescription = null, tint = W.ink, modifier = Modifier.size(20.dp))
             }
             DropdownMenu(
                 expanded = menu,

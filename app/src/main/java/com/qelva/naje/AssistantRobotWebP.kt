@@ -41,10 +41,15 @@ object AssistantRobotWebP {
     fun theme(darkAppTheme: Boolean): String = if (darkAppTheme) "white" else "black"
 
     /** Asset path for a variant id such as "black-teal"; unknown ids fall back to gold. */
-    fun assetPath(variantId: String, darkAppTheme: Boolean): String {
+    fun assetPath(variantId: String, darkAppTheme: Boolean): String =
+        assetPathForTheme(variantId, theme(darkAppTheme))
+
+    /** Asset path when the theme is already decided ("white"/"black"). */
+    fun assetPathForTheme(variantId: String, theme: String): String {
         val colour = variantId.trim().lowercase().substringAfter('-', "gold")
             .let { if (it in COLOURS) it else "gold" }
-        return "file:///android_asset/robots/musaidak-idle-${theme(darkAppTheme)}-$colour.webp"
+        val safeTheme = if (theme == "white") "white" else "black"
+        return "file:///android_asset/robots/musaidak-idle-$safeTheme-$colour.webp"
     }
 }
 
@@ -58,16 +63,19 @@ fun AssistantRobotAnimated(
     variant: AssistantVariant,
     size: Dp,
     modifier: Modifier = Modifier,
+    /** Force the asset theme ("white"/"black"); null follows the app theme. */
+    theme: String? = null,
 ) {
     val dark = IsDark
-    var failed by remember(variant.id, dark) { mutableStateOf(false) }
+    val resolvedTheme = theme ?: AssistantRobotWebP.theme(dark)
+    var failed by remember(variant.id, resolvedTheme) { mutableStateOf(false) }
     if (failed) {
         AssistantRobotFace(variant = variant, size = size, modifier = modifier)
         return
     }
     AsyncImage(
         model = ImageRequest.Builder(LocalContext.current)
-            .data(AssistantRobotWebP.assetPath(variant.id, dark))
+            .data(AssistantRobotWebP.assetPathForTheme(variant.id, resolvedTheme))
             .crossfade(false)
             .build(),
         contentDescription = null,

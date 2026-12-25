@@ -231,6 +231,10 @@ fun AssistantRobotFace(variant: AssistantVariant, size: Dp, modifier: Modifier =
     Image(painterResource(res), contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier.size(size).aspectRatio(1f))
 }
 
+/** The theme half of a variant id is never chosen: the app theme decides it. */
+@Composable
+fun appThemeBody(): AssistantBody = if (IsDark) AssistantBody.WHITE else AssistantBody.BLACK
+
 /**
  * Reference creation card: one white rounded card holding a row of the ten
  * accent colour circles and, under it, the white/black 3D robots side by
@@ -265,7 +269,9 @@ fun AssistantVariantPicker(
                             .clip(CircleShape)
                             .border(2.dp, if (on) W.ink else Color.Transparent, CircleShape)
                             .clickable(role = Role.RadioButton) {
-                                onSelect(AssistantVariant(selected.body, accent))
+                                // The colour is the only choice: the theme half of the
+                                // variant id always follows the app theme.
+                                onSelect(AssistantVariant(appThemeBody(), accent))
                             }
                             .semantics {
                                 this.selected = on
@@ -291,34 +297,25 @@ fun AssistantVariantPicker(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // Both themes of the chosen colour, as previews only: the app theme
+            // decides which one the rest of the app shows, so there is nothing to
+            // pick here (owner's call - the ten colours are the whole choice).
             AssistantBody.values().forEach { body ->
                 val variant = AssistantVariant(body, selected.accent)
-                val on = body == selected.body
                 Box(
                     Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(18.dp))
-                        .background(if (on) accentColor.copy(alpha = .12f) else W.groupedBg)
-                        .border(
-                            if (on) 2.dp else 1.dp,
-                            if (on) accentColor else W.line.copy(alpha = .6f),
-                            RoundedCornerShape(18.dp),
-                        )
+                        .background(accentColor.copy(alpha = .10f))
+                        .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(18.dp))
                         .height(88.dp)
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    AssistantRobotFace(variant = variant, size = 72.dp)
-                    // The robot's WebView would swallow the tap; this overlay
-                    // is what actually selects the body.
-                    Box(
-                        Modifier
-                            .matchParentSize()
-                            .clickable(role = Role.RadioButton) { onSelect(variant) }
-                            .semantics {
-                                this.selected = on
-                                contentDescription = variant.title
-                            },
+                    AssistantRobotAnimated(
+                        variant = variant,
+                        size = 72.dp,
+                        theme = if (body == AssistantBody.WHITE) "white" else "black",
                     )
                 }
             }

@@ -1660,26 +1660,23 @@ internal fun BotChatEmptyState(
             .padding(start = 16.dp, end = 16.dp, top = 32.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BotMark(bot.avatar, bot.color, 64.dp, spec = bot.avatarSpec)
-        Spacer(Modifier.height(12.dp))
+        // Owner reference (video): the identity lives in the header - the centred
+        // robot with the name badge under it - so the empty chat carries only the
+        // preparing state, centred on the page: the robot, then «جار التحضير».
+        Spacer(Modifier.weight(1f))
+        AssistantRobotAnimated(
+            variant = AssistantVariant.resolve(bot.variant, bot.color, IsDark),
+            size = 44.dp,
+        )
+        Spacer(Modifier.height(10.dp))
         Text(
-            text = bot.name.ifBlank { b("مساعد", "Assistant") },
-            color = W.ink,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
+            text = b("جار التحضير", "Getting ready"),
+            color = W.muted,
+            fontSize = 13.sp,
             textAlign = TextAlign.Center,
         )
-        if (bot.role.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = bot.role,
-                color = W.muted,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 384.dp),
-            )
-        }
+        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.weight(0.35f))
     }
 }
 

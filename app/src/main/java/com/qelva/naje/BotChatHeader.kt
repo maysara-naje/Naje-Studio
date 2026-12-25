@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -134,13 +135,27 @@ internal fun BotChatHeader(
             }
         }
 
-        // RTL end: ONE floating circular ⋮ button (symmetrical with the start button).
+        // RTL end: one floating pill holding the edit button and the ⋮ menu, as in
+        // the owner's reference (start side keeps the single circular drawer button).
         Box(Modifier.align(Alignment.TopEnd).offset(y = 2.dp)) {
-            FlatBarButton(
-                description = Loc.pick("خيارات إضافية", "More options"),
-                onClick = { menu = true },
+            Row(
+                Modifier.floatingPill().height(40.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(LuEllipsisVertical, contentDescription = null, tint = W.ink, modifier = Modifier.size(20.dp))
+                Box(
+                    Modifier.size(40.dp).clickable(role = Role.Button, onClick = openSettings)
+                        .semantics { contentDescription = Loc.pick("تعديل المساعد", "Edit assistant") },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(LuPencil, contentDescription = null, tint = W.ink, modifier = Modifier.size(18.dp))
+                }
+                Box(
+                    Modifier.size(40.dp).clickable(role = Role.Button, onClick = { menu = true })
+                        .semantics { contentDescription = Loc.pick("خيارات إضافية", "More options") },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(LuEllipsisVertical, contentDescription = null, tint = W.ink, modifier = Modifier.size(20.dp))
+                }
             }
             DropdownMenu(
                 expanded = menu,
@@ -212,7 +227,7 @@ private fun AssistantSpaceship(
 ) {
     Box(
         modifier
-            .size(50.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
@@ -224,9 +239,9 @@ private fun AssistantSpaceship(
         // confirmed a first frame yet left the header slot blank on the
         // owner's phone, so the header face must always paint (same fix
         // as the create-assistant screen). No WebView in the header.
-        AssistantRobotFace(
+        AssistantRobotAnimated(
             variant = AssistantVariant.resolve(bot.variant, bot.color, IsDark),
-            size = 50.dp,
+            size = 48.dp,
         )
     }
 }

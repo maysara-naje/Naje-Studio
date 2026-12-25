@@ -17,7 +17,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,6 +90,7 @@ private fun AssistantResultCardView(
 ) {
     when (card.kind) {
         AssistantCardKind.SUBAGENTS -> SubagentsPill(card, onAction)
+        AssistantCardKind.SECRET -> SecretCardBody(card, onAction)
         AssistantCardKind.BUILD_PROGRESS -> CardShell(card, LuHammer) {
             val pct = card.progressPercent
             if (pct != null) {
@@ -680,6 +687,7 @@ private fun defaultCardTitle(kind: AssistantCardKind): String = when (kind) {
     AssistantCardKind.SUBAGENTS -> rc("مساعدون فرعيون", "Sub-assistants")
     AssistantCardKind.QUESTION -> rc("سؤال من مساعدك", "A question from your assistant")
     AssistantCardKind.CONNECTOR -> rc("اربط حسابك", "Connect your account")
+    AssistantCardKind.SECRET -> rc("محتاج معلومة محمية", "I need something private")
 }
 
 @Composable
@@ -798,4 +806,84 @@ private fun SecondaryAction(label: String, modifier: Modifier = Modifier, onClic
     ) {
         Text(label, color = W.ink, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
+}
+
+/**
+ * Secret card: the only place a password, API key, address or one-time code is
+ * ever typed. The values live in this composable's own state, are masked on
+ * screen, and leave through [AssistantCardAction.SubmitSecret] straight to the
+ * vault (or the one-time-code route) - never into the chat text.
+ */
+@Composable
+private fun SecretCardBody(card: AssistantResultCard, onAction: (AssistantCardAction) -> Unit) {
+    val fields = card.secretFields.ifEmpty { listOf("password") }
+    val values = remember(card.dedupeKey) { mutableStateMapOf<String, String>() }
+    var sent by remember(card.dedupeKey) { mutableStateOf(false) }
+    val masked = fields.filter { it == "password" || it == "apikey" || it == "otp" }.toSet()
+    val ready = fields.all { !values[it].isNullOrBlank() }
+    CardShell(card, LuLock) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // CardShell already prints a server-sent subtitle; only add the
+            // explanation when the server sent none.
+            if (card.subtitle.isBlank()) {
+                Text(
+                    text = rc(
+                        "عبّيها من الكرت — بتوصل للخزنة مباشرة وما بتنكتب في المحادثة.",
+                        "Fill it in the card - it goes straight to the vault and is never written into the chat.",
+                    ),
+                    color = W.muted,
+                    fontSize = 12.sp,
+                )
+            }
+            fields.forEach { field ->
+                OutlinedTextField(
+                    value = values[field].orEmpty(),
+                    onValueChange = { if (!sent) values[field] = it },
+                    label = { Text(secretFieldLabel(field), fontSize = 12.sp) },
+                    singleLine = true,
+                    enabled = !sent,
+                    visualTransformation = if (field in masked) PasswordVisualTransformation() else VisualTransformation.None,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (field == "otp") KeyboardType.NumberPassword else KeyboardType.Text,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (ready && !sent) W.ink else W.zinc100)
+                    .clickable(enabled = ready && !sent, role = Role.Button) {
+                        onAction(
+                            AssistantCardAction.SubmitSecret(
+                                card = card,
+                                values = fields.associateWith { values[it].orEmpty() },
+                            ),
+                        )
+                        sent = true
+                        values.clear()
+                    }
+                    .padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = if (sent) rc("انحفظت بأمان", "Saved securely") else rc("حفظ بأمان", "Save securely"),
+                    color = if (ready && !sent) W.canvas else W.muted,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+/** Arabic-first label for one secret field kind. */
+private fun secretFieldLabel(field: String): String = when (field) {
+    "password" -> rc("كلمة السر", "Password")
+    "username" -> rc("اسم المستخدم", "Username")
+    "apikey" -> rc("مفتاح API", "API key")
+    "address" -> rc("العنوان", "Address")
+    "otp" -> rc("الكود العابر", "One-time code")
+    else -> field
 }

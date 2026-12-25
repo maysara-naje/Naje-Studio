@@ -1939,6 +1939,48 @@ private fun BotChat(
                     }
                 }
             }
+            is AssistantCardAction.SubmitSecret -> {
+                val card = action.card
+                val values = action.values
+                val otp = values["otp"].orEmpty().trim()
+                when {
+                    preview -> toast = b("معاينة بس — ما انحفظ إشي.", "Preview only — nothing was saved.")
+                    otp.isNotEmpty() && values.size == 1 -> scope.launch {
+                        // One-time code: goes to the running task only, never to the vault.
+                        runCatching {
+                            Backend.call(
+                                "/api/bot/secret/otp",
+                                JSONObject().put("botId", bot.id).put("taskId", task.id).put("code", otp),
+                            )
+                        }.onSuccess {
+                            toast = b("وصل الكود.", "Code received.")
+                            runCatching { Bots.botTasks(bot.id) }
+                                .onSuccess { server -> tasks = mergeBotTasks(server, tasks) }
+                        }.onFailure { err = it.message }
+                    }
+                    else -> scope.launch {
+                        val username = values["username"].orEmpty()
+                        val secret = values["password"].orEmpty().ifBlank { values["apikey"].orEmpty() }
+                        val address = values["address"].orEmpty()
+                        val body = if (address.isNotBlank() && secret.isBlank()) {
+                            JSONObject()
+                                .put("kind", "address")
+                                .put("label", card.title.ifBlank { b("عنوان", "Address") })
+                                .put("line1", address)
+                        } else {
+                            JSONObject()
+                                .put("kind", "login")
+                                .put("label", card.title.ifBlank { card.site.ifBlank { b("دخول", "Login") } })
+                                .put("site", card.site)
+                                .put("username", username)
+                                .put("password", secret)
+                        }
+                        runCatching { Backend.call("/api/bot/vault/items", body) }
+                            .onSuccess { toast = b("انحفظت في الخزنة بأمان.", "Saved in the vault securely.") }
+                            .onFailure { err = it.message }
+                    }
+                }
+            }
             is AssistantCardAction.VerifyDomain -> {
                 val card = action.card
                 when {

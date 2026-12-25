@@ -49,7 +49,7 @@ import org.junit.runner.RunWith
  * a passing suite does not imply production endpoints work.
  *   1. Bot chat (RTL composer send + SSE step/tool stream -> BotTaskCard)
  *   2. Approval (editable outgoing draft + approve decision)
- *   3. Computer card (truthful power state, hold/release control, and «بالدور» queue card)
+ *   3. Computer specs sheet (specs only) and «بالدور» queue card
  *   4. Routine create (natural-language Arabic schedule + budget caps -> added to list)
  *   5. Memory delete (filter + delete confirmation -> item removed immediately)
  *
@@ -255,14 +255,15 @@ class BotIntegrationScenariosTest {
     }
 
     /**
-     * Scenario 3: Computer Card — verifies truthful Arabic power state («جاهز»),
-     * interactive «أنا بتحكم» / «رجّع السيطرة» screen-control toggle, and the heavy
-     * computer «بالدور» queue card displaying exact queue position.
+     * Scenario 3: Computer specs sheet — contains only the computer specs
+     * (vCPU / RAM / storage pickers, rate, save/confirm), with none of the
+     * removed wake / screen-hold / port-preview / snapshot-repair sections.
+     * The heavy computer «بالدور» queue card still displays its exact position.
      */
     @Test
-    fun scenario3_computerCard_showsTruthfulPowerStateQueueAndHoldControlToggle() {
-        val holdTransitions = mutableListOf<Boolean>()
+    fun scenario3_computerSpecsSheet_showsOnlySpecsAndQueueCard() {
         var leaveQueueClicked = false
+        var confirmedSpec: AssistantComputerSpec? = null
         val queueState = BotComputerQueueState(
             queued = true,
             position = 2,
@@ -275,7 +276,6 @@ class BotIntegrationScenariosTest {
         composeRule.setContent {
             MaterialTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    var held by remember { mutableStateOf(false) }
                     var activeQueue by remember { mutableStateOf<BotComputerQueueState?>(queueState) }
 
                     Column(
@@ -295,15 +295,9 @@ class BotIntegrationScenariosTest {
                             )
                         }
                         BotComputerControlsContent(
-                            sessionId = "sess_e2e_1",
-                            initialPowerState = BotComputerPowerState.READY,
-                            initialHeld = held,
-                            preview = true,
-                            onHoldChanged = { nextHeld ->
-                                held = nextHeld
-                                holdTransitions += nextHeld
-                            },
-                            onOpenPortPreview = {},
+                            computerSpec = AssistantComputerSpec.DEFAULT,
+                            computerLocked = false,
+                            onComputerSpecConfirmed = { confirmedSpec = it },
                         )
                     }
                 }
@@ -315,19 +309,29 @@ class BotIntegrationScenariosTest {
         composeRule.onNodeWithText("بالدور", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("دورك رقم 2 من 5").assertIsDisplayed()
 
-        // Verify truthful power state chip & screen control toggle («أنا بتحكم» -> «رجّع السيطرة»)
-        composeRule.onNodeWithText("كمبيوتر ناجي").assertIsDisplayed()
-        composeRule.onNodeWithText("جاهز").assertIsDisplayed()
-        composeRule.onNodeWithText("أنا بتحكم").performScrollTo().performClick()
-        composeRule.waitForIdle()
+        // Specs only: pickers and rate are present…
+        composeRule.onNodeWithText("مواصفات الكمبيوتر").assertIsDisplayed()
+        composeRule.onNodeWithText("vCPU").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("الذاكرة (GiB)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("التخزين (GiB)").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("assistant_computer_rate").performScrollTo().assertIsDisplayed()
 
-        assertEquals(listOf(true), holdTransitions)
-        composeRule.onNodeWithText("رجّع السيطرة").assertIsDisplayed()
+        // …and the removed sections are gone.
+        composeRule.onNodeWithText("صحّي الجهاز").assertDoesNotExist()
+        composeRule.onNodeWithText("السيطرة على الشاشة").assertDoesNotExist()
+        composeRule.onNodeWithText("أنا بتحكم").assertDoesNotExist()
+        composeRule.onNodeWithText("معاينة المنافذ").assertDoesNotExist()
+        composeRule.onNodeWithText("النسخ الاحتياطية والإصلاح").assertDoesNotExist()
+        composeRule.onNodeWithText("استعادة من نسخة").assertDoesNotExist()
+        composeRule.onNodeWithText("صلّح كمبيوتري").assertDoesNotExist()
 
-        // Release control back to bot
-        composeRule.onNodeWithText("رجّع السيطرة").performScrollTo().performClick()
+        // Changing a spec still goes through save -> confirm -> caller callback.
+        composeRule.onNodeWithText("50").performScrollTo().performClick()
+        composeRule.onNodeWithTag("assistant_computer_save").performScrollTo().performClick()
+        composeRule.onNodeWithText("تغيير مواصفات الكمبيوتر؟").assertIsDisplayed()
+        composeRule.onNodeWithTag("propose_computer_confirm").performClick()
         composeRule.waitForIdle()
-        assertEquals(listOf(true, false), holdTransitions)
+        assertEquals(AssistantComputerSpec(2, 4, 50), confirmedSpec)
 
         // Leave queue cleanly
         composeRule.onNodeWithTag("bot_computer_queue_leave").performClick()

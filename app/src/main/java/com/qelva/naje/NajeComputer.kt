@@ -768,8 +768,6 @@ private fun NajeComputerDesktopScreen(
     var elapsedMin by remember { mutableIntStateOf(1) }
     val botControlsEnabled = BotFeatureFlags.computerControlsEnabled
     var botHeld by remember(launchNonce) { mutableStateOf(false) }
-    var botControlsOpen by remember { mutableStateOf(false) }
-    var activePortPreview by remember { mutableStateOf<BotPortPreviewLink?>(null) }
     var holdTakeoverTried by remember(sessionId) { mutableStateOf(false) }
 
     val keyboardFocus = remember { FocusRequester() }
@@ -1619,7 +1617,6 @@ private fun NajeComputerDesktopScreen(
                                 state = chipState,
                                 queuePosition = activeHeaderQueue?.position,
                                 darkOverlay = true,
-                                onClick = if (botControlsEnabled) ({ botControlsOpen = true }) else null,
                             )
                         } else {
                             val (statusText, dotColor, pulse) = when {
@@ -1689,14 +1686,6 @@ private fun NajeComputerDesktopScreen(
                                 leadingIcon = { Icon(LuCopy, null, Modifier.size(16.dp), tint = Color.White) },
                                 onClick = { handleClipboard("copy") },
                             )
-                            if (botControlsEnabled) {
-                                HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
-                                DropdownMenuItem(
-                                    text = { Text(nc("معاينة المنافذ والصيانة", "Port preview & maintenance"), color = Color.White, fontSize = 13.sp) },
-                                    leadingIcon = { Icon(LuSettings, null, Modifier.size(16.dp), tint = Color.White) },
-                                    onClick = { overflowOpen = false; botControlsOpen = true },
-                                )
-                            }
                         }
                     }
                     IconButton(onClick = { helpOpen = true; overflowOpen = false }) {
@@ -2865,18 +2854,6 @@ private fun NajeComputerDesktopScreen(
                             fontSize = 12.sp,
                             lineHeight = 19.sp,
                         )
-                        if (botControlsEnabled) {
-                            OutlinedButton(
-                                onClick = { helpOpen = false; botControlsOpen = true },
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                                shape = CircleShape,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(LuSettings, null, Modifier.size(16.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(nc("معاينة المنافذ · استعادة · صلّح كمبيوتري", "Port preview · Restore · Repair"), fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp)
-                            }
-                        }
                         Button(
                             onClick = { handleStopSession() },
                             colors = ButtonDefaults.buttonColors(Color(0x33EF4444), Color(0xFFFCA5A5)),
@@ -2891,32 +2868,6 @@ private fun NajeComputerDesktopScreen(
                 }
             }
 
-            if (botControlsOpen && botControlsEnabled) {
-                BotComputerControlsSheet(
-                    sessionId = sessionId.ifBlank { null },
-                    initialPowerState = resolveBotComputerPowerState(session = session, hasError = errorMsg != null, isStreamLive = isStreamLive),
-                    initialHeld = isControl || botHeld,
-                    onHoldChanged = { nextHeld ->
-                        botHeld = nextHeld
-                        if (isStreamLive && sessionId.isNotBlank()) {
-                            if (nextHeld && !isControl) handleTakeover()
-                            else if (!nextHeld && isControl) handleHandback()
-                        }
-                    },
-                    onOpenPortPreview = { link ->
-                        botControlsOpen = false
-                        activePortPreview = link
-                    },
-                    onDismiss = { botControlsOpen = false },
-                )
-            }
-
-            activePortPreview?.let { link ->
-                BotPortPreviewDialog(
-                    preview = link,
-                    onDismiss = { activePortPreview = null },
-                )
-            }
         }
     }
 }

@@ -1205,8 +1205,8 @@ fun AssistantSettingsScreen(
                     icon = Icons.Outlined.Computer,
                     title = a("كمبيوتر المساعد", "Assistant computer"),
                     subtitle = a(
-                        "إعادة تعيين أو تحديث الكمبيوتر الذي يشاركه المساعد",
-                        "Reset or update the computer your assistant shares",
+                        "مواصفات الكمبيوتر: المعالج والذاكرة والتخزين",
+                        "Computer specs: CPU, RAM and storage",
                     ),
                     tag = "assistant_settings_computer",
                 ) { destination = AssistantSettingsDestination.COMPUTER }
@@ -1328,22 +1328,6 @@ fun AssistantSettingsScreen(
                 }
             }
 
-            SettingsSectionLabel(a("إعدادات كمبيوتر المساعد", "Assistant computer settings"))
-            AssistantComputerSettingsSection(
-                current = computerSpec,
-                ratePointsPerMinute = computerRatePointsPerMinute,
-                locked = computerLocked,
-                onUpgrade = { PayGate.show = true },
-                onSpecConfirmed = { spec ->
-                    onComputerSpecConfirmed(spec)
-                    // No apply endpoint yet (naje-qv B8): say so, never fake a save.
-                    notice = a(
-                        "اخترت ${spec.summary(false)}. تطبيق المواصفات من الخادم قريباً.",
-                        "You picked ${spec.summary(true)}. Applying specs from the server is coming soon.",
-                    )
-                },
-            )
-
             SettingsSectionLabel(a("التخصيص", "Customize"))
             AssistantGroupCard {
                 SettingsRow(
@@ -1441,8 +1425,21 @@ fun AssistantSettingsScreen(
             botId = bot.id.takeIf { it.isNotEmpty() },
         ) { destination = null }
         AssistantSettingsDestination.COMPUTER -> BotComputerControlsSheet(
-            preview = preview,
-        ) { destination = null }
+            computerSpec = computerSpec,
+            computerRatePointsPerMinute = computerRatePointsPerMinute,
+            computerLocked = computerLocked,
+            onUpgrade = { PayGate.show = true },
+            onComputerSpecConfirmed = { spec ->
+                onComputerSpecConfirmed(spec)
+                // No apply endpoint yet (naje-qv B8): say so, never fake a save.
+                notice = a(
+                    "اخترت ${spec.summary(false)}. تطبيق المواصفات من الخادم قريباً.",
+                    "You picked ${spec.summary(true)}. Applying specs from the server is coming soon.",
+                )
+                destination = null
+            },
+            onDismiss = { destination = null },
+        )
         AssistantSettingsDestination.USAGE -> BotUsageScreenSheet(
             preview = preview,
             botId = bot.id.takeIf { it.isNotEmpty() },

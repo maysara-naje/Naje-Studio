@@ -519,7 +519,6 @@ fun BotBetaSheet(
     var bannerError by remember { mutableStateOf<BotArabicError?>(null) }
     var streamState by remember { mutableStateOf(if (preview) "preview" else "connecting") }
     var busyTaskIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var computerControlsOpen by remember { mutableStateOf(false) }
     var memorySheetOpen by remember { mutableStateOf(false) }
     var tasksSheetOpen by remember { mutableStateOf(false) }
     var skillsSheetOpen by remember { mutableStateOf(false) }
@@ -710,13 +709,6 @@ fun BotBetaSheet(
 
             if (loading && sortedTasks.isEmpty() && !comingSoon) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Ink, trackColor = W.zinc100)
-            }
-
-            if (BotFeatureFlags.computerControlsEnabled) {
-                BotComputerSummaryRow(
-                    preview = preview,
-                    onOpenControls = { computerControlsOpen = true },
-                )
             }
 
             if (BotFeatureFlags.memoryEnabled || preview) {
@@ -979,12 +971,6 @@ fun BotBetaSheet(
         }
     }
 
-    if (computerControlsOpen && BotFeatureFlags.computerControlsEnabled) {
-        BotComputerControlsSheet(
-            preview = preview,
-            onDismiss = { computerControlsOpen = false },
-        )
-    }
     if (memorySheetOpen && (BotFeatureFlags.memoryEnabled || preview)) {
         BotMemoryScreenSheet(
             preview = preview,

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -243,6 +245,7 @@ fun appThemeBody(): AssistantBody = if (IsDark) AssistantBody.WHITE else Assista
  * selected robot is framed in its accent colour. The two robots are static faces rendered from the same model;
  * the only live 3D scene is the big preview above them.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AssistantVariantPicker(
     selected: AssistantVariant,
@@ -258,39 +261,6 @@ fun AssistantVariantPicker(
             .border(1.dp, W.line.copy(alpha = .6f), RoundedCornerShape(24.dp))
             .padding(horizontal = 16.dp, vertical = 18.dp),
     ) {
-        // Row of the ten accent circles.
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            ASSISTANT_ACCENTS.forEach { accent ->
-                val on = accent.id == selected.accent.id
-                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Box(
-                        Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .border(2.dp, if (on) W.ink else Color.Transparent, CircleShape)
-                            .clickable(role = Role.RadioButton) {
-                                // The colour is the only choice: the theme half of the
-                                // variant id always follows the app theme.
-                                onSelect(AssistantVariant(appThemeBody(), accent))
-                            }
-                            .semantics {
-                                this.selected = on
-                                contentDescription = accent.title
-                            }
-                            .padding(3.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                                .background(assistantVariantColor(accent.hex))
-                                .border(1.dp, W.line.copy(alpha = .5f), CircleShape),
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
         // White / black 3D robots side by side, in the chosen accent.
         Row(
             Modifier.fillMaxWidth(),
@@ -316,6 +286,46 @@ fun AssistantVariantPicker(
                         variant = variant,
                         size = 72.dp,
                         theme = if (body == AssistantBody.WHITE) "white" else "black",
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        // The ten colours as the robot itself, one icon per colour (owner: show
+        // icons, not colour dots). The theme follows the app theme, so the row
+        // always matches what the rest of the app renders.
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = 5,
+        ) {
+            ASSISTANT_ACCENTS.forEach { accent ->
+                val on = accent.id == selected.accent.id
+                val tileColor = assistantVariantColor(accent.hex)
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (on) tileColor.copy(alpha = .14f) else Color.Transparent)
+                        .border(
+                            if (on) 2.dp else 1.dp,
+                            if (on) tileColor else W.line.copy(alpha = .5f),
+                            RoundedCornerShape(14.dp),
+                        )
+                        .clickable(role = Role.RadioButton) {
+                            onSelect(AssistantVariant(appThemeBody(), accent))
+                        }
+                        .semantics {
+                            this.selected = on
+                            contentDescription = accent.title
+                        }
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AssistantRobotAnimated(
+                        variant = AssistantVariant(appThemeBody(), accent),
+                        size = 44.dp,
                     )
                 }
             }

@@ -97,9 +97,9 @@ enum class BotChannelKind(val wire: String) {
     EMAIL("email");
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        TELEGRAM -> Loc.pick("تيليجرام", "Telegram")
-        WHATSAPP -> Loc.pick("واتساب للأعمال", "WhatsApp Business")
-        EMAIL -> Loc.pick("إيميل المساعد", "Assistant Email")
+        TELEGRAM -> Loc.pick("تيليجرام", "Telegram", en)
+        WHATSAPP -> Loc.pick("واتساب للأعمال", "WhatsApp Business", en)
+        EMAIL -> Loc.pick("إيميل المساعد", "Assistant Email", en)
     }
 
     fun icon(): ImageVector = when (this) {
@@ -125,10 +125,10 @@ enum class BotChannelStatus(val wire: String) {
     ERROR("error");
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        CONNECTED -> Loc.pick("متصل وموثّق", "Linked & verified")
-        AWAITING_IDENTITY -> Loc.pick("بانتظار كود الهوية", "Needs identity code")
-        DISCONNECTED -> Loc.pick("غير مربوط", "Not linked")
-        ERROR -> Loc.pick("يحتاج مراجعة", "Needs attention")
+        CONNECTED -> Loc.pick("متصل وموثّق", "Linked & verified", en)
+        AWAITING_IDENTITY -> Loc.pick("بانتظار كود الهوية", "Needs identity code", en)
+        DISCONNECTED -> Loc.pick("غير مربوط", "Not linked", en)
+        ERROR -> Loc.pick("يحتاج مراجعة", "Needs attention", en)
     }
 
     @Composable
@@ -170,7 +170,7 @@ data class BotChannelAccount(
     }
 
     fun errorMessage(en: Boolean = !Lang.rtl): String =
-        sanitizeBotCopy(Loc.pick(errorAr, errorEn))
+        sanitizeBotCopy(Loc.pick(errorAr, errorEn, en))
 }
 
 data class BotIdentityLinkCode(
@@ -431,21 +431,21 @@ enum class BotNotificationCategory(
     DIGEST("digest", "pref_bot_notif_digest", defaultEnabled = true);
 
     fun title(en: Boolean = !Lang.rtl): String = when (this) {
-        APPROVALS -> Loc.pick("الموافقات والإجراءات الحساسة", "Approvals & sensitive actions")
-        ROUTINES -> Loc.pick("الروتينات والمحفّزات", "Routines & triggers")
-        TASKS -> Loc.pick("المهام والطوابير", "Tasks & queues")
-        CHANNELS -> Loc.pick("رسائل القنوات الخارجية", "External channel replies")
-        VOICE_MEMOS -> Loc.pick("نتائج المذكرات الصوتية", "Voice memo results")
-        DIGEST -> Loc.pick("الملخصات الدورية", "Periodic digests")
+        APPROVALS -> Loc.pick("الموافقات والإجراءات الحساسة", "Approvals & sensitive actions", en)
+        ROUTINES -> Loc.pick("الروتينات والمحفّزات", "Routines & triggers", en)
+        TASKS -> Loc.pick("المهام والطوابير", "Tasks & queues", en)
+        CHANNELS -> Loc.pick("رسائل القنوات الخارجية", "External channel replies", en)
+        VOICE_MEMOS -> Loc.pick("نتائج المذكرات الصوتية", "Voice memo results", en)
+        DIGEST -> Loc.pick("الملخصات الدورية", "Periodic digests", en)
     }
 
     fun subtitle(en: Boolean = !Lang.rtl): String = when (this) {
-        APPROVALS -> Loc.pick("الرسائل الطالعة، المسودات، وطلبات «بدي مساعدتك»", "Outgoing messages, drafts, and «help me» requests")
-        ROUTINES -> Loc.pick("التشغيلات المجدولة، المراقبات، ومحفّزات Webhook", "Scheduled runs, watches, and webhook triggers")
-        TASKS -> Loc.pick("اكتمال المهام، الأخطاء، وتحديثات المساعدين", "Task completions, failures, and subagent updates")
-        CHANNELS -> Loc.pick("تنبيهات تيليجرام وإشعارات ربط الهوية", "Telegram alerts and identity link notices")
-        VOICE_MEMOS -> Loc.pick("عند انتهاء تفريغ المذكرة الصوتية أو جاهزية الرد", "When a voice memo finishes transcribing or replying")
-        DIGEST -> Loc.pick("الملخصات اليومية والأسبوعية بالعربي", "Daily or weekly Arabic summaries")
+        APPROVALS -> Loc.pick("الرسائل الطالعة، المسودات، وطلبات «بدي مساعدتك»", "Outgoing messages, drafts, and «help me» requests", en)
+        ROUTINES -> Loc.pick("التشغيلات المجدولة، المراقبات، ومحفّزات Webhook", "Scheduled runs, watches, and webhook triggers", en)
+        TASKS -> Loc.pick("اكتمال المهام، الأخطاء، وتحديثات المساعدين", "Task completions, failures, and subagent updates", en)
+        CHANNELS -> Loc.pick("تنبيهات تيليجرام وإشعارات ربط الهوية", "Telegram alerts and identity link notices", en)
+        VOICE_MEMOS -> Loc.pick("عند انتهاء تفريغ المذكرة الصوتية أو جاهزية الرد", "When a voice memo finishes transcribing or replying", en)
+        DIGEST -> Loc.pick("الملخصات اليومية والأسبوعية بالعربي", "Daily or weekly Arabic summaries", en)
     }
 
     fun icon(): ImageVector = when (this) {
@@ -1105,9 +1105,9 @@ enum class BotChannelsTab {
     VOICE_MEMO;
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        TELEGRAM -> Loc.pick("تيليجرام", "Telegram")
-        NOTIFICATIONS -> Loc.pick("ساعات الهدوء", "Quiet hours")
-        VOICE_MEMO -> Loc.pick("مذكرة صوتية", "Voice memo")
+        TELEGRAM -> Loc.pick("تيليجرام", "Telegram", en)
+        NOTIFICATIONS -> Loc.pick("ساعات الهدوء", "Quiet hours", en)
+        VOICE_MEMO -> Loc.pick("مذكرة صوتية", "Voice memo", en)
     }
 
     fun icon(): ImageVector = when (this) {

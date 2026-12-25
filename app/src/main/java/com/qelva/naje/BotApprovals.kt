@@ -106,9 +106,9 @@ enum class BotApprovalFilter {
     RESOLVED;
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        PENDING -> Loc.pick("بانتظارك", "Pending")
-        ALL -> Loc.pick("الكل", "All")
-        RESOLVED -> Loc.pick("مكتملة", "Resolved")
+        PENDING -> Loc.pick("بانتظارك", "Pending", en)
+        ALL -> Loc.pick("الكل", "All", en)
+        RESOLVED -> Loc.pick("مكتملة", "Resolved", en)
     }
 
     fun matches(req: BotApprovalRequest): Boolean = when (this) {
@@ -125,7 +125,7 @@ data class BotApprovalDetail(
     val value: String,
 ) {
     fun label(en: Boolean = !Lang.rtl): String {
-        val raw = Loc.pick(labelAr, labelEn)
+        val raw = Loc.pick(labelAr, labelEn, en)
         return sanitizeBotCopy(raw).ifBlank { key }
     }
 }
@@ -146,13 +146,13 @@ data class BotMessageDraft(
         get() = channel.lowercase() in setOf("email", "mail", "gmail", "github", "ticket", "issue", "")
 
     fun channelLabel(en: Boolean = !Lang.rtl): String = when (channel.trim().lowercase()) {
-        "email", "mail", "gmail" -> Loc.pick("بريد إلكتروني", "Email")
-        "whatsapp", "wa" -> Loc.pick("واتساب", "WhatsApp")
-        "telegram", "tg" -> Loc.pick("تيليجرام", "Telegram")
+        "email", "mail", "gmail" -> Loc.pick("بريد إلكتروني", "Email", en)
+        "whatsapp", "wa" -> Loc.pick("واتساب", "WhatsApp", en)
+        "telegram", "tg" -> Loc.pick("تيليجرام", "Telegram", en)
         "slack" -> "Slack"
         "github" -> "GitHub"
         "x", "twitter" -> "X"
-        else -> sanitizeBotCopy(channel).ifBlank { Loc.pick("رسالة", "Message") }
+        else -> sanitizeBotCopy(channel).ifBlank { Loc.pick("رسالة", "Message", en) }
     }
 
     fun hasEditsFrom(original: BotMessageDraft): Boolean =
@@ -207,22 +207,22 @@ data class BotApprovalRequest(
     val isDraftApproval: Boolean get() = draft != null
 
     fun summary(en: Boolean = !Lang.rtl): String {
-        val raw = Loc.pick(summaryAr, summaryEn)
+        val raw = Loc.pick(summaryAr, summaryEn, en)
         val clean = sanitizeBotCopy(raw)
         if (clean.isNotBlank()) return clean
         val tool = localizeBotToolName(toolName, en = en)
-        return Loc.pick("مطلوب موافقة: $tool", "Approval needed: $tool")
+        return Loc.pick("مطلوب موافقة: $tool", "Approval needed: $tool", en)
     }
 
     fun reason(en: Boolean = !Lang.rtl): String {
-        val raw = Loc.pick(reasonAr, reasonEn)
+        val raw = Loc.pick(reasonAr, reasonEn, en)
         return sanitizeBotCopy(raw)
     }
 
     fun kindLabel(en: Boolean = !Lang.rtl): String = when (toolKind.trim().lowercase()) {
-        "write" -> Loc.pick("إجراء كتابة", "Write action")
-        "external" -> Loc.pick("إجراء خارجي", "External action")
-        else -> Loc.pick("إجراء حساس", "Protected action")
+        "write" -> Loc.pick("إجراء كتابة", "Write action", en)
+        "external" -> Loc.pick("إجراء خارجي", "External action", en)
+        else -> Loc.pick("إجراء حساس", "Protected action", en)
     }
 }
 

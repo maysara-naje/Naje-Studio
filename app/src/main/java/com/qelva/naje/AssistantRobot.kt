@@ -330,6 +330,7 @@ fun robotStateJson(
     reactSeq: Int = 0,
     react: RobotTapReaction = RobotTapReaction.FLEE,
     celebrateSeq: Int = 0,
+    expressionKey: String = "",
 ): String {
     val scale = motionScale.coerceIn(0f, 2f)
     return "{" +
@@ -345,7 +346,10 @@ fun robotStateJson(
         "\"flightHost\":" + flightHost + "," +
         "\"reactSeq\":" + reactSeq + "," +
         "\"react\":\"" + react.id + "\"," +
-        "\"celebrateSeq\":" + celebrateSeq +
+        "\"celebrateSeq\":" + celebrateSeq + "," +
+        // Server-chosen expression (one of the 50 baked names); empty keeps the
+        // scene's own mood system in charge.
+        "\"exprKey\":\"" + expressionKey.replace("\"", "") + "\"" +
         "}"
 }
 
@@ -713,6 +717,8 @@ fun AssistantRobot(
     onTap: (() -> Unit)? = null,
     typingState: RobotTypingState? = null,
     celebrating: Boolean = false,
+    /** Server-chosen expression name (one of the 50); empty = the scene's own mood. */
+    expression: String = "",
 ) {
     val context = LocalContext.current
     val inspection = LocalInspectionMode.current
@@ -766,6 +772,7 @@ fun AssistantRobot(
         flightHost = flightHost,
         reactSeq = if (stage != null) stage.reactSeq else localReactSeq,
         react = if (stage != null) stage.react else localReact,
+        expressionKey = expression,
     )
 
     fun handleTap(kind: String) {

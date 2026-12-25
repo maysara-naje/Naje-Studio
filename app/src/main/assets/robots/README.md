@@ -12,7 +12,7 @@ musaidak-idle-<theme>-<colour>.webp
 - `<colour>`: `gold`, `green`, `purple`, `blue`, `pink`, `red`, `orange`, `cyan`,
   `yellow`, `teal` - the same ids as `ASSISTANT_ACCENTS` and the GLB body
   variants.
-- Format: 512x512, transparent RGBA, 2.5s seamless loop at 24fps.
+- Format: 512x512, transparent RGBA, 2s seamless loop at 12fps (24 frames).
 
 That is 20 files, 10 colours x 2 themes. Until a file is present the UI falls
 back to the existing static face, so a missing asset is a graceful fallback and

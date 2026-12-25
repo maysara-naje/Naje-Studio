@@ -1962,11 +1962,16 @@ private fun BotChat(
                         val username = values["username"].orEmpty()
                         val secret = values["password"].orEmpty().ifBlank { values["apikey"].orEmpty() }
                         val address = values["address"].orEmpty()
+                        val city = values["city"].orEmpty()
+                        val country = values["country"].orEmpty()
                         val body = if (address.isNotBlank() && secret.isBlank()) {
+                            // The vault needs the whole address: line1 + city + country.
                             JSONObject()
                                 .put("kind", "address")
                                 .put("label", card.title.ifBlank { b("عنوان", "Address") })
                                 .put("line1", address)
+                                .put("city", city)
+                                .put("country", country)
                         } else {
                             JSONObject()
                                 .put("kind", "login")

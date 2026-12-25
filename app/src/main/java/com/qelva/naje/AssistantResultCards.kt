@@ -169,7 +169,7 @@ data class AssistantResultCard(
 }
 
 /** The five kinds of secret a card may collect, in the order the server sent them. */
-private val SECRET_FIELD_KEYS = setOf("password", "username", "apikey", "address", "otp")
+private val SECRET_FIELD_KEYS = setOf("password", "username", "apikey", "address", "city", "country", "otp")
 
 /** Known secret fields of a secret card; unknown names are dropped, never guessed. */
 private fun parseSecretFields(scopes: List<JSONObject>): List<String> {
@@ -182,6 +182,8 @@ private fun parseSecretFields(scopes: List<JSONObject>): List<String> {
             "username", "user" -> "username"
             "apikey", "token", "secretkey" -> "apikey"
             "address", "shippingaddress" -> "address"
+            "city", "town" -> "city"
+            "country", "state" -> "country"
             "otp", "code", "verificationcode", "onetimecode" -> "otp"
             else -> ""
         }

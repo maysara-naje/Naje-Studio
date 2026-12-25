@@ -884,6 +884,8 @@ private fun secretFieldLabel(field: String): String = when (field) {
     "username" -> rc("اسم المستخدم", "Username")
     "apikey" -> rc("مفتاح API", "API key")
     "address" -> rc("العنوان", "Address")
+    "city" -> rc("المدينة", "City")
+    "country" -> rc("الدولة", "Country")
     "otp" -> rc("الكود العابر", "One-time code")
     else -> field
 }

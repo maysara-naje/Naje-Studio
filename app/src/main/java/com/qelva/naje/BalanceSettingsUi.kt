@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -44,9 +45,12 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
- * Settings → الاستخدام → الرصيد والشحن (same approved style: light grey page,
- * white rounded grouped cards). Everything is bound to a real path:
- *  - الرصيد الإضافي / اشحن أكثر: the existing Play top-ups (TOPUPS →
+ * Settings → الاستخدام → رصيد الاستخدام الإضافي, on the same screen as the
+ * usage board, in the approved reference style: one big white rounded card
+ * with hairline-separated rows (الرصيد / اشحن أكثر / الشحن التلقائي /
+ * حد الإنفاق الشهري). Presentation only — every path is the existing real
+ * one:
+ *  - الرصيد الإضافي / اشحن أكثر: NAJE's own top-up packs (TOPUPS →
  *    Billing.buy → /api/play/verify credits a 3-month lot on top of the free
  *    monthly 10, which never rolls over).
  *  - الشحن التلقائي / حد الإنفاق الشهري: GET/PUT /api/points/settings on the
@@ -116,6 +120,7 @@ fun BalanceTopUpSection(preview: Boolean = false) {
     var saveFailed by remember { mutableStateOf(false) }
     var prompted by remember { mutableStateOf(false) }
     var limitText by remember { mutableStateOf("") }
+    var selectedTopup by remember { mutableStateOf(TOPUPS.first().id) }
 
     suspend fun load() {
         loadFailed = false
@@ -154,14 +159,14 @@ fun BalanceTopUpSection(preview: Boolean = false) {
     }
 
     Text(
-        bl("الرصيد والشحن", "Balance & top-up"),
-        color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
+        bl("رصيد الاستخدام الإضافي", "Extra usage balance"),
+        color = W.muted, fontSize = 13.sp,
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 8.dp),
     )
 
     val v = view
     if (v == null) {
-        SetCard(Modifier.padding(18.dp)) {
+        SetCard(Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
             if (loadFailed) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -181,155 +186,224 @@ fun BalanceTopUpSection(preview: Boolean = false) {
         return
     }
 
-    // الرصيد الإضافي + اشحن أكثر
-    SetCard(Modifier.padding(18.dp)) {
-        Text(bl("الرصيد الإضافي", "Extra balance"), color = W.muted, fontSize = 13.sp)
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(fmtCostPoints(v.extraBalance), color = Ink, fontSize = 36.sp, fontWeight = FontWeight.Bold, fontFamily = Cairo)
-            Text(bl(" نقطة", " points"), color = W.muted, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
-        }
-        Text(
-            bl(
-                "رصيدك الكلي ${fmtCostPoints(v.balance)} نقطة، منها ${fmtCostPoints(v.freeBalance)} مجانية بتتجدد شهريًا بدون ترحيل. الشحن بينضاف فوقها وبيضل 3 شهور.",
-                "Your total is ${fmtCostPoints(v.balance)} points, including ${fmtCostPoints(v.freeBalance)} free points renewed monthly with no rollover. Top-ups add on top and last 3 months.",
-            ),
-            color = W.row, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.padding(top = 4.dp),
-        )
-        Text(
-            bl("اشحن أكثر", "Top up more"), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 18.dp),
-        )
-        Text(
-            bl("دفعة لمرة وحدة، بدون اشتراك.", "One payment, no subscription."),
-            color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp),
-        )
-        TopUpGrid(blocked = false)
-        Billing.status.value?.let {
-            Text(it, color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-        }
-    }
-
-    Spacer(Modifier.height(12.dp))
-
-    // الشحن التلقائي
-    SetCard(Modifier.padding(18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    // One grouped card, hairline-separated rows, reference style.
+    SetCard(Modifier.padding(horizontal = 20.dp)) {
+        // الرصيد الإضافي
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Column(Modifier.weight(1f)) {
-                Text(bl("الشحن التلقائي", "Auto-recharge"), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(bl("الرصيد الإضافي", "Extra balance"), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 Text(
                     bl(
-                        "لما ينزل رصيدك للحد اللي بتختاره، بنفتحلك شراء الشحن تلقائيًا لتأكيده.",
-                        "When your balance drops to your chosen level, we open the top-up purchase automatically for you to confirm.",
+                        "رصيدك الكلي ${fmtCostPoints(v.balance)} نقطة، منها ${fmtCostPoints(v.freeBalance)} مجانية بتتجدد شهريًا بدون ترحيل. الشحن بينضاف فوقها وبيضل 3 شهور.",
+                        "Your total is ${fmtCostPoints(v.balance)} points, including ${fmtCostPoints(v.freeBalance)} free points renewed monthly with no rollover. Top-ups add on top and last 3 months.",
                     ),
                     color = W.muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp),
                 )
             }
             Spacer(Modifier.width(12.dp))
-            Switch(
-                checked = v.autoRechargeEnabled,
-                onCheckedChange = { on -> save(JSONObject().put("autoRechargeEnabled", on)) },
-                enabled = !saving && !preview,
-                colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color),
-            )
-        }
-        if (v.autoRechargeEnabled) {
             Text(
-                bl("لما يصير رصيدي", "When my balance reaches"), color = W.muted, fontSize = 12.sp,
-                fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                bl("${fmtCostPoints(v.extraBalance)} نقطة", "${fmtCostPoints(v.extraBalance)} pts"),
+                color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold, fontFamily = Cairo,
             )
-            BalanceChips(
-                options = listOf(5.0, 10.0, 20.0, 50.0).map { it to bl("${fmtCostPoints(it)} نقطة", "${fmtCostPoints(it)} pts") },
-                selected = v.autoRechargeThresholdPoints,
-                enabled = !saving && !preview,
-            ) { save(JSONObject().put("autoRechargeThresholdPoints", it)) }
+        }
+
+        BalanceHairline()
+
+        // اشحن أكثر: NAJE's own packs as selectable pills + one black pill CTA,
+        // bound to the existing Billing.buy path.
+        Column(Modifier.fillMaxWidth().padding(vertical = 18.dp)) {
+            Text(bl("اشحن أكثر", "Top up more"), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
             Text(
-                bl("اشحن", "Top up"), color = W.muted, fontSize = 12.sp,
-                fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                bl("أضف رصيد لحسابك عشان تتجنب أي انقطاع غير متوقع للخدمة. دفعة لمرة وحدة، بدون اشتراك.",
+                    "Add balance to avoid any unexpected interruption. One payment, no subscription."),
+                color = W.muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp),
             )
-            BalanceChips(
-                options = TOPUPS.map { t ->
-                    val price = Billing.prices[t.id]?.takeIf { it.isNotBlank() } ?: "$${t.usd}"
-                    t.id to bl("${t.points} نقطة · $price", "${t.points} pts · $price")
-                },
-                selected = v.autoRechargeTopupId,
-                enabled = !saving && !preview,
-            ) { save(JSONObject().put("autoRechargeTopupId", it)) }
-        }
-    }
-
-    Spacer(Modifier.height(12.dp))
-
-    // حد الإنفاق الشهري
-    SetCard(Modifier.padding(18.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(bl("حد الإنفاق الشهري", "Monthly spend limit"), color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (v.monthlySpendLimitPoints > 0) bl(
-                        "صرفت ${fmtCostPoints(v.monthSpentPoints)} من ${fmtCostPoints(v.monthlySpendLimitPoints)} نقطة هالشهر، وباقيلك ${fmtCostPoints(v.monthlyLimitRemainingPoints ?: 0.0)}.",
-                        "You've spent ${fmtCostPoints(v.monthSpentPoints)} of ${fmtCostPoints(v.monthlySpendLimitPoints)} points this month, ${fmtCostPoints(v.monthlyLimitRemainingPoints ?: 0.0)} left.",
-                    ) else bl(
-                        "سقف لإنفاقك الشهري بالنقاط، وبنوقف الخصم لما توصله.",
-                        "A cap on your monthly point spend; charging stops when you reach it.",
-                    ),
-                    color = W.muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp),
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Switch(
-                checked = v.monthlySpendLimitPoints > 0,
-                onCheckedChange = { on ->
-                    val target = if (on) (limitText.toDoubleOrNull()?.takeIf { it > 0 } ?: 100.0) else 0.0
-                    if (on) limitText = fmtCostPoints(target)
-                    save(JSONObject().put("monthlySpendLimitPoints", target))
-                },
-                enabled = !saving && !preview,
-                colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color),
-            )
-        }
-        if (v.monthlySpendLimitPoints > 0) {
             Spacer(Modifier.height(14.dp))
-            Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(W.zinc100)) {
-                val share = (v.monthSpentPoints / v.monthlySpendLimitPoints).toFloat().coerceIn(0f, 1f)
-                if (share > 0f) Box(Modifier.fillMaxWidth(share).fillMaxHeight().clip(CircleShape).background(NajeAccent.color))
-            }
-            Spacer(Modifier.height(14.dp))
-            BalanceChips(
-                options = listOf(50.0, 100.0, 200.0, 500.0).map { it to bl("${fmtCostPoints(it)} نقطة", "${fmtCostPoints(it)} pts") },
-                selected = v.monthlySpendLimitPoints,
-                enabled = !saving && !preview,
-            ) { limitText = fmtCostPoints(it); save(JSONObject().put("monthlySpendLimitPoints", it)) }
-            Row(
-                Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                OutlinedTextField(
-                    value = limitText,
-                    onValueChange = { limitText = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = { Text(bl("حد مخصص (نقطة)", "Custom limit (points)"), fontSize = 12.sp) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
-                )
-                Button(
-                    onClick = {
-                        limitText.toDoubleOrNull()?.takeIf { it > 0 }?.let {
-                            save(JSONObject().put("monthlySpendLimitPoints", it))
+            val busy = Billing.busy.value
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TOPUPS.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { t ->
+                            val on = t.id == selectedTopup
+                            val price = Billing.prices[t.id]?.takeIf { it.isNotBlank() } ?: "$${t.usd}"
+                            Column(
+                                Modifier.weight(1f).clip(CircleShape)
+                                    .background(if (on) NajeAccent.color else W.zinc100)
+                                    .border(1.dp, if (on) Color.Transparent else W.line.copy(alpha = .6f), CircleShape)
+                                    .clickable(enabled = busy == null) { selectedTopup = t.id }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    price,
+                                    color = if (on) NajeAccent.onColor else Ink,
+                                    fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                )
+                                Text(
+                                    bl("${t.points} نقطة", "${t.points} points"),
+                                    color = if (on) NajeAccent.onColor.copy(alpha = .85f) else W.muted,
+                                    fontSize = 12.sp, maxLines = 1,
+                                )
+                            }
                         }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Box(
+                Modifier.fillMaxWidth().height(52.dp).clip(CircleShape).background(W.ink)
+                    .then(if (busy != null) Modifier.alpha(.5f) else Modifier)
+                    .clickable(enabled = busy == null) {
+                        if (!preview) Billing.buy(Billing.activityOf(ctx), selectedTopup)
                     },
-                    enabled = !saving && !preview && (limitText.toDoubleOrNull() ?: 0.0) > 0,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(W.ink, W.inverse),
-                ) { Text(bl("حفظ", "Save"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (busy == selectedTopup) bl("بانتظار تأكيد الشراء…", "Waiting for purchase confirmation…")
+                    else bl("اشحن الآن", "Top up now"),
+                    color = W.inverse, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Billing.status.value?.let {
+                Text(it, color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
             }
         }
-    }
 
-    if (saving) Text(bl("عم نحفظ…", "Saving…"), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-    if (saveFailed) Text(
-        bl("ما قدرنا نحفظ. جرّب مرة ثانية.", "Couldn't save. Try again."),
-        color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp),
-    )
+        BalanceHairline()
+
+        // الشحن التلقائي
+        Column(Modifier.fillMaxWidth().padding(vertical = 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(bl("إعداد إعادة الشحن التلقائي", "Auto-recharge setup"), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        bl(
+                            "لما ينزل رصيدك للحد اللي بتختاره، بنفتحلك شراء الشحن تلقائيًا لتأكيده.",
+                            "When your balance drops to your chosen level, we open the top-up purchase automatically for you to confirm.",
+                        ),
+                        color = W.muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = v.autoRechargeEnabled,
+                    onCheckedChange = { on -> save(JSONObject().put("autoRechargeEnabled", on)) },
+                    enabled = !saving && !preview,
+                    colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color),
+                )
+            }
+            if (v.autoRechargeEnabled) {
+                Text(
+                    bl("لما يصير رصيدي", "When my balance reaches"), color = W.muted, fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                )
+                BalanceChips(
+                    options = listOf(5.0, 10.0, 20.0, 50.0).map { it to bl("${fmtCostPoints(it)} نقطة", "${fmtCostPoints(it)} pts") },
+                    selected = v.autoRechargeThresholdPoints,
+                    enabled = !saving && !preview,
+                ) { save(JSONObject().put("autoRechargeThresholdPoints", it)) }
+                Text(
+                    bl("اشحن", "Top up"), color = W.muted, fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+                )
+                BalanceChips(
+                    options = TOPUPS.map { t ->
+                        val price = Billing.prices[t.id]?.takeIf { it.isNotBlank() } ?: "$${t.usd}"
+                        t.id to bl("${t.points} نقطة · $price", "${t.points} pts · $price")
+                    },
+                    selected = v.autoRechargeTopupId,
+                    enabled = !saving && !preview,
+                ) { save(JSONObject().put("autoRechargeTopupId", it)) }
+            }
+        }
+
+        BalanceHairline()
+
+        // حد الإنفاق الشهري
+        Column(Modifier.fillMaxWidth().padding(vertical = 18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(bl("حد الإنفاق الشهري", "Monthly spend limit"), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                    Text(
+                        if (v.monthlySpendLimitPoints > 0) bl(
+                            "صرفت ${fmtCostPoints(v.monthSpentPoints)} من ${fmtCostPoints(v.monthlySpendLimitPoints)} نقطة هالشهر، وباقيلك ${fmtCostPoints(v.monthlyLimitRemainingPoints ?: 0.0)}.",
+                            "You've spent ${fmtCostPoints(v.monthSpentPoints)} of ${fmtCostPoints(v.monthlySpendLimitPoints)} points this month, ${fmtCostPoints(v.monthlyLimitRemainingPoints ?: 0.0)} left.",
+                        ) else bl(
+                            "سقف لإنفاقك الشهري بالنقاط، وبنوقف الخصم لما توصله. بلا حدود لما يكون مطفي.",
+                            "A cap on your monthly point spend; charging stops when you reach it. No limit while it's off.",
+                        ),
+                        color = W.muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                if (v.monthlySpendLimitPoints <= 0) {
+                    Text(bl("بلا حدود", "No limit"), color = W.muted, fontSize = 13.sp)
+                    Spacer(Modifier.width(10.dp))
+                }
+                Switch(
+                    checked = v.monthlySpendLimitPoints > 0,
+                    onCheckedChange = { on ->
+                        val target = if (on) (limitText.toDoubleOrNull()?.takeIf { it > 0 } ?: 100.0) else 0.0
+                        if (on) limitText = fmtCostPoints(target)
+                        save(JSONObject().put("monthlySpendLimitPoints", target))
+                    },
+                    enabled = !saving && !preview,
+                    colors = SwitchDefaults.colors(checkedTrackColor = NajeAccent.color),
+                )
+            }
+            if (v.monthlySpendLimitPoints > 0) {
+                Spacer(Modifier.height(14.dp))
+                Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(W.zinc100)) {
+                    val share = (v.monthSpentPoints / v.monthlySpendLimitPoints).toFloat().coerceIn(0f, 1f)
+                    if (share > 0f) Box(Modifier.fillMaxWidth(share).fillMaxHeight().clip(CircleShape).background(NajeAccent.color))
+                }
+                Spacer(Modifier.height(14.dp))
+                BalanceChips(
+                    options = listOf(50.0, 100.0, 200.0, 500.0).map { it to bl("${fmtCostPoints(it)} نقطة", "${fmtCostPoints(it)} pts") },
+                    selected = v.monthlySpendLimitPoints,
+                    enabled = !saving && !preview,
+                ) { limitText = fmtCostPoints(it); save(JSONObject().put("monthlySpendLimitPoints", it)) }
+                Row(
+                    Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedTextField(
+                        value = limitText,
+                        onValueChange = { limitText = it.filter { c -> c.isDigit() || c == '.' } },
+                        label = { Text(bl("حد مخصص (نقطة)", "Custom limit (points)"), fontSize = 12.sp) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Button(
+                        onClick = {
+                            limitText.toDoubleOrNull()?.takeIf { it > 0 }?.let {
+                                save(JSONObject().put("monthlySpendLimitPoints", it))
+                            }
+                        },
+                        enabled = !saving && !preview && (limitText.toDoubleOrNull() ?: 0.0) > 0,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(W.ink, W.inverse),
+                    ) { Text(bl("حفظ", "Save"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+        }
+
+        if (saving) Text(bl("عم نحفظ…", "Saving…"), color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 14.dp))
+        if (saveFailed) Text(
+            bl("ما قدرنا نحفظ. جرّب مرة ثانية.", "Couldn't save. Try again."),
+            color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 14.dp),
+        )
+    }
+}
+
+@Composable
+private fun BalanceHairline() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .7f)))
 }
 
 @Composable

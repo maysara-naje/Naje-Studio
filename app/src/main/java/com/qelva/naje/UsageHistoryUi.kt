@@ -9,17 +9,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -47,7 +46,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -148,9 +146,21 @@ object UsageHistoryApi {
     }
 }
 
+
 /**
- * Settings → الاستخدام: totals plus the 12s cursor history, each row opening the same [ReplyCostSheet]
- * as a reply. Gated by `meteredBilling=true` at the call site (flag off = untouched Settings).
+ * Settings → الاستخدام, rebuilt from scratch in the approved reference style
+ * (light-grey page, big white rounded cards, floating header buttons with no
+ * title word, nothing clipped under the header):
+ *  - the usage board: one percentage of the plan total with a progress bar
+ *    and per-category rows — no period selectors of any kind;
+ *  - the balance on the same screen ([BalanceTopUpSection]): extra balance,
+ *    top-up with NAJE's own packs, auto-recharge, monthly spend limit;
+ *  - the real usage history, unfiltered, each row opening [ReplyCostSheet].
+ * The percentage is server truth: [UsageSummary.percentUsed] comes from
+ * GET /v1/usage/summary `percent_used`, or is derived in [UsageStore] from
+ * the plan total (`plan_points`). When the server sends neither, the board
+ * says so instead of inventing a number.
+ * Gated by `meteredBilling=true` at the call site (flag off = untouched Settings).
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -203,10 +213,12 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) {
         if (preview) {
             UsageStore.seedPreview()
+            if (Billing.wallet.value == null) Billing.wallet.value = previewWallet()
             val p = previewUsageHistory()
             rows = p.rows
             loading = false
         } else {
+            if (Billing.wallet.value == null) Billing.refreshWallet()
             UsageStore.loadIfStale()
             refresh()
         }
@@ -228,21 +240,11 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
         CompositionLocalProvider(LocalLayoutDirection provides dir) {
             Column(
                 Modifier.fillMaxSize().background(SetBg).statusBarsPadding().navigationBarsPadding()
-                    .padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 28.dp),
+                    .padding(horizontal = 16.dp).padding(top = 12.dp),
             ) {
+                // Floating header only: back card opposite the three-dots card,
+                // no title word, and the scroll below starts clear of it.
                 AssistantCenteredHeader(Loc.pick("الاستخدام", "Usage"), onBack = onDismiss)
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-                    Text(
-                        Loc.pick("آخر 30 يوم", "Last 30 days"),
-                        color = W.muted,
-                        fontSize = 11.sp,
-                        modifier = Modifier.clip(CircleShape).background(W.groupedCard)
-                            .border(1.dp, W.line.copy(alpha = .6f), CircleShape)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
-                }
-                // One scroll: usage totals, then الرصيد والشحن (extra balance,
-                // top-up, auto-recharge, monthly limit), then the history.
                 androidx.compose.material3.pulltorefresh.PullToRefreshBox(
                     isRefreshing = refreshing,
                     onRefresh = { scope.launch { refresh() } },
@@ -251,24 +253,15 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         state = list,
-                        // Top content padding: the first (totals) card must clear
-                        // the header/chip above it, never render clipped under it.
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 28.dp),
                     ) {
-                        item(key = "totals") {
-                            Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-                                SetCard {
-                                    UsageTotals(UsageStore.summary)
-                                    UsageBreakdown(UsageStore.summary)
-                                }
-                            }
-                        }
+                        item(key = "board") { UsageBoard(UsageStore.summary) }
                         item(key = "balance-topup") { BalanceTopUpSection(preview) }
                         item(key = "history-label") {
                             Text(
                                 Loc.pick("سجل الاستخدام", "Usage history"),
-                                color = W.muted, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(top = 20.dp, bottom = 8.dp),
+                                color = W.muted, fontSize = 13.sp,
+                                modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 8.dp),
                             )
                         }
                         when {
@@ -291,13 +284,13 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
                             }
                             else -> itemsIndexed(rows, key = { _, row -> row.id }) { i, row ->
                                 val shape = when {
-                                    rows.size == 1 -> RoundedCornerShape(22.dp)
-                                    i == 0 -> RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
-                                    i == rows.lastIndex -> RoundedCornerShape(bottomStart = 22.dp, bottomEnd = 22.dp)
+                                    rows.size == 1 -> RoundedCornerShape(28.dp)
+                                    i == 0 -> RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                                    i == rows.lastIndex -> RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
                                     else -> RoundedCornerShape(0.dp)
                                 }
-                                Column(Modifier.fillMaxWidth().clip(shape).background(W.groupedCard)) {
-                                    if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 64.dp).height(1.dp).background(W.line.copy(alpha = .6f)))
+                                Column(Modifier.fillMaxWidth().clip(shape).background(SetCardBg)) {
+                                    if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 64.dp, end = 20.dp).height(1.dp).background(W.line.copy(alpha = .7f)))
                                     UsageHistoryRowView(row) { openCost = row.cost }
                                 }
                             }
@@ -319,7 +312,6 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
                                 textAlign = TextAlign.Center,
                             )
                         }
-                        item(key = "tail") { Spacer(Modifier.height(18.dp)) }
                     }
                 }
             }
@@ -327,89 +319,145 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
     }
 }
 
-/** General settings shows only «الاستخدام ›»; totals, coloured breakdown and history live on its own screen. */
+/** General settings shows only «الاستخدام ›»; the board, balance and history live on its own screen. */
 @Composable
 fun UsageSettingsRow(onOpen: () -> Unit) {
     SetRow(
         Loc.pick("الاستخدام", "Usage"),
         Icons.Outlined.Analytics,
-        Loc.pick("الشريط الملون والنسب والسجل كاملًا", "Coloured bar, percentages & full history"),
+        Loc.pick("النسبة والرصيد والسجل كاملًا", "Percentage, balance & full history"),
         onClick = onOpen,
     )
 }
 
+/**
+ * The usage board: the plan's real name (or Naje Free), the used percentage
+ * of the plan total on a progress bar, then one row per category with its
+ * share. No period label or selector anywhere.
+ */
 @Composable
-private fun UsageTotals(summary: UsageSummary?) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        val month = summary?.month ?: 0.0
-        fun share(v: Double?) = if (month > 0 && v != null) (v / month).toFloat().coerceIn(0f, 1f) else 0f
-        UsageTotalCell(Loc.pick("اليوم", "Today"), summary?.today, summary?.todayUsd, share(summary?.today), UsageCategory.CHAT.color, Modifier.weight(1f))
-        UsageTotalCell(Loc.pick("الأسبوع", "Week"), summary?.week, summary?.weekUsd, share(summary?.week), UsageCategory.ASSISTANT.color, Modifier.weight(1f))
-        UsageTotalCell(Loc.pick("الشهر", "Month"), summary?.month, summary?.monthUsd, share(summary?.month), UsageCategory.VIDEO.color, Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun UsageTotalCell(label: String, points: Double?, usd: Double?, share: Float, barColor: androidx.compose.ui.graphics.Color, modifier: Modifier = Modifier) {
-    Column(
-        modifier.clip(RoundedCornerShape(16.dp)).background(W.zinc100).padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        Text(label, color = W.muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-        Text(
-            points?.let { fmtCostPoints(it) } ?: "—",
-            color = Ink,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            usd?.takeIf { it > 0 }?.let { fmtCostUsd(it) } ?: (Loc.pick("نقطة", "pts")),
-            color = W.muted,
-            fontSize = 10.sp,
-            maxLines = 1,
-        )
-        // Share-of-month bar, coloured like the breakdown categories.
-        Spacer(Modifier.height(6.dp))
-        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(W.line.copy(alpha = .5f))) {
-            if (share > 0f) Box(Modifier.fillMaxWidth(share).fillMaxHeight().clip(CircleShape).background(barColor))
+private fun UsageBoard(summary: UsageSummary?) {
+    val plan = currentPlanName(Billing.wallet.value)
+    Text(
+        Loc.pick("حد $plan", "$plan limit"),
+        color = W.muted, fontSize = 13.sp,
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+    )
+    SetCard(Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
+        if (summary == null) {
+            Text(Loc.pick("عم نحمّل استخدامك…", "Loading your usage…"), color = W.muted, fontSize = 14.sp)
+            return@SetCard
+        }
+        val pct = summary.percentUsed
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                pct?.let { "$it%" } ?: "—%",
+                color = Ink, fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = Cairo,
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.padding(bottom = 6.dp)) {
+                Text(Loc.pick("من الإجمالي", "of the total"), color = W.muted, fontSize = 13.sp)
+                resetPhrase(summary.resetsAt)?.let {
+                    Text(it, color = W.muted, fontSize = 12.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Box(Modifier.fillMaxWidth().height(14.dp).clip(RoundedCornerShape(7.dp)).background(W.zinc100)) {
+            val share = (pct ?: 0) / 100f
+            if (share > 0f) Box(Modifier.fillMaxWidth(share).fillMaxHeight().clip(RoundedCornerShape(7.dp)).background(NajeAccent.color))
+        }
+        if (pct == null) {
+            Text(
+                Loc.pick(
+                    "النسبة بتظهر لما يوصل إجمالي نقاط باقتك من الخادم.",
+                    "The percentage appears once your plan total arrives from the server.",
+                ),
+                color = W.muted, fontSize = 12.sp, lineHeight = 17.sp,
+                modifier = Modifier.padding(top = 10.dp),
+            )
+        }
+        val cats = usageCategories(summary.byFeature)
+        if (cats.isNotEmpty()) {
+            val totalUsed = cats.sumOf { it.points }
+            Spacer(Modifier.height(18.dp))
+            Box(Modifier.fillMaxWidth().height(1.dp).background(W.line.copy(alpha = .7f)))
+            cats.forEach { c ->
+                // Share of the plan total when the server sent it; otherwise
+                // share of the recorded usage, labelled as such.
+                val ofPlan = summary.planPoints > 0
+                val sharePct = when {
+                    ofPlan -> Math.round(c.points / summary.planPoints * 100)
+                    totalUsed > 0 -> Math.round(c.points / totalUsed * 100)
+                    else -> 0L
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(10.dp).clip(CircleShape).background(c.category.color))
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        Loc.pick(c.category.ar, c.category.en),
+                        Modifier.weight(1f),
+                        color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        Loc.pick("${fmtCostPoints(c.points)} نقطة", "${fmtCostPoints(c.points)} pts"),
+                        color = W.muted, fontSize = 12.sp,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text("$sharePct%", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        if (ofPlan) Loc.pick("من الإجمالي", "of total") else Loc.pick("من الاستخدام", "of usage"),
+                        color = W.muted, fontSize = 12.sp,
+                    )
+                }
+            }
         }
     }
+    Text(
+        Loc.pick(
+            "النسبة محسوبة من إجمالي نقاط باقتك، ورصيدك الإضافي بنفس الشاشة تحت.",
+            "The percentage is of your plan's total points; your extra balance is below on this screen.",
+        ),
+        color = W.muted, fontSize = 13.sp, lineHeight = 19.sp,
+        modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 12.dp),
+    )
 }
 
 @Composable
 private fun UsageHistoryRowView(row: UsageHistoryRow, onOpen: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 11.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(34.dp).clip(CircleShape).background(W.zinc100), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.History, null, Modifier.size(15.dp), tint = W.muted)
+        Box(Modifier.size(36.dp).clip(CircleShape).background(W.zinc100), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.History, null, Modifier.size(16.dp), tint = W.muted)
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 UsageStore.featureLabel(row.feature, row.featureLabelAr),
                 color = Ink,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             val meta = listOfNotNull(costTierLabel(row.tier), if (row.at > 0) walletDate(row.at) else null).joinToString(" · ")
-            if (meta.isNotBlank()) Text(meta, color = W.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (meta.isNotBlank()) Text(meta, color = W.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Text(
             Loc.pick("${fmtCostPoints(row.points)} نقطة", "${fmtCostPoints(row.points)} pts"),
             color = Ink,
-            fontSize = 12.sp,
+            fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(Modifier.width(6.dp))
-        Icon(Icons.Outlined.Info, null, Modifier.size(14.dp), tint = W.muted)
+        Icon(Icons.Outlined.Info, null, Modifier.size(15.dp), tint = W.muted)
     }
 }
 

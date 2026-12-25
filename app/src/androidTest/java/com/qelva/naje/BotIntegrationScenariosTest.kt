@@ -73,7 +73,7 @@ class BotIntegrationScenariosTest {
     }
 
     /**
-     * Scenario 1: Bot Chat — sends an Arabic prompt via BotRtlComposer, feeds live SSE
+     * Scenario 1: Bot Chat — sends an Arabic prompt via AssistantComposer, feeds live SSE
      * task/step/tool events through BotSseParser + BotEventDeduper + reduceBotEvent,
      * renders BotTaskCard + BotTodosPanel, and verifies vendor names are scrubbed.
      */
@@ -110,10 +110,11 @@ class BotIntegrationScenariosTest {
                         if (todos.isNotEmpty()) {
                             BotTodosPanel(todos = todos)
                         }
-                        BotRtlComposer(
+                        AssistantComposer(
                             value = input,
                             onValueChange = { input = it },
                             placeholder = "رسالة إلى بوت المبيعات",
+                            onMic = {},
                             onSend = {
                                 val text = input.trim()
                                 if (text.isNotEmpty()) {

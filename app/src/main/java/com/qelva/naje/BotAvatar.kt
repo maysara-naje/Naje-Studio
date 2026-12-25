@@ -8,6 +8,9 @@ import androidx.compose.ui.graphics.Color
  * What is left here is the accent palette the bot record stores and the hex
  * helper every screen uses to turn it into a colour.
  */
+/** One stored accent: the hex the bot record keeps, and the names the picker shows. */
+data class BotColor(val hex: String, val ar: String, val en: String)
+
 val BOT_PALETTE = listOf(
     BotColor("#777777", "رمادي", "Grey"),
     BotColor("#3f3f46", "فحمي", "Charcoal"),

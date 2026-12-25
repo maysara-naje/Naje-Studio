@@ -494,32 +494,6 @@ fun NajeHeaderAgentMotion(
     )
 }
 
-/**
- * Header BotAvatar combining the mascot with exact `index.css` 2.6s [najeAgentGlide] motion,
- * 3.4s eye-blink cadence when thinking, and `NajeLivingCharacters.tsx:handleTap` reaction on tap
- * (standing rule: live work shows inside the header bot icon).
- */
-@Composable
-fun NajeHeaderBotAvatar(
-    shape: Int,
-    color: Color,
-    size: androidx.compose.ui.unit.Dp = 28.dp,
-    thinking: Boolean = false,
-    interactive: Boolean = true,
-    modifier: Modifier = Modifier,
-    preview: Boolean = false,
-) {
-    NajeHeaderAgentMotion(thinking = thinking, interactive = interactive, modifier = modifier, preview = preview) {
-        BotAvatar(
-            shape = shape,
-            color = color,
-            size = size,
-            state = if (thinking) "thinking" else "idle",
-            animate = !preview,
-        )
-    }
-}
-
 /* ============================================================================
  * G11-033 & G11-034: Sheet & mark entry keyframes (naje-mark-in 160ms, naje-mark-land 220ms)
  * ============================================================================ */

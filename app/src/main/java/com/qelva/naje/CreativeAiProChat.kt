@@ -1541,12 +1541,9 @@ fun CreativeAiProChat(
                             .border(1.dp, borderSubtle, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        BotAvatar(
-                            shape = 0,
-                            color = Color(0xFFF59E0B),
+                        AssistantRobotAnimated(
+                            variant = AssistantVariant.resolve("", "#F59E0B", IsDark),
                             size = 24.dp,
-                            state = if (isLoading) "thinking" else "idle",
-                            animate = isLoading && !preview,
                         )
                     }
 

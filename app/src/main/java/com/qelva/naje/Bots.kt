@@ -353,7 +353,9 @@ internal fun JSONObject.toBotRoutine(): BotRoutine {
 internal fun JSONObject.toBot() = Bot(
     id = optString("id"),
     name = optString("name"),
-    avatar = optString("avatar", "0").filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, BotAvatars.SHAPES - 1) ?: 0,
+    // The mascot shape table is gone; the stored index is kept only so old records
+    // still parse (0..11 is the range it was written with).
+    avatar = optString("avatar", "0").filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, 11) ?: 0,
     color = optString("color", "#777777").ifBlank { "#777777" },
     avatarSpec = optString("avatar_spec").ifBlank { optString("avatarSpec") }
         .takeIf { NajeAvatarSpec.parse(it) != null }.orEmpty(),

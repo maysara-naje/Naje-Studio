@@ -123,7 +123,7 @@ fun BotsDrawerButton(bot: Bot? = null, onClick: () -> Unit) = SystemFontTheme {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).background(W.groupedCard).border(1.dp, W.line.copy(alpha = .6f), androidx.compose.foundation.shape.RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         // Static face rendered from the same model, in the chosen colour; before creation
         // the default variant stands in and the label stays «مساعدك».
-        AssistantRobotFace(
+        AssistantRobotAnimated(
             variant = AssistantVariant.resolve(bot?.variant, bot?.color, IsDark),
             size = 40.dp,
         )

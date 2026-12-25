@@ -1083,13 +1083,12 @@ private object BrandSamples {
 
     val cur = job
     val listState = rememberLazyListState()
-    val tail = listOf(session.feed.size, briefBusy, cur?.optString("id"), cur?.optString("status"), cur?.optJSONArray("events")?.length(), talk.size, motionJob?.optString("id")).joinToString("|")
-    LaunchedEffect(tail, session.tab) {
-        if (session.tab != "chat" || (session.feed.isEmpty() && cur == null && motionJob == null)) return@LaunchedEffect
-        delay(80)   // let the new item measure, then glide to the very bottom (item top first, then the remainder)
-        val last = listState.layoutInfo.totalItemsCount - 1
-        if (last >= 0) runCatching { listState.animateScrollToItem(last); if (listState.canScrollForward) listState.animateScrollBy(100000f, androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
-    }
+    // Pinned-to-bottom follow; the reader sending/answering re-pins. Job
+    // polling updates no longer glide-hijack a reader who scrolled up.
+    FollowChatStream(
+        listState,
+        forceKey = session.feed.count { it is BrandFeed.UserText || it is BrandFeed.UserAnswer || it is BrandFeed.UserStudio },
+    )
     val hasChat = session.feed.isNotEmpty() || cur != null
     Box(Modifier.fillMaxSize().background(W.canvas)) {
         Column(Modifier.fillMaxSize()) {

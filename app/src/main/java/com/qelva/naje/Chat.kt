@@ -292,13 +292,10 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
             msgs.add(sampleSb)
         }
     }
-    LaunchedEffect(msgs.size, msgs.lastOrNull()?.text?.length, busy) {
-        if (msgs.isNotEmpty()) {
-            val target = maxOf(0, list.layoutInfo.totalItemsCount - 1)
-            list.animateScrollToItem(target)
-            if (list.canScrollForward) list.scrollBy(100_000f)
-        }
-    }
+    // Pinned-to-bottom follow (see FollowChatStream): the old per-delta
+    // animateScrollToItem + scrollBy(100_000) restarted on every chunk,
+    // flickered, and hijacked the reader who had scrolled up.
+    FollowChatStream(list, forceKey = (remoteId ?: localId) to msgs.lastOrNull { it.role == "user" }?.id)
     fun persist() {
         val activeId = remoteId ?: localId
         if (!preview && msgs.isNotEmpty() && !PendingChatDelete.isHidden(activeId)) {
@@ -2942,7 +2939,7 @@ fun MessageView(m: Msg, busy: Boolean, onQuick: (String) -> Unit, onApprove: () 
         else if (m.kind == "insufficient") LimitReachedCard(Insufficient.parse(m.text) ?: Insufficient(0.0, 0.0, true, false, 0.0, null, null, m.text, m.text), cheaperKey = cheaperKey)
         else if (m.kind == "note") CompositionLocalProvider(LocalReply provides onQuick) { RichText(stripRepeatedWelcomeBack(m.text)) }
         else { if (hasTimeline(m) && !useBlackBubble) ThoughtTimeline(m, PreviewFlags.screen == "thinking-open")
-            val ui = parseUi(stripRepeatedWelcomeBack(m.text)); if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(ui.first) }
+            val ui = parseUi(stripRepeatedWelcomeBack(m.text)); if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(rememberSmoothStreamText(ui.first, isStreaming, m.id)) }
             ui.second?.let { html ->
                 CompositionLocalProvider(LocalOnDarkBubble provides false) {
                     // Website UiChatPanel (type ui): compact «تم بناء التطبيق» card that jumps to رؤية / ملفات.

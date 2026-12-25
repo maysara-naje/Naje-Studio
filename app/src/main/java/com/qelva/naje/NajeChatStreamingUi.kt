@@ -20,6 +20,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,6 +60,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -124,6 +130,120 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.exp
 import kotlin.math.roundToInt
+
+
+/* ============================================================================
+ * Smooth stream reveal + pinned auto-scroll (shared by every streaming chat)
+ *
+ * Root causes fixed here:
+ * - Server chunks arrive in uneven blocks; painting each block at once made
+ *   the reply jump. The reveal below drains whatever has arrived over a few
+ *   frames (a fifth of the backlog per frame, at least one char), so text
+ *   flows char by char at natural speed and never lags the stream by more
+ *   than ~100ms. It does not slow the stream down: a big backlog reveals in
+ *   proportionally bigger steps, and a finished reply shows in full at once.
+ * - Scroll follow used animateScrollToItem(last) (+ a huge scrollBy) on every
+ *   delta: that animates to the TOP of the last item, gets cancelled and
+ *   restarted by the next delta, and hijacked the reader. FollowChatStream
+ *   instead tracks "pinned to bottom": while pinned it nudges the list by
+ *   exactly the overflow the new text created; the moment the reader scrolls
+ *   up it lets go, and it re-pins when they return to the bottom.
+ * ============================================================================ */
+
+/** Reveals [target] smoothly while [streaming]; full text immediately otherwise. */
+@Composable
+fun rememberSmoothStreamText(target: String, streaming: Boolean, key: Any? = Unit): String {
+    val still = LocalStill.current || reducedMotion()
+    var shown by remember(key) { mutableStateOf(if (streaming && !still) "" else target) }
+    val latest by rememberUpdatedState(target)
+    LaunchedEffect(key, streaming, still) {
+        if (!streaming || still) {
+            shown = latest
+            return@LaunchedEffect
+        }
+        while (true) {
+            val t = latest
+            when {
+                // replaceContent / shrink / divergent rewrite: snap, never rewind char by char.
+                !t.startsWith(shown) -> shown = t
+                shown.length < t.length -> {
+                    val pending = t.length - shown.length
+                    var step = maxOf(1, (pending + 4) / 5)
+                    // Never split a surrogate pair across frames.
+                    val cut = shown.length + step
+                    if (cut < t.length && t[cut - 1].isHighSurrogate()) step += 1
+                    shown = t.substring(0, minOf(t.length, shown.length + step))
+                }
+            }
+            withFrameNanos { }
+        }
+    }
+    return if (streaming && !still) shown else target
+}
+
+/** Instant scroll to the very bottom (end of the last item, not its top). */
+suspend fun LazyListState.scrollToBottom() {
+    val total = layoutInfo.totalItemsCount
+    if (total == 0) return
+    scrollToItem(total - 1)
+    val info = layoutInfo
+    val last = info.visibleItemsInfo.lastOrNull { it.index == total - 1 } ?: return
+    val overflow = (last.offset + last.size) - info.viewportEndOffset
+    if (overflow > 0) scrollBy(overflow.toFloat())
+}
+
+/** Animated scroll to the very bottom, for explicit "jump to latest" taps. */
+suspend fun LazyListState.animateScrollToBottom() {
+    val total = layoutInfo.totalItemsCount
+    if (total == 0) return
+    val visibleLast = layoutInfo.visibleItemsInfo.lastOrNull { it.index == total - 1 }
+    if (visibleLast == null) animateScrollToItem(total - 1)
+    val info = layoutInfo
+    val last = info.visibleItemsInfo.lastOrNull { it.index == total - 1 } ?: return
+    val overflow = (last.offset + last.size) - info.viewportEndOffset
+    if (overflow > 0) animateScrollBy(overflow.toFloat())
+}
+
+/**
+ * Keeps [list] glued to the bottom while the reader is at the bottom.
+ * [forceKey] changing (the reader just sent a message) re-pins and follows.
+ * Scrolling up to read releases the pin until the reader returns to the end.
+ */
+@Composable
+fun FollowChatStream(list: LazyListState, forceKey: Any? = null) {
+    var pinned by remember(list) { mutableStateOf(true) }
+    var following by remember(list) { mutableStateOf(false) }
+    LaunchedEffect(forceKey) { if (forceKey != null) pinned = true }
+    // Pin state follows the reader: at the end = pinned; a reader-driven
+    // scroll with more content below = released. Our own follow nudges and
+    // content growth alone never release the pin.
+    LaunchedEffect(list) {
+        snapshotFlow { Triple(list.isScrollInProgress, list.canScrollForward, following) }
+            .collect { (scrolling, canForward, ours) ->
+                if (!canForward) pinned = true
+                else if (scrolling && !ours) pinned = false
+            }
+    }
+    LaunchedEffect(list) {
+        snapshotFlow { list.layoutInfo }.collect { info ->
+            if (!pinned || following || list.isScrollInProgress) return@collect
+            val total = info.totalItemsCount
+            if (total == 0) return@collect
+            val lastVisible = info.visibleItemsInfo.lastOrNull() ?: return@collect
+            following = true
+            try {
+                if (lastVisible.index < total - 1) {
+                    list.scrollToBottom()
+                } else {
+                    val overflow = (lastVisible.offset + lastVisible.size) - info.viewportEndOffset
+                    if (overflow > 0) list.scrollBy(overflow.toFloat())
+                }
+            } finally {
+                following = false
+            }
+        }
+    }
+}
 
 /* ============================================================================
  * G3-050: NAJE THINKING BADGE (NajeThinkingBadge.tsx + NajeSpinner.tsx + CSS)
@@ -536,14 +656,9 @@ fun NajeReasoningIndicator(
     val still = LocalStill.current || reducedMotion()
 
     var sheetOpen by remember(defaultOpenSheet) { mutableStateOf(defaultOpenSheet) }
-    var sourcesSheetOpen by remember { mutableStateOf(false) }
 
     val hasActualThought = thought.isNotBlank()
     val isDone = !isStreaming && (hasStartedContent || hasActualThought || searchSources.isNotEmpty())
-    val effectiveSiteCount = remember(searchSources, searchSourcesCount) {
-        if (searchSources.isNotEmpty()) uniqueSiteCount(searchSources) else searchSourcesCount
-    }
-
     val timelineNodes = remember(thought, skillSteps, rawHtml, chatType) {
         parseThoughtTimeline(thought, skillSteps, rawHtml, chatType)
     }
@@ -578,11 +693,6 @@ fun NajeReasoningIndicator(
         }
     }
 
-    val showWebSearchLine = effectiveSiteCount > 0 ||
-        isSearchingWeb ||
-        searchQueries.isNotEmpty() ||
-        (!isDone && WEB_SEARCH_HINT_RE.containsMatchIn("$liveActivity $thought"))
-
     val chevronIcon = if (isRtl) LuChevronLeft else LuChevronRight
 
     Column(
@@ -591,48 +701,6 @@ fun NajeReasoningIndicator(
             .padding(vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (showWebSearchLine) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable {
-                        if (isDone && searchSources.isNotEmpty()) sourcesSheetOpen = true else sheetOpen = true
-                    }
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SearchFaviconStack(
-                    sources = searchSources,
-                    maxCount = 4,
-                    iconSize = 20.dp,
-                )
-                val searchLabel = formatThinkingSearchLabel(
-                    count = effectiveSiteCount,
-                    isDone = isDone,
-                    en = en,
-                )
-                NajeThinkingShimmerText(
-                    text = searchLabel,
-                    active = !isDone,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Normal,
-                    staticColor = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
-                    maxLines = 1,
-                )
-            }
-            if (!isDone && (searchSources.isNotEmpty() || searchQueries.isNotEmpty())) {
-                LiveSearchSitesStream(
-                    sources = searchSources,
-                    queries = searchQueries,
-                    isStreaming = true,
-                    maxInlineRows = 5,
-                    onOpenAll = { sheetOpen = true },
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
-        }
-
         // Clickable ticker headline -> opens full timeline sheet
         Row(
             modifier = Modifier
@@ -783,15 +851,7 @@ fun NajeReasoningIndicator(
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp, vertical = 22.dp),
                 ) {
-                    val hasSearchSection = searchSources.isNotEmpty() || isSearchingWeb || searchQueries.isNotEmpty()
-                    if (hasSearchSection) {
-                        ThinkingSearchTimelineSection(
-                            sources = searchSources,
-                            queries = searchQueries,
-                            isStreaming = !isDone,
-                        )
-                    }
-                    if (timelineNodes.isEmpty() && !hasSearchSection) {
+                    if (timelineNodes.isEmpty()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -998,12 +1058,6 @@ fun NajeReasoningIndicator(
         }
     }
 
-    if (sourcesSheetOpen && searchSources.isNotEmpty()) {
-        SearchSourcesBottomSheet(
-            sources = searchSources,
-            onDismiss = { sourcesSheetOpen = false },
-        )
-    }
 }
 
 @Composable

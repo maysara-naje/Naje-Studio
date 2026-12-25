@@ -1103,7 +1103,7 @@ fun WebChatMessageBubble(
         } else {
             if (hasTimeline(m)) ThoughtTimeline(m, PreviewFlags.screen == "thinking-open")
             val ui = parseUi(stripRepeatedWelcomeBack(m.text))
-            if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(ui.first) }
+            if (ui.first.isNotBlank()) CompositionLocalProvider(LocalReply provides onQuick) { RichText(rememberSmoothStreamText(ui.first, isStreaming, m.id)) }
             ui.second?.let { html ->
                 if (buildChrome) BuildResultCard(MsgExtrasStore.buildResult(m.id)) else UiPreview(html)
             }

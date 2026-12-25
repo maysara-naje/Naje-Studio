@@ -1606,11 +1606,8 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
         }
     }
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty() && tab == "chat") {
-            runCatching { listState.animateScrollToItem(messages.lastIndex) }
-        }
-    }
+    // Pinned-to-bottom follow while streaming; sending re-pins.
+    FollowChatStream(listState, forceKey = (activeChatId ?: activeWs) to messages.lastOrNull { it.role == "user" }?.id)
 
     fun showToast(msg: String) {
         Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
@@ -2577,32 +2574,9 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                                         val isStreamingMsg = sending && m.id == messages.lastOrNull()?.id
                                         val liveSrcKey = "src_${m.id}"
                                         val liveSearchSources = SearchSourcesStore.forLive(liveSrcKey)
-                                        val liveSearchQueries = SearchSourcesStore.queriesForLive(liveSrcKey)
-                                        val liveSearchingNow = SearchSourcesStore.isSearchingLive(liveSrcKey)
-                                        if (isStreamingMsg && (liveSearchSources.isNotEmpty() || liveSearchingNow)) {
-                                            Row(
-                                                Modifier.padding(bottom = 2.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
-                                                SearchFaviconStack(sources = liveSearchSources, maxCount = 4, iconSize = 18.dp)
-                                                Text(
-                                                    text = formatThinkingSearchLabel(uniqueSiteCount(liveSearchSources), isDone = false, en = !Lang.rtl),
-                                                    color = W.muted,
-                                                    fontSize = 12.5.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                )
-                                            }
-                                            LiveSearchSitesStream(
-                                                sources = liveSearchSources,
-                                                queries = liveSearchQueries,
-                                                isStreaming = true,
-                                                maxInlineRows = 5,
-                                            )
-                                        }
                                         if (m.content.isNotBlank()) {
                                             CompositionLocalProvider(LocalReply provides { next -> sendSourceChat(next) }) {
-                                                RichText(m.content)
+                                                RichText(rememberSmoothStreamText(m.content, isStreamingMsg, m.id))
                                             }
                                         }
                                         // G10-030: Generated document card (or DeckPreview for slides)

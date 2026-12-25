@@ -442,18 +442,10 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
     if (preview && PreviewFlags.screen == "react-only") LaunchedEffect(Unit) { sample.lastOrNull { it.role == "user" }?.let { Reactions.map[it.id] = "👍" } }
     if (preview && PreviewFlags.screen in listOf("reply", "react", "steer")) LaunchedEffect(Unit) { sample.firstOrNull { it.role == "user" }?.let { Reactions.map[it.id] = "❤️" }; sample.lastOrNull { it.role == "assistant" }?.let { Reactions.map[it.id] = "👍" } }
     LaunchedEffect(hl) { if (hl != null) { kotlinx.coroutines.delay(1400); hl = null } }
-    // Follow the stream only while the reader is at the bottom; a new message from the user always brings the view down.
-    var lastCount by remember { mutableIntStateOf(0) }
-    LaunchedEffect(msgs.size, msgs.lastOrNull()?.text?.length, busy) { if (msgs.isEmpty()) return@LaunchedEffect
-        val li = list.layoutInfo; val nearEnd = (li.visibleItemsInfo.lastOrNull()?.index ?: 0) >= li.totalItemsCount - 2
-        val grew = msgs.size != lastCount; lastCount = msgs.size
-        if (nearEnd || (grew && msgs.last().role == "user") || li.totalItemsCount == 0) {
-            val target = maxOf(0, list.layoutInfo.totalItemsCount - 1)
-            // During an active stream use a direct jump (cheap, no animation fight);
-            // animate only for a settled new message so the user can still scroll up mid-stream.
-            if (busy) list.scrollToItem(target) else list.animateScrollToItem(target)
-        }
-    }
+    // Follow the stream only while the reader is pinned to the bottom (scrolling
+    // up to read releases it); a new message from the user re-pins. The old
+    // per-delta scrollToItem(last) snapped to the TOP of the streaming reply.
+    FollowChatStream(list, forceKey = chatIdIn to msgs.lastOrNull { it.role == "user" }?.id)
     LaunchedEffect(chatIdIn) { val id = chatIdIn ?: return@LaunchedEffect; if (preview) return@LaunchedEffect
         if (skipRemoteLoad) { loading = false; return@LaunchedEffect }
         runCatching { Backend.remoteMessages(id) }.onSuccess { r ->
@@ -680,13 +672,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             activeClarificationKind = null
         }
     }
-    LaunchedEffect(liveCallDraft?.userDraftText, liveCallDraft?.assistantStreamingText, liveCallDraft?.status) {
-        val d = liveCallDraft
-        if (isLiveCallActive && d != null && (d.userDraftText.isNotBlank() || d.assistantStreamingText.isNotBlank() || d.status == "processing")) {
-            val lastIdx = maxOf(0, list.layoutInfo.totalItemsCount - 1)
-            runCatching { list.animateScrollToItem(lastIdx) }
-        }
-    }
+    // Live-call draft growth is followed by FollowChatStream while pinned.
     LaunchedEffect(preview) {
         if (preview && PreviewFlags.screen == "computer-use") {
             val target = msgs.lastOrNull { it.role == "assistant" }
@@ -2081,7 +2067,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                 }
             }
             var seen by remember { mutableIntStateOf(msgs.size) }; LaunchedEffect(list.canScrollForward, msgs.size) { if (!list.canScrollForward) seen = msgs.size }
-            Box(Modifier.matchParentSize().padding(bottom = dockH)) { JumpDown(list.canScrollForward, (msgs.size - seen).coerceAtLeast(0)) { scope.launch { list.animateScrollToItem(maxOf(0, list.layoutInfo.totalItemsCount - 1)) } } } }
+            Box(Modifier.matchParentSize().padding(bottom = dockH)) { JumpDown(list.canScrollForward, (msgs.size - seen).coerceAtLeast(0)) { scope.launch { list.animateScrollToBottom() } } } }
         }
     }
     SnackbarHost(stageSnackbar, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp).padding(bottom = dockH))
@@ -2137,7 +2123,6 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     LiveCallInsufficient.take()?.let { ins ->
                         PayGate.reason = ins
                         msgs.add(ins.toMsg())
-                        scope.launch { runCatching { list.animateScrollToItem(maxOf(0, msgs.size - 1)) } }
                     }
                 },
                 onTurnComplete = { uText, aText, _ ->
@@ -2146,7 +2131,6 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     msgs.add(um)
                     msgs.add(am)
                     scope.launch {
-                        runCatching { list.animateScrollToItem(maxOf(0, msgs.size - 1)) }
                         if (!preview && !temp) {
                             val cid = remoteId ?: runCatching { Backend.newChat("text", uText.take(36).ifBlank { Loc.pick("مكالمة مع ناجي", "Live call") }) }.getOrNull()?.also { assignRemoteId(it) }
                             cid?.let { id ->
@@ -2398,8 +2382,7 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             activeClarificationKind = kind
             scope.launch {
                 kotlinx.coroutines.delay(100)
-                val lastIdx = maxOf(0, list.layoutInfo.totalItemsCount - 1)
-                runCatching { list.animateScrollToItem(lastIdx) }
+                runCatching { list.animateScrollToBottom() }
             }
         },
     )

@@ -118,12 +118,13 @@ fun RichText(text: String) = Column(verticalArrangement = Arrangement.spacedBy(1
     val onDark = LocalOnDarkBubble.current
     val proseInk = if (onDark) Color.White else Ink
     val proseMuted = if (onDark) Color(0xFFD4D4D8) else Muted
-    val cleaned = stripFig(text)
+    val cleaned = remember(text) { stripFig(text) }
     val extractedClarify = remember(cleaned) {
         if (Regex("(?:```|~~~)naje-[\\w-]+", RegexOption.IGNORE_CASE).containsMatchIn(cleaned)) null
         else extractClarificationSpecFromText(cleaned).spec
     }
-    parse(cleaned).forEach { b -> when (b) {
+    val blocks = remember(cleaned) { parse(cleaned) }
+    blocks.forEach { b -> when (b) {
         is Blk.Code -> CompositionLocalProvider(LocalOnDarkBubble provides false) {
             if (!NajeBlock(b.lang, b.body, b.live)) CodeBlock(b.body, b.lang)
         }
@@ -219,7 +220,7 @@ private fun NajeFollowUpPromptButton(text: String, onSelect: (String) -> Unit) {
     val code = if (onDark) Color(0x2EFFFFFF) else Raised
     val link = if (onDark) Color(0xFF93C5FD) else MaterialTheme.colorScheme.primary
     val mutedCol = if (onDark) Color(0xFFA1A1AA) else Muted
-    return buildAnnotatedString { var rest = s
+    return remember(s, onDark, code, link, mutedCol) { buildAnnotatedString { var rest = s
         val rx = Regex("\\*\\*(.+?)\\*\\*|`([^`]+)`|\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)|(https?://[^\\s)]+)|(?<![\\w*])\\*([^*\\s][^*]*?)\\*(?!\\w)|\\[(\\d{1,2})]|~~(.+?)~~|\\$([^$\\s](?:[^$]{0,38}[^$\\s])?)\\$|\\\\\\((.+?)\\\\\\)")
         while (true) { val m = rx.find(rest) ?: break; append(rest.substring(0, m.range.first)); val g = m.groupValues
             when {
@@ -238,7 +239,7 @@ private fun NajeFollowUpPromptButton(text: String, onSelect: (String) -> Unit) {
                 else -> withStyle(SpanStyle(fontSize = 11.sp, color = mutedCol, baselineShift = androidx.compose.ui.text.style.BaselineShift.Superscript, fontWeight = FontWeight.Medium)) { append(g[7]) }   // citation mark
             }
             rest = rest.substring(m.range.last + 1) }
-        append(rest) } }
+        append(rest) } } }
 
 @Composable private fun ReplyImage(url: String, alt: String) {
     var zoom by remember { mutableStateOf(false) }

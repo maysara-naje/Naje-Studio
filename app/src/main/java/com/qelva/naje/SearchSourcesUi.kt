@@ -732,8 +732,9 @@ private fun DomainInitialsFallback(
 }
 
 /**
- * Displays a website favicon loaded strictly via NAJE's proxied `/api/favicon?domain=...` endpoint.
- * Falls back cleanly to 1–2 dynamic domain initials while loading or if the icon fails / returns 204.
+ * Displays the site's real favicon loaded strictly via NAJE's proxied `/api/favicon?domain=...`
+ * endpoint (the server returns a PNG, converting ICO/SVG). A neutral globe shows while it
+ * loads; the 1–2 domain initials appear only when loading actually fails (or no domain is known).
  */
 @Composable
 fun SearchFaviconBadge(
@@ -746,7 +747,8 @@ fun SearchFaviconBadge(
     val ctx = LocalContext.current
     val dark = IsDark
     val chipBg = if (dark) Color(0xFF18181B) else Color.White
-    val resolvedUrl = entry.faviconUrl
+    val resolvedUrl = entry.faviconUrl?.takeIf { it.isNotBlank() }
+        ?: remember(entry.domain) { buildNajeFaviconUrl(entry.domain.ifBlank { null }) }
 
     Box(
         modifier = modifier
@@ -773,7 +775,20 @@ fun SearchFaviconBadge(
                     .fillMaxSize()
                     .padding(if (size >= 28.dp) 4.dp else 2.dp)
                     .clip(shape),
-                loading = { DomainInitialsFallback(entry = entry, size = size, shape = shape) },
+                loading = {
+                    Box(
+                        modifier = Modifier.fillMaxSize().clip(shape)
+                            .background(if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = LuGlobe,
+                            contentDescription = null,
+                            tint = if (dark) Color(0xFFA1A1AA) else Color(0xFF71717A),
+                            modifier = Modifier.size(size * 0.62f),
+                        )
+                    }
+                },
                 error = { DomainInitialsFallback(entry = entry, size = size, shape = shape) },
             )
         }

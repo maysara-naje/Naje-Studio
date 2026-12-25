@@ -35,7 +35,6 @@ private fun num(v: Double): String { val r = Math.round(v * 100) / 100.0; return
 /** Arabic counted nouns: 1 · 2 (dual) · 3–10 (plural) · 11+ (singular accusative). */
 private fun arCount(n: Int, one: String, two: String, few: String, many: String) = when { n == 1 -> one; n == 2 -> two; n in 3..10 -> "$n $few"; else -> "$n $many" }
 private fun stepsLabel(n: Int) = if (!Lang.rtl) "$n ${if (n == 1) "step" else "steps"}" else arCount(n, "خطوة واحدة", "خطوتين", "خطوات", "خطوة")
-private fun searchLabel(n: Int) = if (!Lang.rtl) "$n ${if (n == 1) "search" else "searches"}" else arCount(n, "بحث واحد", "بحثين", "عمليات بحث", "عملية بحث")
 private fun secLabel(ms: Long): String {
     val s = maxOf(1L, Math.round(ms / 1000.0))
     if (!Lang.rtl) return "Thought for ${s}s"
@@ -46,50 +45,27 @@ private fun secLabel(ms: Long): String {
     }
 }
 
-fun hasTimeline(m: Msg) = m.role == "assistant" && (m.thought.isNotBlank() || m.thinkMs != null || m.searches > 0 || m.steps.isNotEmpty() || SearchSourcesStore.hasAny(m.id))
+fun hasTimeline(m: Msg) = m.role == "assistant" && (m.thought.isNotBlank() || m.thinkMs != null || m.steps.isNotEmpty())
 
-/** f4 — one folded line («فكّر 8 ث · 3 خطوات · 4 مواقع»); tap opens the timeline: live searched sites, steps, and thought summary. */
+/** f4 — one folded line («فكّر 8 ث · 3 خطوات»); tap opens the timeline: steps and thought summary. Searched sites never appear here — only in the footer chip under the reply. */
 @Composable fun ThoughtTimeline(m: Msg, startOpen: Boolean = false) {
-    val sources = SearchSourcesStore.forMessage(m.id)
-    val searching = SearchSourcesStore.isSearching(m.id)
-    val queries = SearchSourcesStore.queriesFor(m.id)
-    val liveSearching = searching && m.text.isBlank()
-    val siteCount = if (sources.isNotEmpty()) uniqueSiteCount(sources) else m.searches
-    var open by remember { mutableStateOf(startOpen || liveSearching) }
-    LaunchedEffect(sources.size, liveSearching) {
-        if (liveSearching && (sources.isNotEmpty() || queries.isNotEmpty())) open = true
-    }
+    var open by remember { mutableStateOf(startOpen) }
     val parts = buildList {
         m.thinkMs?.let { add(secLabel(it)) }
         if (m.steps.isNotEmpty()) add(stepsLabel(m.steps.size))
-        if (siteCount > 0 || searching) add(formatThinkingSearchLabel(siteCount, isDone = !liveSearching))
         if (isEmpty()) add(L("عرض ملخص التفكير", "Show thinking summary"))
     }
     val still = LocalStill.current
     Column(Modifier.padding(bottom = 8.dp)) {
         Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable { open = !open }.heightIn(min = 40.dp).padding(horizontal = 8.dp)
             .semantics { contentDescription = parts.joinToString(" · ") }, verticalAlignment = Alignment.CenterVertically) {
-            if (sources.isNotEmpty()) {
-                SearchFaviconStack(sources = sources, maxCount = 3, iconSize = 18.dp)
-                Spacer(Modifier.width(8.dp))
-            } else {
-                Icon(Icons.Outlined.Psychology, null, Modifier.size(16.dp), tint = W.muted); Spacer(Modifier.width(6.dp))
-            }
+            Icon(Icons.Outlined.Psychology, null, Modifier.size(16.dp), tint = W.muted); Spacer(Modifier.width(6.dp))
             Text(parts.joinToString(" · "), color = W.muted, fontSize = 13.sp, letterSpacing = 0.sp)
             Spacer(Modifier.width(4.dp))
             Icon(Icons.Outlined.ExpandMore, null, Modifier.size(16.dp).rotate(if (open) 180f else 0f), tint = W.muted)
         }
         AnimatedVisibility(open, enter = if (still) fadeIn(tween(0)) else fadeIn(tween(180)) + expandVertically(tween(180)), exit = fadeOut(tween(120)) + shrinkVertically(tween(120))) {
             Column(Modifier.padding(start = 14.dp, top = 6.dp)) {
-                if (sources.isNotEmpty() || queries.isNotEmpty()) {
-                    LiveSearchSitesStream(
-                        sources = sources,
-                        queries = queries,
-                        isStreaming = liveSearching,
-                        maxInlineRows = 0,
-                        modifier = Modifier.padding(bottom = 10.dp),
-                    )
-                }
                 val rows = m.steps.map { it.title to it.output } + (if (m.thought.isNotBlank()) parseThoughtTimeline(m.thought) else emptyList())
                 rows.forEachIndexed { i, (title, body) ->
                     Row {

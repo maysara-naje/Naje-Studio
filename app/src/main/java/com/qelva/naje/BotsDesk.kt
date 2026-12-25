@@ -272,9 +272,9 @@ internal fun ChannelChatScreen(
         }
     }
 
-    LaunchedEffect(channel.messages.size) {
-        if (channel.messages.isNotEmpty()) listState.scrollToItem(channel.messages.lastIndex)
-    }
+    // Pinned-to-bottom follow; sending re-pins, polled bot messages only
+    // follow while the reader is already at the bottom.
+    FollowChatStream(listState, forceKey = channel.id to channel.messages.lastOrNull { it.from == "you" }?.id)
 
     val members = remember(bots, channel.botIds) { bots.filter { channel.botIds.contains(it.id) } }
 

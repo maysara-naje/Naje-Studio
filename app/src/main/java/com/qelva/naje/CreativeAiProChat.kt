@@ -1053,11 +1053,8 @@ fun CreativeAiProChat(
     val proMode = activeSession.proMode.ifBlank { "standard" }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(activeSession.messages.size) {
-        if (activeSession.messages.isNotEmpty()) {
-            runCatching { listState.animateScrollToItem(activeSession.messages.lastIndex) }
-        }
-    }
+    // Pinned-to-bottom follow; sending (or switching session) re-pins.
+    FollowChatStream(listState, forceKey = activeSession.id to activeSession.messages.lastOrNull { it.role == "user" }?.id)
 
     fun updateSession(id: String, transform: (ProChatSession) -> ProChatSession) {
         sessions = sessions.map { if (it.id == id) transform(it) else it }

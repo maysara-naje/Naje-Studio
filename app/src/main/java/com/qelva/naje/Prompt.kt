@@ -1903,12 +1903,8 @@ fun PromptStudio(preview: Boolean) {
         }
     }
 
-    // Auto-scroll when messages arrive
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            runCatching { listState.animateScrollToItem((messages.size - 1).coerceAtLeast(0)) }
-        }
-    }
+    // Pinned-to-bottom follow while a result streams; sending re-pins.
+    FollowChatStream(listState, forceKey = messages.filterIsInstance<PItem.User>().lastOrNull()?.id)
 
     // Launchers for attachments & mic dictation
     fun ingestUris(uris: List<Uri>) {
@@ -4108,6 +4104,7 @@ private fun PromptResultCard(
             }
         }
 
+        val shownText = rememberSmoothStreamText(item.text, item.streaming, item.id)
         if (rawMode) {
             SelectionContainer {
                 Box(
@@ -4120,7 +4117,7 @@ private fun PromptResultCard(
                         .padding(14.dp),
                 ) {
                     Text(
-                        item.text.ifBlank { if (item.streaming) "…" else "" },
+                        shownText.ifBlank { if (item.streaming) "…" else "" },
                         color = Color(0xFFF4F4F5),
                         fontSize = 12.5.sp,
                         fontFamily = if (isCodeLike) FontFamily.Monospace else FontFamily.Default,
@@ -4137,7 +4134,7 @@ private fun PromptResultCard(
                     .border(1.dp, W.line, RoundedCornerShape(12.dp))
                     .padding(14.dp),
             ) {
-                RichText(item.text.ifBlank { if (item.streaming) "…" else "" })
+                RichText(shownText.ifBlank { if (item.streaming) "…" else "" })
             }
         }
 

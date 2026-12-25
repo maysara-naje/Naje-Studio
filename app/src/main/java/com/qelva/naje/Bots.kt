@@ -1785,10 +1785,6 @@ private fun BotChat(
         filtered.reversed()
     }
 
-    LaunchedEffect(thread.size) {
-        if (thread.isNotEmpty()) listState.scrollToItem(thread.lastIndex)
-    }
-
     fun send(rawGoal: String) {
         val text = rawGoal.trim()
         if (text.isEmpty()) return
@@ -2124,12 +2120,9 @@ private fun BotChat(
         val activeBubbleBar = remember { mutableStateOf<Any?>(null) }
         val dock = rememberComposerDock(); val dockH = dock.inset()
         PushThread(listState, dock)
-        LaunchedEffect(thread.size, thread.lastOrNull()?.note?.length) {
-            if (thread.isNotEmpty()) {
-                listState.animateScrollToItem(thread.lastIndex)
-                if (listState.canScrollForward) listState.scrollBy(100_000f)
-            }
-        }
+        // Pinned-to-bottom follow; a newly sent task re-pins. Polling updates
+        // to the running note no longer restart an animation on every change.
+        FollowChatStream(listState, forceKey = bot.id to tasks.firstOrNull()?.id)
         CompositionLocalProvider(LocalActiveBubbleBar provides activeBubbleBar) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tasks.isEmpty()) {
@@ -2240,10 +2233,7 @@ private fun BotChat(
                         .size(38.dp).clip(CircleShape).background(W.groupedCard)
                         .border(1.dp, W.line.copy(alpha = .6f), CircleShape)
                         .clickable {
-                            scope.launch {
-                                if (thread.isNotEmpty()) listState.animateScrollToItem(thread.lastIndex)
-                                if (listState.canScrollForward) listState.scrollBy(100_000f)
-                            }
+                            scope.launch { listState.animateScrollToBottom() }
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2608,7 +2598,7 @@ private fun BotTaskTurn(
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
                         CompositionLocalProvider(LocalOnDarkBubble provides false, LocalReply provides onSendClarification) {
-                            RichText(body)
+                            RichText(rememberSmoothStreamText(body, task.status == "running", task.id))
                         }
                         if (task.status == "running") {
                             InkCaret(blinking = !LocalStill.current)

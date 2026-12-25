@@ -300,9 +300,13 @@ fun AssistantVariantPicker(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             maxItemsInEachRow = 5,
         ) {
+            // Resolved once, outside the click lambda: appThemeBody() is
+            // @Composable and the tap handler is not.
+            val themeBody = appThemeBody()
             ASSISTANT_ACCENTS.forEach { accent ->
                 val on = accent.id == selected.accent.id
                 val tileColor = assistantVariantColor(accent.hex)
+                val tileVariant = AssistantVariant(themeBody, accent)
                 Box(
                     Modifier
                         .weight(1f)
@@ -313,9 +317,7 @@ fun AssistantVariantPicker(
                             if (on) tileColor else W.line.copy(alpha = .5f),
                             RoundedCornerShape(14.dp),
                         )
-                        .clickable(role = Role.RadioButton) {
-                            onSelect(AssistantVariant(appThemeBody(), accent))
-                        }
+                        .clickable(role = Role.RadioButton) { onSelect(tileVariant) }
                         .semantics {
                             this.selected = on
                             contentDescription = accent.title
@@ -323,10 +325,7 @@ fun AssistantVariantPicker(
                         .padding(vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    AssistantRobotAnimated(
-                        variant = AssistantVariant(appThemeBody(), accent),
-                        size = 44.dp,
-                    )
+                    AssistantRobotAnimated(variant = tileVariant, size = 44.dp)
                 }
             }
         }

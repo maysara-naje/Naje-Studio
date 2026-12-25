@@ -39,6 +39,21 @@ class StudiosMotion170Test {
         }
     }
 
+    // The assistant is one-per-plan incl. Naje Free (rank 0): send must never
+    // bounce a Free user with balance to the plans screen; the server balance
+    // gate is the only gate. Regression: "bot" was pinned to Ultra (4).
+    @Test fun studioLocked_assistantOpenOnFree() {
+        resetTier()
+        try {
+            assertEquals(0, UserTier.rank)
+            assertFalse(studioLocked("bot"))
+            UserTier.rank = 1
+            assertFalse(studioLocked("bot"))
+        } finally {
+            resetTier()
+        }
+    }
+
     @Test fun studioLocked_adminAndFreeStudios() {
         resetTier()
         try {

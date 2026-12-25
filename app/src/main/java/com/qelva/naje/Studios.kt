@@ -707,8 +707,11 @@ fun ListRow(a: String, b: String, icon: ImageVector? = null, onClick: (() -> Uni
 }
 
 
-/** Mirrors server FEATURE_MIN_TIER (android-steer): Build/Agent/Ad Pro+, Bot Ultra+, Developer Core+, Creatively/Pro/Source Lite+. */
-val STUDIO_MIN_TIER = mapOf("build" to 3, "agent" to 3, "ad" to 3, "bot" to 4, "developer" to 2, "creative" to 1, "pro" to 1, "source" to 1)
+/** Mirrors server FEATURE_MIN_TIER (android-steer): Build/Agent/Ad Pro+, Developer Core+, Creatively/Pro/Source Lite+.
+ *  The assistant ("bot") is tier 0: one assistant on every plan incl. Naje Free, gated only by the
+ *  points balance on the server — never by plan. A stale Ultra gate here sent Free users with a
+ *  healthy balance straight to the plans screen on send. */
+val STUDIO_MIN_TIER = mapOf("build" to 3, "agent" to 3, "ad" to 3, "bot" to 0, "developer" to 2, "creative" to 1, "pro" to 1, "source" to 1)
 
 /** Feature keys a specialist plan unlocks (mirrors server SPECIALIST_PLANS). */
 private val SPECIALIST_STUDIO_FEATURES = mapOf(

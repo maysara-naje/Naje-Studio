@@ -1655,9 +1655,11 @@ internal fun BotChatEmptyState(
     modifier: Modifier = Modifier,
 ) {
     Column(
+        // No verticalScroll here: the block is centred with weights, and weights
+        // are only valid in a non-scrollable Column.
         modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 32.dp, bottom = 24.dp),
+            .fillMaxSize()
+            .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Owner reference (video): the identity lives in the header - the centred

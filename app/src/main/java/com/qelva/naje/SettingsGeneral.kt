@@ -241,7 +241,9 @@ private fun AssistantSettingsEntryHost(
             onBack = { editingProfile = false },
             onSaved = { saved -> bot = saved; editingProfile = false },
             onLive = { editingProfile = false },
-            onDeleted = { bot = null; editingProfile = false; loadState = "empty" },
+            // Re-fetch after a delete so a stale cache cannot keep showing the
+            // assistant: the server is the source of truth for whether it is gone.
+            onDeleted = { bot = null; editingProfile = false; loadState = "empty"; reload++ },
         )
         current != null && loadState == "ready" -> AssistantSettingsScreen(
             preview = preview,
@@ -250,7 +252,7 @@ private fun AssistantSettingsEntryHost(
             setTheme = setTheme,
             onBack = onClose,
             onEditProfile = { editingProfile = true },
-            onDeleted = { bot = null; loadState = "empty" },
+            onDeleted = { bot = null; loadState = "empty"; reload++ },
             onSignOut = { onClose(); onSignOut() },
         )
         else -> SettingsSubColumn("assistant_settings_entry") {

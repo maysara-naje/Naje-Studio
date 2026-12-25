@@ -2537,7 +2537,7 @@ fun Composer(input: String, onInput: (String) -> Unit, busy: Boolean, studio: St
                         studio?.id == "build" -> Loc.pick("اكتب للبناء...", "Write to build...")
                         studio?.id == "uidesign" -> Loc.pick("صف الواجهة لتصميمها...", "Describe the UI to design...")
                         else -> studio?.inputLabel ?: (Loc.pick("اكتب لناجي", "Message Naje"))
-                    }, color = mute) },
+                    }, color = mute, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     maxLines = Int.MAX_VALUE,
                     visualTransformation = interimVisual,
                     colors = TextFieldDefaults.colors(

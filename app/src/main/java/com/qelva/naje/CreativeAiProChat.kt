@@ -2109,7 +2109,7 @@ fun CreativeAiProChat(
                                         text = livePlaceholder,
                                         color = Muted,
                                         fontSize = 14.sp,
-                                        maxLines = 2,
+                                        maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }

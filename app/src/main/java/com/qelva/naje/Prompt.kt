@@ -5345,7 +5345,7 @@ private fun PromptComposerDock(
                         color = if (dark) Color(0xFF71717A) else Color(0xFFA1A1AA),
                         fontSize = 13.5.sp,
                         lineHeight = 20.sp,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

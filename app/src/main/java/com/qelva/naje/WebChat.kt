@@ -3181,7 +3181,7 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                                     val cur = fieldValue.selection.start.coerceIn(0, fieldValue.text.length)
                                     handler(cur)
                                 },
-                            placeholder = { Text(ph, color = if (IsDark) Color(0xFF8E8E8E) else W.muted, fontSize = 16.sp, lineHeight = 24.sp) },
+                            placeholder = { Text(ph, color = if (IsDark) Color(0xFF8E8E8E) else W.muted, fontSize = 16.sp, lineHeight = 24.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             maxLines = Int.MAX_VALUE,
                             textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 24.sp, textDirection = androidx.compose.ui.text.style.TextDirection.Content),
                             visualTransformation = interimVisual,

@@ -287,13 +287,13 @@ fun computerSpecLocked(rank: Int, isAdmin: Boolean): Boolean = !isPaidPlanForCom
  */
 fun formatComputerRate(pointsPerMinute: Double?, en: Boolean = !Lang.rtl): String {
     val rate = pointsPerMinute?.takeIf { it.isFinite() && it > 0.0 }
-        ?: return Loc.pick("السعر يُحسب من الخادم", "Rate calculated by the server")
+        ?: return Loc.pick("السعر يُحسب من الخادم", "Rate calculated by the server", en)
     val shown = if (rate == rate.toLong().toDouble()) {
         rate.toLong().toString()
     } else {
         String.format(Locale.US, "%.2f", rate).trimEnd('0').trimEnd('.')
     }
-    return Loc.pick("$shown نقطة/دقيقة", "$shown points/min")
+    return Loc.pick("$shown نقطة/دقيقة", "$shown points/min", en)
 }
 
 private fun JSONObject.specInt(vararg keys: String): Int? {
@@ -402,14 +402,14 @@ fun telegramEntryDecision(surface: TelegramEntrySurface): TelegramEntryDecision 
 
 /** Telegram status line for the channels row, from the channels list. */
 fun telegramStatusLabel(channels: List<BotChannelAccount>?, en: Boolean = !Lang.rtl): String {
-    if (channels == null) return Loc.pick("تيليجرام", "Telegram")
+    if (channels == null) return Loc.pick("تيليجرام", "Telegram", en)
     val telegram = channels.firstOrNull { it.channel == BotChannelKind.TELEGRAM }
     return when {
         telegram == null || telegram.status == BotChannelStatus.DISCONNECTED ->
-            Loc.pick("تيليجرام · غير مرتبط", "Telegram · not linked")
+            Loc.pick("تيليجرام · غير مرتبط", "Telegram · not linked", en)
         telegram.identityVerified ->
-            Loc.pick("تيليجرام · مرتبط", "Telegram · linked")
-        else -> Loc.pick("تيليجرام · بانتظار التأكيد", "Telegram · awaiting verification")
+            Loc.pick("تيليجرام · مرتبط", "Telegram · linked", en)
+        else -> Loc.pick("تيليجرام · بانتظار التأكيد", "Telegram · awaiting verification", en)
     }
 }
 

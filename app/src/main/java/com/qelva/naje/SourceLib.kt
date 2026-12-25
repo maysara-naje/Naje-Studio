@@ -875,14 +875,12 @@ fun NajeSourceComposer(
                 ) {
                     // LEFT 1: Send button (ALWAYS send arrow, NEVER stop per OWNER RULE)
                     val sendBg = when {
-                        canSend && dark -> Color.White
-                        canSend -> Color(0xFF18181B)
+                        canSend -> NajeAccent.color
                         dark -> Color(0xFF27272A)
                         else -> Color(0xFFE5E7EB)
                     }
                     val sendFg = when {
-                        canSend && dark -> Color(0xFF18181B)
-                        canSend -> Color.White
+                        canSend -> NajeAccent.onColor
                         dark -> Color(0xFF52525B)
                         else -> Color(0xFF9CA3AF)
                     }

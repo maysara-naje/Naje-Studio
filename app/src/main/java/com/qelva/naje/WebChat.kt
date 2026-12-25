@@ -2891,7 +2891,6 @@ fun WebComposer(input: String, onInput: (String) -> Unit, busy: Boolean, onStop:
                     // Web send: ready bg-zinc-900 / white + shadow-md, icon white / zinc-900; disabled bg-gray-100 / gray-800/80,
                     // border gray-200/80 / gray-700/60, icon gray-400 / gray-600.
                     else -> Box(Modifier.size(32.dp).pressScale(.92f)
-                        .then(if (canSend && !IsDark) Modifier.shadow(3.dp, CircleShape, clip = false) else Modifier)
                         .clip(androidx.compose.foundation.shape.CircleShape)
                         .background(if (canSend) NajeAccent.color else (if (IsDark) Color(0xFF212121) else Color(0xFFF3F4F6)))
                         .border(1.dp, if (canSend) Color.Transparent else (if (IsDark) Color(0xFF3A3A3A) else Color(0xCCE5E7EB)), CircleShape)

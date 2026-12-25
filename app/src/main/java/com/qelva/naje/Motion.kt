@@ -605,53 +605,6 @@ fun Modifier.najeMarkLand(key: Any = Unit, durationMillis: Int = 220): Modifier 
  */
 fun Modifier.najeEmptyMark(key: Any = Unit): Modifier = najeMarkLand(key = key, durationMillis = 320)
 
-/**
- * Exact 1:1 port of `index.css` `.naje-send-breath::before` (lines 558–571):
- * - `inset: -4px`, `border-radius: 16px`, `1px solid currentColor`
- * - `@keyframes naje-send-breath`: 0%/100% opacity 0, scale 0.88 → 50% opacity 0.38, scale 1.0, `2.8s ease-in-out infinite`
- */
-fun Modifier.najeSendBreath(
-    active: Boolean = true,
-    color: Color? = null,
-    radius: androidx.compose.ui.unit.Dp = 16.dp,
-): Modifier = composed {
-    val still = !active || reducedMotion() || LocalStill.current || !MotionClock.foreground
-    if (still) return@composed this
-    val ringColor = color ?: Ink
-    val inf = rememberInfiniteTransition(label = "sendBreath")
-    val phase by inf.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = CssEaseInOut),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "breathPhase",
-    )
-    this.drawWithContent {
-        val insetPx = 4.dp.toPx()
-        val scale = 0.88f + 0.12f * phase
-        val alpha = 0.38f * phase
-        if (alpha > 0.005f) {
-            val fullW = size.width + insetPx * 2f
-            val fullH = size.height + insetPx * 2f
-            val w = fullW * scale
-            val h = fullH * scale
-            val left = (size.width - w) * 0.5f
-            val top = (size.height - h) * 0.5f
-            val r = min(radius.toPx() * scale, min(w, h) * 0.5f)
-            drawRoundRect(
-                color = ringColor.copy(alpha = alpha),
-                topLeft = Offset(left, top),
-                size = androidx.compose.ui.geometry.Size(w, h),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
-                style = Stroke(width = 1.dp.toPx()),
-            )
-        }
-        drawContent()
-    }
-}
-
 /** Exact 1:1 port of `index.css` `.naje-send-mark` (lines 572–578): `scale 1 -> 0.84 -> 1`, `2.8s ease-in-out infinite`. */
 fun Modifier.najeSendMark(active: Boolean = true): Modifier = composed {
     if (!active || reducedMotion() || LocalStill.current || !MotionClock.foreground) return@composed this
@@ -754,11 +707,8 @@ fun NajeSendReadyGlyph(
         a.snapTo(.76f)
         a.animateTo(1f, spring(dampingRatio = .58f, stiffness = 720f))
     }
-    Box(
-        Modifier
-            .najeSendBreath(active = breatheWhenReady, radius = 16.dp)
-            .graphicsLayer { scaleX = a.value; scaleY = a.value },
-    ) { content() }
+    // No halo/ring around the send button (owner order): pop scale only.
+    Box(Modifier.graphicsLayer { scaleX = a.value; scaleY = a.value }) { content() }
 }
 
 /* ============================================================================

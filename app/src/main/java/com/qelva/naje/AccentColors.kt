@@ -47,6 +47,7 @@ data class AccentOption(val id: String, val color: Color, val darkText: Boolean 
 
 /** The ten approved accent colours, in picker order. */
 val ACCENT_OPTIONS: List<AccentOption> = listOf(
+    AccentOption("black", Color(0xFF18181B), nameAr = "أسود", nameEn = "Black"),
     AccentOption("gold", Color(0xFFC9A227), nameAr = "ذهبي", nameEn = "Gold"),
     AccentOption("green", Color(0xFF22C55E), nameAr = "أخضر", nameEn = "Green"),
     AccentOption("purple", Color(0xFF8B5CF6), nameAr = "بنفسجي", nameEn = "Purple"),
@@ -62,20 +63,31 @@ val ACCENT_OPTIONS: List<AccentOption> = listOf(
 object NajeAccent {
     private const val PREFS = "naje_accent"
     private const val KEY = "accent_id"
-    const val DEFAULT_ID = "blue"
+    const val DEFAULT_ID = "black"
 
     var option: AccentOption by mutableStateOf(ACCENT_OPTIONS.first { it.id == DEFAULT_ID })
         private set
 
-    /** Accent fill for send buttons and interactive elements. */
+    /** Accent fill for send buttons and interactive elements. Black (the
+     *  default) flips to white on the dark theme so the button stays visible. */
     val color: Color
-        @Composable get() = option.color
+        @Composable get() = if (option.id == "black" && IsDark) Color.White else option.color
 
     val onColor: Color
-        @Composable get() = if (option.darkText) Color(0xFF18181B) else Color.White
+        @Composable get() = when {
+            option.id == "black" && IsDark -> Color(0xFF18181B)
+            option.darkText -> Color(0xFF18181B)
+            else -> Color.White
+        }
 
     fun load(ctx: Context) {
-        val saved = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, DEFAULT_ID)
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // One-time: black becomes the send-button colour for everyone; after
+        // that the settings picker choice is respected as saved.
+        if (!prefs.getBoolean("black_default_v1", false)) {
+            prefs.edit().putBoolean("black_default_v1", true).putString(KEY, DEFAULT_ID).apply()
+        }
+        val saved = prefs.getString(KEY, DEFAULT_ID)
         // Migrate ids from the earlier option set to the approved ten.
         val id = when (saved) {
             "sky" -> "cyan"
@@ -125,7 +137,7 @@ fun AccentColorsRow() {
             ACCENT_OPTIONS.forEach { opt ->
                 val selected = NajeAccent.option.id == opt.id
                 Box(
-                    Modifier.size(32.dp).clip(CircleShape)
+                    Modifier.size(28.dp).clip(CircleShape)
                         .background(opt.color)
                         .then(
                             if (selected) Modifier.border(2.dp, W.muted, CircleShape)

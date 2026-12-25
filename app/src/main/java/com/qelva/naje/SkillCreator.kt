@@ -295,8 +295,8 @@ private fun secs(ms: Int) = if (ms <= 0) "—" else "%.1f".format(ms / 1000.0) +
                 OutlinedTextField(box, { box = it.take(4000) }, Modifier.weight(1f), minLines = 1, maxLines = 4, shape = RoundedCornerShape(16.dp),
                     placeholder = { Text(if (!sent) L("مثلاً: كل ما أبعتلك فاتورة، طلّعلي جدول", "e.g. whenever I send an invoice, extract a table") else L("جاوب ناجي…", "Answer Naje…"), color = W.muted, fontSize = 13.sp) })
                 Spacer(Modifier.width(8.dp))
-                Box(Modifier.size(44.dp).clip(CircleShape).background(W.ink).clickable(enabled = !busy && (box.isNotBlank() || fromChat)) { if (box.isBlank() && fromChat && !sent) { sent = true; run() } else sendBox() }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.ArrowUpward, null, tint = W.inverse, modifier = Modifier.size(20.dp)) }
+                Box(Modifier.size(44.dp).clip(CircleShape).background(NajeAccent.color).clickable(enabled = !busy && (box.isNotBlank() || fromChat)) { if (box.isBlank() && fromChat && !sent) { sent = true; run() } else sendBox() }, contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.ArrowUpward, null, tint = NajeAccent.onColor, modifier = Modifier.size(20.dp)) }
             }
             if (questions.isNotEmpty()) TextButton({ run(skipQ = true) }, Modifier.padding(horizontal = 12.dp), enabled = !busy) { Text(L("تخطّى الأسئلة واكتب الملف", "Skip and write the file"), color = W.muted) }
         } else {

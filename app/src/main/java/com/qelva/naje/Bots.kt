@@ -2412,7 +2412,7 @@ internal fun BotRtlComposer(
                             .clickable(onClick = if (ready) onSend else onMic),
                         contentAlignment = Alignment.Center,
                     ) {
-                        if (ready) Icon(LuArrowUpBold, b("إرسال", "Send"), tint = W.inverse, modifier = Modifier.size(16.dp)) else Icon(Icons.Outlined.GraphicEq, b("صوت", "Voice"), tint = W.inverse, modifier = Modifier.size(20.dp))
+                        if (ready) Icon(LuArrowUpBold, b("إرسال", "Send"), tint = NajeAccent.onColor, modifier = Modifier.size(16.dp)) else Icon(Icons.Outlined.GraphicEq, b("صوت", "Voice"), tint = NajeAccent.onColor, modifier = Modifier.size(20.dp))
                     }
                     Spacer(Modifier.width(4.dp))
                     Box(

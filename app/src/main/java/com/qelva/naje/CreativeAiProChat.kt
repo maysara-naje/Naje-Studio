@@ -2227,13 +2227,13 @@ fun CreativeAiProChat(
                                     Surface(
                                         onClick = { if (canSend) handleSend() },
                                         shape = CircleShape,
-                                        color = (if (dark) Color(0xFFF59E0B) else Color(0xFF18181B)).copy(alpha = if (canSend) 1f else 0.35f),
+                                        color = NajeAccent.color.copy(alpha = if (canSend) 1f else 0.35f),
                                     ) {
                                         Icon(
                                             Icons.Outlined.ArrowUpward,
                                             contentDescription = Loc.pick("إرسال", "Send"),
                                             modifier = Modifier.padding(9.dp).size(18.dp),
-                                            tint = if (dark) Color(0xFF09090B) else Color.White,
+                                            tint = NajeAccent.onColor,
                                         )
                                     }
                                 }

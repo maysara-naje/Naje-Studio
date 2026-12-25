@@ -3529,11 +3529,11 @@ private fun PromptClarificationCard(
                         Modifier
                             .size(32.dp)
                             .clip(RoundedCornerShape(9.dp))
-                            .background(if (canGo) W.ink else W.zinc300)
+                            .background(if (canGo) NajeAccent.color else W.zinc300)
                             .clickable(enabled = canGo) { submitInline() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(LuArrowUpBold, Loc.pick("إرسال", "Send"), Modifier.size(14.dp), tint = W.inverse)
+                        Icon(LuArrowUpBold, Loc.pick("إرسال", "Send"), Modifier.size(14.dp), tint = if (canGo) NajeAccent.onColor else W.inverse)
                     }
                 }
             }
@@ -4203,11 +4203,11 @@ private fun PromptResultCard(
                     Modifier
                         .size(32.dp)
                         .clip(RoundedCornerShape(9.dp))
-                        .background(if (canRevise) W.ink else W.zinc300)
+                        .background(if (canRevise) NajeAccent.color else W.zinc300)
                         .clickable(enabled = canRevise) { submitFollowUp() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(LuArrowUpBold, Loc.pick("إرسال التعديل", "Send revision"), Modifier.size(14.dp), tint = W.inverse)
+                    Icon(LuArrowUpBold, Loc.pick("إرسال التعديل", "Send revision"), Modifier.size(14.dp), tint = if (canRevise) NajeAccent.onColor else W.inverse)
                 }
             }
 
@@ -5382,7 +5382,7 @@ private fun PromptComposerDock(
                                 .pressScale(.92f)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                    if (canSend) (if (dark) Color(0xFFF4F4F5) else Color(0xFF18181B))
+                                    if (canSend) NajeAccent.color
                                     else (if (dark) Color(0xFF27272A) else Color(0xFFE4E4E7)),
                                 )
                                 .clickable(enabled = canSend, onClick = onSend)
@@ -5393,7 +5393,7 @@ private fun PromptComposerDock(
                                 LuArrowUpBold,
                                 null,
                                 Modifier.size(16.dp),
-                                tint = if (canSend) (if (dark) Color(0xFF09090B) else Color.White)
+                                tint = if (canSend) NajeAccent.onColor
                                 else (if (dark) Color(0xFF52525B) else Color(0xFFA1A1AA)),
                             )
                         }

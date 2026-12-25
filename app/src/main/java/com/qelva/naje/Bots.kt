@@ -74,7 +74,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -107,7 +107,6 @@ import java.net.URI
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 /*
  * Naje Bots: named helpers with a shared Linux computer (Chrome inside), channels, routines,
@@ -816,6 +815,51 @@ internal fun decodeBase64Bitmap(raw: String, maxEdge: Int = 0): ImageBitmap? {
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
         }
     }.getOrNull()
+}
+
+/**
+ * True when a captured "screenshot" carries no real page: undecodable, tiny,
+ * or (near-)uniform — e.g. the blank-white frame of an empty browser page.
+ * Such a shot must render as nothing at all, never a huge empty white box.
+ */
+internal fun isBlankShot(raw: String): Boolean {
+    if (raw.isBlank()) return true
+    val payload = raw.substringAfter("base64,", raw)
+    return runCatching {
+        val bytes = Base64.decode(payload, Base64.DEFAULT)
+        if (bytes.isEmpty()) return@runCatching true
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth < 64 || bounds.outHeight < 64) return@runCatching true
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= 96) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+            ?: return@runCatching true
+        var minLum = 255
+        var maxLum = 0
+        var nonWhite = 0
+        var total = 0
+        val stepX = maxOf(1, bmp.width / 48)
+        val stepY = maxOf(1, bmp.height / 32)
+        var y = 0
+        while (y < bmp.height) {
+            var x = 0
+            while (x < bmp.width) {
+                val px = bmp.getPixel(x, y)
+                val lum = (((px shr 16) and 0xFF) + ((px shr 8) and 0xFF) + (px and 0xFF)) / 3
+                if (lum < minLum) minLum = lum
+                if (lum > maxLum) maxLum = lum
+                if (lum < 245) nonWhite += 1
+                total += 1
+                x += stepX
+            }
+            y += stepY
+        }
+        if (total == 0) return@runCatching true
+        // Uniform frame, or near-pure white with no real content sampled.
+        (maxLum - minLum <= 8) || (nonWhite * 1000 < total * 2 && maxLum - minLum <= 16)
+    }.getOrDefault(true)
 }
 
 internal fun humanNote(note: String?): String {
@@ -2451,7 +2495,9 @@ private fun BotTaskTurn(
     // Permission decision in flight: buttons lock + loader shows immediately,
     // so Allow never looks frozen while the approved tool executes.
     var deciding by remember(task.id, task.permission?.intent, task.permission?.toolName) { mutableStateOf(false) }
-    val shotBitmap = remember(task.shot) { if (task.shot.isNotBlank()) decodeBase64Bitmap(task.shot) else null }
+    val shotBitmap = remember(task.shot) {
+        if (task.shot.isNotBlank() && !isBlankShot(task.shot)) decodeBase64Bitmap(task.shot) else null
+    }
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // User bubble — light grey per OWNER RULE, matching py-3 px-5 text-[15px] leading-7
@@ -2520,13 +2566,6 @@ private fun BotTaskTurn(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            text = String.format(Locale.US, "%02d", task.steps.size),
-                            color = W.muted,
-                            fontSize = 12.sp,
-                            fontFamily = FontFamily.Monospace,
-                            style = TextStyle(fontFeatureSettings = "tnum"),
-                        )
                         Text(
                             text = stepTitle(task.steps.last()),
                             color = W.muted,
@@ -2764,7 +2803,7 @@ private fun BotTaskTurn(
 @Composable
 private fun BotResultLinkView(link: BotResultLink, onOpen: (String) -> Unit) {
     when (link.kind) {
-        "image" -> AsyncImage(
+        "image" -> SubcomposeAsyncImage(
             model = link.url,
             contentDescription = link.title.ifBlank { null },
             contentScale = ContentScale.Fit,
@@ -2772,9 +2811,35 @@ private fun BotResultLinkView(link: BotResultLink, onOpen: (String) -> Unit) {
                 .padding(top = 6.dp)
                 .fillMaxWidth()
                 .heightIn(max = 256.dp)
-                .border(1.dp, W.line)
-                .background(W.elevated)
                 .clickable { onOpen(link.url) },
+            loading = {
+                Text(
+                    text = b("عم تنعرض الصورة…", "Loading image…"),
+                    color = W.muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+            },
+            error = {
+                Text(
+                    text = b("ما انعرضت الصورة.", "The image could not be shown."),
+                    color = W.muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+            },
+            success = { state ->
+                Image(
+                    painter = state.painter,
+                    contentDescription = link.title.ifBlank { null },
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 256.dp)
+                        .border(1.dp, W.line)
+                        .background(W.elevated),
+                )
+            },
         )
         "audio" -> Row(
             Modifier
@@ -2872,14 +2937,6 @@ internal fun BotTaskThinkSheet(task: BotTask, onClose: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(
-                            text = String.format(Locale.US, "%02d", idx + 1),
-                            color = W.muted,
-                            fontSize = 11.sp,
-                            fontFamily = FontFamily.Monospace,
-                            style = TextStyle(fontFeatureSettings = "tnum"),
-                            modifier = Modifier.width(24.dp),
-                        )
                         Text(
                             text = stepTitle(step),
                             color = if (hot) W.ink else W.muted,

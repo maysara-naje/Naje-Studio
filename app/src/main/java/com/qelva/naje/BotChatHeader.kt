@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -100,7 +101,10 @@ internal fun BotChatHeader(
             onClick = onOpenDrawer ?: onBack,
         ) {
             Icon(
-                if (onOpenDrawer != null) (if (Lang.rtl) LuPanelRight else LuPanelLeft) else Icons.AutoMirrored.Outlined.ArrowBack,
+                // Side-menu button: the drawer action, drawn with the hamburger glyph
+                // the owner's reference uses. The back arrow is only the legacy
+                // fallback when no drawer is reachable from here.
+                if (onOpenDrawer != null) Icons.Outlined.Menu else Icons.AutoMirrored.Outlined.ArrowBack,
                 contentDescription = null,
                 tint = W.ink,
                 modifier = Modifier.size(20.dp),

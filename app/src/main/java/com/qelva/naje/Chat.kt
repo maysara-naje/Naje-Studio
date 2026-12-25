@@ -3537,12 +3537,7 @@ fun MediaItem(url: String, voted: String? = null, fav: Boolean? = null, onVote: 
             }
         }
         if (zoom) ZoomDialog(normUrl, { zoom = false }, onVote, voted, fav, onFav)
-        val edit = LocalImageEdit.current; var paint by remember { mutableStateOf(PreviewFlags.screen == "inpaint") }
-        if (edit != null && isImage(normUrl)) Row(Modifier.padding(start = 8.dp, top = 4.dp)) {
-            // ANDROID-UI-1206 (#11): edit and brush under an image are icons only (no text), like copy / download / like.
-            IconButton({ edit(normUrl, null) }, Modifier.size(40.dp)) { Icon(Icons.Outlined.Edit, tr(R.string.s_b453ea20), Modifier.size(18.dp)) }
-            IconButton({ paint = true }, Modifier.size(40.dp)) { Icon(Icons.Outlined.Brush, tr(R.string.s_5ecc1faf), Modifier.size(18.dp)) } }
-        if (paint && edit != null) InpaintDialog(normUrl, { m -> paint = false; edit(normUrl, m) }) { paint = false }
+        // Owner order: no Edit / Brush buttons under generated images.
         if (isVideoUrl(normUrl)) { InlineVideo(normUrl); TextButton({ Viewer.open(normUrl) }) { Icon(Icons.Outlined.Fullscreen, null, Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)); Text(Loc.pick("ملء الشاشة", "Full screen")) } } else if (isAudioUrl(normUrl)) InlineAudio(normUrl)
         else if (normUrl.startsWith("file://") && !isImage(normUrl)) LocalFilePreview(normUrl)
         Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {

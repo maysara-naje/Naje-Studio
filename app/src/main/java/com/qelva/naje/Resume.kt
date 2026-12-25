@@ -418,8 +418,13 @@ object BgGenJobs {
             .ifBlank { done.optString("assistantReply") }
             .ifBlank { tr(R.string.s_9d6429f7) })
         val docId = "assistant_${entry.jobId}"
-        val cost = done.optDouble("consumedBalance").takeIf { !done.isNull("consumedBalance") && !it.isNaN() }
-            ?: done.optDouble("cost").takeIf { !done.isNull("cost") && !it.isNaN() }
+        // A reporting consumedBalance=0 (meter-v3 media) must not mask the real settled `cost`.
+        val costCandidates = listOf(
+            done.optDouble("consumedBalance").takeIf { !done.isNull("consumedBalance") && !it.isNaN() },
+            done.optDouble("costInPoints").takeIf { !done.isNull("costInPoints") && !it.isNaN() },
+            done.optDouble("cost").takeIf { !done.isNull("cost") && !it.isNaN() },
+        )
+        val cost = costCandidates.firstOrNull { it != null && it > 0.0 } ?: costCandidates.firstOrNull { it != null }
         val costInfo = CostParse.fromEvent(done)
 
         val aspectFloat = parseAspectRatio(entry.aspect)

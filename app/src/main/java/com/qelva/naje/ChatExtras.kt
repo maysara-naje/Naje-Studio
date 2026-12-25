@@ -1073,7 +1073,6 @@ fun WebChatMessageBubble(
     val computerUse = MsgExtrasStore.computerUse(m.id)
     val computerSessionId = MsgExtrasStore.computerSessionId(m.id)
     val imgs = m.media.filter { isImage(it) || it.startsWith("data:image") }
-    val primaryImg = imgs.firstOrNull()
     val hasMedia = m.media.isNotEmpty()
     val isEditingThis = editingMessageId == m.id
     val msgCoord = selectedCoord?.takeIf { it.msgId == m.id }
@@ -1204,54 +1203,6 @@ fun WebChatMessageBubble(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    // G2-035: Edit button (Wand2) for media
-                    if (hasMedia && primaryImg != null) {
-                        Row(
-                            Modifier
-                                .height(30.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isEditingThis) Color(0xFF52525B) else Color.Transparent)
-                                .clickable {
-                                    if (isEditingThis) {
-                                        onSetEditingMessageId(null)
-                                        onSelectCoord(null)
-                                    } else {
-                                        onSetEditingMessageId(m.id)
-                                    }
-                                }
-                                .padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(LuWandSparkles, null, Modifier.size(16.dp), tint = if (isEditingThis) Color.White else W.icon)
-                            Text(
-                                Loc.pick("تعديل", "Edit"),
-                                color = if (isEditingThis) Color.White else W.icon,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-
-                        // G2-035: Brush (Inpaint) button
-                        Row(
-                            Modifier
-                                .height(30.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onOpenInpaint(primaryImg, m.id) }
-                                .padding(horizontal = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(LuPaintbrush, null, Modifier.size(16.dp), tint = W.icon)
-                            Text(
-                                Loc.pick("الفرشاة", "Brush"),
-                                color = W.icon,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-
                     // Download button for media
                     if (hasMedia) {
                         val targetUrl = m.media.first()

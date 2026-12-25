@@ -1072,9 +1072,18 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                     val det = usageDetail(u)
                     val metered = ev.optDouble("metered").takeIf { !ev.isNull("metered") && !it.isNaN() && it > 0 }
                         ?: u?.optDouble("metered")?.takeIf { !u.isNull("metered") && !it.isNaN() && it > 0 }
-                    val deducted = ev.optDouble("consumedBalance").takeIf { !ev.isNull("consumedBalance") && !it.isNaN() }
-                        ?: u?.optDouble("charged")?.takeIf { !u.isNull("charged") && !it.isNaN() }
-                        ?: uCost?.optDouble("points")?.takeIf { !uCost.isNull("points") && !it.isNaN() }
+                    // Meter-v3 media jobs settle through the step ledger; older payloads reported
+                    // consumedBalance=0 while the real settled amount sat in the job's `cost`.
+                    // Prefer the first positive candidate so a reporting 0 never masks the charge
+                    // (a genuinely waived 0 still shows when every candidate is 0).
+                    val costCandidates = listOf(
+                        ev.optDouble("consumedBalance").takeIf { !ev.isNull("consumedBalance") && !it.isNaN() },
+                        u?.optDouble("charged")?.takeIf { !u.isNull("charged") && !it.isNaN() },
+                        uCost?.optDouble("points")?.takeIf { !uCost.isNull("points") && !it.isNaN() },
+                        ev.optDouble("costInPoints").takeIf { !ev.isNull("costInPoints") && !it.isNaN() },
+                        if (ev.has("consumedBalance")) ev.optDouble("cost").takeIf { !ev.isNull("cost") && !it.isNaN() } else null,
+                    )
+                    val deducted = costCandidates.firstOrNull { it != null && it > 0.0 } ?: costCandidates.firstOrNull { it != null }
                     val c = metered ?: deducted
                     if (u != null) MsgExtrasStore.setUsageCost(cur.id, u)
                     val inTok = u?.optInt("inputTokens")?.takeIf { !u.isNull("inputTokens") } ?: det.prompt.takeIf { it > 0 }
@@ -1431,7 +1440,11 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
                         if (media.isEmpty()) throw ApiError(tr(R.string.s_ab6d4a0b))
                         media.forEach { u -> if (isImage(u)) MsgExtrasStore.setMediaAspect(u, targetAspect) }
                         MsgExtrasStore.clearPendingMedia(cur.id)
-                        upd { it.copy(media = (it.media + media).distinctMedia()) }
+                        val ultraCost = listOf(
+                            j.optDouble("consumedBalance").takeIf { !j.isNull("consumedBalance") && !it.isNaN() },
+                            j.optDouble("cost").takeIf { !j.isNull("cost") && !it.isNaN() },
+                        ).firstOrNull { it != null && it > 0.0 }
+                        upd { it.copy(media = (it.media + media).distinctMedia(), cost = ultraCost ?: it.cost) }
                         if (!jHasBal) LiveBalance.refresh()
                         throw Done()
                     }

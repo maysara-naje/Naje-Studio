@@ -16,6 +16,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
@@ -362,7 +363,7 @@ class BotMemoryUiTest {
             }
         }
 
-        rule.onNodeWithText("شو بتعرف عني").assertIsDisplayed()
+        rule.onNodeWithText("شو بتعرف عني").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("bot_memory_suggestion_reject_sug_1").performClick()
         assertEquals(listOf("sug_1"), rejectedIds)
         assertTrue(acceptedIds.isEmpty())

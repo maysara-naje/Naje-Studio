@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
@@ -244,7 +245,7 @@ class BotSkillsTest {
             }
         }
 
-        composeRule.onNodeWithText("كتالوج المهارات").assertIsDisplayed()
+        composeRule.onNodeWithText("كتالوج المهارات").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("كمبيوتر ناجي").assertIsDisplayed()
         composeRule.onNodeWithTag("bot_skill_toggle_official.computer").performClick()
         assertEquals("official.computer" to false, lastToggled)

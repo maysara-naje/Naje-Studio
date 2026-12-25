@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -529,6 +530,7 @@ fun BotMemoryScreenSheet(
 
     var editingItem by remember { mutableStateOf<BotMemoryItem?>(null) }
     var addingNew by remember { mutableStateOf(false) }
+    var importing by remember { mutableStateOf(false) }
     var deletingItem by remember { mutableStateOf<BotMemoryItem?>(null) }
     var editorBusy by remember { mutableStateOf(false) }
     var editorError by remember { mutableStateOf<BotArabicError?>(null) }
@@ -613,12 +615,25 @@ fun BotMemoryScreenSheet(
             onSearchChange = { searchQuery = it },
             onRefresh = { reload() },
             onAddClick = { editorError = null; addingNew = true },
+            onImportClick = { importing = true },
             onEditClick = { item -> editorError = null; editingItem = item },
             onDeleteClick = { item -> deletingItem = item },
             onExportShare = { handleExport(copyOnly = false) },
             onExportCopy = { handleExport(copyOnly = true) },
             onDismissNotice = { statusNotice = null },
             onDismiss = onDismiss,
+        )
+    }
+
+
+    if (importing) {
+        BotMemoryImportSheet(
+            preview = preview,
+            onImported = {
+                statusNotice = bm("تم الحفظ في الذاكرة.", "Saved to memory.")
+                if (!preview) reload()
+            },
+            onDismiss = { importing = false },
         )
     }
 
@@ -803,6 +818,7 @@ fun BotMemoryScreenContent(
     onSearchChange: (String) -> Unit,
     onRefresh: () -> Unit,
     onAddClick: () -> Unit,
+    onImportClick: () -> Unit = {},
     onEditClick: (BotMemoryItem) -> Unit,
     onDeleteClick: (BotMemoryItem) -> Unit,
     onExportShare: () -> Unit,
@@ -851,6 +867,35 @@ fun BotMemoryScreenContent(
                 description = bm("تحديث", "Refresh"),
                 onClick = onRefresh,
                 enabled = !loading,
+            )
+        }
+
+
+        // ── استيراد الذاكرة من مساعد آخر (خطوتان) ──
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .assistantGroupCard()
+                .clickable(onClick = onImportClick)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .testTag("bot_memory_import_btn"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(Icons.Outlined.Download, contentDescription = null, tint = Ink, modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    bm("استيراد الذاكرة من مساعد آخر", "Import memory from another assistant"),
+                    color = Ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    bm("الصق ذاكرتك من مكان ثاني وبتندمج هون", "Paste memory from elsewhere and it merges here"),
+                    color = W.muted, fontSize = 12.5.sp, lineHeight = 17.sp,
+                )
+            }
+            Icon(
+                Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null,
+                tint = W.muted, modifier = Modifier.size(18.dp),
             )
         }
 

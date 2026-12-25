@@ -1853,40 +1853,6 @@ private fun BotTelegramSection(
             )
         }
 
-        // Other planned channels teaser (truthful "قريباً" status)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .assistantGroupCard()
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Outlined.Forum, contentDescription = null, tint = W.muted, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = bc("واتساب للأعمال وإيميل المساعد", "WhatsApp Business & Assistant Email"),
-                    color = Ink,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-                Text(
-                    text = bc("قنوات إضافية قريباً ضمن نفس بوابة مساعدك.", "Additional channels coming soon on the same gateway."),
-                    color = W.muted,
-                    fontSize = 11.sp,
-                )
-            }
-            Text(
-                text = bc("قريباً", "Soon"),
-                color = W.muted,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(AssistantUiInset)
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-            )
-        }
     }
 
     if (confirmDisconnect && telegram != null) {

@@ -199,7 +199,7 @@ fun AssistantSettingsEntryRow(preview: Boolean, theme: String, setTheme: (String
     SetRow(
         Loc.pick("إعدادات المساعد", "Assistant settings"),
         Icons.Outlined.SmartToy,
-        Loc.pick("الاسم واللون والشكل", "Name, colour and shape"),
+        Loc.pick("القنوات والموصّلات والخزنة", "Channels, connectors and vault"),
     ) { open = true }
     if (open) {
         SettingsSubScreen({ open = false }) {
@@ -219,6 +219,7 @@ private fun AssistantSettingsEntryHost(
     var bot by remember { mutableStateOf<Bot?>(if (preview) Bots.samples.firstOrNull() else null) }
     var loadState by remember { mutableStateOf(if (preview) "ready" else "loading") } // loading|ready|empty|error
     var reload by remember { mutableIntStateOf(0) }
+    var editingProfile by remember { mutableStateOf(false) }
 
     LaunchedEffect(preview, reload) {
         if (preview) return@LaunchedEffect
@@ -233,14 +234,24 @@ private fun AssistantSettingsEntryHost(
 
     val current = bot
     when {
-        current != null && loadState == "ready" -> BotProfile(
+        editingProfile && current != null -> BotProfile(
             preview = preview,
             start = current,
             isNew = false,
+            onBack = { editingProfile = false },
+            onSaved = { saved -> bot = saved; editingProfile = false },
+            onLive = { editingProfile = false },
+            onDeleted = { bot = null; editingProfile = false; loadState = "empty" },
+        )
+        current != null && loadState == "ready" -> AssistantSettingsScreen(
+            preview = preview,
+            bot = current,
+            theme = theme,
+            setTheme = setTheme,
             onBack = onClose,
-            onSaved = { saved -> bot = saved; onClose() },
-            onLive = onClose,
+            onEditProfile = { editingProfile = true },
             onDeleted = { bot = null; loadState = "empty" },
+            onSignOut = { onClose(); onSignOut() },
         )
         else -> SettingsSubColumn("assistant_settings_entry") {
             AssistantCenteredHeader(

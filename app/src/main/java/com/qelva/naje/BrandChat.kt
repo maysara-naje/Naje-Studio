@@ -252,8 +252,12 @@ fun studioChips(ctx: Context, s: JSONObject): List<String> {
 @Composable fun BrandHeader(tab: String, onTab: (String) -> Unit, onBack: () -> Unit, hasChat: Boolean, canAct: Boolean, onNew: () -> Unit, onPast: () -> Unit, onClear: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val openDrawer = LocalOpenDrawer.current
+    // Header height is its content (min 60dp): the row must NOT fillMaxSize —
+    // inside a heightIn(min=) box that swallows the whole screen height and
+    // leaves the studio/chat content below with zero height (blank Brand,
+    // switch stranded mid-screen).
     Box(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 2.dp).background(Color.Transparent)) {
-        Row(Modifier.fillMaxSize().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.padding(start = 6.dp).floatingCircle(), contentAlignment = Alignment.Center) {
                 WIconBtn(LuPanelRight, bt("القائمة الجانبية", "Open menu"), size = 40.dp, glyph = 20.dp, tint = W.ink) { openDrawer?.invoke() ?: onBack() }
             }

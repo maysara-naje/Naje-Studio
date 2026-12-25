@@ -1011,7 +1011,14 @@ object BotConnectorDeepLink {
         }.getOrNull() ?: return null
         val host = uri.host?.lowercase().orEmpty()
         val path = (if (host == "bot") "/bot" else "") + (uri.pathSegments.orEmpty().joinToString("/"))
-        val isConnectorPath = path.contains("connector", ignoreCase = true)
+        // The server's canonical Android return link is
+        // `naje://oauth/callback?connector=<id>&status=connected|error`
+        // (DEFAULT_ANDROID_OAUTH_RETURN_URL). It carries no "connector" path
+        // segment, so accept it explicitly or the OAuth result is dropped and
+        // the user lands back on the list with no outcome shown.
+        val isServerOAuthReturn = host == "oauth" &&
+            uri.pathSegments.orEmpty().joinToString("/").equals("callback", ignoreCase = true)
+        val isConnectorPath = isServerOAuthReturn || path.contains("connector", ignoreCase = true)
         if (!isConnectorPath) return null
         val connectorId = uri.getQueryParameter("connectorId")
             ?: uri.getQueryParameter("connector_id")
@@ -1060,14 +1067,17 @@ object BotConnectorDeepLink {
     }
 }
 
-private fun openConnectorUrl(ctx: Context, url: String) {
+/** Opens the provider sign-in page. Returns false when no browser could be
+ *  opened (e.g. an emulator image without a browser app) so the caller can
+ *  tell the user instead of silently returning to the connectors list. */
+private fun openConnectorUrl(ctx: Context, url: String): Boolean {
     val clean = url.trim()
-    if (clean.isEmpty()) return
-    runCatching {
+    if (clean.isEmpty()) return false
+    return runCatching {
         ctx.startActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse(clean)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
-    }
+    }.isSuccess
 }
 
 // ── Top-level screen sheet ──────────────────────────────────────────────────
@@ -1128,12 +1138,19 @@ fun BotConnectorsScreenSheet(
                     r.data.connector?.let { updated -> applyList(upsertBotConnector(connectors, updated)) }
                     val url = r.data.authUrl
                     if (url != null) {
-                        notice = BotConnectorNotice(
-                            "فتحنا صفحة تسجيل الدخول — كمّل الخطوات بالمتصفح ورجع.",
-                            "Opened the sign-in page — finish the steps in the browser and come back.",
-                            true,
-                        )
-                        openConnectorUrl(ctx, url)
+                        notice = if (openConnectorUrl(ctx, url)) {
+                            BotConnectorNotice(
+                                "فتحنا صفحة تسجيل الدخول — كمّل الخطوات بالمتصفح ورجع.",
+                                "Opened the sign-in page — finish the steps in the browser and come back.",
+                                true,
+                            )
+                        } else {
+                            BotConnectorNotice(
+                                "ما قدرنا نفتح المتصفح على هاد الجهاز — جرّب من جهاز فيه متصفح أو حدّث المتصفح وحاول مرة ثانية.",
+                                "Couldn't open a browser on this device — try a device with a browser, or update the browser and retry.",
+                                false,
+                            )
+                        }
                     } else {
                         notice = BotConnectorNotice(
                             "تم بدء الربط — عم نحدّث الحالة…",
@@ -2032,8 +2049,15 @@ fun BotWorkspaceConnectSheet(
                             r.data.connector?.let { connector = it }
                             val url = r.data.authUrl
                             if (url != null) {
-                                openConnectorUrl(ctx, url)
-                                onDismiss()
+                                if (openConnectorUrl(ctx, url)) {
+                                    onDismiss()
+                                } else {
+                                    notice = BotConnectorNotice(
+                                        "ما قدرنا نفتح المتصفح على هاد الجهاز — جرّب من جهاز فيه متصفح أو حدّث المتصفح وحاول مرة ثانية.",
+                                        "Couldn't open a browser on this device — try a device with a browser, or update the browser and retry.",
+                                        false,
+                                    )
+                                }
                             } else {
                                 notice = BotConnectorNotice(
                                     "تم بدء الربط — كمّل الخطوات ورجع.",

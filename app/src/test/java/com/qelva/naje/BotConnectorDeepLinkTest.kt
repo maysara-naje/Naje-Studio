@@ -45,6 +45,23 @@ class BotConnectorDeepLinkTest {
         assertTrue(ret.messageEn.isNotBlank())
     }
 
+    @Test fun serverOAuthReturnLinkParses() {
+        // Canonical server return: naje://oauth/callback?connector=…&status=…
+        val ok = BotConnectorDeepLink.parseLink(
+            "naje://oauth/callback?connector=google-workspace&status=connected",
+        )
+        assertNotNull(ok)
+        assertEquals("google-workspace", ok!!.connectorId)
+        assertTrue(ok.success)
+
+        val err = BotConnectorDeepLink.parseLink(
+            "naje://oauth/callback?connector=google-workspace&status=error&error=access_denied",
+        )
+        assertNotNull(err)
+        assertEquals("google-workspace", err!!.connectorId)
+        assertFalse(err.success)
+    }
+
     @Test fun nonConnectorLinksAreIgnored() {
         assertNull(BotConnectorDeepLink.parseLink(null))
         assertNull(BotConnectorDeepLink.parseLink(""))

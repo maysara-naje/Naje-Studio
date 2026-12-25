@@ -907,11 +907,20 @@ object BotApi {
                         }
                     }
                     val errObj = errJson?.optJSONObject("error")
+                    // Bot routes answer `{error:"<code>", message_ar:"…"}` — read
+                    // that shape too, or a real server refusal (e.g.
+                    // verification_required, oauth_not_configured) reaches the
+                    // user as a generic unknown error with the reason dropped.
                     val errCode = errObj?.optString("code")?.ifBlank { null }
                         ?: errJson?.optString("code")?.ifBlank { null }
                         ?: errJson?.optString("failureClass")?.ifBlank { null }
+                        ?: errJson?.optString("error")?.trim()
+                            ?.takeIf { it.matches(Regex("[a-z][a-z0-9_.-]*")) }
                     val errAr = errJson?.optString("errorAr")?.ifBlank { null }
+                        ?: errJson?.optString("messageAr")?.ifBlank { null }
+                        ?: errJson?.optString("message_ar")?.ifBlank { null }
                         ?: errObj?.optString("messageAr")?.ifBlank { null }
+                        ?: errObj?.optString("message_ar")?.ifBlank { null }
                         ?: errObj?.optString("errorAr")?.ifBlank { null }
                     val hintAr = errJson?.optString("nextStepAr")?.ifBlank { null }
                         ?: errObj?.optString("nextStepAr")?.ifBlank { null }

@@ -52,3 +52,38 @@ jobs:
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace --max-workers=1 testDebugUnitTest
+      - name: Unit test failure details
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+
+          found = False
+          for path in sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml")):
+              try:
+                  root = ET.parse(path).getroot()
+              except ET.ParseError:
+                  continue
+              for case in root.iter("testcase"):
+                  for kind in ("failure", "error"):
+                      for fail in case.iter(kind):
+                          found = True
+                          print("=" * 72)
+                          print("%s.%s" % (case.get("classname"), case.get("name")))
+                          body = ((fail.get("message") or "") + "\n" + (fail.text or "")).strip()
+                          for line in body.splitlines()[:25]:
+                              print(line)
+          if not found:
+              print("no test result XML found under app/build/test-results/testDebugUnitTest")
+          PY
+      - name: Upload unit test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: |
+            app/build/reports/tests/testDebugUnitTest
+            app/build/test-results/testDebugUnitTest
+          if-no-files-found: ignore
+          retention-days: 14

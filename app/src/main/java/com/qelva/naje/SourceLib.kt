@@ -853,7 +853,7 @@ fun NajeSourceComposer(
                                         color = if (dark) Color(0xFF71717A) else Color(0xFF9CA3AF),
                                         fontSize = 14.sp,
                                         lineHeight = 20.sp,
-                                        maxLines = 2,
+                                        maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
@@ -2518,6 +2518,11 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
             }
 
             if (tab == "chat") {
+                // Measured composer dock (same pattern as the other chats):
+                // the empty state/thread reserve the box's real height, so a
+                // taller box pushes content up instead of covering it.
+                val dock = rememberComposerDock(); val dockH = dock.inset()
+                PushThread(listState, dock)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (messages.isEmpty()) {
                         // G10-027: Source-specific empty state with 5 starter chips & icons
@@ -2527,13 +2532,13 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                             onSelectPrompt = { prompt -> input = prompt },
                             onOpenSources = { tab = "sources" },
                             onUploadFile = { docPicker.launch(arrayOf("*/*")) },
-                            modifier = Modifier.fillMaxSize().padding(bottom = 132.dp),
+                            modifier = Modifier.fillMaxSize().padding(bottom = dockH),
                         )
                     } else {
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 4.dp, bottom = 148.dp),
+                            contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp + dockH),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             items(messages, key = { it.id }) { m ->
@@ -2660,7 +2665,7 @@ fun SourceLibrary(ws: String?, preview: Boolean, onClose: () -> Unit) {
                     Column(
                         Modifier
                             .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
+                            .asDock(dock)
                             .background(Color.Transparent),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {

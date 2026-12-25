@@ -467,12 +467,16 @@ internal fun ChannelChatScreen(
             HorizontalDivider(thickness = 1.dp, color = W.line)
         }
 
-        // Messages + transparent-area RTL composer
+        // Messages + transparent-area RTL composer. Measured dock (same
+        // pattern as the other chats): the thread reserves the box's real
+        // height, so a taller box pushes it up instead of covering it.
+        val dock = rememberComposerDock(); val dockH = dock.inset()
+        PushThread(listState, dock)
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 108.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + dockH),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 if (channel.messages.isEmpty()) {
@@ -557,7 +561,7 @@ internal fun ChannelChatScreen(
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
+                    .asDock(dock)
                     .background(Color.Transparent)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {

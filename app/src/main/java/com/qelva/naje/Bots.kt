@@ -49,6 +49,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -2161,7 +2162,14 @@ private fun BotChat(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 88.dp, bottom = dockH + 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    items(thread, key = { it.id }) { t ->
+                    itemsIndexed(thread, key = { _, t -> t.id }) { index, t ->
+                        // Day/time stamp between turns, as in the owner's reference:
+                        // «اليوم 2:27 ص» centred above the first turn of a block and
+                        // whenever the gap since the previous turn is over 30 minutes.
+                        ChatTimeStamp(
+                            previousAt = thread.getOrNull(index - 1)?.createdAt ?: 0L,
+                            at = t.createdAt,
+                        )
                         BotTaskTurn(
                             bot = bot,
                             task = t,
@@ -2469,6 +2477,35 @@ private fun AssistantTypingBubble() {
 // ── G10-019 / G10-023: BotTaskTurn ──────────────────────────────────────────
 
 @OptIn(ExperimentalFoundationApi::class)
+/**
+ * Centred day/time stamp, matching the owner's reference chat («اليوم 2:27 ص»).
+ * Renders nothing when the previous turn is recent, so a normal back-and-forth
+ * does not get a stamp on every bubble.
+ */
+@Composable
+private fun ChatTimeStamp(previousAt: Long, at: Long) {
+    if (at <= 0L) return
+    val gap = if (previousAt > 0L) at - previousAt else Long.MAX_VALUE
+    if (gap < 30L * 60L * 1000L) return
+    val now = System.currentTimeMillis()
+    val sameDay = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+        .format(java.util.Date(at)) == java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+        .format(java.util.Date(now))
+    val time = java.text.SimpleDateFormat(if (!Lang.rtl) "h:mm a" else "h:mm a", java.util.Locale.US)
+        .format(java.util.Date(at))
+    val text = when {
+        sameDay -> Loc.pick("اليوم $time", "Today $time")
+        else -> java.text.SimpleDateFormat("d/M", java.util.Locale.US).format(java.util.Date(at)) + " · " + time
+    }
+    Text(
+        text = text,
+        color = W.muted,
+        fontSize = 12.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+    )
+}
+
 @Composable
 private fun BotTaskTurn(
     bot: Bot,

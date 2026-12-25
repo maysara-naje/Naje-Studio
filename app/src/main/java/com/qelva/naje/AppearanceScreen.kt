@@ -96,7 +96,7 @@ fun AppearanceScreen(preview: Boolean, theme: String, setTheme: (String) -> Unit
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(bottom = 28.dp)
+            .padding(top = 12.dp, bottom = 28.dp)
             .testTag("appearance_screen"),
     ) {
         // Header rule: no title word — floating back card one side, reset card opposite.

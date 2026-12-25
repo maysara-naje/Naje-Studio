@@ -84,7 +84,9 @@ internal fun SettingsSubColumn(tag: String, content: @Composable () -> Unit) {
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(bottom = 28.dp)
+            // Top room after statusBarsPadding: without it the floating header
+            // row (and the first card under it) sits clipped against the top.
+            .padding(top = 12.dp, bottom = 28.dp)
             .testTag(tag),
     ) { content() }
 }

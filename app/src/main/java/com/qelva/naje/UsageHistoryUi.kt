@@ -228,7 +228,7 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
         CompositionLocalProvider(LocalLayoutDirection provides dir) {
             Column(
                 Modifier.fillMaxSize().background(SetBg).statusBarsPadding().navigationBarsPadding()
-                    .padding(horizontal = 16.dp).padding(bottom = 28.dp),
+                    .padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 28.dp),
             ) {
                 AssistantCenteredHeader(Loc.pick("الاستخدام", "Usage"), onBack = onDismiss)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
@@ -249,9 +249,11 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 ) {
                     LazyColumn(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxSize(),
                         state = list,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp),
+                        // Top content padding: the first (totals) card must clear
+                        // the header/chip above it, never render clipped under it.
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 12.dp),
                     ) {
                         item(key = "totals") {
                             Column(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {

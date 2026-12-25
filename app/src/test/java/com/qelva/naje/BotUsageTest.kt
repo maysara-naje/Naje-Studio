@@ -3,6 +3,7 @@ package com.qelva.naje
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -361,9 +362,8 @@ class BotUsageTest {
         composeRule.onNodeWithTag("bot_computer_queue_card").assertIsDisplayed()
         composeRule.onNodeWithText("بالدور").assertIsDisplayed()
         composeRule.onNodeWithText("دورك رقم 3 من 6").assertIsDisplayed()
-        composeRule.onNodeWithTag("bot_usage_alerts_card").performScrollTo()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("bot_usage_alerts_card").assertIsDisplayed()
+        // The green budget/alerts card was removed from this screen (owner, 2026-12-25).
+        composeRule.onNodeWithTag("bot_usage_alerts_card").assertDoesNotExist()
         // The limits card sits below the fold: scroll it into view before asserting.
         composeRule.onNodeWithTag("bot_plan_limits_card").performScrollTo()
         composeRule.waitForIdle()

@@ -12,12 +12,17 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -37,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
@@ -110,6 +116,7 @@ object BalanceSettingsApi {
 
 private fun bl(ar: String, en: String) = Loc.pick(ar, en)
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun BalanceTopUpSection(preview: Boolean = false) {
     val ctx = LocalContext.current
@@ -121,6 +128,7 @@ fun BalanceTopUpSection(preview: Boolean = false) {
     var prompted by remember { mutableStateOf(false) }
     var limitText by remember { mutableStateOf("") }
     var selectedTopup by remember { mutableStateOf(TOPUPS.first().id) }
+    var topUpSheet by remember { mutableStateOf(false) }
 
     suspend fun load() {
         loadFailed = false
@@ -197,10 +205,11 @@ fun BalanceTopUpSection(preview: Boolean = false) {
                 Text(bl("الرصيد الإضافي", "Extra balance"), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 Text(
                     bl(
-                        "رصيدك الكلي ${fmtCostPoints(v.balance)} نقطة، منها ${fmtCostPoints(v.freeBalance)} مجانية بتتجدد شهريًا بدون ترحيل. الشحن بينضاف فوقها وبيضل 3 شهور.",
-                        "Your total is ${fmtCostPoints(v.balance)} points, including ${fmtCostPoints(v.freeBalance)} free points renewed monthly with no rollover. Top-ups add on top and last 3 months.",
+                        "رصيدك الكلي ${fmtCostPoints(v.balance)} نقطة، منها ${fmtCostPoints(v.freeBalance)} مجانية بتتجدد شهريًا.",
+                        "Total ${fmtCostPoints(v.balance)} points, including ${fmtCostPoints(v.freeBalance)} free renewed monthly.",
                     ),
-                    color = W.muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp),
+                    color = W.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp),
                 )
             }
             Spacer(Modifier.width(12.dp))
@@ -212,65 +221,27 @@ fun BalanceTopUpSection(preview: Boolean = false) {
 
         BalanceHairline()
 
-        // اشحن أكثر: NAJE's own packs as selectable pills + one black pill CTA,
-        // bound to the existing Billing.buy path.
-        Column(Modifier.fillMaxWidth().padding(vertical = 18.dp)) {
-            Text(bl("اشحن أكثر", "Top up more"), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-            Text(
-                bl("أضف رصيد لحسابك عشان تتجنب أي انقطاع غير متوقع للخدمة. دفعة لمرة وحدة، بدون اشتراك.",
-                    "Add balance to avoid any unexpected interruption. One payment, no subscription."),
-                color = W.muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp),
-            )
-            Spacer(Modifier.height(14.dp))
-            val busy = Billing.busy.value
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                TOPUPS.chunked(2).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { t ->
-                            val on = t.id == selectedTopup
-                            val price = Billing.prices[t.id]?.takeIf { it.isNotBlank() } ?: "$${t.usd}"
-                            Column(
-                                Modifier.weight(1f).clip(CircleShape)
-                                    .background(if (on) NajeAccent.color else W.zinc100)
-                                    .border(1.dp, if (on) Color.Transparent else W.line.copy(alpha = .6f), CircleShape)
-                                    .clickable(enabled = busy == null) { selectedTopup = t.id }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Text(
-                                    price,
-                                    color = if (on) NajeAccent.onColor else Ink,
-                                    fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                                )
-                                Text(
-                                    bl("${t.points} نقطة", "${t.points} points"),
-                                    color = if (on) NajeAccent.onColor.copy(alpha = .85f) else W.muted,
-                                    fontSize = 12.sp, maxLines = 1,
-                                )
-                            }
-                        }
-                        if (row.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
-            Spacer(Modifier.height(14.dp))
-            Box(
-                Modifier.fillMaxWidth().height(52.dp).clip(CircleShape).background(W.ink)
-                    .then(if (busy != null) Modifier.alpha(.5f) else Modifier)
-                    .clickable(enabled = busy == null) {
-                        if (!preview) Billing.buy(Billing.activityOf(ctx), selectedTopup)
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
+        // اشحن أكثر: a row only — the packs appear in a bottom sheet when
+        // tapped (owner 2026-12-25), same sheet style as «استخدام مساعدك».
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { topUpSheet = true }
+                .padding(vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(bl("اشحن أكثر", "Top up more"), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Medium)
                 Text(
-                    if (busy == selectedTopup) bl("بانتظار تأكيد الشراء…", "Waiting for purchase confirmation…")
-                    else bl("اشحن الآن", "Top up now"),
-                    color = W.inverse, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    bl("أضف رصيد لحسابك، دفعة لمرة وحدة بدون اشتراك.",
+                        "Add balance to your account, one payment, no subscription."),
+                    color = W.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp),
                 )
             }
-            Billing.status.value?.let {
-                Text(it, color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
-            }
+            Spacer(Modifier.width(12.dp))
+            Icon(
+                Icons.AutoMirrored.Outlined.KeyboardArrowRight, null,
+                Modifier.size(20.dp), tint = W.muted,
+            )
         }
 
         BalanceHairline()
@@ -398,6 +369,77 @@ fun BalanceTopUpSection(preview: Boolean = false) {
             bl("ما قدرنا نحفظ. جرّب مرة ثانية.", "Couldn't save. Try again."),
             color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 14.dp),
         )
+    }
+
+    if (topUpSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { topUpSheet = false },
+            containerColor = W.groupedBg,
+            dragHandle = { NajeGrabber() },
+        ) {
+          androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalLayoutDirection provides Lang.layoutDirection,
+          ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
+            Text(bl("اشحن أكثر", "Top up more"), color = Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(
+                bl("أضف رصيد لحسابك عشان تتجنب أي انقطاع غير متوقع للخدمة. دفعة لمرة وحدة، بدون اشتراك، وبينضاف فوق رصيدك وبيضل 3 شهور.",
+                    "Add balance to avoid any unexpected interruption. One payment, no subscription; it adds on top of your balance and lasts 3 months."),
+                color = W.muted, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 3.dp),
+            )
+            Spacer(Modifier.height(14.dp))
+            val busy = Billing.busy.value
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                TOPUPS.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { t ->
+                            val on = t.id == selectedTopup
+                            val price = Billing.prices[t.id]?.takeIf { it.isNotBlank() } ?: "$${t.usd}"
+                            Column(
+                                Modifier.weight(1f).clip(CircleShape)
+                                    .background(if (on) NajeAccent.color else W.zinc100)
+                                    .border(1.dp, if (on) Color.Transparent else W.line.copy(alpha = .6f), CircleShape)
+                                    .clickable(enabled = busy == null) { selectedTopup = t.id }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    price,
+                                    color = if (on) NajeAccent.onColor else Ink,
+                                    fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                )
+                                Text(
+                                    bl("${t.points} نقطة", "${t.points} points"),
+                                    color = if (on) NajeAccent.onColor.copy(alpha = .85f) else W.muted,
+                                    fontSize = 12.sp, maxLines = 1,
+                                )
+                            }
+                        }
+                        if (row.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Box(
+                Modifier.fillMaxWidth().height(52.dp).clip(CircleShape).background(W.ink)
+                    .then(if (busy != null) Modifier.alpha(.5f) else Modifier)
+                    .clickable(enabled = busy == null) {
+                        if (!preview) Billing.buy(Billing.activityOf(ctx), selectedTopup)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (busy == selectedTopup) bl("بانتظار تأكيد الشراء…", "Waiting for purchase confirmation…")
+                    else bl("اشحن الآن", "Top up now"),
+                    color = W.inverse, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Billing.status.value?.let {
+                Text(it, color = W.muted, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+            }
+            }
+          }
+        }
     }
 }
 

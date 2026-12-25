@@ -155,8 +155,7 @@ object Metering {
 /** Feature totals row for the breakdown. */
 data class FeatureUse(val feature: String, val labelAr: String, val points: Double, val jobs: Int)
 
-/** Summary for the Settings usage page and the in-chat nudge. Built from GET /v1/usage/summary (12s2) when the server has it,
- *  otherwise from GET /v1/usage (12s) + the wallet. */
+/** Summary for the Settings usage page and the in-chat nudge. Built from GET /v1/usage (aggregates, plan_points, percent_used) + the wallet. */
 data class UsageSummary(
     val period: String, val percentUsed: Int?, val resetsAt: Long, val creditsBalance: Double?, val balance: Double?,
     val planPoints: Double, val today: Double, val week: Double, val month: Double, val byFeature: List<FeatureUse>,
@@ -166,6 +165,9 @@ data class UsageSummary(
 
 object UsageStore {
     var summary by mutableStateOf<UsageSummary?>(null)
+    /** True when the last load attempt failed and there is nothing to show yet —
+     *  the board offers a retry instead of loading forever. */
+    var loadFailed by mutableStateOf(false)
     private var loadedAt = 0L
     private var stale = true
     fun markStale() { stale = true }
@@ -196,12 +198,18 @@ object UsageStore {
 
     suspend fun loadIfStale(force: Boolean = false) {
         if (PreviewFlags.preview) { seedPreview(); return }
-        if (!UserFlags.metered) return
+        // Not gated on UserFlags.metered: Settings → الاستخدام is always
+        // reachable, and GET /v1/usage is a read of the user's own usage
+        // (the history and balance on the same screen were never gated).
+        // Gating only this load left the board on «عم نحمّل استخدامك…»
+        // forever whenever the flag was off or had not loaded yet.
         val now = System.currentTimeMillis()
         if (!force && !stale && now - loadedAt < 60_000) return
-        if (!force && now - loadedAt < 15_000) return
-        loadedAt = now
-        runCatching { load() }.onSuccess { summary = it; stale = false }
+        if (!force && summary != null && now - loadedAt < 15_000) return
+        loadFailed = false
+        runCatching { load() }
+            .onSuccess { summary = it; stale = false; loadedAt = System.currentTimeMillis() }
+            .onFailure { if (summary == null) loadFailed = true }
     }
 
     suspend fun load(): UsageSummary {
@@ -209,9 +217,11 @@ object UsageStore {
         // Parse + fold on IO: loadIfStale is called from Settings' LaunchedEffect
         // (main dispatcher), and the 30-day payload must not parse there.
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            val usage = runCatching { JSONObject(Backend.get("/v1/usage?days=30")) }.getOrNull()
-            val sum = runCatching { JSONObject(Backend.get("/v1/usage/summary")) }.getOrNull()
-            fromJson(usage, sum, Billing.wallet.value)
+            // /v1/usage carries the aggregates + plan_points + percent_used.
+            // (There is no /v1/usage/summary route on the server; calling it
+            // only added a guaranteed 404 to every load.)
+            val usage = JSONObject(Backend.get("/v1/usage?days=30"))
+            fromJson(usage, null, Billing.wallet.value)
         }
     }
 
@@ -233,7 +243,7 @@ object UsageStore {
             ?: emptyList()
         val subRenew = wallet?.optJSONArray("subscriptions")?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { it.optBoolean("active") }.maxOfOrNull { MeterParse.parseTime(it.opt("renewsAt")) } } ?: 0L
         val resets = MeterParse.parseTime(sum?.opt("resets_at")).takeIf { it > 0 } ?: subRenew
-        val pct = d(sum, "percent_used")?.let { java.lang.Math.round(it).toInt().coerceIn(0, 100) }
+        val pct = (d(sum, "percent_used") ?: d(usage, "percent_used"))?.let { java.lang.Math.round(it).toInt().coerceIn(0, 100) }
             ?: if (planPoints > 0) java.lang.Math.round((periodSpend / planPoints) * 100).toInt().coerceIn(0, 100) else null
         val credits = d(sum, "credits_balance") ?: wallet?.optJSONArray("lots")?.let { a ->
             (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { val s = it.optString("source"); s.startsWith("play_inapp") || s == "google_play" || s == "paypal" || s.startsWith("topup") }

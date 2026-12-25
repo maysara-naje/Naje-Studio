@@ -20,15 +20,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Analytics
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -1828,167 +1827,6 @@ private fun BotPlanLimitMetricRow(
     }
 }
 
-// ── Budget Alerts State Card (P11-03) ────────────────────────────────────────
-
-@Composable
-fun BotBudgetAlertsCard(
-    alert: BotUsageAlertState,
-    onUpgrade: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-) {
-    val en = !Lang.rtl
-    val accent = when (alert.level) {
-        BotBudgetAlertLevel.OK -> W.emerald
-        BotBudgetAlertLevel.WARN_50 -> W.amber
-        BotBudgetAlertLevel.WARN_80 -> Color(0xFFF97316)
-        BotBudgetAlertLevel.LIMIT_100 -> W.rose
-    }
-    val icon = when (alert.level) {
-        BotBudgetAlertLevel.OK -> Icons.Outlined.CheckCircle
-        BotBudgetAlertLevel.WARN_50, BotBudgetAlertLevel.WARN_80 -> Icons.Outlined.WarningAmber
-        BotBudgetAlertLevel.LIMIT_100 -> Icons.Outlined.ErrorOutline
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(accent.copy(alpha = if (IsDark) 0.16f else 0.09f))
-            .border(1.dp, accent.copy(alpha = 0.34f), RoundedCornerShape(18.dp))
-            .padding(14.dp)
-            .testTag("bot_usage_alerts_card"),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = bu("حالة التنبيهات والميزانية", "Budget & Alerts"),
-                    color = Ink,
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = alert.level.label(en),
-                    color = accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            alert.percentUsed?.let { pct ->
-                Text(
-                    text = "${pct.roundToInt().coerceAtLeast(0)}%",
-                    color = accent,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = Cairo,
-                )
-            }
-        }
-
-        // Progress bar when server provides percentUsed
-        alert.percentUsed?.let { pct ->
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(CircleShape)
-                    .background(W.line),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth((pct / 100.0).toFloat().coerceIn(0f, 1f))
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(accent),
-                )
-            }
-        }
-
-        // 50% / 80% / 100% milestone chips
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            alert.thresholds.forEach { th ->
-                val chipAccent = when {
-                    !th.triggered -> W.muted
-                    th.percent >= 100 -> W.rose
-                    th.percent >= 80 -> Color(0xFFF97316)
-                    else -> W.amber
-                }
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (th.triggered) chipAccent.copy(alpha = if (IsDark) 0.22f else 0.14f)
-                            else (if (IsDark) Color.White else Color.Black).copy(alpha = 0.04f),
-                        )
-                        .border(
-                            1.dp,
-                            if (th.triggered) chipAccent.copy(alpha = 0.42f) else W.line,
-                            RoundedCornerShape(10.dp),
-                        )
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (th.triggered) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(chipAccent),
-                        )
-                        Spacer(Modifier.width(5.dp))
-                    }
-                    Text(
-                        text = "${th.percent}%",
-                        color = if (th.triggered) chipAccent else W.muted,
-                        fontSize = 12.sp,
-                        fontWeight = if (th.triggered) FontWeight.Bold else FontWeight.Medium,
-                    )
-                }
-            }
-        }
-
-        Text(
-            text = alert.summaryMessage(en),
-            color = Ink,
-            fontSize = 12.5.sp,
-            lineHeight = 18.sp,
-        )
-
-        if (alert.items.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                alert.items.take(3).forEach { item ->
-                    val txt = item.message(en)
-                    if (txt.isNotBlank()) {
-                        Text("• $txt", color = W.row, fontSize = 12.sp, lineHeight = 17.sp)
-                    }
-                }
-            }
-        }
-
-        if ((alert.softStopped || alert.upgradeRecommended) && onUpgrade != null) {
-            Button(
-                onClick = onUpgrade,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(W.ink, W.inverse),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                modifier = Modifier.height(36.dp),
-            ) {
-                Text(bu("عرض الباقات والترقية", "View plans & upgrade"), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-}
-
 @Composable
 private fun BotBudgetAlertMiniStrip(alert: BotUsageAlertState) {
     val accent = when (alert.level) {
@@ -2017,6 +1855,7 @@ private fun BotBudgetAlertMiniStrip(alert: BotUsageAlertState) {
         )
     }
 }
+
 
 // ── Entry Banner (used in BotBetaSheet) ──────────────────────────────────────
 
@@ -2209,7 +2048,7 @@ fun BotUsageScreenContent(
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = bu("عدّاد يومي وحسب المساعد والميزة مع تنبيهات الميزانية", "Per day, assistant & feature with budget alerts"),
+                    text = bu("عدّاد يومي وحسب المساعد والميزة", "Per day, assistant & feature"),
                     color = W.muted,
                     fontSize = 12.sp,
                     maxLines = 1,
@@ -2302,16 +2141,11 @@ fun BotUsageScreenContent(
             report != null -> {
                 val rep = report!!
 
-                // 1) Budget Alerts State Card (50% / 80% / 100% + soft stop)
-                BotBudgetAlertsCard(
-                    alert = rep.alerts,
-                    onUpgrade = onOpenPlans,
-                )
-
-                // 2) KPI Summary Grid
+                // KPI Summary Grid (the green budget/alerts card was removed
+                // from this screen at the owner's request, 2026-12-25)
                 BotUsageSummaryGrid(report = rep)
 
-                // 3) Breakdown Segmented Tabs (By Day / By Bot / By Feature)
+                // Breakdown Segmented Tabs (By Day / By Bot / By Feature)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2342,7 +2176,7 @@ fun BotUsageScreenContent(
                     }
                 }
 
-                // 4) Active Breakdown List
+                // Active Breakdown List
                 when (tab) {
                     BotUsageBreakdownTab.BY_DAY -> BotUsageByDaySection(rows = rep.byDay)
                     BotUsageBreakdownTab.BY_BOT -> BotUsageByBotSection(rows = rep.byBot)

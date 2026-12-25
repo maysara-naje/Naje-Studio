@@ -2,7 +2,6 @@ package com.qelva.naje
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,40 +10,31 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Analytics
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -148,91 +138,45 @@ object UsageHistoryApi {
 
 
 /**
- * Settings → الاستخدام, rebuilt from scratch in the approved reference style
- * (light-grey page, big white rounded cards, floating header buttons with no
- * title word, nothing clipped under the header):
+ * Settings → الاستخدام, in the approved reference style (light-grey page,
+ * big white rounded cards, floating header buttons with no title word,
+ * nothing clipped under the header):
  *  - the usage board: one percentage of the plan total with a progress bar
  *    and per-category rows — no period selectors of any kind;
  *  - the balance on the same screen ([BalanceTopUpSection]): extra balance,
- *    top-up with NAJE's own packs, auto-recharge, monthly spend limit;
- *  - the real usage history, unfiltered, each row opening [ReplyCostSheet].
+ *    top-up with NAJE's own packs, auto-recharge, monthly spend limit.
+ * The long per-reply usage history list is gone from this screen (owner,
+ * 2026-12-25); [UsageHistoryParse]/[UsageHistoryApi] stay as the client of
+ * the still-live GET /v1/usage/history endpoint.
  * The percentage is server truth: [UsageSummary.percentUsed] comes from
- * GET /v1/usage/summary `percent_used`, or is derived in [UsageStore] from
- * the plan total (`plan_points`). When the server sends neither, the board
- * says so instead of inventing a number.
- * Gated by `meteredBilling=true` at the call site (flag off = untouched Settings).
+ * GET /v1/usage `percent_used`, or is derived in [UsageStore] from the plan
+ * total (`plan_points`). When the server sends neither, the board says so
+ * instead of inventing a number, and a failed load offers a retry instead
+ * of loading forever.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
-    var rows by remember { mutableStateOf<List<UsageHistoryRow>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
     var refreshing by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(false) }
-    var hasMore by remember { mutableStateOf(false) }
-    var nextBefore by remember { mutableStateOf<Long?>(null) }
-    var loadingMore by remember { mutableStateOf(false) }
-    var moreError by remember { mutableStateOf(false) }
-    var openCost by remember { mutableStateOf<ReplyCost?>(null) }
-    var generation by remember { mutableIntStateOf(0) }
-    val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
     suspend fun refresh() {
-        val g = ++generation
-        if (rows.isEmpty()) loading = true else refreshing = true
-        error = false
-        if (!preview) UsageStore.loadIfStale(force = true)
-        val result = runCatching { if (preview) previewUsageHistory() else UsageHistoryApi.fetch(null) }
-        if (g != generation) return
-        result.onSuccess { p ->
-            rows = p.rows
-            hasMore = p.hasMore
-            nextBefore = p.nextBefore
-        }.onFailure { if (rows.isEmpty()) error = true }
-        loading = false
+        refreshing = true
+        if (!preview) {
+            if (Billing.wallet.value == null) Billing.refreshWallet()
+            UsageStore.loadIfStale(force = true)
+        }
         refreshing = false
-    }
-
-    suspend fun loadMore() {
-        if (!hasMore || loadingMore) return
-        val before = nextBefore ?: return
-        val g = generation
-        loadingMore = true
-        moreError = false
-        runCatching { UsageHistoryApi.fetch(before) }.onSuccess { p ->
-            if (g == generation) {
-                rows = rows + p.rows.filterNot { r -> rows.any { it.id == r.id } }
-                hasMore = p.hasMore
-                nextBefore = p.nextBefore
-            }
-        }.onFailure { if (g == generation) moreError = true }
-        loadingMore = false
     }
 
     LaunchedEffect(Unit) {
         if (preview) {
             UsageStore.seedPreview()
             if (Billing.wallet.value == null) Billing.wallet.value = previewWallet()
-            val p = previewUsageHistory()
-            rows = p.rows
-            loading = false
         } else {
             if (Billing.wallet.value == null) Billing.refreshWallet()
             UsageStore.loadIfStale()
-            refresh()
         }
-    }
-    LaunchedEffect(list, rows.size, hasMore) {
-        snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
-            if (hasMore && !loadingMore && !moreError && rows.isNotEmpty() && last >= rows.size) loadMore()
-        }
-    }
-
-    val pending = openCost
-    if (pending != null) {
-        ReplyCostSheet(pending) { openCost = null }
-        return
     }
 
     val dir = Lang.layoutDirection
@@ -250,68 +194,12 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
                     onRefresh = { scope.launch { refresh() } },
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 ) {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        state = list,
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(top = 4.dp, bottom = 28.dp),
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                            .padding(top = 4.dp, bottom = 28.dp),
                     ) {
-                        item(key = "board") { UsageBoard(UsageStore.summary) }
-                        item(key = "balance-topup") { BalanceTopUpSection(preview) }
-                        item(key = "history-label") {
-                            Text(
-                                Loc.pick("سجل الاستخدام", "Usage history"),
-                                color = W.muted, fontSize = 13.sp,
-                                modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 24.dp, bottom = 8.dp),
-                            )
-                        }
-                        when {
-                            loading && rows.isEmpty() -> item(key = "history-loading") {
-                                SkeletonList(5, Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
-                            }
-                            error && rows.isEmpty() -> item(key = "history-error") {
-                                ErrorRetry(
-                                    Loc.pick("ما قدرنا نحمّل الاستخدام.", "Couldn't load usage."),
-                                    onRetry = { scope.launch { refresh() } },
-                                    modifier = Modifier.padding(top = 10.dp),
-                                )
-                            }
-                            rows.isEmpty() -> item(key = "history-empty") {
-                                EmptyState(
-                                    icon = Icons.Outlined.History,
-                                    title = Loc.pick("ما في استخدام مسجّل بعد", "No usage yet"),
-                                    body = Loc.pick("كل رد محسوب بيظهر هون مع تفاصيل تكلفته.", "Every metered reply shows up here with its breakdown."),
-                                )
-                            }
-                            else -> itemsIndexed(rows, key = { _, row -> row.id }) { i, row ->
-                                val shape = when {
-                                    rows.size == 1 -> RoundedCornerShape(28.dp)
-                                    i == 0 -> RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-                                    i == rows.lastIndex -> RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp)
-                                    else -> RoundedCornerShape(0.dp)
-                                }
-                                Column(Modifier.fillMaxWidth().clip(shape).background(SetCardBg)) {
-                                    if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 64.dp, end = 20.dp).height(1.dp).background(W.line.copy(alpha = .7f)))
-                                    UsageHistoryRowView(row) { openCost = row.cost }
-                                }
-                            }
-                        }
-                        if (moreError) item(key = "more-error") {
-                            Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(Loc.pick("ما قدرنا نحمّل الباقي.", "Couldn't load the rest."), color = W.muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                                TextButton({ scope.launch { loadMore() } }, Modifier.heightIn(min = 40.dp).floatingPill().padding(horizontal = 6.dp)) {
-                                    Text(Loc.pick("إعادة المحاولة", "Retry"), color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                        }
-                        if (loadingMore) item(key = "more") {
-                            Text(
-                                Loc.pick("عم نحمّل…", "Loading…"),
-                                Modifier.fillMaxWidth().padding(14.dp),
-                                color = W.muted,
-                                fontSize = 12.sp,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
+                        UsageBoard(UsageStore.summary) { scope.launch { refresh() } }
+                        BalanceTopUpSection(preview)
                     }
                 }
             }
@@ -319,13 +207,13 @@ fun UsageHistorySheet(preview: Boolean = false, onDismiss: () -> Unit) {
     }
 }
 
-/** General settings shows only «الاستخدام ›»; the board, balance and history live on its own screen. */
+/** General settings shows only «الاستخدام ›»; the board and balance live on its own screen. */
 @Composable
 fun UsageSettingsRow(onOpen: () -> Unit) {
     SetRow(
         Loc.pick("الاستخدام", "Usage"),
         Icons.Outlined.Analytics,
-        Loc.pick("النسبة والرصيد والسجل كاملًا", "Percentage, balance & full history"),
+        Loc.pick("النسبة والرصيد الإضافي", "Percentage & extra balance"),
         onClick = onOpen,
     )
 }
@@ -336,7 +224,7 @@ fun UsageSettingsRow(onOpen: () -> Unit) {
  * share. No period label or selector anywhere.
  */
 @Composable
-private fun UsageBoard(summary: UsageSummary?) {
+private fun UsageBoard(summary: UsageSummary?, onRetry: () -> Unit = {}) {
     val plan = currentPlanName(Billing.wallet.value)
     Text(
         Loc.pick("حد $plan", "$plan limit"),
@@ -345,7 +233,23 @@ private fun UsageBoard(summary: UsageSummary?) {
     )
     SetCard(Modifier.padding(horizontal = 20.dp, vertical = 20.dp)) {
         if (summary == null) {
-            Text(Loc.pick("عم نحمّل استخدامك…", "Loading your usage…"), color = W.muted, fontSize = 14.sp)
+            if (UsageStore.loadFailed) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        Loc.pick("ما قدرنا نحمّل استخدامك.", "Couldn't load your usage."),
+                        color = W.muted, fontSize = 14.sp, modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        Loc.pick("إعادة المحاولة", "Retry"), color = Ink, fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(CircleShape)
+                            .clickable(onClick = onRetry)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            } else {
+                Text(Loc.pick("عم نحمّل استخدامك…", "Loading your usage…"), color = W.muted, fontSize = 14.sp)
+            }
             return@SetCard
         }
         val pct = summary.percentUsed
@@ -426,61 +330,4 @@ private fun UsageBoard(summary: UsageSummary?) {
         color = W.muted, fontSize = 13.sp, lineHeight = 19.sp,
         modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 12.dp),
     )
-}
-
-@Composable
-private fun UsageHistoryRowView(row: UsageHistoryRow, onOpen: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).heightIn(min = 60.dp).padding(horizontal = 20.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(36.dp).clip(CircleShape).background(W.zinc100), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.History, null, Modifier.size(16.dp), tint = W.muted)
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                UsageStore.featureLabel(row.feature, row.featureLabelAr),
-                color = Ink,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val meta = listOfNotNull(costTierLabel(row.tier), if (row.at > 0) walletDate(row.at) else null).joinToString(" · ")
-            if (meta.isNotBlank()) Text(meta, color = W.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Text(
-            Loc.pick("${fmtCostPoints(row.points)} نقطة", "${fmtCostPoints(row.points)} pts"),
-            color = Ink,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(Modifier.width(6.dp))
-        Icon(Icons.Outlined.Info, null, Modifier.size(15.dp), tint = W.muted)
-    }
-}
-
-private fun previewUsageHistory(): UsageHistoryPage {
-    val now = System.currentTimeMillis()
-    val row = UsageHistoryRow(
-        id = "preview_1",
-        at = now - 3_600_000L,
-        feature = "chat",
-        featureLabelAr = "دردشة",
-        tier = "core",
-        points = 1.0,
-        cost = ReplyCost(
-            points = 1.0,
-            usd = 0.1,
-            tier = "core",
-            feature = "chat",
-            lines = listOf(
-                ReplyCostLine("cached_input", "مدخلات مخزّنة", "Cached input", tokens = 10_000, pointsPer1m = 5.0, points = 0.05),
-                ReplyCostLine("uncached_input", "مدخلات", "Input", tokens = 2_000, pointsPer1m = 100.0, points = 0.2),
-                ReplyCostLine("output", "مخرجات", "Output", tokens = 1_500, pointsPer1m = 500.0, points = 0.75),
-            ),
-        ),
-    )
-    return UsageHistoryPage(listOf(row), false, null)
 }

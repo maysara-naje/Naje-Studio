@@ -2389,8 +2389,11 @@ private fun ChatTimeStamp(previousAt: Long, at: Long) {
     val sameDay = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
         .format(java.util.Date(at)) == java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
         .format(java.util.Date(now))
-    val time = java.text.SimpleDateFormat(if (!Lang.rtl) "h:mm a" else "h:mm a", java.util.Locale.US)
-        .format(java.util.Date(at))
+    // Latin digits with the Arabic meridiem («2:27 ص»), the way the owner's
+    // reference shows it: an Arabic Locale would give ٢:٢٧, which he does not use.
+    val clock = java.text.SimpleDateFormat("h:mm", java.util.Locale.US).format(java.util.Date(at))
+    val pm = java.text.SimpleDateFormat("a", java.util.Locale.US).format(java.util.Date(at)) == "PM"
+    val time = clock + if (Lang.rtl) (if (pm) " م" else " ص") else (if (pm) " PM" else " AM")
     val text = when {
         sameDay -> Loc.pick("اليوم $time", "Today $time")
         else -> java.text.SimpleDateFormat("d/M", java.util.Locale.US).format(java.util.Date(at)) + " · " + time

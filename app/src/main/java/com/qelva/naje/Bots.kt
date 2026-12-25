@@ -439,10 +439,13 @@ object Bots {
             .put("role", role)
             .put("instructions", instructions)
             // The one personal assistant: the server marks it primary,
-            // resolves the plan/permissions and seeds the welcome messages.
+            // resolves the plan/permissions and starts the assistant's
+            // first welcome message, written live by the real model and
+            // streamed into the chat (never planted copy). The real
+            // interface language goes along so it writes in it.
             .put("kind", "assistant")
             .put("isPrimary", true)
-            .put("locale", if (Lang.rtl) "ar" else "en"),
+            .put("locale", Lang.code),
     ).optJSONObject("bot")?.toBot()?.let {
         it.copy(
             avatarSpec = it.avatarSpec.ifBlank { avatarSpec },
@@ -1305,10 +1308,6 @@ fun BotScreen(
     var showArchived by remember { mutableStateOf(false) }
     var showWorkspaceNav by remember { mutableStateOf(false) }
     var loadErr by remember { mutableStateOf<String?>(null) }
-    // Welcome bubbles right after creation. Real creation: the server seeds
-    // them as completed tasks (plan-aware) and they arrive with the bot.
-    // Preview only: local copies, keyed by bot id so they never leak.
-    var greetingFor by remember { mutableStateOf<Pair<String, List<String>>?>(null) }
     // D6: where the profile editor returns to (settings when opened from there).
     var profileReturn by remember { mutableStateOf("chat") }
     // D8: last confirmed computer spec for this session (server apply = B8).
@@ -1498,13 +1497,9 @@ fun BotScreen(
                                 if (isNewBot || openBot == null) finishAndClose() else view = profileReturn
                             },
                             onSaved = { saved ->
-                                if (isNewBot && preview) {
-                                    greetingFor = saved.id to assistantWelcomeMessages(
-                                        userName = currentUserDisplayName(),
-                                        assistantName = saved.name,
-                                        en = !Lang.rtl,
-                                    )
-                                }
+                                // No local welcome copy: the server starts
+                                // the assistant's first message live at
+                                // creation and it streams in as a task.
                                 bots = listOf(saved) + bots.filter { it.id != saved.id }
                                 openBot = saved
                                 val wasNew = isNewBot
@@ -1563,7 +1558,6 @@ fun BotScreen(
                             // D6: spaceship tap / ⋮ settings open the unified
                             // assistant settings; the profile editor lives inside it.
                             onOpenSettings = { view = "settings" },
-                            greeting = greetingFor?.takeIf { it.first == cur.id }?.second.orEmpty(),
                         )
                     }
                 }
@@ -1710,7 +1704,6 @@ private fun BotChat(
     onNewBot: () -> Unit,
     onPinned: (Bot) -> Unit,
     onOpenSettings: () -> Unit = onBack,
-    greeting: List<String> = emptyList(),
 ) {
     val ctx = LocalContext.current
     val view = LocalView.current
@@ -2153,17 +2146,6 @@ private fun BotChat(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tasks.isEmpty()) {
                 Column(Modifier.fillMaxSize()) {
-                    // Post-creation welcome bubbles (preview copies; real
-                    // ones arrive as server tasks). No suggestion messages.
-                    greeting.forEachIndexed { i, text ->
-                        AssistantGreetingBubble(
-                            text = text,
-                            modifier = Modifier.padding(
-                                start = 16.dp, end = 16.dp,
-                                top = if (i == 0) 90.dp else 8.dp,
-                            ),
-                        )
-                    }
                     BotChatEmptyState(
                         bot = bot,
                         modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH + 12.dp),
@@ -2521,9 +2503,11 @@ private fun BotTaskTurn(
         // same tap-to-show pattern as the reply action bar; no persistent row and no live thinking line under the reply.
         var userBar by remember(task.id) { mutableStateOf(false) }
         val userStop = task.status == "running" && !task.id.startsWith("local_")
-        val userRetry = task.status == "failed" || task.status == "cancelled"
+        val userRetry = (task.status == "failed" || task.status == "cancelled") && task.goal.isNotBlank()
         val clipU = androidx.compose.ui.platform.LocalClipboardManager.current
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+        // Assistant-only tasks (the live welcome, proactive notes) have an
+        // empty goal: no user bubble at all, not an empty black pill.
+        if (task.goal.isNotBlank()) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
             Box(
                 Modifier
                     .widthIn(max = 312.dp)
@@ -2607,7 +2591,8 @@ private fun BotTaskTurn(
                 val activeBar = LocalActiveBubbleBar.current
                 val barOpen = activeBar?.value == task.id
                 val showStop = task.status == "running" && !task.id.startsWith("local_")
-                val showRetry = task.status == "failed" || task.status == "cancelled"
+                // Assistant-only turns (welcome) have no user request to retry/edit.
+                val showRetry = (task.status == "failed" || task.status == "cancelled") && task.goal.isNotBlank()
                 val showSkill = task.status == "completed" && humanNote(task.note.ifBlank { task.summary }).isNotBlank()
                 if (body.isNotBlank()) {
                     Column(
@@ -2648,7 +2633,7 @@ private fun BotTaskTurn(
                         val extraActions = buildList {
                             if (reactionsEnabled) add(Triple(LuThumbsUp, b("تفاعل", "React")) { pickerAssistant = !pickerAssistant })
                             if (showRetry) add(Triple(Icons.Outlined.Refresh, b("إعادة", "Retry"), onRetry))
-                            if (isLatest) add(Triple(LuPencil, b("تعديل", "Edit"), onEdit))
+                            if (isLatest && task.goal.isNotBlank()) add(Triple(LuPencil, b("تعديل", "Edit"), onEdit))
                             if (showSkill) add(Triple(LuSparkles, b("حفظ كمهارة", "Save as skill"), onSaveSkill))
                         }
                         BlackBubbleActionBar(

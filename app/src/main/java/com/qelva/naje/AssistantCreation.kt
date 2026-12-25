@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.sp
  * D4 — assistant creation flow helpers (spec §6) + D5 top-bar menu data.
  *
  * Pure logic lives at the top so it is unit-testable without Compose:
- * name validation (max 40), the post-creation greeting, the ⋮ menu order,
+ * name validation (max 40), the ⋮ menu order,
  * and the inline-card visibility decision. UI below is flat W-theme only:
  * dark #000/#212121/#2F2F2F with #3A3A3A borders, light white; no glass,
  * gradients, shadows or glow. Arabic-first with English equivalents, and
@@ -60,58 +60,6 @@ fun isValidAssistantName(raw: String): Boolean {
     val name = raw.trim()
     return name.isNotEmpty() && name.length <= ASSISTANT_NAME_MAX
 }
-
-/**
- * First message the assistant shows right after creation (D4.3): greets the
- * user by name when known, introduces itself by its chosen name, offers
- * help. Arabic-first; [en] picks the English twin. Pure.
- */
-fun assistantGreeting(userName: String?, assistantName: String, en: Boolean): String {
-    val me = normalizeAssistantName(assistantName).ifBlank { Loc.pick("مساعدك", "your assistant", en) }
-    val user = userName?.trim()?.takeIf { it.isNotEmpty() }
-    return if (en) {
-        val hello = if (user != null) "Hi $user! " else "Hi! "
-        hello + "I'm $me, your assistant. I can research, write, plan and follow up on " +
-            "things for you — just tell me what you need, or pick one of the ideas below."
-    } else {
-        val hello = if (user != null) "أهلاً $user! " else "أهلاً! "
-        hello + "أنا $me، مساعدك. بقدر أبحث وأكتب وأخطّط وأتابع أمورك عنك — " +
-            "قلّي شو بتحتاج، أو اختر فكرة من تحت لنبلّش."
-    }
-}
-
-/**
- * Welcome messages shown right after creation (owner note): several
- * assistant bubbles introducing itself as «أنا مساعد <الاسم>», explaining
- * its capabilities and inviting a command. The server seeds the real,
- * plan-aware copies as completed tasks on creation; this pure twin covers
- * preview mode. Pure.
- */
-fun assistantWelcomeMessages(userName: String?, assistantName: String, en: Boolean): List<String> {
-    val me = normalizeAssistantName(assistantName).ifBlank { Loc.pick("مساعدك", "your assistant", en) }
-    val user = userName?.trim()?.takeIf { it.isNotEmpty() }
-    return if (en) {
-        listOf(
-            (if (user != null) "Hi $user! " else "Hi! ") +
-                "I'm assistant $me — connected and ready, with the permissions of your plan.",
-            "I can create videos and images, build and publish websites, research, write, " +
-                "plan and follow up on your work — with access across NAJE according to your plan.",
-            "Give me a command and I'll start right away.",
-        )
-    } else {
-        listOf(
-            (if (user != null) "أهلاً $user! " else "أهلاً! ") +
-                "أنا مساعد $me — متصل وجاهز، وبصلاحيات خطتك.",
-            "بقدر أعمل فيديو وصور، أبني وأنشر مواقع، أبحث وأكتب وأخطّط وأتابع شغلك — " +
-                "مع وصول لكل NAJE حسب خطتك.",
-            "اعطيني أمر وببلّش فورًا.",
-        )
-    }
-}
-
-/** Current user's display name for the greeting, or null when unknown. */
-fun currentUserDisplayName(): String? =
-    Backend.auth?.currentUser?.displayName?.trim()?.takeIf { it.isNotEmpty() }
 
 /** D5 ⋮ menu entries, in spec order. Ids are stable for wiring/tests. */
 enum class AssistantMenuAction(val id: String, val ar: String, val en: String) {
@@ -212,25 +160,5 @@ fun CreateAssistantCard(
             tint = W.muted,
             modifier = Modifier.size(20.dp),
         )
-    }
-}
-
-/**
- * D4.3 greeting shown as the assistant's first message after creation.
- * Flat bubble on the start side; no name label around the avatar (D5).
- */
-@Composable
-fun AssistantGreetingBubble(text: String, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-        Box(
-            Modifier
-                .widthIn(max = 420.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(W.elevated)
-                .border(1.dp, W.line, RoundedCornerShape(16.dp))
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-        ) {
-            Text(text, color = W.ink, fontSize = 14.sp, lineHeight = 21.sp)
-        }
     }
 }

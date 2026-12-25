@@ -42,7 +42,7 @@ class BotLiveSupportTest {
 
     @Test
     fun taskPollSlowsWhenIdleAndBacksOffOnFailure() {
-        assertEquals(2_000L, botTaskPollDelayMs(hasActiveTask = true, failStreak = 0))
+        assertEquals(1_000L, botTaskPollDelayMs(hasActiveTask = true, failStreak = 0))
         assertEquals(12_000L, botTaskPollDelayMs(hasActiveTask = false, failStreak = 0))
         assertEquals(2_000L, botTaskPollDelayMs(hasActiveTask = false, failStreak = 1))
         assertEquals(4_000L, botTaskPollDelayMs(hasActiveTask = true, failStreak = 2))

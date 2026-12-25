@@ -91,7 +91,10 @@ internal fun botTaskPollDelayMs(hasActiveTask: Boolean, failStreak: Int): Long {
         val shift = (failStreak - 1).coerceIn(0, 4)
         return (2_000L shl shift).coerceAtMost(30_000L)
     }
-    return if (hasActiveTask) 2_000L else 12_000L
+    // 1s while a task runs: the assistant's reply (starting with the live
+    // welcome message) is persisted as it streams, so the text visibly
+    // grows in front of the user instead of landing in one block.
+    return if (hasActiveTask) 1_000L else 12_000L
 }
 
 internal fun computerScreenPollDelayMs(control: Boolean, failStreak: Int): Long {

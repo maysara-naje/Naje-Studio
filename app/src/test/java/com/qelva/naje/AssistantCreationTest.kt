@@ -5,7 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** D4/D5 pure logic: name cap, greeting, ⋮ menu order, card visibility. */
+/** D4/D5 pure logic: name cap, ⋮ menu order, card visibility. The welcome
+ * message is generated live by the server model — no planted copy to test. */
 class AssistantCreationTest {
 
     @Test
@@ -34,38 +35,6 @@ class AssistantCreationTest {
     }
 
     @Test
-    fun greetingArabicNamesUserAndAssistant() {
-        val g = assistantGreeting(userName = "ميسرة", assistantName = "يزن", en = false)
-        assertTrue(g.contains("ميسرة"))
-        assertTrue(g.contains("أنا يزن"))
-        assertTrue(g.contains("مساعدك"))
-    }
-
-    @Test
-    fun greetingWithoutUserNameStillIntroduces() {
-        val ar = assistantGreeting(userName = null, assistantName = "نور", en = false)
-        assertTrue(ar.startsWith("أهلاً!"))
-        assertTrue(ar.contains("أنا نور"))
-        val blank = assistantGreeting(userName = "  ", assistantName = "نور", en = false)
-        assertEquals(ar, blank)
-    }
-
-    @Test
-    fun greetingEnglishTwin() {
-        val g = assistantGreeting(userName = "Sara", assistantName = "Yazan", en = true)
-        assertTrue(g.contains("Sara"))
-        assertTrue(g.contains("I'm Yazan"))
-        val anon = assistantGreeting(userName = null, assistantName = "Yazan", en = true)
-        assertTrue(anon.startsWith("Hi!"))
-    }
-
-    @Test
-    fun greetingFallsBackWhenAssistantNameBlank() {
-        assertTrue(assistantGreeting(null, "  ", en = false).contains("مساعدك"))
-        assertTrue(assistantGreeting(null, "", en = true).contains("your assistant"))
-    }
-
-    @Test
     fun menuOrderMatchesSpec() {
         assertEquals(
             listOf("rename", "search", "settings"),
@@ -76,17 +45,6 @@ class AssistantCreationTest {
             ASSISTANT_MENU_ACTIONS.map { it.ar },
         )
         assertTrue(ASSISTANT_MENU_ACTIONS.all { it.en.isNotBlank() })
-    }
-
-    @Test
-    fun welcomeMessagesIntroduceCapabilitiesAndInviteCommand() {
-        val msgs = assistantWelcomeMessages(userName = null, assistantName = "يزن", en = false)
-        assertTrue(msgs.size >= 3)
-        assertTrue(msgs[0].contains("أنا مساعد يزن"))
-        assertTrue(msgs.any { it.contains("فيديو") && it.contains("مواقع") })
-        assertTrue(msgs.last().contains("أمر"))
-        val en = assistantWelcomeMessages(userName = "Sara", assistantName = "Yazan", en = true)
-        assertTrue(en[0].contains("assistant Yazan"))
     }
 
     @Test

@@ -189,6 +189,10 @@ data class BotTask(
     val activeTool: String? = null,
     /** B10: true when this task is a background agent spawned by the assistant. */
     val backgroundAgent: Boolean = false,
+    /** First-run welcome turn: the assistant's opening message. */
+    val welcome: Boolean = false,
+    /** Tappable first-run offers the server attached to the welcome turn. */
+    val starters: List<String> = emptyList(),
 )
 
 data class BotRoutine(
@@ -219,6 +223,8 @@ data class Bot(
     val avatarSpec: String = "",
     /** D3 robot variant id "<body>-<accent>" (e.g. "white-gold"); "" on old bots. */
     val variant: String = "",
+    /** Set once the first-run welcome was planted; 0 means this assistant still owes one. */
+    val onboardedAt: Long = 0L,
 )
 
 data class BotChannelReply(val from: String, val text: String)
@@ -332,6 +338,8 @@ internal fun JSONObject.toBotTask(): BotTask {
         cards = parseAssistantCards(this),
         activeTool = optString("activeTool").takeUnless { it.isBlank() || it == "null" },
         backgroundAgent = optJSONObject("backgroundAgent") != null,
+        welcome = optBoolean("welcome", false),
+        starters = optJSONArray("starters")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeUnless(String::isBlank) } } ?: emptyList(),
     )
 }
 
@@ -370,6 +378,7 @@ internal fun JSONObject.toBot() = Bot(
     pinned = optBoolean("pinned", false),
     tasks = optJSONArray("tasks").objs().map { it.toBotTask() },
     routines = optJSONArray("routines").objs().map { it.toBotRoutine() },
+    onboardedAt = optLong("onboardedAt", 0L),
 )
 
 internal fun JSONObject.toBotChannel(): BotChannel {
@@ -459,6 +468,9 @@ object Bots {
     suspend fun update(id: String, p: JSONObject) = Backend.send("/api/bots/$id", p, "PATCH")
     suspend fun clone(id: String) = Backend.call("/api/bots/$id/clone", JSONObject()).optJSONObject("bot")?.toBot()
     suspend fun delete(id: String) = Backend.send("/api/bots/$id", JSONObject(), "DELETE")
+
+    /** First-run onboarding: plants the welcome once (server is idempotent via onboardedAt). */
+    suspend fun onboarding(id: String) = Backend.send("/api/bots/$id/onboarding", JSONObject().put("locale", if (Lang.rtl) "ar" else "en"), "POST")
     suspend fun acquire(id: String, browser: Boolean = true) =
         Backend.call("/api/bots/$id/machine/acquire", JSONObject().put("browser", browser))
 
@@ -1770,6 +1782,15 @@ private fun BotChat(
     var camUri by remember { mutableStateOf<Uri?>(null) }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) addUri(camUri) }
 
+    // First run: an assistant that never got its welcome (created before this
+    // flow) asks the server to plant it once. Idempotent through onboardedAt.
+    if (!preview && bot.id.isNotEmpty() && bot.onboardedAt == 0L) {
+        LaunchedEffect(bot.id) {
+            runCatching { Bots.onboarding(bot.id) }
+                .onSuccess { runCatching { Bots.botTasks(bot.id) }.onSuccess { tasks = mergeBotTasks(it, tasks) } }
+        }
+    }
+
     if (!preview && bot.id.isNotEmpty()) {
         LaunchedEffect(bot.id) {
             chatLifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -2536,6 +2557,28 @@ private fun BotTaskTurn(
                             enabled = reactionsEnabled,
                             onToggle = { onToggleReaction(ReactionTarget.ASSISTANT, it) },
                         )
+                    }
+                    // First-run offers (welcome turn only), straight from the server so
+                    // the copy never drifts: tapping one sends it as the user's message.
+                    if (task.welcome && task.starters.isNotEmpty() && task.status != "running") {
+                        FlowRow(
+                            Modifier.fillMaxWidth().padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            task.starters.forEach { starter ->
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(W.groupedCard)
+                                        .border(1.dp, W.line.copy(alpha = .7f), RoundedCornerShape(18.dp))
+                                        .clickable { onSendClarification(starter) }
+                                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                                ) {
+                                    Text(starter, color = W.ink, fontSize = 13.sp)
+                                }
+                            }
+                        }
                     }
                     if (pickerAssistant && reactionsEnabled) {
                         ReactionPickerRow(

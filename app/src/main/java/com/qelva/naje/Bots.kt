@@ -3034,7 +3034,7 @@ private fun NewAssistantScreen(
             // Big logo: static face rendered from the same model — always
             // visible, correct proportions, no WebView blank/flicker here.
             // The live 3D scene stays in the assistant interface header.
-            AssistantRobotFace(variant = variant, size = 184.dp)
+            AssistantRobotAnimated(variant = variant, size = 184.dp)
             Spacer(Modifier.height(20.dp))
             // Name: white pill, placeholder «اسم المساعد», centred.
             Box(
@@ -3423,179 +3423,16 @@ internal fun BotProfile(
                 }
 
                 else -> {
-                    // Info tab (also rendered for new bots)
-                    if (!isNew) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 24.dp)
-                                .clickable { showRules = !showRules }
-                                .padding(bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(b("التعليمات", "Instructions"), color = W.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                            Text(if (showRules) b("إخفاء", "Hide") else b("فتح", "Open"), color = W.muted, fontSize = 12.sp)
-                        }
-                        HorizontalDivider(thickness = 1.dp, color = W.line)
-                    }
-
-                    // G10-010: Guardrails / Instructions field with exact Levantine placeholder
-                    if (showRules) {
-                        BotField(
-                            label = b("حدود الشغل", "Guardrails"),
-                            value = instructions,
-                            onValueChange = { instructions = it },
-                            placeholder = b("لا ترسل، لا تدفع، لا تحذف إلا بعد ما أوافق.", "Do not send, pay, or delete until I approve."),
-                            area = true,
-                        )
-                    }
-
-                    // G10-011: Routines list (only for existing bots)
-                    if (!isNew) {
-                        Spacer(Modifier.height(24.dp))
-                        Text(
-                            text = b("الروتينات", "Routines"),
-                            color = W.muted,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        )
-                        HorizontalDivider(thickness = 1.dp, color = W.line)
-                        start.routines.forEach { r ->
-                            val enabled = paused[r.id] ?: r.enabled
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Text(
-                                    text = if (r.every == "hour") b("ساعة", "1h") else String.format(Locale.US, "%02d:00", r.hour),
-                                    color = W.muted,
-                                    fontSize = 12.sp,
-                                    style = TextStyle(fontFeatureSettings = "tnum"),
-                                    modifier = Modifier.width(48.dp),
-                                )
-                                Text(
-                                    text = r.name,
-                                    color = if (enabled) W.ink else W.muted,
-                                    fontSize = 14.sp,
-                                    textDecoration = if (enabled) TextDecoration.None else TextDecoration.LineThrough,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    text = if (enabled) b("إيقاف", "Pause") else b("تشغيل", "Resume"),
-                                    color = W.muted,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.clickable {
-                                        val next = !enabled
-                                        paused = paused + (r.id to next)
-                                        if (!preview) {
-                                            scope.launch {
-                                                runCatching { Bots.toggleRoutine(start.id, r.id, next) }.onFailure { err = it.message }
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-                            HorizontalDivider(thickness = 1.dp, color = W.line)
-                        }
-                        if (BotFeatureFlags.routinesEnabled) {
-                            var botRoutinesOpen by remember { mutableStateOf(false) }
-                            Spacer(Modifier.height(10.dp))
-                            BotRoutinesEntryBanner(onOpen = { botRoutinesOpen = true })
-                            if (botRoutinesOpen) {
-                                BotRoutinesScreenSheet(
-                                    preview = preview,
-                                    botId = start.id,
-                                    onDismiss = { botRoutinesOpen = false },
-                                )
-                            }
-                        } else {
-                            Text(
-                                text = b("الروتين يُضاف من الدردشة، مو من هنا.", "Routines are added from the chat, not from here."),
-                                color = W.muted,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(vertical = 12.dp),
-                            )
-                        }
-
-                        // Copy as template + Notify checkbox
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = b("نسخ كقالب", "Copy as a template"),
-                                color = W.ink,
-                                fontSize = 13.sp,
-                                textDecoration = TextDecoration.Underline,
-                                modifier = Modifier.clickable {
-                                    copyToClipboard(ctx, start.name, "${start.name}\n${role}\n$instructions")
-                                    toast = b("اننسخ القالب", "Template copied")
-                                },
-                            )
-                            Row(
-                                Modifier.clickable { notesOn = !notesOn },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(12.dp)
-                                        .border(1.dp, W.ink)
-                                        .background(if (notesOn) W.ink else Color.Transparent),
-                                )
-                                Text(b("تنبيه عند الانتهاء", "Notify when it finishes"), color = W.muted, fontSize = 13.sp)
-                            }
-                        }
-
-                        // Keep existing Android Skills shortcut
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 18.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .border(1.dp, W.line, RoundedCornerShape(14.dp))
-                                .clickable { SkillCreator.show(botId = start.id, botSkills = start.skills) }
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(20.dp), tint = W.ink)
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(b("المهارات", "Skills"), color = W.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                Text(
-                                    if (start.skills.isEmpty()) b("اربط مهارات من مهاراتك، أو اعمل وحدة جديدة", "Attach your skills, or make a new one")
-                                    else b("${start.skills.size} مربوطة · البوت بيقرأها لما الشغل يناسبها", "${start.skills.size} attached · read when the task fits"),
-                                    color = W.muted,
-                                    fontSize = 12.sp,
-                                )
-                            }
-                        }
-                    }
-
-                    // Role field
-                    BotField(
-                        label = b("الدور", "Role"),
-                        value = role,
-                        onValueChange = { role = it.take(280) },
-                        placeholder = b("تتابع الطلبات وترد على الرسائل.", "Follows orders and answers messages."),
-                        area = true,
-                    )
-
-                    if (!isNew) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 20.dp)
-                                .clickable { askDelete = true }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(b("حذف البوت", "Delete bot"), color = W.rose, fontSize = 13.sp)
-                        }
+                    // The old settings block (instructions, routines, copy as
+                    // template, skills, role, delete) is gone from the UI: the
+                    // assistant robot sits in its place. The values it used to
+                    // edit still load and save through the same state below, and
+                    // routines/skills keep working from their own screens.
+                    Box(
+                        Modifier.fillMaxWidth().padding(top = 28.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AssistantRobotAnimated(variant = variant, size = 220.dp)
                     }
                 }
             }

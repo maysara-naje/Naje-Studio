@@ -1800,8 +1800,8 @@ fun WebChatScreen(preview: Boolean, type: String, draft: String = "", sample: Li
             IconButton({ editSrc = null; mask = null }) { Icon(Icons.Outlined.Close, tr(R.string.s_c5f60175), Modifier.size(18.dp), tint = Muted) } }
         when {
             loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { NajeLoader(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
-            msgs.isEmpty() && !isLiveCallActive && activeClarificationKind == null && temp -> TempEmpty(Modifier.weight(1f))
-            msgs.isEmpty() && !isLiveCallActive && activeClarificationKind == null -> WebEmpty(type, Modifier.weight(1f), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type), sendNow = { send(it) }, typing = input.isNotBlank(), st = st) { input = it }
+            msgs.isEmpty() && !isLiveCallActive && activeClarificationKind == null && temp -> TempEmpty(Modifier.weight(1f).padding(bottom = dockH))
+            msgs.isEmpty() && !isLiveCallActive && activeClarificationKind == null -> WebEmpty(type, Modifier.weight(1f).padding(bottom = dockH), onType, tmpl, { tmpl = it; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) }, st.modelLabel(type), sendNow = { send(it) }, typing = input.isNotBlank(), st = st) { input = it }
             else -> Box(Modifier.weight(1f).fillMaxWidth()) { LazyColumn(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures(onTap = { threadFocus.clearFocus() }) }, state = list, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 76.dp, bottom = 24.dp + dockH), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 if (showMaintenance) item(key = "maintenance_card") {
                     MaintenanceModeCard(onClose = { SystemStatus.dismissed = true }, modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp))

@@ -1642,14 +1642,19 @@ fun CreativeAiProChat(
             }
             // T-116: no divider under the floating header.
 
-            // Main chat content + transparent floating bottom dock
+            // Main chat content + transparent floating bottom dock. Measured dock
+            // (same pattern as the other chats): the thread/welcome reserve the
+            // composer's real height instead of a fixed guess, so a taller box
+            // (attachments, long text, mode pills) pushes content up, never covers it.
+            val dock = rememberComposerDock(); val dockH = dock.inset()
+            PushThread(listState, dock)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val isEmptyWelcome = activeSession.messages.size == 1 && activeSession.messages.first().id == "init"
 
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 185.dp),
+                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 24.dp + dockH),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     if (isEmptyWelcome) {
@@ -1947,7 +1952,7 @@ fun CreativeAiProChat(
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
+                        .asDock(dock)
                         .background(Color.Transparent)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),

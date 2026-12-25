@@ -2039,13 +2039,13 @@ fun ChatScreen(preview: Boolean, draft: String = "", sample: List<Msg> = emptyLi
                     }
                 },
                 onGoChat = { agentTab = "chat" },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH),
             )
             studio?.id == "agent" && agentTab == "sources" -> AgentSourcesTabView(
                 sources = agentSources,
                 save = saveAgentSources,
                 onLaunchWithSources = { prompt -> agentTab = "chat"; send(prompt) },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH),
             )
             loading -> Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = dockH), contentAlignment = Alignment.Center) { NajeLoader(Modifier.size(28.dp), strokeWidth = 2.5.dp) }
             msgs.isEmpty() -> EmptyChat(studio, Modifier.weight(1f).padding(bottom = dockH), pick = { input = it }, preview = preview, onSources = { agentTab = "sources" }, sourcesCount = agentSources.size, onZip = { picker.launch(arrayOf("application/zip", "application/x-zip-compressed", "*/*")) })

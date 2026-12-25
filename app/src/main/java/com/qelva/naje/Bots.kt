@@ -193,6 +193,12 @@ data class BotTask(
     val welcome: Boolean = false,
     /** Tappable first-run offers the server attached to the welcome turn. */
     val starters: List<String> = emptyList(),
+    /**
+     * The robot expression this turn carries (one of the 50 baked names). The
+     * server writes it twice: the fast classifier as the message lands, then
+     * the model's own tagged expression when the reply lands.
+     */
+    val expressionKey: String = "",
 )
 
 data class BotRoutine(
@@ -340,6 +346,7 @@ internal fun JSONObject.toBotTask(): BotTask {
         backgroundAgent = optJSONObject("backgroundAgent") != null,
         welcome = optBoolean("welcome", false),
         starters = optJSONArray("starters")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeUnless(String::isBlank) } } ?: emptyList(),
+        expressionKey = optJSONObject("expression")?.optString("key").orEmpty(),
     )
 }
 
@@ -2084,6 +2091,14 @@ private fun BotChat(
     val openDrawer = LocalOpenDrawer.current
     // GLB robot: shared stage between the header dock robot and the flight overlay.
     val robotStage = remember { AssistantRobotStage() }
+    // The robot's face follows the newest turn that carries an expression: the
+    // classifier's read lands first, the model's own tag corrects it.
+    LaunchedEffect(tasks) {
+        val latest = tasks.filter { it.expressionKey.isNotBlank() }
+            .maxByOrNull { it.createdAt }
+            ?.expressionKey
+        if (!latest.isNullOrBlank() && latest != robotStage.expression) robotStage.expression = latest
+    }
     var lastComposerEditMs by remember { mutableLongStateOf(0L) }
     var robotNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(input) {

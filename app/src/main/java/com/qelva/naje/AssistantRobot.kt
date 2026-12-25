@@ -641,6 +641,8 @@ class AssistantRobotStage {
     var lastTapMs by mutableLongStateOf(0L)
     /** True during the celebration window after work / a reply finishes. */
     var celebrating by mutableStateOf(false)
+    /** Server-chosen expression for the current turn (one of the 50 names). */
+    var expression by mutableStateOf("")
 
     fun onTap(kind: String) {
         val now = System.currentTimeMillis()
@@ -772,7 +774,7 @@ fun AssistantRobot(
         flightHost = flightHost,
         reactSeq = if (stage != null) stage.reactSeq else localReactSeq,
         react = if (stage != null) stage.react else localReact,
-        expressionKey = expression,
+        expressionKey = stage?.expression?.ifBlank { expression } ?: expression,
     )
 
     fun handleTap(kind: String) {

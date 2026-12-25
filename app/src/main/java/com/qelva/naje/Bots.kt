@@ -129,11 +129,11 @@ fun BotMark(
     state: String = if (busy) "thinking" else "idle",
     spec: String = "",
 ) {
-    // Small slots show the static face rendered from the same model —
-    // zero WebViews. The real 3D scene lives only in the assistant
-    // interface header and the creation preview.
+    // One identity: the bot mark is the assistant robot, as an animated WebP in
+    // the bot's colour for the current app theme. The blob mascot is retired as
+    // the visible avatar; its picker had no callers left.
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        AssistantRobotFace(
+        AssistantRobotAnimated(
             variant = AssistantVariant.resolve("", color, IsDark),
             size = size,
         )

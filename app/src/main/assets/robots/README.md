@@ -1,7 +1,8 @@
 # Animated WebP «مساعدك» previews
 
-Drop the rendered files here. `AssistantRobotWebP.assetPath()` builds the name,
-so the files must match exactly:
+All 20 files are here (delivered 2026-12-25, each verified: 512x512, 24 frames,
+alpha, infinite loop). `AssistantRobotWebP.assetPath()` builds the name, so any
+replacement must match exactly:
 
 ```
 musaidak-idle-<theme>-<colour>.webp

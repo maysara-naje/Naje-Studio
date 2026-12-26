@@ -369,11 +369,11 @@ class BotMemoryUiTest {
         // guarantees the header is on screen, and on a 400x900 test viewport the
         // suggestion buttons below it can still be outside the visible area, so
         // the click lands on nothing.
-        rule.onNodeWithTag("bot_memory_suggestion_reject_sug_1").performScrollTo().performClick()
+        rule.onNodeWithTag("bot_memory_suggestion_reject_sug_1").performClick()
         assertEquals(listOf("sug_1"), rejectedIds)
         assertTrue(acceptedIds.isEmpty())
 
-        rule.onNodeWithTag("bot_memory_suggestion_accept_sug_2").performScrollTo().performClick()
+        rule.onNodeWithTag("bot_memory_suggestion_accept_sug_2").performClick()
         assertEquals(listOf("sug_2"), acceptedIds)
 
         rule.onNodeWithTag("bot_memory_filter_workstream").performClick()

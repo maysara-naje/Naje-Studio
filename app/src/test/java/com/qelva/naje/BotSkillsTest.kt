@@ -246,8 +246,11 @@ class BotSkillsTest {
         }
 
         composeRule.onNodeWithText("كتالوج المهارات").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("كمبيوتر ناجي").assertIsDisplayed()
-        composeRule.onNodeWithTag("bot_skill_toggle_official.computer").performClick()
+        // The row sits below the header in a scrollable list: bring it into view
+        // before asserting it is displayed, otherwise the assertion fails on a
+        // node that exists but is outside the test viewport.
+        composeRule.onNodeWithText("كمبيوتر ناجي").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("bot_skill_toggle_official.computer").performScrollTo().performClick()
         assertEquals("official.computer" to false, lastToggled)
     }
 

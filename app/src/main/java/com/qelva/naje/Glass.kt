@@ -114,15 +114,18 @@ val LocalNajeScreenBg = staticCompositionLocalOf<Color?> { null }
 fun Modifier.najeSurroundShadow(radius: Dp, dark: Boolean, focused: Boolean = false): Modifier =
     drawBehind {
         val r = radius.toPx()
-        val steps = 18
-        val reach = 18.dp.toPx()
+        val steps = 14
+        val reach = 12.dp.toPx()
         // Per-ring alpha; rings accumulate toward the edge, so the halo is
         // strongest right against the box and fades out over [reach].
+        // Owner 2026-12-26: the composer shadow read as a heavy grey halo under
+        // the box. Same shape, shorter reach and roughly half the density, so it
+        // separates the box from the page without drawing a visible band.
         val ringAlpha = when {
-            dark && focused -> 0.055f
-            dark -> 0.045f
-            focused -> 0.034f
-            else -> 0.027f
+            dark && focused -> 0.030f
+            dark -> 0.024f
+            focused -> 0.019f
+            else -> 0.015f
         }
         for (i in steps downTo 1) {
             val d = reach * i / steps

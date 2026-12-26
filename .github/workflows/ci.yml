@@ -51,7 +51,7 @@ jobs:
       - name: Unit tests
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace --max-workers=1 testDebugUnitTest
+          ./gradlew --no-daemon --stacktrace --max-workers=1 -Proborazzi.test.record=true testDebugUnitTest
       - name: Unit test failure details
         if: failure()
         run: |
@@ -77,6 +77,14 @@ jobs:
           if not found:
               print("no test result XML found under app/build/test-results/testDebugUnitTest")
           PY
+      - name: Upload rendered screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roborazzi-screens
+          path: app/build/outputs/roborazzi
+          if-no-files-found: warn
+          retention-days: 7
       - name: Upload unit test reports
         if: failure()
         uses: actions/upload-artifact@v4

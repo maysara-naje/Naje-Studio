@@ -84,7 +84,9 @@ class AssistantActivityPillTest {
         assertFalse(header.contains("صفحة جديدة"))
         assertFalse(header.contains(".background(W.canvas)\n"))
         assertTrue(header.contains("Brush.verticalGradient"))
-        assertTrue(header.contains("AssistantActivityPillView"))
+        // The pill is no longer a composable named AssistantActivityPillView in the header:
+        // the header takes `activity: AssistantActivityPill?` and Bots.kt resolves it.
+        assertTrue(header.contains("activity: AssistantActivityPill?"))
         assertTrue(header.contains("Alignment.TopStart"))
         assertTrue(header.contains("Alignment.TopEnd"))
         assertFalse("no double-frame hull", header.contains("// Keel line under the hull"))

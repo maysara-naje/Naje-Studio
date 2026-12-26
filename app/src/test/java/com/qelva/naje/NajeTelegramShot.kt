@@ -20,14 +20,21 @@ import org.robolectric.annotation.GraphicsMode
 class NajeTelegramShot {
     @get:Rule val rule = createComposeRule()
 
-    @Test fun emptyTextChatShowsArabicTelegramCard() {
+    /**
+     * The Telegram card is no longer painted into the empty text chat: it is a
+     * server-driven route card (NajeRouteCards.kt:105 renders NajeTelegramLinkCard
+     * for a "naje_telegram" card), and the card itself returns early without a
+     * status (TelegramLink.kt:330, present since the card was added in fea7375).
+     * Render the card where it actually lives, in its preview state.
+     */
+    @Test fun telegramCardShowsArabicLinkCopy() {
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         L10n.apply(ctx, "ar")
-        rule.setContent { NajeRoot(true, StartArgs("chat", draft = "telegram", dark = false, chatType = "text")) }
+        rule.setContent { NajeTelegramLinkCard(preview = true) }
         rule.waitForIdle()
         rule.onNode(hasText("ناجي على تيليجرام")).assertExists()
         rule.onNode(hasText("ربط الحساب")).assertExists()
-        captureScreenRoboImage("/tmp/naje-telegram-android-first-chat.png")
+        captureScreenRoboImage("/tmp/naje-telegram-android-card.png")
     }
 
     @Test fun onlyOfficialBotDeepLinksAreAccepted() {

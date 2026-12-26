@@ -62,11 +62,11 @@ enum class BotApprovalStatus(val wire: String) {
     val isActionable: Boolean get() = this == PENDING
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        PENDING -> Loc.pick("بانتظار موافقتك", "Waiting for you")
-        APPROVED -> Loc.pick("تمت الموافقة", "Approved")
-        DENIED -> Loc.pick("تم الرفض", "Declined")
-        EXPIRED -> Loc.pick("انتهت المهلة", "Expired")
-        UNKNOWN -> Loc.pick("حالة غير معروفة", "Unknown status")
+        PENDING -> Loc.pick("بانتظار موافقتك", "Waiting for you", en)
+        APPROVED -> Loc.pick("تمت الموافقة", "Approved", en)
+        DENIED -> Loc.pick("تم الرفض", "Declined", en)
+        EXPIRED -> Loc.pick("انتهت المهلة", "Expired", en)
+        UNKNOWN -> Loc.pick("حالة غير معروفة", "Unknown status", en)
     }
 
     fun toneColor(): Color = when (this) {

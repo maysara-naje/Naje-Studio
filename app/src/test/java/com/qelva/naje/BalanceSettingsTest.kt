@@ -4,7 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+// org.json comes from the Android stub jar in plain JVM unit tests: JSONObject throws
+// "not mocked", BalanceSettingsParse.runCatching swallows it and returns null. Robolectric
+// gives the real implementation, like every other test in this module.
+@RunWith(RobolectricTestRunner::class)
 class BalanceSettingsTest {
     @Test fun parsesServerView() {
         val v = BalanceSettingsParse.parse(

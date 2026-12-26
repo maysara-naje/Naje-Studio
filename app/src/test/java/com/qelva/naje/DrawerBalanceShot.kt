@@ -40,8 +40,4 @@ class DrawerBalanceShot {
     }
 
     @Test fun formatIsTwoDecimals() { assertEquals("0.46", LiveBalance.text(0.4600)); assertEquals("1234.50", LiveBalance.text(1234.5)) }
-
-    private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onNodeWithTextExists(t: String) {
-        onNode(androidx.compose.ui.test.hasText(t, substring = true)).assertExists()
-    }
 }

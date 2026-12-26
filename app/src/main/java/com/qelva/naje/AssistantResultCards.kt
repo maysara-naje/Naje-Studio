@@ -59,6 +59,8 @@ enum class AssistantCardKind(val wire: String) {
     SUBAGENTS("subagents"),
     QUESTION("question"),
     CONNECTOR("connector"),
+    /** Secure field card: a secret is typed here, never into the chat. */
+    SECRET("secret.card"),
 }
 
 /** One DNS record row of a domain_records card (web domainOut shape). */
@@ -127,6 +129,12 @@ data class AssistantResultCard(
     val connectorId: String = "",
     /** Workspace service(s) the assistant needs (gmail/drive/docs/…), pre-checked in the sheet. */
     val connectorServices: List<String> = emptyList(),
+    /** Secret card: which fields to collect (password/username/apikey/address/otp). */
+    val secretFields: List<String> = emptyList(),
+    /** Secret card: where a persistent value belongs in the vault ('login' | 'personal'). */
+    val vaultKind: String = "",
+    /** Secret card: the site the secret is for, when the server names one. */
+    val site: String = "",
 ) {
     /** Workers actually running: explicit list wins, else the server count. */
     val runningCount: Int
@@ -158,6 +166,30 @@ data class AssistantResultCard(
     /** Stable dedupe key across the several places a card can appear. */
     val dedupeKey: String
         get() = listOf(kind.wire, id, approvalId, url, domain, title).joinToString("|")
+}
+
+/** The five kinds of secret a card may collect, in the order the server sent them. */
+private val SECRET_FIELD_KEYS = setOf("password", "username", "apikey", "address", "city", "country", "otp")
+
+/** Known secret fields of a secret card; unknown names are dropped, never guessed. */
+private fun parseSecretFields(scopes: List<JSONObject>): List<String> {
+    val arr = scopes.array("fields", "secretFields", "secret_fields") ?: return emptyList()
+    val out = mutableListOf<String>()
+    for (i in 0 until arr.length()) {
+        val key = arr.optString(i).trim().lowercase().replace("-", "").replace("_", "")
+        val normalized = when (key) {
+            "password", "passcode" -> "password"
+            "username", "user" -> "username"
+            "apikey", "token", "secretkey" -> "apikey"
+            "address", "shippingaddress" -> "address"
+            "city", "town" -> "city"
+            "country", "state" -> "country"
+            "otp", "code", "verificationcode", "onetimecode" -> "otp"
+            else -> ""
+        }
+        if (normalized.isNotEmpty() && normalized in SECRET_FIELD_KEYS && normalized !in out) out += normalized
+    }
+    return out
 }
 
 /** Actions a rendered card can emit; the chat host wires them to real APIs. */
@@ -199,6 +231,12 @@ sealed class AssistantCardAction {
 
     /** Connector card: host opens the real connectors sheet to link/manage. */
     data class OpenConnectors(val card: AssistantResultCard) : AssistantCardAction()
+
+    /**
+     * A secret typed into a secret card. The values go straight to the vault (or
+     * to the one-time-code route); they are never written into the chat.
+     */
+    data class SubmitSecret(val card: AssistantResultCard, val values: Map<String, String>) : AssistantCardAction()
 }
 
 // ── Kind normalization ───────────────────────────────────────────────────────
@@ -229,6 +267,10 @@ private val CARD_KIND_ALIASES: Map<String, AssistantCardKind> = mapOf(
     "custom_domain" to AssistantCardKind.DOMAIN_RECORDS,
     "dns_records" to AssistantCardKind.DOMAIN_RECORDS,
     "domain" to AssistantCardKind.DOMAIN_RECORDS,
+    "secret.card" to AssistantCardKind.SECRET,
+    "secret_card" to AssistantCardKind.SECRET,
+    "secret" to AssistantCardKind.SECRET,
+    "secret_fields" to AssistantCardKind.SECRET,
     "approval" to AssistantCardKind.APPROVAL,
     "approval_card" to AssistantCardKind.APPROVAL,
     "approval_request" to AssistantCardKind.APPROVAL,
@@ -606,6 +648,13 @@ fun parseAssistantCard(json: JSONObject): AssistantResultCard? {
         costPoints = cost?.takeIf { it >= 0 },
         workers = workers,
         choices = if (kind == AssistantCardKind.QUESTION) parseChoices(scopes) else emptyList(),
+        secretFields = if (kind == AssistantCardKind.SECRET) parseSecretFields(scopes) else emptyList(),
+        vaultKind = if (kind == AssistantCardKind.SECRET) {
+            scopes.str("vaultKind", "vault_kind", "vault").lowercase().take(16)
+        } else {
+            ""
+        },
+        site = if (kind == AssistantCardKind.SECRET) scopes.str("site", "website", "host").take(120) else "",
         connectorId = if (kind == AssistantCardKind.CONNECTOR) {
             scopes.str("connectorId", "connector_id", "connector", "provider").take(64)
         } else {

@@ -1110,7 +1110,10 @@ fun TopBar(
                     if (!temp && onTemp != null && !inChat) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(NajeGhost, Loc.pick("دردشة مؤقتة", "Temporary chat"), size = 48.dp, glyph = 22.dp, tint = webTint) { onTemp.invoke() } }
                     if (inChat) Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuNewChat, Loc.pick("إنشاء دردشة جديدة", "New chat"), size = 48.dp, glyph = 22.dp, tint = webTint) { NewSpace.open = true } }
                     if (temp) TempOverflowMenu(hasMessages = inChat, transcript = ChatBusy.transcript, onEnd = { TempLeave.ask(ChatBusy.msgCount) { TempChat.on = false; onNew() } })
-                    else {
+                    // Owner 2026-12-26: on the empty first screen the button group is the
+                    // temporary-chat button only. The three-dot appears once the chat has
+                    // messages, next to the new-chat button.
+                    else if (inChat) {
                         Box(Modifier.floatingCircle(), contentAlignment = Alignment.Center) { WIconBtn(LuEllipsisVertical, Loc.pick("المزيد من الخيارات", "More options"), size = 48.dp, glyph = 22.dp, tint = webTint, active = sheet) { sheet = true } }
                         if (sheet) ConversationSheet(
                             preview = preview,

@@ -252,7 +252,7 @@ data class AssistantComputerSpec(
     )
 
     fun summary(en: Boolean = !Lang.rtl): String =
-        Loc.pick("$vCpu vCPU · ذاكرة $ramGiB GiB · تخزين $storageGiB GiB", "$vCpu vCPU · $ramGiB GiB RAM · $storageGiB GiB storage")
+        Loc.pick("$vCpu vCPU · ذاكرة $ramGiB GiB · تخزين $storageGiB GiB", "$vCpu vCPU · $ramGiB GiB RAM · $storageGiB GiB storage", en)
 
     companion object {
         val VCPU_OPTIONS = listOf(2, 4, 8)

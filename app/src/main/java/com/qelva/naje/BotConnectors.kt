@@ -55,10 +55,10 @@ enum class BotConnectorStatus(val wire: String) {
 
     /** Badge copy. Arabic labels match the plan wording: متصل / بده ربط / خطأ. */
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        CONNECTED -> Loc.pick("متصل", "Connected")
-        NEEDS_AUTH -> Loc.pick("بده ربط", "Needs sign-in")
-        ERROR -> Loc.pick("خطأ", "Error")
-        COMING_SOON -> Loc.pick("قريباً", "Coming soon")
+        CONNECTED -> Loc.pick("متصل", "Connected", en)
+        NEEDS_AUTH -> Loc.pick("بده ربط", "Needs sign-in", en)
+        ERROR -> Loc.pick("خطأ", "Error", en)
+        COMING_SOON -> Loc.pick("قريباً", "Coming soon", en)
     }
 
     /** Sort weight: problems first so the red badge is never buried. */
@@ -99,15 +99,15 @@ enum class BotToolPolicy(val wire: String) {
     DENY("deny");
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        ALLOW -> Loc.pick("اسمح", "Allow")
-        ASK -> Loc.pick("اسألني", "Ask")
-        DENY -> Loc.pick("امنع", "Deny")
+        ALLOW -> Loc.pick("اسمح", "Allow", en)
+        ASK -> Loc.pick("اسألني", "Ask", en)
+        DENY -> Loc.pick("امنع", "Deny", en)
     }
 
     fun hint(en: Boolean = !Lang.rtl): String = when (this) {
-        ALLOW -> Loc.pick("المساعد بيستخدم الأداة بدون ما يسألك.", "The assistant uses this tool without asking.")
-        ASK -> Loc.pick("المساعد بيسألك قبل كل استخدام.", "The assistant asks you before every use.")
-        DENY -> Loc.pick("المساعد ما بيقدر يستخدم هالأداة أبداً.", "The assistant can never use this tool.")
+        ALLOW -> Loc.pick("المساعد بيستخدم الأداة بدون ما يسألك.", "The assistant uses this tool without asking.", en)
+        ASK -> Loc.pick("المساعد بيسألك قبل كل استخدام.", "The assistant asks you before every use.", en)
+        DENY -> Loc.pick("المساعد ما بيقدر يستخدم هالأداة أبداً.", "The assistant can never use this tool.", en)
     }
 
     companion object {
@@ -135,10 +135,10 @@ data class BotConnectorTool(
     val policy: BotToolPolicy = if (write) BotToolPolicy.ASK else BotToolPolicy.ALLOW,
 ) {
     fun title(en: Boolean = !Lang.rtl): String =
-        sanitizeBotCopy(Loc.pick(titleAr, titleEn)).ifBlank { name }
+        sanitizeBotCopy(Loc.pick(titleAr, titleEn, en)).ifBlank { name }
 
     fun description(en: Boolean = !Lang.rtl): String =
-        sanitizeBotCopy(Loc.pick(descriptionAr, descriptionEn))
+        sanitizeBotCopy(Loc.pick(descriptionAr, descriptionEn, en))
 }
 
 /** One selectable service inside a multi-service connector (Google Workspace). */
@@ -182,10 +182,10 @@ data class BotConnector(
     val needsAttention: Boolean get() = status == BotConnectorStatus.ERROR
 
     fun displayName(en: Boolean = !Lang.rtl): String =
-        sanitizeBotCopy(Loc.pick(nameAr, nameEn)).ifBlank { id }
+        sanitizeBotCopy(Loc.pick(nameAr, nameEn, en)).ifBlank { id }
 
     fun displayDescription(en: Boolean = !Lang.rtl): String =
-        sanitizeBotCopy(Loc.pick(descriptionAr, descriptionEn))
+        sanitizeBotCopy(Loc.pick(descriptionAr, descriptionEn, en))
 
     fun displayScopes(en: Boolean = !Lang.rtl): List<String> =
         (if (en) scopesEn.ifEmpty { scopesAr } else scopesAr.ifEmpty { scopesEn })
@@ -196,7 +196,7 @@ data class BotConnector(
         val raw = if (en) errorEn?.ifBlank { null } ?: errorAr else errorAr?.ifBlank { null } ?: errorEn
         val clean = sanitizeBotCopy(raw)
         if (clean.isNotBlank()) return clean
-        return Loc.pick("انتهت صلاحية الربط أو صار خطأ. اربط من جديد لتكمّل.", "The connection expired or failed. Reconnect to keep using it.")
+        return Loc.pick("انتهت صلاحية الربط أو صار خطأ. اربط من جديد لتكمّل.", "The connection expired or failed. Reconnect to keep using it.", en)
     }
 }
 
@@ -783,7 +783,7 @@ enum class BotConnectorFilter {
     ALL, CONNECTED, NEEDS_AUTH, ERROR;
 
     fun label(en: Boolean = !Lang.rtl): String = when (this) {
-        ALL -> Loc.pick("الكل", "All")
+        ALL -> Loc.pick("الكل", "All", en)
         CONNECTED -> BotConnectorStatus.CONNECTED.label(en)
         NEEDS_AUTH -> BotConnectorStatus.NEEDS_AUTH.label(en)
         ERROR -> BotConnectorStatus.ERROR.label(en)
@@ -1438,7 +1438,7 @@ data class BotConnectorNotice(
     val messageEn: String,
     val success: Boolean,
 ) {
-    fun message(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(messageAr, messageEn))
+    fun message(en: Boolean = !Lang.rtl): String = sanitizeBotCopy(Loc.pick(messageAr, messageEn, en))
 }
 
 @Composable

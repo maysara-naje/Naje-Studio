@@ -689,6 +689,9 @@ fun parseAssistantCard(json: JSONObject): AssistantResultCard? {
         AssistantCardKind.QUESTION -> card.choices.isNotEmpty() && card.title.isNotEmpty()
         AssistantCardKind.CONNECTOR ->
             card.title.isNotEmpty() || card.connectorId.isNotEmpty() || card.connectorServices.isNotEmpty()
+        // A secret card is renderable only when it actually asks for a field:
+        // an empty one would be a card with nothing to fill in.
+        AssistantCardKind.SECRET -> card.secretFields.isNotEmpty()
     }
     return if (renderable) card else null
 }

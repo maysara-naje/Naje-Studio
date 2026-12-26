@@ -211,7 +211,7 @@ class AssistantRobotLogicTest {
     }
 
     @Test
-    fun bundledGlbIsRealMeshoptModelWithEyeMorphsAndVariants() {
+    fun bundledGlbCarriesTheFiftyExpressionsAndEveryBodyVariant() {
         val file = File("src/main/assets/" + ROBOT_MODEL_ASSET)
         assertTrue("GLB missing: " + file.absolutePath, file.isFile)
         val bytes = file.readBytes()
@@ -223,14 +223,23 @@ class AssistantRobotLogicTest {
         val jsonLen = buf.int
         assertEquals(0x4E4F534A, buf.int) // 'JSON'
         val json = String(bytes, 20, jsonLen, Charsets.UTF_8)
-        assertTrue(json.contains("EXT_meshopt_compression"))
+        // v3 model (owner delivery 2026-12-26): uncompressed glTF with the 50
+        // expression shape keys on six morph meshes, and the 20 body variants.
         assertTrue(json.contains("KHR_materials_variants"))
-        assertTrue(json.contains("\"name\":\"Core\""))
         assertTrue(json.contains("\"name\":\"Cradle\""))
-        assertTrue(json.contains("\"name\":\"Eye_L\""))
-        assertTrue(json.contains("\"name\":\"Eye_R\""))
-        for (t in listOf("Blink", "Happy", "Surprise", "Playful", "Thinking", "Focus", "ReadRTLStart", "ReadRTLEnd", "GazeLeft", "GazeRight")) {
-            assertTrue("missing eye morph " + t, json.contains("\"" + t + "\""))
+        for (mesh in listOf("Eye_L", "Eye_R", "Icon_L", "Icon_R", "Drop_L", "Drop_R")) {
+            assertTrue("missing morph mesh " + mesh, json.contains("\"name\":\"" + mesh + "\""))
+        }
+        // Every one of the fifty names the scene and the server agree on.
+        for (t in listOf(
+            "GazeLeft", "GazeRight", "GazeUp", "GazeDown", "ReadRTLStart", "ReadRTLEnd", "Blink", "Focus",
+            "Thinking", "Happy", "Sad", "Angry", "Affection", "Surprise", "Playful", "Hearts", "BrokenHeart",
+            "Tears", "TearWell", "StarEyes", "Sparkle", "XEyes", "Dizzy", "Confusion", "Curious", "Sleepy",
+            "Asleep", "WinkLeft", "WinkRight", "Squint", "Laughing", "Crying", "Shocked", "Scared",
+            "Determined", "Smug", "Bored", "Relieved", "Nervous", "Embarrassed", "Disappointed", "Suspicious",
+            "Excited", "Melting", "Flame", "Swirl", "Annoyed", "Grateful", "HeartWink", "Loading",
+        )) {
+            assertTrue("missing expression target " + t, json.contains("\"" + t + "\""))
         }
         for (v in ROBOT_GLB_VARIANTS) {
             assertTrue("missing variant " + v, json.contains("\"name\":\"" + v + "\""))

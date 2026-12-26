@@ -23,6 +23,30 @@
   var EYE_TARGETS = ['GazeLeft', 'GazeRight', 'GazeUp', 'GazeDown', 'ReadRTLStart', 'ReadRTLEnd',
     'Blink', 'Focus', 'Thinking', 'Happy', 'Sad', 'Angry', 'Affection', 'Surprise', 'Playful'];
 
+  /* The owner's full expression vocabulary (v3 model): one shape key each, in
+     guide order, on all six morph meshes. The server picks one and the scene
+     sets exactly that key to 1 with the rest at 0 - the single-control rule. */
+  var EXPRESSION_TARGETS = ['GazeLeft', 'GazeRight', 'GazeUp', 'GazeDown', 'ReadRTLStart', 'ReadRTLEnd',
+    'Blink', 'Focus', 'Thinking', 'Happy', 'Sad', 'Angry', 'Affection', 'Surprise', 'Playful', 'Hearts',
+    'BrokenHeart', 'Tears', 'TearWell', 'StarEyes', 'Sparkle', 'XEyes', 'Dizzy', 'Confusion', 'Curious',
+    'Sleepy', 'Asleep', 'WinkLeft', 'WinkRight', 'Squint', 'Laughing', 'Crying', 'Shocked', 'Scared',
+    'Determined', 'Smug', 'Bored', 'Relieved', 'Nervous', 'Embarrassed', 'Disappointed', 'Suspicious',
+    'Excited', 'Melting', 'Flame', 'Swirl', 'Annoyed', 'Grateful', 'HeartWink', 'Loading'];
+  /* Drops are zero-area at rest and only grow for these two expressions. */
+  var DROP_EXPRESSIONS = { Tears: 1, Crying: 1 };
+  var exprKey = null;        // resolved expression name, or null for the mood system
+  var exprMeshes = [];       // the six morph meshes (eyes, icons, drops)
+  var exprW = 0;             // smoothed weight of the chosen key
+
+  function resolveExpression(raw) {
+    if (typeof raw !== 'string' || !raw) return null;
+    var key = raw.replace(/[^A-Za-z]/g, '').toLowerCase();
+    for (var i = 0; i < EXPRESSION_TARGETS.length; i++) {
+      if (EXPRESSION_TARGETS[i].toLowerCase() === key) return EXPRESSION_TARGETS[i];
+    }
+    return null;  // unknown names never drive a wrong face
+  }
+
   var state = window.__NAJE_ROBOT_STATE || { mode: 'idle', typing: 'idle', variant: 'white-gold' };
   var layout = window.__NAJE_ROBOT_LAYOUT || null;
   var reduced = !!state.reducedMotion;
@@ -94,11 +118,33 @@
 
   function collectEyes(root) {
     root.traverse(function (o) {
-      if (o.isMesh && o.morphTargetDictionary && o.morphTargetInfluences &&
-          (o.name === 'Eye_L' || o.name === 'Eye_R' || /^Eye[ _][LR]/.test(o.name))) {
-        eyeMeshes.push(o);
+      if (o.isMesh && o.morphTargetDictionary && o.morphTargetInfluences) {
+        if (o.name === 'Eye_L' || o.name === 'Eye_R' || /^Eye[ _][LR]/.test(o.name)) eyeMeshes.push(o);
+        if (/^(Eye|Icon|Drop)[ _][LR]$/.test(o.name)) exprMeshes.push(o);
       }
     });
+  }
+
+  /** Single control: the chosen key to 1, every other expression key to 0. */
+  function writeExpression(target, dt) {
+    if (!exprMeshes.length) return;
+    var a = 1 - Math.exp(-dt * 1000 / 90);
+    exprW += (target - exprW) * a;
+    var isDrop = exprKey && DROP_EXPRESSIONS[exprKey];
+    for (var i = 0; i < exprMeshes.length; i++) {
+      var mesh = exprMeshes[i];
+      var isDropMesh = /^Drop/.test(mesh.name);
+      // Degenerate drop meshes stay untouched unless their expression is live.
+      if (isDropMesh && !isDrop) continue;
+      var d = mesh.morphTargetDictionary, inf = mesh.morphTargetInfluences;
+      if (!d || !inf) continue;
+      for (var k = 0; k < EXPRESSION_TARGETS.length; k++) {
+        var name = EXPRESSION_TARGETS[k];
+        var idx = d[name];
+        if (idx === undefined || idx >= inf.length) continue;
+        inf[idx] = name === exprKey ? exprW : 0;
+      }
+    }
   }
 
   function applyVariant(id) {
@@ -246,6 +292,10 @@
   }
 
   function writeEyes(target, dt) {
+    // An explicit server expression is the whole face: no blink, no glance,
+    // no mood layer competing with it.
+    if (exprKey) { writeExpression(1, dt); return; }
+    if (exprW > 0.01) writeExpression(0, dt);   // fade a released expression out
     var a = 1 - Math.exp(-dt * 1000 / 65);
     EYE_TARGETS.forEach(function (n) { eyeW[n] += (target[n] - eyeW[n]) * a; });
     if (usingModel) {
@@ -584,6 +634,7 @@
       var prevVariant = state.variant;
       state = next || state;
       reduced = !!state.reducedMotion;
+      exprKey = resolveExpression(state.exprKey);
       if (state.variant && state.variant !== prevVariant && usingModel) {
         applyVariant(state.variant).then(function () { if (reduced || paused) drawOnce(); });
       }

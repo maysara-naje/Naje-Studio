@@ -269,6 +269,13 @@ class NajeApp : Application(), coil.ImageLoaderFactory {
         super.onConfigurationChanged(newConfig); L10n.onSystemConfigurationChanged(this)
     }
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        // Animated WebP «مساعدك» previews need an animated decoder on the shared
+        // loader: without one Coil paints only the first frame, so the robot
+        // would sit still instead of looping.
+        .components {
+            if (android.os.Build.VERSION.SDK_INT >= 28) add(coil.decode.ImageDecoderDecoder.Factory())
+            else add(coil.decode.GifDecoder.Factory())
+        }
         .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.25).build() }
         .diskCache { coil.disk.DiskCache.Builder().directory(cacheDir.resolve("image_cache")).maxSizePercent(0.02).build() }
         .crossfade(160)

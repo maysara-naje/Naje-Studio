@@ -566,7 +566,25 @@ internal fun ChannelChatScreen(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
                 err?.let { Text(it, color = W.rose, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) }
-                BotRtlComposer(
+                // Reply chip: the old composer owned it, AssistantComposer does not.
+                reply?.let { r ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "${b("رداً على", "Replying to")} ${r.second}",
+                            color = W.muted, fontSize = 12.sp, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            b("إلغاء", "Cancel"), color = W.ink, fontSize = 12.sp,
+                            modifier = Modifier.clickable { reply = null },
+                        )
+                    }
+                }
+                AssistantComposer(
                     value = input,
                     onValueChange = { if (dictation.active || dictation.interimText.isNotBlank()) dictation.cancel(); input = it },
                     placeholder = if (members.size > 1) {
@@ -581,8 +599,6 @@ internal fun ChannelChatScreen(
                     },
                     onMic = { dictation.toggle() },
                     micActive = dictation.active,
-                    replyLabel = reply?.let { "${b("رداً على", "Replying to")} ${it.second}" },
-                    onClearReply = { reply = null },
                 )
             }
         }

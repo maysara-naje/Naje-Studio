@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -19,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -99,7 +101,10 @@ internal fun BotChatHeader(
             onClick = onOpenDrawer ?: onBack,
         ) {
             Icon(
-                if (onOpenDrawer != null) (if (Lang.rtl) LuPanelRight else LuPanelLeft) else Icons.AutoMirrored.Outlined.ArrowBack,
+                // Side-menu button: the drawer action, drawn with the hamburger glyph
+                // the owner's reference uses. The back arrow is only the legacy
+                // fallback when no drawer is reachable from here.
+                if (onOpenDrawer != null) Icons.Outlined.Menu else Icons.AutoMirrored.Outlined.ArrowBack,
                 contentDescription = null,
                 tint = W.ink,
                 modifier = Modifier.size(20.dp),
@@ -134,7 +139,8 @@ internal fun BotChatHeader(
             }
         }
 
-        // RTL end: ONE floating circular ⋮ button (symmetrical with the start button).
+        // RTL end: ONE floating circular ⋮ button. No new-chat button on this
+        // screen (owner's call) and no compose/edit icon in the header.
         Box(Modifier.align(Alignment.TopEnd).offset(y = 2.dp)) {
             FlatBarButton(
                 description = Loc.pick("خيارات إضافية", "More options"),
@@ -212,7 +218,7 @@ private fun AssistantSpaceship(
 ) {
     Box(
         modifier
-            .size(50.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics {
@@ -224,9 +230,9 @@ private fun AssistantSpaceship(
         // confirmed a first frame yet left the header slot blank on the
         // owner's phone, so the header face must always paint (same fix
         // as the create-assistant screen). No WebView in the header.
-        AssistantRobotFace(
+        AssistantRobotAnimated(
             variant = AssistantVariant.resolve(bot.variant, bot.color, IsDark),
-            size = 50.dp,
+            size = 48.dp,
         )
     }
 }

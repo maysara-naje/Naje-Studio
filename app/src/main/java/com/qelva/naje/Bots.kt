@@ -49,6 +49,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -129,11 +130,11 @@ fun BotMark(
     state: String = if (busy) "thinking" else "idle",
     spec: String = "",
 ) {
-    // Small slots show the static face rendered from the same model —
-    // zero WebViews. The real 3D scene lives only in the assistant
-    // interface header and the creation preview.
+    // One identity: the bot mark is the assistant robot, as an animated WebP in
+    // the bot's colour for the current app theme. The blob mascot is retired as
+    // the visible avatar; its picker had no callers left.
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        AssistantRobotFace(
+        AssistantRobotAnimated(
             variant = AssistantVariant.resolve("", color, IsDark),
             size = size,
         )
@@ -188,6 +189,16 @@ data class BotTask(
     val activeTool: String? = null,
     /** B10: true when this task is a background agent spawned by the assistant. */
     val backgroundAgent: Boolean = false,
+    /** First-run welcome turn: the assistant's opening message. */
+    val welcome: Boolean = false,
+    /** Tappable first-run offers the server attached to the welcome turn. */
+    val starters: List<String> = emptyList(),
+    /**
+     * The robot expression this turn carries (one of the 50 baked names). The
+     * server writes it twice: the fast classifier as the message lands, then
+     * the model's own tagged expression when the reply lands.
+     */
+    val expressionKey: String = "",
 )
 
 data class BotRoutine(
@@ -218,6 +229,8 @@ data class Bot(
     val avatarSpec: String = "",
     /** D3 robot variant id "<body>-<accent>" (e.g. "white-gold"); "" on old bots. */
     val variant: String = "",
+    /** Set once the first-run welcome was planted; 0 means this assistant still owes one. */
+    val onboardedAt: Long = 0L,
 )
 
 data class BotChannelReply(val from: String, val text: String)
@@ -331,6 +344,9 @@ internal fun JSONObject.toBotTask(): BotTask {
         cards = parseAssistantCards(this),
         activeTool = optString("activeTool").takeUnless { it.isBlank() || it == "null" },
         backgroundAgent = optJSONObject("backgroundAgent") != null,
+        welcome = optBoolean("welcome", false),
+        starters = optJSONArray("starters")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).takeUnless(String::isBlank) } } ?: emptyList(),
+        expressionKey = optJSONObject("expression")?.optString("key").orEmpty(),
     )
 }
 
@@ -353,7 +369,9 @@ internal fun JSONObject.toBotRoutine(): BotRoutine {
 internal fun JSONObject.toBot() = Bot(
     id = optString("id"),
     name = optString("name"),
-    avatar = optString("avatar", "0").filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, BotAvatars.SHAPES - 1) ?: 0,
+    // The mascot shape table is gone; the stored index is kept only so old records
+    // still parse (0..11 is the range it was written with).
+    avatar = optString("avatar", "0").filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, 11) ?: 0,
     color = optString("color", "#777777").ifBlank { "#777777" },
     avatarSpec = optString("avatar_spec").ifBlank { optString("avatarSpec") }
         .takeIf { NajeAvatarSpec.parse(it) != null }.orEmpty(),
@@ -367,6 +385,7 @@ internal fun JSONObject.toBot() = Bot(
     pinned = optBoolean("pinned", false),
     tasks = optJSONArray("tasks").objs().map { it.toBotTask() },
     routines = optJSONArray("routines").objs().map { it.toBotRoutine() },
+    onboardedAt = optLong("onboardedAt", 0L),
 )
 
 internal fun JSONObject.toBotChannel(): BotChannel {
@@ -456,6 +475,9 @@ object Bots {
     suspend fun update(id: String, p: JSONObject) = Backend.send("/api/bots/$id", p, "PATCH")
     suspend fun clone(id: String) = Backend.call("/api/bots/$id/clone", JSONObject()).optJSONObject("bot")?.toBot()
     suspend fun delete(id: String) = Backend.send("/api/bots/$id", JSONObject(), "DELETE")
+
+    /** First-run onboarding: plants the welcome once (server is idempotent via onboardedAt). */
+    suspend fun onboarding(id: String) = Backend.send("/api/bots/$id/onboarding", JSONObject().put("locale", if (Lang.rtl) "ar" else "en"), "POST")
     suspend fun acquire(id: String, browser: Boolean = true) =
         Backend.call("/api/bots/$id/machine/acquire", JSONObject().put("browser", browser))
 
@@ -1655,31 +1677,30 @@ internal fun BotChatEmptyState(
     modifier: Modifier = Modifier,
 ) {
     Column(
+        // No verticalScroll here: the block is centred with weights, and weights
+        // are only valid in a non-scrollable Column.
         modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 32.dp, bottom = 24.dp),
+            .fillMaxSize()
+            .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        BotMark(bot.avatar, bot.color, 64.dp, spec = bot.avatarSpec)
-        Spacer(Modifier.height(12.dp))
+        // Owner reference (video): the identity lives in the header - the centred
+        // robot with the name badge under it - so the empty chat carries only the
+        // preparing state, centred on the page: the robot, then «جار التحضير».
+        Spacer(Modifier.weight(1f))
+        AssistantRobotAnimated(
+            variant = AssistantVariant.resolve(bot.variant, bot.color, IsDark),
+            size = 44.dp,
+        )
+        Spacer(Modifier.height(10.dp))
         Text(
-            text = bot.name.ifBlank { b("مساعد", "Assistant") },
-            color = W.ink,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
+            text = b("جار التحضير", "Getting ready"),
+            color = W.muted,
+            fontSize = 13.sp,
             textAlign = TextAlign.Center,
         )
-        if (bot.role.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = bot.role,
-                color = W.muted,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 384.dp),
-            )
-        }
+        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.weight(0.35f))
     }
 }
 
@@ -1767,6 +1788,15 @@ private fun BotChat(
     val pickGallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia(), addUri)
     var camUri by remember { mutableStateOf<Uri?>(null) }
     val takePhoto = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> if (ok) addUri(camUri) }
+
+    // First run: an assistant that never got its welcome (created before this
+    // flow) asks the server to plant it once. Idempotent through onboardedAt.
+    if (!preview && bot.id.isNotEmpty() && bot.onboardedAt == 0L) {
+        LaunchedEffect(bot.id) {
+            runCatching { Bots.onboarding(bot.id) }
+                .onSuccess { runCatching { Bots.botTasks(bot.id) }.onSuccess { tasks = mergeBotTasks(it, tasks) } }
+        }
+    }
 
     if (!preview && bot.id.isNotEmpty()) {
         LaunchedEffect(bot.id) {
@@ -2061,6 +2091,14 @@ private fun BotChat(
     val openDrawer = LocalOpenDrawer.current
     // GLB robot: shared stage between the header dock robot and the flight overlay.
     val robotStage = remember { AssistantRobotStage() }
+    // The robot's face follows the newest turn that carries an expression: the
+    // classifier's read lands first, the model's own tag corrects it.
+    LaunchedEffect(tasks) {
+        val latest = tasks.filter { it.expressionKey.isNotBlank() }
+            .maxByOrNull { it.createdAt }
+            ?.expressionKey
+        if (!latest.isNullOrBlank() && latest != robotStage.expression) robotStage.expression = latest
+    }
     var lastComposerEditMs by remember { mutableLongStateOf(0L) }
     var robotNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(input) {
@@ -2160,7 +2198,14 @@ private fun BotChat(
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 88.dp, bottom = dockH + 16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    items(thread, key = { it.id }) { t ->
+                    itemsIndexed(thread, key = { _, t -> t.id }) { index, t ->
+                        // Day/time stamp between turns, as in the owner's reference:
+                        // «اليوم 2:27 ص» centred above the first turn of a block and
+                        // whenever the gap since the previous turn is over 30 minutes.
+                        ChatTimeStamp(
+                            previousAt = thread.getOrNull(index - 1)?.createdAt ?: 0L,
+                            at = t.createdAt,
+                        )
                         BotTaskTurn(
                             bot = bot,
                             task = t,
@@ -2324,130 +2369,7 @@ private fun BotChat(
     }
 }
 
-/**
- * Shared RTL composer following OWNER STANDING RULES:
- * - Transparent area around composer (box itself is solid/opaque light well)
- * - Send + Mic on the LEFT, "+" attach on the RIGHT (physical LTR row around RTL text)
- * - Send button is ALWAYS send (never stop)
- */
-@Composable
-internal fun BotRtlComposer(
-    modifier: Modifier = Modifier,
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    onSend: () -> Unit,
-    onMic: () -> Unit,
-    micActive: Boolean = false,
-    onAttach: (() -> Unit)? = null,
-    onCamera: (() -> Unit)? = null,
-    onGallery: (() -> Unit)? = null,
-    replyLabel: String? = null,
-    onClearReply: (() -> Unit)? = null,
-    attachments: List<ComposerAttachmentItem> = emptyList(),
-    onRemoveAttachment: (Int) -> Unit = {},
-) {
-    val ready = value.isNotBlank() || attachments.isNotEmpty()
-    val inputScroll = rememberScrollState()
-    LaunchedEffect(value.length, value.count { it == '\n' }) {
-        if (value.contains('\n')) {
-            kotlinx.coroutines.yield()
-            inputScroll.scrollTo(inputScroll.maxValue)
-        }
-    }
-    Column(
-        modifier
-            .fillMaxWidth()
-            .najeComposerGlass(radius = 24.dp),
-    ) {
-        // G10-058: Removable attachment chips tray above textarea (max 4)
-        NajeComposerAttachmentTray(
-            items = attachments,
-            onRemove = onRemoveAttachment,
-            removeLabel = b("إزالة", "Remove"),
-        )
 
-        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
-            if (!replyLabel.isNullOrBlank()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(replyLabel, color = W.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    if (onClearReply != null) {
-                        Text(b("إلغاء", "Cancel"), color = W.ink, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onClearReply))
-                    }
-                }
-            }
-
-            // Physical LTR row so Send + Mic are ALWAYS on the LEFT and "+" is ALWAYS on the RIGHT
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    // LEFT: Send button (always send, never stop) + Mic
-                    Box(
-                        Modifier
-                            .size(36.dp)
-                            .pressScale(.92f)
-                            .clip(CircleShape)
-                            .background(NajeAccent.color)
-                            .clickable(onClick = if (ready) onSend else onMic),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (ready) Icon(LuArrowUpBold, b("إرسال", "Send"), tint = NajeAccent.onColor, modifier = Modifier.size(16.dp)) else Icon(Icons.Outlined.GraphicEq, b("صوت", "Voice"), tint = NajeAccent.onColor, modifier = Modifier.size(20.dp))
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape).background(if (micActive) Color(0xFFEF4444) else Color.Transparent).clickable(onClick = onMic),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(LuMic, b("صوت", "Voice"), tint = if (micActive) Color.White else W.icon, modifier = Modifier.size(18.dp))
-                    }
-
-                    // CENTER: Text input in natural locale direction
-                    Box(Modifier.weight(1f).heightIn(min = 36.dp, max = 140.dp).verticalScroll(inputScroll).padding(horizontal = 8.dp, vertical = 6.dp)) {
-                        CompositionLocalProvider(LocalLayoutDirection provides Lang.layoutDirection) {
-                            BasicTextField(
-                                value = value,
-                                onValueChange = onValueChange,
-                                textStyle = TextStyle(color = W.ink, fontSize = 15.sp, lineHeight = 22.sp, fontFamily = FontFamily.Default),
-                                cursorBrush = SolidColor(W.ink),
-                                maxLines = Int.MAX_VALUE,
-                                modifier = Modifier.fillMaxWidth(),
-                                decorationBox = { inner ->
-                                    Box(Modifier.fillMaxWidth()) {
-                                        if (value.isEmpty()) {
-                                            Text(placeholder, color = W.muted, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        }
-                                        inner()
-                                    }
-                                },
-                            )
-                        }
-                    }
-
-                    // RIGHT: "+" attach file button
-                    if (onAttach != null) {
-                        var plus by remember { mutableStateOf(false) }
-                        Box {
-                            Box(
-                                Modifier.size(36.dp).clip(CircleShape).clickable { plus = !plus },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (plus) Icon(Icons.Outlined.Close, b("إغلاق", "Close"), tint = W.icon, modifier = Modifier.size(20.dp)) else Icon(LuPlus, b("إرفاق", "Attach"), tint = W.icon, modifier = Modifier.size(18.dp))
-                            }
-                            DropdownMenu(expanded = plus, onDismissRequest = { plus = false }, modifier = Modifier.background(Color.White, RoundedCornerShape(24.dp)).widthIn(min = 220.dp)) {
-                                DropdownMenuItem(text = { Text(b("كاميرا", "Camera"), color = W.ink, fontSize = 16.sp) }, trailingIcon = { Icon(Icons.Outlined.CameraAlt, null, tint = W.ink) }, onClick = { plus = false; onCamera?.invoke() }, modifier = Modifier.height(52.dp))
-                                DropdownMenuItem(text = { Text(b("معرض الصور", "Photos"), color = W.ink, fontSize = 16.sp) }, trailingIcon = { Icon(Icons.Outlined.PhotoLibrary, null, tint = W.ink) }, onClick = { plus = false; onGallery?.invoke() }, modifier = Modifier.height(52.dp))
-                                DropdownMenuItem(text = { Text(b("الملفات", "Files"), color = W.ink, fontSize = 16.sp) }, trailingIcon = { Icon(Icons.Outlined.Description, null, tint = W.ink) }, onClick = { plus = false; onAttach() }, modifier = Modifier.height(52.dp))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 
 /**
@@ -2468,6 +2390,38 @@ private fun AssistantTypingBubble() {
 // ── G10-019 / G10-023: BotTaskTurn ──────────────────────────────────────────
 
 @OptIn(ExperimentalFoundationApi::class)
+/**
+ * Centred day/time stamp, matching the owner's reference chat («اليوم 2:27 ص»).
+ * Renders nothing when the previous turn is recent, so a normal back-and-forth
+ * does not get a stamp on every bubble.
+ */
+@Composable
+private fun ChatTimeStamp(previousAt: Long, at: Long) {
+    if (at <= 0L) return
+    val gap = if (previousAt > 0L) at - previousAt else Long.MAX_VALUE
+    if (gap < 30L * 60L * 1000L) return
+    val now = System.currentTimeMillis()
+    val sameDay = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+        .format(java.util.Date(at)) == java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+        .format(java.util.Date(now))
+    // Latin digits with the Arabic meridiem («2:27 ص»), the way the owner's
+    // reference shows it: an Arabic Locale would give ٢:٢٧, which he does not use.
+    val clock = java.text.SimpleDateFormat("h:mm", java.util.Locale.US).format(java.util.Date(at))
+    val pm = java.text.SimpleDateFormat("a", java.util.Locale.US).format(java.util.Date(at)) == "PM"
+    val time = clock + if (Lang.rtl) (if (pm) " م" else " ص") else (if (pm) " PM" else " AM")
+    val text = when {
+        sameDay -> Loc.pick("اليوم $time", "Today $time")
+        else -> java.text.SimpleDateFormat("d/M", java.util.Locale.US).format(java.util.Date(at)) + " · " + time
+    }
+    Text(
+        text = text,
+        color = W.muted,
+        fontSize = 12.sp,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+    )
+}
+
 @Composable
 private fun BotTaskTurn(
     bot: Bot,
@@ -2621,6 +2575,28 @@ private fun BotTaskTurn(
                             enabled = reactionsEnabled,
                             onToggle = { onToggleReaction(ReactionTarget.ASSISTANT, it) },
                         )
+                    }
+                    // First-run offers (welcome turn only), straight from the server so
+                    // the copy never drifts: tapping one sends it as the user's message.
+                    if (task.welcome && task.starters.isNotEmpty() && task.status != "running") {
+                        FlowRow(
+                            Modifier.fillMaxWidth().padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            task.starters.forEach { starter ->
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .background(W.groupedCard)
+                                        .border(1.dp, W.line.copy(alpha = .7f), RoundedCornerShape(18.dp))
+                                        .clickable { onSendClarification(starter) }
+                                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                                ) {
+                                    Text(starter, color = W.ink, fontSize = 13.sp)
+                                }
+                            }
+                        }
                     }
                     if (pickerAssistant && reactionsEnabled) {
                         ReactionPickerRow(
@@ -3034,7 +3010,7 @@ private fun NewAssistantScreen(
             // Big logo: static face rendered from the same model — always
             // visible, correct proportions, no WebView blank/flicker here.
             // The live 3D scene stays in the assistant interface header.
-            AssistantRobotFace(variant = variant, size = 184.dp)
+            AssistantRobotAnimated(variant = variant, size = 184.dp)
             Spacer(Modifier.height(20.dp))
             // Name: white pill, placeholder «اسم المساعد», centred.
             Box(
@@ -3423,179 +3399,16 @@ internal fun BotProfile(
                 }
 
                 else -> {
-                    // Info tab (also rendered for new bots)
-                    if (!isNew) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 24.dp)
-                                .clickable { showRules = !showRules }
-                                .padding(bottom = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(b("التعليمات", "Instructions"), color = W.ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                            Text(if (showRules) b("إخفاء", "Hide") else b("فتح", "Open"), color = W.muted, fontSize = 12.sp)
-                        }
-                        HorizontalDivider(thickness = 1.dp, color = W.line)
-                    }
-
-                    // G10-010: Guardrails / Instructions field with exact Levantine placeholder
-                    if (showRules) {
-                        BotField(
-                            label = b("حدود الشغل", "Guardrails"),
-                            value = instructions,
-                            onValueChange = { instructions = it },
-                            placeholder = b("لا ترسل، لا تدفع، لا تحذف إلا بعد ما أوافق.", "Do not send, pay, or delete until I approve."),
-                            area = true,
-                        )
-                    }
-
-                    // G10-011: Routines list (only for existing bots)
-                    if (!isNew) {
-                        Spacer(Modifier.height(24.dp))
-                        Text(
-                            text = b("الروتينات", "Routines"),
-                            color = W.muted,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        )
-                        HorizontalDivider(thickness = 1.dp, color = W.line)
-                        start.routines.forEach { r ->
-                            val enabled = paused[r.id] ?: r.enabled
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Text(
-                                    text = if (r.every == "hour") b("ساعة", "1h") else String.format(Locale.US, "%02d:00", r.hour),
-                                    color = W.muted,
-                                    fontSize = 12.sp,
-                                    style = TextStyle(fontFeatureSettings = "tnum"),
-                                    modifier = Modifier.width(48.dp),
-                                )
-                                Text(
-                                    text = r.name,
-                                    color = if (enabled) W.ink else W.muted,
-                                    fontSize = 14.sp,
-                                    textDecoration = if (enabled) TextDecoration.None else TextDecoration.LineThrough,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    text = if (enabled) b("إيقاف", "Pause") else b("تشغيل", "Resume"),
-                                    color = W.muted,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.clickable {
-                                        val next = !enabled
-                                        paused = paused + (r.id to next)
-                                        if (!preview) {
-                                            scope.launch {
-                                                runCatching { Bots.toggleRoutine(start.id, r.id, next) }.onFailure { err = it.message }
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-                            HorizontalDivider(thickness = 1.dp, color = W.line)
-                        }
-                        if (BotFeatureFlags.routinesEnabled) {
-                            var botRoutinesOpen by remember { mutableStateOf(false) }
-                            Spacer(Modifier.height(10.dp))
-                            BotRoutinesEntryBanner(onOpen = { botRoutinesOpen = true })
-                            if (botRoutinesOpen) {
-                                BotRoutinesScreenSheet(
-                                    preview = preview,
-                                    botId = start.id,
-                                    onDismiss = { botRoutinesOpen = false },
-                                )
-                            }
-                        } else {
-                            Text(
-                                text = b("الروتين يُضاف من الدردشة، مو من هنا.", "Routines are added from the chat, not from here."),
-                                color = W.muted,
-                                fontSize = 12.sp,
-                                modifier = Modifier.padding(vertical = 12.dp),
-                            )
-                        }
-
-                        // Copy as template + Notify checkbox
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = b("نسخ كقالب", "Copy as a template"),
-                                color = W.ink,
-                                fontSize = 13.sp,
-                                textDecoration = TextDecoration.Underline,
-                                modifier = Modifier.clickable {
-                                    copyToClipboard(ctx, start.name, "${start.name}\n${role}\n$instructions")
-                                    toast = b("اننسخ القالب", "Template copied")
-                                },
-                            )
-                            Row(
-                                Modifier.clickable { notesOn = !notesOn },
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Box(
-                                    Modifier
-                                        .size(12.dp)
-                                        .border(1.dp, W.ink)
-                                        .background(if (notesOn) W.ink else Color.Transparent),
-                                )
-                                Text(b("تنبيه عند الانتهاء", "Notify when it finishes"), color = W.muted, fontSize = 13.sp)
-                            }
-                        }
-
-                        // Keep existing Android Skills shortcut
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 18.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .border(1.dp, W.line, RoundedCornerShape(14.dp))
-                                .clickable { SkillCreator.show(botId = start.id, botSkills = start.skills) }
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(20.dp), tint = W.ink)
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(b("المهارات", "Skills"), color = W.ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                Text(
-                                    if (start.skills.isEmpty()) b("اربط مهارات من مهاراتك، أو اعمل وحدة جديدة", "Attach your skills, or make a new one")
-                                    else b("${start.skills.size} مربوطة · البوت بيقرأها لما الشغل يناسبها", "${start.skills.size} attached · read when the task fits"),
-                                    color = W.muted,
-                                    fontSize = 12.sp,
-                                )
-                            }
-                        }
-                    }
-
-                    // Role field
-                    BotField(
-                        label = b("الدور", "Role"),
-                        value = role,
-                        onValueChange = { role = it.take(280) },
-                        placeholder = b("تتابع الطلبات وترد على الرسائل.", "Follows orders and answers messages."),
-                        area = true,
-                    )
-
-                    if (!isNew) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(top = 20.dp)
-                                .clickable { askDelete = true }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(b("حذف البوت", "Delete bot"), color = W.rose, fontSize = 13.sp)
-                        }
+                    // The old settings block (instructions, routines, copy as
+                    // template, skills, role, delete) is gone from the UI: the
+                    // assistant robot sits in its place. The values it used to
+                    // edit still load and save through the same state below, and
+                    // routines/skills keep working from their own screens.
+                    Box(
+                        Modifier.fillMaxWidth().padding(top = 28.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AssistantRobotAnimated(variant = variant, size = 220.dp)
                     }
                 }
             }

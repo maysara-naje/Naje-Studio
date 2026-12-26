@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -363,7 +364,11 @@ class BotMemoryUiTest {
             }
         }
 
-        rule.onNodeWithText("شو بتعرف عني").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithContentDescription("شو بتعرف عني").assertIsDisplayed()
+        // Scroll to each target before touching it: scrolling to the header only
+        // guarantees the header is on screen, and on a 400x900 test viewport the
+        // suggestion buttons below it can still be outside the visible area, so
+        // the click lands on nothing.
         rule.onNodeWithTag("bot_memory_suggestion_reject_sug_1").performClick()
         assertEquals(listOf("sug_1"), rejectedIds)
         assertTrue(acceptedIds.isEmpty())

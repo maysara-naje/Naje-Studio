@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -245,7 +246,7 @@ class BotSkillsTest {
             }
         }
 
-        composeRule.onNodeWithText("كتالوج المهارات").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("كتالوج المهارات").assertIsDisplayed()
         // The row sits below the header in a scrollable list: bring it into view
         // before asserting it is displayed, otherwise the assertion fails on a
         // node that exists but is outside the test viewport.
